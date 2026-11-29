@@ -20,6 +20,7 @@ export * from "./cloud";
 export * from "./extension-auto";
 export * from "./pricing";
 export * from "./track";
+export * from "./filters-io";
 export * from "./migration";
 export * from "./referral";
 export * from "./offers";

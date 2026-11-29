@@ -234,6 +234,8 @@ export const router = createBrowserRouter([
       { index: true, lazy: lazy(() => import("./app/pages/bot/BotHome")) },
       // Achat automatique (deux verrous du serveur) et achat rapide validé en 1 clic, côte à côte.
       { path: "achat-auto", lazy: lazy(() => import("./app/pages/bot/BotAutoBuy")) },
+      // Toutes les recherches (300 et plus) : actions groupées, export / import.
+      { path: "recherches", lazy: lazy(() => import("./app/pages/bot/BotSearches")) },
       { path: ":slug", lazy: lazy(() => import("./app/pages/automation/AutomationDetail").then((m) => ({ default: m.LegacyBotRedirect }))) },
       { path: "*", element: <Navigate to="/bot" replace /> },
     ]),

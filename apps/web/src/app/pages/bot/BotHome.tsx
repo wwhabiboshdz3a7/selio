@@ -81,7 +81,7 @@ export default function BotHome() {
           </QueryBoundary>
         </Section>
 
-        <Section icon={<Search />} title="Recherches actives" link={{ to: "/app/radar", label: "Gérer les recherches" }}>
+        <Section icon={<Search />} title="Recherches actives" link={{ to: "/bot/recherches", label: "Gérer les recherches" }}>
           <QueryBoundary query={searches} skeleton="spinner" empty={(d) => d.length === 0 ? <EmptyState title="Aucune recherche" description="Créez une recherche : marques, tailles, prix maximal et marge cible." action={<Link to="/app/radar" className={buttonClass({ variant: "secondary", size: "sm" })}>Créer une recherche</Link>} /> : null}>
             {(list) => (
               <ul className="flex flex-col divide-y divide-border" aria-label="Recherches">

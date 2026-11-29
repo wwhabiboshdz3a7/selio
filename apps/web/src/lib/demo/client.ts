@@ -72,7 +72,13 @@ import { WORN_NIGHT_DEFAULT, inNightWindow, nextNightWindow } from "../studio/pr
 import { demoApplyMigration, demoBundles, demoConvertMigration, demoEndToEndMargins, demoImportMigrationFile, demoThresholds, planFollowUps } from "./selling";
 import { recordMeasuredLimits, vintedLimitsStatus } from "@selio/domain";
 import { vintedLimitsMeasurementInput, type MigrationApplyInput, type MigrationConvertInput, type MigrationFileInput, type VintedLimits, type VintedLimitsMeasurementInput } from "@selio/contracts";
-import type { BundleSuggestionView, DeclarationThresholdsView, EndToEndMarginsView, MigrationApplyView, MigrationConversion, VintedLimitsRecordView, VintedLimitsView } from "../data/types";
+import type { BundleSuggestionView, DeclarationThresholdsView, EndToEndMarginsView, MigrationApplyView, MigrationConversion, MigrationZipView, VintedLimitsRecordView, VintedLimitsView } from "../data/types";
+import {
+  filtersBulkInput as filtersBulkInputSchema, filtersImportInput as filtersImportInputSchema, migrationZipInput as migrationZipInputSchema,
+  type FiltersBulkInput, type FiltersBulkResult, type FiltersExportFormat, type FiltersExportScope, type FiltersImportInput, type FiltersImportPreview, type FiltersImportResult, type MigrationZipInput,
+} from "@selio/contracts";
+import { ZipSafetyError, analyzeMigrationZip, botSettingsFields, buildFiltersExport, classifyFilterRows, decodeBase64Archive, filterCriteriaKey, filtersToCsv, parseFiltersFile, rowsToImportPayload, suggestMappingFromCandidates, type ParsedFiltersFile } from "@selio/domain";
+import { buildSearchUrl, parseSearchUrl } from "@selio/connectors/vinted-adapter";
 import { DEFAULT_ALERT_RULES, completeCriteria, demoAdminTrack, demoFilterAlerts, demoFingerprint, demoNicheScan, demoSalesFeed, demoTrends, seedDemoTrack, withReadTimes, type DemoTrackState } from "./track";
 import { activityRecordInput as activityRecordInputSchema, adjustedPrice, type ActivityRecordInput, userPreferences as userPreferencesSchema, userPreferencesUpdate as userPreferencesUpdateSchema, type ActivityPage, type ActivityQuery, type ItemSummary, type UserPreferences, type UserPreferencesUpdate } from "@selio/contracts";
 import { demoActivityPage, demoActivityRows } from "./activity";
@@ -3508,6 +3514,181 @@ export class DemoClient implements DataClient {
     this.audit("settings.migrated", "organization", st.org.id, { applied: r.applied.length, skipped: r.skipped.length, source: r.mapping.source, mappingId: draft.id });
     this.persist();
     return { organization: st.org, applied: r.applied, skipped: r.skipped, rulesUpdated };
+  }
+  // ---------- export / import des filtres et actions groupées (mêmes règles que le serveur) ----------
+  private requireRadarWrite(): void {
+    if (!can(this.session().role, "radar.write")) throw new DataError("forbidden", "Votre rôle ne permet pas de modifier les filtres.", 403);
+  }
+  private trackFiltersIfAny(): TrackFilter[] {
+    return this.s.subscription.quotas.trackFiltersFollowed > 0 ? this.track().filters : [];
+  }
+  private classifyImport(parsed: ParsedFiltersFile) {
+    const quota = this.s.subscription.quotas.trackFiltersFollowed;
+    const existing = this.trackFiltersIfAny();
+    const room = { available: quota > 0, used: existing.length, quota, remaining: Math.max(0, quota - existing.length), plan: this.s.subscription.plan };
+    const upsell = room.plan === "pro" ? ` L'offre Agence en suit ${quotasForPlan("agence").trackFiltersFollowed}.` : "";
+    const quotaMessage = `Limite de votre offre atteinte (${PLAN_LABELS[this.s.subscription.plan]} : ${quota} filtres Track suivis) : ce filtre n'est pas importé.${upsell}`;
+    const classified = classifyFilterRows(parsed.rows, {
+      botKeys: new Set((this.radar(), this.s.searches).map((s) => filterCriteriaKey(s.criteria))),
+      trackKeys: new Set(existing.map((f) => f.fingerprint)), trackKeyOf: (c) => demoFingerprint(c),
+      track: { available: room.available, remaining: room.remaining, unavailableMessage: TRACK_UNAVAILABLE_MESSAGE, quotaMessage },
+    });
+    return { classified, room, quotaMessage };
+  }
+  private importPreview(parsed: ParsedFiltersFile, fileName: string): FiltersImportPreview {
+    const { classified, room } = this.classifyImport(parsed);
+    const count = (s: string) => classified.filter((r) => r.status === s).length;
+    return {
+      fileName, format: parsed.format, rows: classified.map(({ draft: _d, ...r }) => r),
+      counts: { total: classified.length, ready: count("ready"), duplicates: count("duplicate"), errors: count("error"), overQuota: count("over_quota"), bot: classified.filter((r) => r.target === "bot").length, track: classified.filter((r) => r.target === "track").length },
+      track: room, settings: { found: parsed.settings !== null, fields: botSettingsFields(parsed.settings) }, warnings: parsed.warnings, truncated: parsed.truncated,
+    };
+  }
+  private parseImport(input: FiltersImportInput) {
+    const r = filtersImportInputSchema.safeParse(input);
+    if (!r.success) throw new DataError("validation", "Fichier trop lourd (2 Mo au plus) ou illisible.", 400);
+    return { input: r.data, parsed: parseFiltersFile(r.data.content, { target: r.data.target, parseUrl: parseSearchUrl }) };
+  }
+  async exportFilters(scope: FiltersExportScope, format: FiltersExportFormat) {
+    this.radar();
+    const searches = scope === "track" ? null : (this.radar(), this.s.searches);
+    const trackFilters = scope === "bot" ? null : this.trackFiltersIfAny();
+    const a = this.s.org.settings.autoBuy;
+    const name = scope === "bot" ? "selio-bot-recherches" : scope === "track" ? "selio-track-filtres" : "selio-filtres";
+    this.audit("filters.exported", "organization", this.s.org.id, { scope, format });
+    const fileName = `${name}-${this.now().slice(0, 10)}.${format}`;
+    if (format === "csv") return { fileName, content: filtersToCsv({ searches, trackFilters }, { searchUrl: (c) => buildSearchUrl(c) }), contentType: "text/csv;charset=utf-8" };
+    const file = buildFiltersExport({ exportedAt: this.now(), searches, trackFilters, settings: searches ? { radar: { ...this.s.org.settings.radar }, autoBuy: { threshold: a.threshold, dailyCapCents: a.dailyCapCents, maxItemCents: a.maxItemCents, cancelWindowMinutes: a.cancelWindowMinutes } } : null });
+    return { fileName, content: JSON.stringify(file, null, 2), contentType: "application/json;charset=utf-8" };
+  }
+  async previewFiltersImport(input: FiltersImportInput): Promise<FiltersImportPreview> {
+    this.requireRadarWrite();
+    const { input: i, parsed } = this.parseImport(input);
+    return this.importPreview(parsed, i.fileName);
+  }
+  async importFilters(input: FiltersImportInput): Promise<FiltersImportResult> {
+    this.requireRadarWrite();
+    const { input: i, parsed } = this.parseImport(input);
+    if (parsed.format === "unknown") throw new DataError("validation", parsed.warnings[0] ?? "Aucun filtre reconnu dans ce fichier.", 400);
+    const { classified, quotaMessage } = this.classifyImport(parsed);
+    const created = { bot: 0, track: 0 };
+    const skipped = { duplicates: classified.filter((r) => r.status === "duplicate").length, errors: classified.filter((r) => r.status === "error").length, overQuota: classified.filter((r) => r.status === "over_quota").length };
+    const now = this.now();
+    for (const row of classified.filter((r) => r.status === "ready")) {
+      const d = row.draft;
+      if (d.target === "bot") {
+        const s = radarSearchCreateSchema.parse({ name: d.name, criteria: d.criteria, enabled: d.enabled, ...d.bot, priority: false, connectionId: null });
+        this.radar();
+        this.s.searches.unshift(withSearchDefaults({ ...s, provider: s.source === "cloud" ? "vinted" : "demo", id: newId(), orgId: this.s.org.id, lastRunAt: null, createdAt: now, updatedAt: now } as RadarSearch));
+        created.bot++;
+      } else {
+        this.track().filters.push({ id: newId(), orgId: this.s.org.id, name: d.name, criteria: completeCriteria(d.criteria), fingerprint: demoFingerprint(d.criteria), enabled: d.enabled, alertRules: DEFAULT_ALERT_RULES, lastReadAt: null, nextReadAt: null, createdAt: now, updatedAt: now });
+        created.track++;
+      }
+    }
+    const settingsApplied: string[] = [];
+    const messages: string[] = [];
+    if (i.applySettings && parsed.settings) {
+      const radar = { ...this.s.org.settings.radar, ...(parsed.settings.radar ?? {}) };
+      let autoBuy = this.s.org.settings.autoBuy;
+      settingsApplied.push(...Object.keys(parsed.settings.radar ?? {}));
+      if (parsed.settings.autoBuy && Object.keys(parsed.settings.autoBuy).length) {
+        if (can(this.session().role, "purchase.execute")) {
+          autoBuy = { ...autoBuy, ...parsed.settings.autoBuy, enabled: autoBuy.enabled, connectionId: autoBuy.connectionId };
+          settingsApplied.push(...Object.keys(parsed.settings.autoBuy));
+        } else messages.push("Limites de l'achat automatique non appliquées : réservées au titulaire du compte.");
+      }
+      this.s.org = { ...this.s.org, settings: { ...this.s.org.settings, radar, autoBuy } };
+    }
+    if (created.bot + created.track === 0 && settingsApplied.length === 0) throw new DataError("validation", "Aucun filtre à importer : toutes les lignes sont des doublons, en erreur ou hors limite de l'offre.", 400);
+    if (skipped.overQuota > 0) messages.push(`${skipped.overQuota} filtre(s) Track non importé(s) : ${quotaMessage}`);
+    this.audit("filters.imported", "organization", this.s.org.id, { created, skipped });
+    this.persist();
+    return { created, skipped, settingsApplied, messages };
+  }
+  private parseBulk(input: FiltersBulkInput) {
+    this.requireRadarWrite();
+    const r = filtersBulkInputSchema.safeParse(input);
+    if (!r.success) throw new DataError("validation", r.error.issues[0]?.message ?? "Action invalide", 400);
+    return { action: r.data.action, ids: [...new Set(r.data.ids)] };
+  }
+  async bulkSearches(input: FiltersBulkInput): Promise<FiltersBulkResult> {
+    const { action, ids } = this.parseBulk(input);
+    this.radar();
+    const done: string[] = [];
+    const refused: FiltersBulkResult["refused"] = [];
+    const now = this.now();
+    for (const id of ids) {
+      const s = this.s.searches.find((x) => x.id === id);
+      if (!s) { refused.push({ id, reason: "Recherche introuvable." }); continue; }
+      if (action === "delete") {
+        this.s.searches = this.s.searches.filter((x) => x.id !== id);
+        this.s.opportunities = this.s.opportunities.filter((o) => o.searchId !== id);
+        done.push(id);
+      } else if (action === "duplicate") {
+        const copy = withSearchDefaults({ ...s, id: newId(), name: `${s.name.slice(0, 110)} (copie)`, priority: false, lastRunAt: null, lastReadAt: null, createdAt: now, updatedAt: now });
+        this.s.searches.unshift(copy);
+        done.push(copy.id);
+      } else {
+        const enabled = action === "enable";
+        if (s.enabled !== enabled) Object.assign(s, { enabled, updatedAt: now }, enabled && s.suspendedReason ? { suspendedReason: null, consecutiveFailures: 0 } : {});
+        done.push(id);
+      }
+    }
+    this.audit("radar.searches_bulk", "radar_search", null, { action, done: done.length, refused: refused.length });
+    this.persist();
+    return { action, done: done.length, ids: done, refused };
+  }
+  async bulkTrackFilters(input: FiltersBulkInput): Promise<FiltersBulkResult> {
+    const { action, ids } = this.parseBulk(input);
+    if (action === "duplicate") throw new DataError("validation", "Un filtre Track ne se duplique pas : deux filtres aux mêmes critères sont la même lecture. Créez un filtre avec d'autres critères.", 400);
+    const quota = this.s.subscription.quotas.trackFiltersFollowed;
+    if (action === "enable") this.requireTrack();
+    const track = this.track();
+    const done: string[] = [];
+    const refused: FiltersBulkResult["refused"] = [];
+    let active = track.filters.filter((f) => f.enabled).length;
+    for (const id of ids) {
+      const f = track.filters.find((x) => x.id === id);
+      if (!f) { refused.push({ id, reason: "Filtre introuvable." }); continue; }
+      if (action === "delete") {
+        track.filters = track.filters.filter((x) => x.id !== id);
+        done.push(id);
+        continue;
+      }
+      const enabled = action === "enable";
+      if (f.enabled !== enabled) {
+        if (enabled && active >= quota) { refused.push({ id, reason: `Quota de filtres suivis atteint (${quota}) : coupez un filtre pour en réactiver un autre.` }); continue; }
+        f.enabled = enabled;
+        f.updatedAt = this.now();
+        if (enabled) active++;
+      }
+      done.push(id);
+    }
+    this.audit("track.filters_bulk", "track_filter", null, { action, done: done.length, refused: refused.length });
+    this.persist();
+    return { action, done: done.length, ids: done, refused };
+  }
+  /** Démonstration : l'archive est lue dans le navigateur avec les mêmes limites que le serveur. */
+  async importMigrationZip(input: MigrationZipInput): Promise<MigrationZipView> {
+    if (!can(this.session().role, "org.update")) throw new DataError("forbidden", "Seuls le propriétaire et les administrateurs importent des réglages.", 403);
+    const parsed = migrationZipInputSchema.safeParse(input);
+    const buf = parsed.success ? decodeBase64Archive(parsed.data.contentBase64) : null;
+    if (!parsed.success || !buf) throw new DataError("validation", "Archive illisible ou trop lourde (8 Mo au plus).", 400);
+    let a: ReturnType<typeof analyzeMigrationZip>;
+    try {
+      a = analyzeMigrationZip(buf, { parseUrl: parseSearchUrl });
+    } catch (e) {
+      if (e instanceof ZipSafetyError) throw new DataError("zip_refused", e.message, 400);
+      throw e;
+    }
+    const settings = a.settingsCandidates.length
+      ? this.keepMigrationDraft({ mapping: suggestMappingFromCandidates(a.settingsCandidates, parsed.data.declaredSource ?? "unknown"), rejected: [], via: "file", fileFormat: null, simulated: false })
+      : null;
+    const filters = a.filterRows.length ? { preview: this.importPreview({ format: "json", rows: a.filterRows, settings: null, warnings: [], truncated: false }, parsed.data.fileName || "archive.zip"), payload: rowsToImportPayload(a.filterRows) } : null;
+    this.audit("migration.zip_imported", "migration_mapping", settings?.id ?? null, { files: a.files.length, filters: a.filterRows.length });
+    this.persist();
+    return { files: a.files, settings, filters, warnings: a.warnings };
   }
   async suggestBundles(): Promise<BundleSuggestionView[]> {
     const st = this.s;

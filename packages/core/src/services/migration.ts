@@ -1,11 +1,15 @@
 import {
-  MIGRATION_MAX_SCREENSHOTS, MIGRATION_MAX_TEXT_CHARS, automationRuleCreate, migrationFileInput, migrationMapping, migrationSource, quotasForPlan,
-  type MigrationMapping, type MigrationSource, type Organization, type RuleConfig, type RuleKind,
+  MIGRATION_MAX_SCREENSHOTS, MIGRATION_MAX_TEXT_CHARS, automationRuleCreate, migrationFileInput, migrationMapping, migrationSource, migrationZipInput, quotasForPlan,
+  type FiltersImportPreview, type MigrationMapping, type MigrationSource, type MigrationZipFileReport, type Organization, type RuleConfig, type RuleKind,
 } from "@selio/contracts";
 import { AIError, buildSettingsMigrationRequest, providerCanSeeImages, validateMigrationMapping, type MigrationRejection, type MigrationSimulatorHints } from "@selio/ai";
 import { repos, type Tx } from "@selio/db";
-import { MIGRATION_FORBIDDEN_NOTE, applyMapping, mergeMappingCorrection, parseRgpdExport, parseSettingsText, sanitizeUntrustedText, suggestMappingFromCandidates, type AppliedField, type SkippedField } from "@selio/domain";
+import {
+  MIGRATION_FORBIDDEN_NOTE, ZipSafetyError, analyzeMigrationZip, applyMapping, decodeBase64Archive, mergeMappingCorrection, parseRgpdExport, parseSettingsText, rowsToImportPayload,
+  sanitizeUntrustedText, suggestMappingFromCandidates, type AppliedField, type SkippedField,
+} from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
+import { previewParsedTx, searchUrlParser } from "./filters-io";
 
 /**
  * Migration depuis un autre outil (Bleam, Clemz, V-Tools…, §5.13). Le client COLLE ses réglages, envoie
@@ -193,6 +197,60 @@ export async function importRgpdFile(ctx: OrgContext, raw: unknown): Promise<Con
     const m = await repos.migrationMappings.create(tx, { source: mapping.source, inputKind: "rgpd_file", mapping, rawInput: sanitizeUntrustedText(parsed.data.content, 2_000_000), rawInputPurgeAt: purgeAt(ctx), createdBy: ctx.userId.slice(0, 64), createdAt: nowIso(ctx) });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "migration.file_imported", targetType: "migration_mapping", targetId: m.id, meta: { source: m.source, format: file.format, fields: mapping.fields.length, unknownFields: mapping.unknownFields.length }, ip: ctx.ip });
     return { ...toView(m), convertedBy: "catalog" as const, simulated: false, rejected: [], warnings: [...mapping.warnings, ...file.warnings], note: MIGRATION_FORBIDDEN_NOTE, via: "file" as const, fileFormat: file.format };
+  });
+}
+
+export interface ZipImportResult {
+  /** Ce que Selio a trouvé, fichier par fichier (reconnu, non reconnu, ignoré et pourquoi). */
+  files: MigrationZipFileReport[];
+  /** Réglages trouvés (négociation, messages…) : correspondance « ancien → nouveau » à valider, comme un fichier RGPD. */
+  settings: ConvertResult | null;
+  /** Recherches / filtres trouvés : aperçu (doublons, erreurs ligne par ligne) et charge utile à confirmer. */
+  filters: { preview: FiltersImportPreview; payload: string } | null;
+  warnings: string[];
+  note: string;
+}
+
+/**
+ * Archive ZIP d'un autre outil (un dossier de fichiers) : décompressée EN MÉMOIRE sur le serveur, dans des
+ * limites strictes (taille, nombre d'entrées, taille décompressée, taux de compression ; chemins « .. »,
+ * absolus et liens symboliques écartés), rien n'est écrit sur le disque ni exécuté. Chaque fichier est classé ;
+ * les réglages passent par le catalogue des équivalences (brouillon à valider, comme un fichier RGPD, SANS
+ * garder le contenu brut) et les filtres par l'aperçu d'import (rien n'est créé avant la confirmation).
+ */
+export async function importZip(ctx: OrgContext, raw: unknown): Promise<ZipImportResult> {
+  requireAction(ctx, "org.update");
+  requireAction(ctx, "radar.write");
+  const parsed = migrationZipInput.safeParse(raw ?? {});
+  if (!parsed.success) throw new AppError("validation", "Archive trop lourde (8 Mo au plus) ou illisible.", 400, parsed.error.flatten());
+  const buf = decodeBase64Archive(parsed.data.contentBase64);
+  if (!buf) throw new AppError("validation", "Archive illisible ou trop lourde (8 Mo au plus).", 400);
+  let analysis: ReturnType<typeof analyzeMigrationZip>;
+  try {
+    analysis = analyzeMigrationZip(buf, { parseUrl: searchUrlParser });
+  } catch (e) {
+    if (e instanceof ZipSafetyError) throw new AppError("zip_refused", e.message, 400, { code: e.code });
+    throw e;
+  }
+  const warnings = [...analysis.warnings];
+  if (analysis.botSettings) warnings.push("Paramètres du bot trouvés dans un export Selio : importez ce fichier JSON directement dans Selio Bot › Recherches (« Importer ») pour les appliquer.");
+  const source = parsed.data.declaredSource ?? "unknown";
+  return withOrg(ctx, async (tx) => {
+    let settings: ConvertResult | null = null;
+    if (analysis.settingsCandidates.length > 0) {
+      const mapping = suggestMappingFromCandidates(analysis.settingsCandidates, source);
+      // Le contenu de l'archive n'est jamais gardé : seule la correspondance (libellés, valeurs proposées).
+      const m = await repos.migrationMappings.create(tx, { source: mapping.source, inputKind: "rgpd_file", mapping, rawInput: null, rawInputPurgeAt: null, createdBy: ctx.userId.slice(0, 64), createdAt: nowIso(ctx) });
+      settings = { ...toView(m), convertedBy: "catalog", simulated: false, rejected: [], warnings: mapping.warnings, note: MIGRATION_FORBIDDEN_NOTE, via: "file", fileFormat: null };
+    }
+    let filters: ZipImportResult["filters"] = null;
+    if (analysis.filterRows.length > 0) {
+      const preview = await previewParsedTx(tx, { format: "json", rows: analysis.filterRows, settings: null, warnings: [], truncated: false }, parsed.data.fileName || "archive.zip");
+      filters = { preview, payload: rowsToImportPayload(analysis.filterRows) };
+    }
+    const kinds = analysis.files.reduce<Record<string, number>>((acc, f) => ({ ...acc, [f.kind]: (acc[f.kind] ?? 0) + 1 }), {});
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "migration.zip_imported", targetType: "migration_mapping", targetId: settings?.id ?? null, meta: { source, files: analysis.files.length, kinds, filters: analysis.filterRows.length, settings: settings?.mapping.fields.length ?? 0 }, ip: ctx.ip });
+    return { files: analysis.files, settings, filters, warnings, note: MIGRATION_FORBIDDEN_NOTE };
   });
 }
 

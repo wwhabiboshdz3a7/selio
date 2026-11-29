@@ -12,7 +12,25 @@ Selio est indépendant de Vinted comme de ces outils : ni affilié, ni approuvé
 | **Captures d'écran** | 4 au plus, JPEG, PNG ou WebP, réduites dans le navigateur avant l'envoi (3 Mo au plus chacune) | Le **modèle 1** (vision) : il lit seulement les libellés et valeurs visibles. Sans modèle de vision, ou IA désactivée, les captures sont **refusées** : rien n'est deviné | **Jamais** : seul leur nombre est enregistré |
 | **Fichier de portabilité RGPD** | Le fichier que l'autre outil remet au vendeur quand il lui demande ses données (article 20 du RGPD). JSON, CSV ou texte, 2 Mo au plus. Le navigateur le lit et l'envoie à l'API | Le catalogue des équivalences, **sans IA** et **sans schéma supposé** (aucun format public fiable n'existe) : toutes les paires libellé / valeur à plat | 7 jours, puis effacé |
 
+| **Dossier ZIP** (28 novembre 2026) | L'export d'un autre outil : une archive `.zip` contenant un dossier de fichiers JSON, CSV, TXT, parfois des images. Envoyée en base64, **ouverte sur le serveur, en mémoire** (rien n'est écrit sur le disque ni exécuté) | Chaque fichier est classé (§1 bis) ; réglages par le catalogue des équivalences, **sans IA** ; recherches par l'import des filtres | **Rien** : ni l'archive ni son contenu ; seule la correspondance des réglages |
+
 Le vendeur peut indiquer l'outil d'origine (« Je ne précise pas » par défaut) ; ce qu'il déclare prime sur ce que le modèle croit reconnaître.
+
+## 1 bis. L'archive ZIP : limites et formats reconnus
+
+**Limites** (`packages/contracts/src/migration.ts`, lecteur `packages/domain/src/zip.ts`, décompression par `fflate`) : archive de **8 Mo**, **500 entrées**, **50 fichiers texte lus**, **2 Mo** décompressés par fichier, **20 Mo** décompressés au total, **taux de compression de 100 au plus** (au-delà de 64 Ko). Le répertoire central est relu avant toute décompression ; chaque entrée est décompressée dans un tampon borné à sa taille annoncée + 1 octet, puis son CRC est vérifié. **Archive refusée entière** (400 `zip_refused`) : ce n'est pas un ZIP (signature : un exécutable ou une image renommés en `.zip` sont refusés), archive trop lourde, trop d'entrées, ZIP64 ou multi-volumes, archive piégée (taux anormal, taille réelle différente de la taille annoncée, total au-delà du budget). **Entrées écartées sans lecture** : chemins avec `..`, chemins absolus (`/`, `\`, `C:`), liens symboliques, fichiers chiffrés, dossiers système (`__MACOSX`, fichiers cachés), noms trop longs ou trop profonds. Images : listées, jamais lues.
+
+**Formats reconnus**, fichier par fichier (`analyzeMigrationZip`, `packages/domain/src/migration-zip.ts`), sans rien supposer de l'outil d'origine :
+
+| Contenu | Reconnu à | Devient |
+|---|---|---|
+| Export JSON de Selio (`format: "selio.filters"`) | sa signature | filtres (les paramètres du bot s'importent par Selio Bot › Recherches) |
+| Recherches / filtres | CSV ou JSON (tableau d'objets) avec des colonnes comme url, mots-clés / query / search, marque, taille, catégorie, état, prix max / min, nom, actif | aperçu d'import des filtres ; une adresse de recherche Vinted est convertie par `parseSearchUrl` (mots-clés, prix maximum) |
+| Modèles de messages | objets ou lignes « nom / titre » + « message / texte / contenu / modèle » | candidats de la correspondance (« Message d'accueil » → `messages.greeting`…) ; sans équivalent : inconnus |
+| Réglages (négociation, messages…) | paires libellé / valeur dont au moins une est dans le catalogue | candidats de la correspondance |
+| Autre chose | — | « non reconnu », avec le nom du fichier ; jamais d'erreur |
+
+L'écran (`Dossier ZIP` dans Paramètres › Migration) montre le tableau des fichiers (contenu, nombre trouvé, détail), l'aperçu des recherches (prêtes, doublons, erreurs ligne par ligne) avec « Importer n filtre(s) » vers Selio Bot ou Selio Track (quotas de l'offre appliqués), puis l'écran « ancien → nouveau » des réglages. Les secrets (`looksLikeSecret`) sont écartés comme pour un fichier RGPD. Audit `migration.zip_imported` (nombres seulement), puis `filters.imported` à la confirmation. Route : `POST /api/migration/zip` (`{ fileName, contentBase64, declaredSource }`, 10 par minute), réservée au titulaire et à l'administrateur.
 
 ## 2. Ce qui est interdit, et pourquoi
 

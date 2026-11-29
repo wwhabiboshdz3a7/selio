@@ -443,6 +443,59 @@ export function buildSearchUrl(criteria: CatalogSearchCriteria, options: BuildSe
   return `https://${host}/catalog?${params.toString()}`;
 }
 
+/** Critères relus dans l'adresse d'une page catalogue Vinted (inverse de `buildSearchUrl`). */
+export interface ParsedSearchUrl {
+  host: string;
+  keywords: string[];
+  maxPriceCents: number | null;
+  /** Paramètres présents mais non repris (identifiants numériques de Vinted, prix minimum…), en clair. */
+  ignored: string[];
+}
+
+/** Paramètres de Vinted dont les identifiants numériques ne sont pas relevés (voir `buildSearchUrl`). */
+const UNMAPPED_SEARCH_PARAMS: Record<string, string> = {
+  "brand_ids[]": "marques (identifiants Vinted)",
+  "size_ids[]": "tailles (identifiants Vinted)",
+  "status_ids[]": "états (identifiants Vinted)",
+  "catalog[]": "catégories (identifiants Vinted)",
+  "color_ids[]": "couleurs",
+  "material_ids[]": "matières",
+  price_from: "prix minimum",
+};
+
+/**
+ * Relit l'adresse d'une page catalogue Vinted (`https://www.vinted.fr/catalog?search_text=…&price_to=…`) en
+ * critères Selio : `search_text` → mots-clés, `price_to` → prix maximum. Seuls les domaines Vinted de la
+ * liste fermée, en https, chemin `/catalog`, sont acceptés (sinon null). Les identifiants numériques de
+ * Vinted (marques, tailles, états, catégories) ne sont pas relevés : rien n'est inventé, ils sont listés
+ * dans `ignored`. Aucune requête n'est faite : l'adresse est seulement lue.
+ */
+export function parseSearchUrl(raw: string): ParsedSearchUrl | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password || !isVintedHost(host)) return null;
+  if (!/^\/catalog(\/|$)/.test(url.pathname)) return null;
+  const text = sanitizeUntrustedText(url.searchParams.get("search_text") ?? "", 200).replace(/\s+/g, " ").trim();
+  const keywords: string[] = [];
+  if (text) {
+    if (text.length <= 60) keywords.push(text);
+    else for (const w of text.split(" ")) if (w && keywords.length < 10) keywords.push(w.slice(0, 60));
+  }
+  const priceTo = Number((url.searchParams.get("price_to") ?? "").replace(",", "."));
+  const maxPriceCents = Number.isFinite(priceTo) && priceTo > 0 && priceTo <= 10_000_000 ? Math.round(priceTo * 100) : null;
+  const ignored: string[] = [];
+  for (const key of new Set(url.searchParams.keys())) {
+    const label = UNMAPPED_SEARCH_PARAMS[key];
+    if (label && url.searchParams.getAll(key).some((v) => v.trim() !== "")) ignored.push(label);
+  }
+  return { host, keywords, maxPriceCents, ignored };
+}
+
 const looseKey = (s: string) => norm(s).replace(/['’\s.-]+/g, "");
 
 /** Vrai si l'annonce respecte les critères qui ne passent pas dans l'adresse (marques, tailles, états, prix). */

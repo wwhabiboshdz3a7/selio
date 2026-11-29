@@ -9,6 +9,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": { "@selio/contracts": "workspace:*", "zod": "^3.25.76" },
+  "dependencies": { "@selio/contracts": "workspace:*", "fflate": "0.8.2", "zod": "^3.25.76" },
   "devDependencies": { "fast-check": "^4.10.2", "typescript": "^5.9.3", "vitest": "^3.2.7" }
 }

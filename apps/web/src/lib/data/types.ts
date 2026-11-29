@@ -22,6 +22,7 @@ import type { Photo, ReferralOverview } from "@selio/contracts";
 import type { AdminAccountDetail, AdminAccountRow, AdminAccountsQuery, AdminGrantInput, AdminGrowth, AdminQualificationInput, OperatorRole } from "@selio/contracts";
 import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PromoCheckResult, PublicOffer } from "@selio/contracts";
 import type { MigrationApplyInput, MigrationConvertInput, MigrationFileInput, MigrationMapping, RuleKind, VintedLimits, VintedLimitsMeasurementInput } from "@selio/contracts";
+import type { FiltersBulkInput, FiltersBulkResult, FiltersExportFormat, FiltersExportScope, FiltersImportInput, FiltersImportPreview, FiltersImportResult, MigrationZipFileReport, MigrationZipInput } from "@selio/contracts";
 
 export type VariantLeaderboardRow = ReturnType<typeof variantLeaderboard>[number];
 
@@ -641,6 +642,16 @@ export interface MigrationConversion {
   simulated: boolean;
 }
 
+/** Archive ZIP d'un autre outil, lue par le serveur (miroir de `ZipImportResult`). */
+export interface MigrationZipView {
+  files: MigrationZipFileReport[];
+  /** Réglages trouvés : correspondance « ancien → nouveau » à valider (null : aucun réglage). */
+  settings: MigrationConversion | null;
+  /** Filtres trouvés : aperçu et charge utile à confirmer par l'import des filtres. */
+  filters: { preview: FiltersImportPreview; payload: string } | null;
+  warnings: string[];
+}
+
 /** Application des seuls champs cochés. */
 export interface MigrationApplyView {
   organization: Organization;
@@ -1131,6 +1142,14 @@ export interface DataClient {
   convertMigration(input: MigrationConvertInput): Promise<MigrationConversion>;
   importMigrationFile(input: MigrationFileInput): Promise<MigrationConversion>;
   applyMigration(input: MigrationApplyInput): Promise<MigrationApplyView>;
+  /** Archive ZIP d'un autre outil : fichiers classés, réglages à valider, aperçu des filtres (rien n'est créé). */
+  importMigrationZip(input: MigrationZipInput): Promise<MigrationZipView>;
+  // Export / import des filtres (Selio Bot, Selio Track) et actions groupées
+  exportFilters(scope: FiltersExportScope, format: FiltersExportFormat): Promise<{ fileName: string; content: string; contentType: string }>;
+  previewFiltersImport(input: FiltersImportInput): Promise<FiltersImportPreview>;
+  importFilters(input: FiltersImportInput): Promise<FiltersImportResult>;
+  bulkSearches(input: FiltersBulkInput): Promise<FiltersBulkResult>;
+  bulkTrackFilters(input: FiltersBulkInput): Promise<FiltersBulkResult>;
   // Fonctions « que Bleam n'a pas » (§5.14)
   /** Lots intelligents : propositions (même acheteur, même marque et taille, articles anciens). */
   suggestBundles(): Promise<BundleSuggestionView[]>;
