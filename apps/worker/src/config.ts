@@ -224,6 +224,8 @@ export const workerEnvSchema = z
     CLOUD_ACTION_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(600_000).default(90_000),
     /** Cadence du planificateur du Cloud (UTC) : une action au plus par compte et par passage. */
     CRON_CLOUD: z.string().default("* * * * *"),
+    /** Synchronisation du stock multi-canal (D67) : retraits en attente, API Etsy, emails des retraits manuels. */
+    CRON_STOCK_SYNC: z.string().default("* * * * *"),
     /**
      * Selio Track (statistiques seulement). Passage toutes les 15 min : empreintes dues (une lecture par
      * empreinte quel que soit le nombre de clients qui la suivent), relues toutes les
@@ -361,6 +363,7 @@ export function maintenanceSchedules(env: WorkerEnv): MaintenanceSchedule[] {
     { name: "retention.cleanup", pattern: env.CRON_RETENTION },
     { name: "billing.renew", pattern: env.CRON_BILLING_RENEW },
     { name: "cloud.tick", pattern: env.CRON_CLOUD },
+    { name: "stock.sync", pattern: env.CRON_STOCK_SYNC },
     { name: "track.tick", pattern: env.CRON_TRACK },
     { name: "pricing.references", pattern: env.CRON_PRICING_REFERENCES },
     { name: "pricing.train", pattern: env.PRICING_TRAIN_CRON },

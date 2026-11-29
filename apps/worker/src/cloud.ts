@@ -44,6 +44,7 @@ export function toRunnerAction(action: CloudExecutorAction): RunnerAction | null
     return { kind: action.kind, conversationUrl: action.conversationUrl, text: action.text, id: action.id };
   }
   if (action.kind === "republish") return action.itemUrl ? { kind: "republish", itemUrl: action.itemUrl, id: action.id } : null;
+  if (action.kind === "hide_listing") return action.itemUrl ? { kind: "hide_listing", itemUrl: action.itemUrl, id: action.id } : null;
   // Lecture de la messagerie : aucune saisie, aucun clic (le navigateur ne fait qu'ouvrir des pages).
   if (action.kind === "sync_inbox") return action.inboxUrl ? { kind: "sync_inbox", inboxUrl: action.inboxUrl, id: action.id, ...(action.maxConversations ? { maxConversations: action.maxConversations } : {}) } : null;
   return null;

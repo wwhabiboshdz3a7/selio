@@ -9,6 +9,7 @@ export * from "./orders";
 export * from "./automation";
 export * from "./radar";
 export * from "./connections";
+export * from "./channels";
 export * from "./ai";
 export * from "./api";
 export * from "./labels";

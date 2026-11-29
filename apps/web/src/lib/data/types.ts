@@ -8,6 +8,13 @@ import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ReplySuggestion } from "@selio/contracts";
 import type { BillingCycle, CheckoutResult, Invoice, InvoiceView, PaidPlan, SubsidiaryUsage, TrialDays, UsageCounter } from "@selio/contracts";
 import type { HelpAnswer } from "@selio/contracts";
+import type { ConnectionListingCount, InventoryItem as StockItem, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
+
+/** Résultat de « Vendu sur … » : article vendu et annonces passées « à retirer » ailleurs. */
+export interface MarkSoldOnResult {
+  item: StockItem;
+  sync: { event: { id: string } | null; removals: { cloud: number; api: number; manual: number }; doubleSale: boolean };
+}
 import type { BotSummary } from "@selio/contracts";
 import type { CloudAccount, CloudAction, CloudActionKind, CloudActionLevel, CloudActionStatus, CloudAvailability, CloudConsentView, CloudLoginTicket } from "@selio/contracts";
 import type { AutoBuySettings, PushSubscriptionInput, PushSubscriptionView, RadarAlertPayload, RadarMetrics, RadarReadOutcome, RadarSettings, RadarSettingsUpdate, RadarSourceKind } from "@selio/contracts";
@@ -1035,6 +1042,26 @@ export interface DataClient {
   syncConnection(id: string): Promise<{ conversations: number; items: number; orders: number; simulated: boolean }>;
   disconnectConnection(id: string): Promise<MarketplaceConnection>;
   deleteConnection(id: string): Promise<void>;
+  // Multi-canal et synchronisation du stock (D67)
+  /** Annonces de l'article sur chaque plateforme. */
+  listItemListings(itemId: string): Promise<ItemListing[]>;
+  /** Lie une annonce existante (jamais une publication automatique). */
+  addItemListing(itemId: string, input: ItemListingCreate): Promise<ItemListing>;
+  /** « C'est fait » (retirée), remise en ligne à la main (jamais si l'article est vendu), lien ou référence. */
+  updateItemListing(id: string, input: ItemListingUpdate): Promise<ItemListing>;
+  deleteItemListing(id: string): Promise<void>;
+  /** « Vendu sur … » : l'article est vendu, ses autres annonces passent « à retirer ». */
+  markSoldOn(itemId: string, input: MarkSoldOnInput): Promise<MarkSoldOnResult>;
+  /** « En vente sur : Vinted, Etsy » pour une page du stock. */
+  getItemChannels(itemIds: string[]): Promise<ItemChannelsMap>;
+  /** Annonces liées par compte (écran Comptes). */
+  getListingCounts(): Promise<ConnectionListingCount[]>;
+  /** Annonces à retirer et dernières synchronisations. */
+  getStockSync(): Promise<StockSyncOverview>;
+  /** Réexamine tout de suite les retraits en attente (sinon fait chaque minute par le serveur). */
+  dispatchStockSync(): Promise<{ examined: number; queuedCloud: number; apiDone: number; apiFailed: number; manual: number }>;
+  /** Relier une boutique Etsy (API officielle) : adresse d'autorisation d'Etsy. */
+  etsyAuthorize(connectionId: string): Promise<{ url: string }>;
   // Jetons d'extension
   listExtensionTokens(): Promise<ExtensionToken[]>;
   createExtensionToken(input: { label: string }): Promise<{ token: ExtensionToken; secret: string }>;

@@ -9,9 +9,10 @@ import { BrowserSlotTimeoutError, BrowserSlots } from "./slots";
 import { ACTION_LEVELS, PAUSE_CODES, actionLevel, cloudActionSchema, isPauseCode } from "./types";
 
 describe("types", () => {
-  it("répondre et relancer sont légères, republier est lourde", () => {
-    expect(ACTION_LEVELS).toEqual({ reply: "light", follow_up: "light", republish: "heavy", sync_inbox: "light" });
+  it("répondre et relancer sont légères, republier et masquer une annonce sont lourdes", () => {
+    expect(ACTION_LEVELS).toEqual({ reply: "light", follow_up: "light", republish: "heavy", sync_inbox: "light", hide_listing: "heavy" });
     expect(actionLevel("republish")).toBe("heavy");
+    expect(actionLevel("hide_listing")).toBe("heavy");
   });
 
   it("CAPTCHA, avertissement, blocage et trop de requêtes mettent en pause — jamais de nouvelle tentative", () => {

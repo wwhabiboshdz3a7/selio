@@ -13,7 +13,7 @@ import { z } from "zod";
  */
 
 /** Sortes d'actions que le Cloud sait exécuter. */
-export const CLOUD_ACTION_KINDS = ["reply", "follow_up", "republish", "sync_inbox"] as const;
+export const CLOUD_ACTION_KINDS = ["reply", "follow_up", "republish", "sync_inbox", "hide_listing"] as const;
 export type CloudActionKind = (typeof CLOUD_ACTION_KINDS)[number];
 
 /**
@@ -30,6 +30,8 @@ export const ACTION_LEVELS: Readonly<Record<CloudActionKind, CloudActionLevel>> 
   republish: "heavy",
   /** Lecture seule de la messagerie : aucun clic, aucune saisie. */
   sync_inbox: "light",
+  /** Masquer une annonce vendue sur une autre plateforme (synchronisation du stock) : action lourde. */
+  hide_listing: "heavy",
 });
 
 export function actionLevel(kind: CloudActionKind): CloudActionLevel {
@@ -41,6 +43,7 @@ export type CloudAction =
   | { kind: "reply"; conversationUrl: string; text: string; id?: string }
   | { kind: "follow_up"; conversationUrl: string; text: string; id?: string }
   | { kind: "republish"; itemUrl: string; id?: string }
+  | { kind: "hide_listing"; itemUrl: string; id?: string }
   /** Lecture de la messagerie (`https://<domaine Vinted>/inbox`) : au plus `maxConversations` conversations ouvertes. */
   | { kind: "sync_inbox"; inboxUrl: string; maxConversations?: number; id?: string };
 
@@ -52,6 +55,7 @@ export const cloudActionSchema: z.ZodType<CloudAction> = z.discriminatedUnion("k
   z.object({ kind: z.literal("reply"), conversationUrl: httpUrl, text: messageText, id: z.string().max(64).optional() }),
   z.object({ kind: z.literal("follow_up"), conversationUrl: httpUrl, text: messageText, id: z.string().max(64).optional() }),
   z.object({ kind: z.literal("republish"), itemUrl: httpUrl, id: z.string().max(64).optional() }),
+  z.object({ kind: z.literal("hide_listing"), itemUrl: httpUrl, id: z.string().max(64).optional() }),
   z.object({ kind: z.literal("sync_inbox"), inboxUrl: httpUrl, maxConversations: z.number().int().min(1).max(20).optional(), id: z.string().max(64).optional() }),
 ]);
 

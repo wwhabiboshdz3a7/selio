@@ -371,6 +371,8 @@ export const notificationSettings = z.object({
   newMessage: z.boolean().default(true),
   automationFailure: z.boolean().default(true),
   connectionExpired: z.boolean().default(true),
+  /** Vente sur une plateforme : annonces à retirer à la main sur les autres (synchronisation du stock, D67). */
+  stockSync: z.boolean().default(true),
 });
 
 /**

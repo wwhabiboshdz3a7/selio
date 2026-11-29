@@ -6,6 +6,7 @@ import {
   aiRequest, auditLog, cloudAccount as cloudAccountSchema, cloudAction as cloudActionSchema, cloudConsent as cloudConsentSchema, cloudLoginSession as cloudLoginSessionSchema, extensionAuto as extensionAutoSchema, type ExtensionAuto, extensionTransfer as extensionTransferSchema, type ExtensionTransfer, automationRule, conversation as conversationSchema, customer as customerSchema, extensionToken, inventoryEvent, inventoryItem, invoice as invoiceSchema, job as jobSchema, marketplaceConnection, membership as membershipSchema, message as messageSchema, opportunity as opportunitySchema, order as orderSchema, organization as organizationSchema, paymentOrder as paymentOrderSchema, purchaseRequest as purchaseSchema, radarSearch as radarSchema, radarRead as radarReadSchema, radarAlert as radarAlertSchema, pushSubscription as pushSubscriptionSchema, RADAR_BLOCK_OUTCOMES, shipment as shipmentSchema, subscription as subscriptionSchema, usageEvent, user as userSchema, quotasForPlan, isLegacyQuotas, resolveQuotas,
   type AiRequest, type AuditLog, type AutomationRule, type CloudAccount, type CloudAction, type CloudActionDetail, type CloudConsent, type CloudJournalQuery, type CloudLoginSession, type Conversation, type ConversationQuery, type Customer, type CustomerQuery, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryQuery, type Invoice, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderQuery, type Organization, type Page, type PaymentOrder, type PurchaseRequest, type RadarSearch, type RadarRead, type RadarReadOutcome, type RadarSourceKind, type RadarAlert, type RadarAlertKind, type RadarAlertPayload, type PushSubscription, type Shipment, type Subscription, type UsageEvent, type User,
 } from "@selio/contracts";
+import { itemListing as itemListingSchema, stockSyncEvent as stockSyncEventSchema, type ConnectionListingCount, type ItemListing, type ItemListingView, type StockSyncEvent } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { AccountStats } from "@selio/domain";
 import { objectToColumns } from "./mapping";
@@ -1161,9 +1162,12 @@ export const connections = {
   async delete(tx: Tx, id: string): Promise<void> {
     await tx.query("delete from marketplace_connections where org_id = $1 and id = $2", [tx.orgId, id]);
   },
-  /** Comptes pris en compte dans le quota du plan : le simulateur de démonstration n'en fait pas partie. */
+  /**
+   * Comptes pris en compte dans le quota du plan : ni le simulateur de démonstration, ni les canaux manuels
+   * (Leboncoin, Vestiaire Collective, eBay : simples étiquettes, aucune connexion, D67).
+   */
   async count(tx: Tx): Promise<number> {
-    return tx.count("select count(*) from marketplace_connections where org_id = $1 and provider <> 'demo'", [tx.orgId]);
+    return tx.count("select count(*) from marketplace_connections where org_id = $1 and provider not in ('demo', 'leboncoin', 'vestiaire', 'ebay')", [tx.orgId]);
   },
   /** Chiffres utiles par compte : annonces en ligne, ventes depuis `since`, achats, conversations ouvertes. */
   async stats(tx: Tx, since: string): Promise<AccountStats[]> {
@@ -3327,5 +3331,90 @@ export const preferences = {
   async merge(tx: Tx, userId: string, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
     const r = await tx.one<{ preferences: Record<string, unknown> }>("update users set preferences = preferences || $2::jsonb, updated_at = now() where id = $1 returning preferences", [userId, JSON.stringify(patch)], "Utilisateur");
     return r.preferences;
+  },
+};
+
+// ---------------------------------------------------------------- multi-canal : annonces liées et synchronisation du stock (D67)
+
+export const itemListings = {
+  async forItem(tx: Tx, itemId: string): Promise<ItemListing[]> {
+    return (await tx.query("select * from item_listings where org_id = $1 and item_id = $2 order by created_at, id", [tx.orgId, itemId])).map((r) => parse(itemListingSchema, r));
+  },
+  /** Annonces de plusieurs articles (liste du stock : « En vente sur … »). */
+  async forItems(tx: Tx, itemIds: string[]): Promise<ItemListing[]> {
+    if (itemIds.length === 0) return [];
+    return (await tx.query("select * from item_listings where org_id = $1 and item_id = any($2::text[]) order by created_at, id", [tx.orgId, itemIds])).map((r) => parse(itemListingSchema, r));
+  },
+  async byId(tx: Tx, id: string): Promise<ItemListing> {
+    return parse(itemListingSchema, await tx.one("select * from item_listings where org_id = $1 and id = $2", [tx.orgId, id], "Annonce"));
+  },
+  /** Verrou de ligne : deux ventes simultanées du même article ne se croisent pas. */
+  async lockForItem(tx: Tx, itemId: string): Promise<ItemListing[]> {
+    return (await tx.query("select * from item_listings where org_id = $1 and item_id = $2 order by created_at, id for update", [tx.orgId, itemId])).map((r) => parse(itemListingSchema, r));
+  },
+  async create(tx: Tx, input: Pick<ItemListing, "itemId" | "connectionId" | "channel" | "externalRef" | "url"> & Partial<Pick<ItemListing, "status" | "soldAt">>): Promise<ItemListing> {
+    return parse(itemListingSchema, await tx.insert("item_listings", { ...input, orgId: tx.orgId }));
+  },
+  async update(tx: Tx, id: string, patch: Partial<Omit<ItemListing, "id" | "orgId" | "itemId" | "createdAt" | "updatedAt">>): Promise<ItemListing> {
+    return parse(itemListingSchema, await tx.update("item_listings", id, patch, "Annonce"));
+  },
+  async delete(tx: Tx, id: string): Promise<void> {
+    await tx.query("delete from item_listings where org_id = $1 and id = $2", [tx.orgId, id]);
+  },
+  /** Annonces « à retirer », avec le titre de l'article et le nom du compte (tableau de la synchronisation). */
+  async pending(tx: Tx, limit = 200): Promise<ItemListingView[]> {
+    const rows = await tx.query<Record<string, unknown> & { itemTitle: string; connectionLabel: string | null }>(
+      `select l.*, i.title as item_title, c.label as connection_label from item_listings l
+       join inventory_items i on i.id = l.item_id and i.org_id = l.org_id
+       left join marketplace_connections c on c.id = l.connection_id and c.org_id = l.org_id
+       where l.org_id = $1 and l.status = 'pending_removal' order by l.removal_requested_at desc nulls last, l.id limit $2`,
+      [tx.orgId, Math.min(500, Math.max(1, limit))],
+    );
+    return rows.map(({ itemTitle, connectionLabel, ...r }) => ({ ...parse(itemListingSchema, r), itemTitle, connectionLabel }));
+  },
+  /** Annonces que le worker doit réexaminer (attente d'une condition, appel d'API à faire). */
+  async toDispatch(tx: Tx, limit = 100): Promise<ItemListing[]> {
+    return (await tx.query("select * from item_listings where org_id = $1 and status = 'pending_removal' and (removal_state = 'waiting' or (removal_state = 'queued' and removal_mode = 'api')) order by removal_requested_at nulls first, id limit $2", [tx.orgId, limit])).map((r) => parse(itemListingSchema, r));
+  },
+  async byJob(tx: Tx, jobId: string): Promise<ItemListing | null> {
+    const r = await tx.maybeOne("select * from item_listings where org_id = $1 and removal_job_id = $2", [tx.orgId, jobId]);
+    return r ? parse(itemListingSchema, r) : null;
+  },
+  /** Nombre d'annonces liées par compte (écran Comptes). */
+  async countsByConnection(tx: Tx): Promise<ConnectionListingCount[]> {
+    const rows = await tx.query<{ connectionId: string; active: string | number; pendingRemoval: string | number; total: string | number }>(
+      `select connection_id, count(*) filter (where status = 'active') as active, count(*) filter (where status = 'pending_removal') as pending_removal, count(*) as total
+       from item_listings where org_id = $1 and connection_id is not null group by connection_id`,
+      [tx.orgId],
+    );
+    return rows.map((r) => ({ connectionId: r.connectionId, active: Number(r.active), pendingRemoval: Number(r.pendingRemoval), total: Number(r.total) }));
+  },
+};
+
+export const stockSyncEvents = {
+  /** Ajoute l'événement s'il n'existe pas déjà (même dedupe_key) ; rend null s'il existait (vente déjà synchronisée). */
+  async addOnce(tx: Tx, input: Omit<StockSyncEvent, "id" | "orgId" | "createdAt">): Promise<StockSyncEvent | null> {
+    const r = await tx.maybeOne(
+      "insert into stock_sync_events (org_id, item_id, source, sold_channel, sold_listing_id, removals, dedupe_key) values ($1, $2, $3, $4, $5, $6::jsonb, $7) on conflict (org_id, dedupe_key) do nothing returning *",
+      [tx.orgId, input.itemId, input.source, input.soldChannel, input.soldListingId, JSON.stringify(input.removals), input.dedupeKey],
+    );
+    return r ? parse(stockSyncEventSchema, r) : null;
+  },
+  /** Ventes synchronisées dont le vendeur n'a pas encore été prévenu (email des annonces à retirer à la main). */
+  async unnotified(tx: Tx, limit = 50): Promise<StockSyncEvent[]> {
+    return (await tx.query("select * from stock_sync_events where org_id = $1 and notified_at is null order by created_at limit $2", [tx.orgId, limit])).map((r) => parse(stockSyncEventSchema, r));
+  },
+  async markNotified(tx: Tx, ids: string[], at: string): Promise<void> {
+    if (ids.length) await tx.query("update stock_sync_events set notified_at = $3 where org_id = $1 and id = any($2::text[]) and notified_at is null", [tx.orgId, ids, at]);
+  },
+  async setRemovals(tx: Tx, id: string, removals: StockSyncEvent["removals"]): Promise<void> {
+    await tx.query("update stock_sync_events set removals = $3::jsonb where org_id = $1 and id = $2", [tx.orgId, id, JSON.stringify(removals)]);
+  },
+  async recent(tx: Tx, limit = 20): Promise<(StockSyncEvent & { itemTitle: string })[]> {
+    const rows = await tx.query<Record<string, unknown> & { itemTitle: string }>(
+      "select e.*, i.title as item_title from stock_sync_events e join inventory_items i on i.id = e.item_id and i.org_id = e.org_id where e.org_id = $1 order by e.created_at desc, e.id desc limit $2",
+      [tx.orgId, Math.min(100, Math.max(1, limit))],
+    );
+    return rows.map(({ itemTitle, ...r }) => ({ ...parse(stockSyncEventSchema, r), itemTitle }));
   },
 };

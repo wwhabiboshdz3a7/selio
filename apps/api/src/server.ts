@@ -27,6 +27,8 @@ import analyticsRoutes from "./routes/analytics";
 import automationRoutes from "./routes/automations";
 import radarRoutes from "./routes/radar";
 import connectionRoutes from "./routes/connections";
+import stockSyncRoutes from "./routes/stock-sync";
+import { EtsyClient, etsyConfigFromEnv } from "@selio/connectors";
 import aiRoutes from "./routes/ai";
 import billingRoutes from "./routes/billing";
 import miscRoutes from "./routes/misc";
@@ -68,6 +70,12 @@ export interface BuiltServer {
   cloudRelay: CloudRelay | null;
 }
 
+/** Client Etsy (API officielle) si l'application Etsy est configurée, sinon null : aucun appel. */
+function etsyApiFromEnv(env: Record<string, string | undefined>): EtsyClient | null {
+  const cfg = etsyConfigFromEnv(env);
+  return cfg ? new EtsyClient(cfg) : null;
+}
+
 export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, logger?: EmailLogger): Services {
   const db = overrides.db ?? new Db(createPool(env.DATABASE_URL));
   const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK });
@@ -98,6 +106,9 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     // Studio : dépassement des photos portées fermé par défaut, 0,25 € la photo (proposition), file de nuit 22 h – 6 h.
     // Opérateurs Selio (Selio Admin) : rôles « tech » et « business », relus à chaque requête.
     operators: overrides.operators ?? operatorsConfig(env),
+    // Multi-canal (D67) : API officielle Etsy seulement avec ETSY_API_KEY (clé de l'application, côté serveur) ;
+    // sans elle, aucun appel à Etsy et les retraits Etsy restent des tâches manuelles. Les tests injectent un faux.
+    channels: overrides.channels ?? { etsy: etsyApiFromEnv(process.env) },
     config: overrides.config ?? { ...cloudServicesConfig(env), ...radarServicesConfig(env), ...trackServicesConfig(env), ...studioServicesConfig(env), ...referralServicesConfig(env) },
     // Modèle de prix : chargé depuis `price_models` (jamais entraîné ici) ; les tests injectent le leur.
     pricing: overrides.pricing ?? createApiPricingServices(now),
@@ -180,6 +191,7 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   // Reprise d'un achat après la validation 3-D Secure : le navigateur tenu ouvert vit dans le worker (file « selio-radar »).
   await app.register(radarRoutes, { radarQueue: queues.queues.get(RADAR_QUEUE) ?? null });
   await app.register(connectionRoutes);
+  await app.register(stockSyncRoutes);
   await app.register(aiRoutes, { healthToken: env.AI_HEALTH_TOKEN });
   await app.register(billingRoutes);
   await app.register(miscRoutes, { queues: queues.stats, redisPing: queues.ping, version: API_VERSION });

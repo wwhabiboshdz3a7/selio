@@ -5,6 +5,8 @@ import { ITEM_STATUS_LABELS, type InventoryItem, type ItemStatus, type MarginRul
 import { ITEM_TRANSITIONS, daysInStock, daysOnline, parseEuroInput, projectedMargin } from "@selio/domain";
 import { Checkbox, IconButton, Money, Td, Tr, cn, formatCents, formatPercent } from "@selio/ui";
 import { ItemThumb } from "./common";
+import { ChannelChips } from "./channels";
+import type { ListingStatus, SalesChannel } from "@selio/contracts";
 import { Finance } from "./finance";
 
 /**
@@ -83,9 +85,11 @@ interface LineProps {
   onSelect: (v: boolean) => void;
   onStatus: (s: ItemStatus) => void;
   onPrice: (cents: number | null) => void;
+  /** Plateformes de l'article (« En vente sur : Vinted, Etsy »), synchronisation du stock (D67). */
+  channels?: { channel: SalesChannel; status: ListingStatus }[];
 }
 
-export function ItemCard({ item, rules, selected, canWrite, busy, onSelect, onStatus, onPrice }: LineProps) {
+export function ItemCard({ item, rules, selected, canWrite, busy, onSelect, onStatus, onPrice, channels }: LineProps) {
   const m = projectedMargin(item, rules);
   const now = new Date();
   const online = daysOnline(item, now);
@@ -98,6 +102,7 @@ export function ItemCard({ item, rules, selected, canWrite, busy, onSelect, onSt
       {canWrite ? <span className={cn("absolute top-2 left-2 rounded-md bg-surface/90 p-1 transition-opacity", selected ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100")}><Checkbox aria-label={`Sélectionner ${item.title}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} /></span> : null}
       <div className="flex flex-1 flex-col gap-1 p-3">
         <Link to={`/app/items/${item.id}`} className="tap-target line-clamp-2 text-sm leading-snug font-medium text-text hover:text-accent">{item.title}</Link>
+        <ChannelChips entries={channels} />
         <p className="truncate text-xs text-text-muted">{[item.brand, item.size, item.sku].filter(Boolean).join(" · ") || "—"}</p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-2">
           <QuickPrice item={item} canWrite={canWrite} onSave={onPrice} busy={busy} className="text-base" />
@@ -113,7 +118,7 @@ export function ItemCard({ item, rules, selected, canWrite, busy, onSelect, onSt
 }
 
 /** Ligne du tableau (ordinateur). */
-export function ItemRow({ item, rules, selected, canWrite, busy, onSelect, onStatus, onPrice, onOpen }: LineProps & { onOpen: () => void }) {
+export function ItemRow({ item, rules, selected, canWrite, busy, onSelect, onStatus, onPrice, onOpen, channels }: LineProps & { onOpen: () => void }) {
   const m = projectedMargin(item, rules);
   return (
     <Tr interactive selected={selected} tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(); }}>
@@ -124,6 +129,7 @@ export function ItemRow({ item, rules, selected, canWrite, busy, onSelect, onSta
           <span className="min-w-0">
             <span className="block max-w-[28ch] truncate font-medium text-text">{item.title}</span>
             <span className="block truncate text-xs text-text-muted">{[item.brand, item.size, item.sku].filter(Boolean).join(" · ")}</span>
+            <ChannelChips entries={channels} />
           </span>
         </span>
       </Td>
@@ -137,7 +143,7 @@ export function ItemRow({ item, rules, selected, canWrite, busy, onSelect, onSta
 }
 
 /** Ligne compacte (téléphone) : vignette, titre, prix et statut modifiables, sélection. */
-export function ItemMobileRow({ item, selected, canWrite, busy, onSelect, onStatus, onPrice }: Omit<LineProps, "rules">) {
+export function ItemMobileRow({ item, selected, canWrite, busy, onSelect, onStatus, onPrice, channels }: Omit<LineProps, "rules">) {
   return (
     <li className={cn("flex items-start gap-3 px-3 py-3", selected && "bg-accent-soft/40")}>
       {canWrite ? <span className="pt-3"><Checkbox aria-label={`Sélectionner ${item.title}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} /></span> : null}
@@ -145,6 +151,7 @@ export function ItemMobileRow({ item, selected, canWrite, busy, onSelect, onStat
       <div className="min-w-0 flex-1">
         <Link to={`/app/items/${item.id}`} className="line-clamp-2 text-sm leading-snug font-medium text-text">{item.title}</Link>
         <p className="truncate text-xs text-text-muted">{[item.brand, item.size].filter(Boolean).join(" · ") || "—"}</p>
+        <ChannelChips entries={channels} />
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <QuickPrice item={item} canWrite={canWrite} onSave={onPrice} busy={busy} className="text-sm" />
           <QuickStatus item={item} canWrite={canWrite} onChange={onStatus} busy={busy} />

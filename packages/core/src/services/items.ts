@@ -5,6 +5,7 @@ import { ITEM_TRANSITIONS, applyVariant, dataUrlHead, photoContentProblem, canCh
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, nowIso, requireAction, seesFinances, validationError, withOrg, type OrgContext } from "../context";
 import type { Tx } from "@selio/db";
+import { syncAfterSaleTx, type SaleHint, type SyncResult } from "./stock-sync";
 
 export function listItems(ctx: OrgContext, raw: unknown): Promise<Page<InventoryItem>> {
   const q = inventoryQuery.safeParse(raw ?? {});
@@ -54,7 +55,16 @@ export function createItem(ctx: OrgContext, raw: unknown): Promise<InventoryItem
   return withOrg(ctx, (tx) => createItemTx(ctx, tx, raw));
 }
 
-export async function updateItemTx(ctx: OrgContext, tx: Tx, id: string, raw: unknown): Promise<InventoryItem> {
+/**
+ * Options d'une modification : `sale` précise où l'article a été vendu (commande, extension, « Vendu sur … ») ;
+ * `onSync` reçoit le résultat de la synchronisation du stock déclenchée par le passage à « vendu ».
+ */
+export interface UpdateItemOptions {
+  sale?: SaleHint;
+  onSync?: (r: SyncResult) => void;
+}
+
+export async function updateItemTx(ctx: OrgContext, tx: Tx, id: string, raw: unknown, opts: UpdateItemOptions = {}): Promise<InventoryItem> {
   const parsed = inventoryItemUpdate.safeParse(raw);
   if (!parsed.success) throw invalidItem("Modification invalide", parsed.error);
   const { expectedUpdatedAt, ...fields } = parsed.data;
@@ -80,6 +90,11 @@ export async function updateItemTx(ctx: OrgContext, tx: Tx, id: string, raw: unk
   if (Object.keys(changes).length > 0) {
     await repos.itemEvents.add(tx, { itemId: id, actorUserId: ctx.userId, kind: changes.status ? "status_changed" : changes.listedPriceCents || changes.floorPriceCents ? "price_changed" : "updated", changes, note: null });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "item.updated", targetType: "inventory_item", targetId: id, meta: { fields: Object.keys(changes) }, ip: ctx.ip });
+  }
+  // Vendu (sur n'importe quelle plateforme) : les autres annonces de l'article passent « à retirer » (D67).
+  if (after.status === "sold" && before.status !== "sold") {
+    const r = await syncAfterSaleTx(ctx, tx, after, opts.sale ?? { source: "item_status", connectionId: after.connectionId });
+    opts.onSync?.(r);
   }
   return after;
 }

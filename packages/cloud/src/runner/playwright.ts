@@ -56,6 +56,8 @@ import {
   COMPOSER_SELECTORS,
   REPUBLISH_BUTTON_NAME,
   REPUBLISH_BUTTON_SELECTORS,
+  HIDE_BUTTON_NAME,
+  HIDE_BUTTON_SELECTORS,
   SEND_BUTTON_IN_FORM,
   SEND_BUTTON_NAME,
   VINTED_BASE_URL,
@@ -430,7 +432,7 @@ export class PlaywrightRunner implements BrowserRunner, PageFetcher, PageOpener 
    * ou d'un article (republication), selon `detectPage` de l'adaptateur.
    */
   resolveTarget(action: CloudAction): URL | null {
-    const raw = action.kind === "republish" ? action.itemUrl : action.kind === "sync_inbox" ? action.inboxUrl : action.conversationUrl;
+    const raw = action.kind === "republish" || action.kind === "hide_listing" ? action.itemUrl : action.kind === "sync_inbox" ? action.inboxUrl : action.conversationUrl;
     let u: URL;
     try {
       u = new URL(raw, this.baseUrl);
@@ -444,7 +446,7 @@ export class PlaywrightRunner implements BrowserRunner, PageFetcher, PageOpener 
     // Lecture de la messagerie : la page de la liste des conversations seulement, sans paramètre.
     if (action.kind === "sync_inbox") return /^\/inbox\/?$/.test(u.pathname) && u.search === "" && u.hash === "" ? u : null;
     const kind = detectPage(`https://www.vinted.fr${u.pathname}`);
-    if (action.kind === "republish" ? kind !== "item" : kind !== "conversation") return null;
+    if (action.kind === "republish" || action.kind === "hide_listing" ? kind !== "item" : kind !== "conversation") return null;
     return u;
   }
 
@@ -484,6 +486,8 @@ export class PlaywrightRunner implements BrowserRunner, PageFetcher, PageOpener 
       const result =
         action.kind === "republish"
           ? await this.republish(page, target, step)
+          : action.kind === "hide_listing"
+            ? await this.hideListing(page, target, step)
           : action.kind === "sync_inbox"
             ? await this.syncInbox(page, target, action.maxConversations ?? INBOX_MAX_CONVERSATIONS_DEFAULT, lease)
             : await this.sendMessage(page, target, action.text, step);
@@ -738,6 +742,24 @@ export class PlaywrightRunner implements BrowserRunner, PageFetcher, PageOpener 
     const block = await this.checkPage(page, "unknown");
     if (block) return block;
     return { ok: true, detail: "Republication demandée — résultat non vérifié." };
+  }
+
+  /**
+   * Masquer une annonce vendue sur une autre plateforme — IMPLÉMENTATION NON VÉRIFIÉE (aucune page réelle
+   * étudiée), action lourde fermée par défaut. S'arrête sur `selector_missing` si le bouton n'est pas reconnu :
+   * l'annonce reste alors « à retirer » chez le vendeur, jamais présentée comme retirée.
+   */
+  private async hideListing(page: Page, target: URL, step: Step): Promise<Failure | Success> {
+    const blocked = await this.open(page, target);
+    if (blocked) return blocked;
+    const button = (await this.firstVisible(page, HIDE_BUTTON_SELECTORS, Math.min(5_000, this.stepTimeoutMs))) ?? (await this.byName(page, HIDE_BUTTON_NAME));
+    if (!button) return failure("selector_missing", "Bouton « Masquer » introuvable (implémentation non vérifiée).");
+    step.clicked = true;
+    await button.click();
+    await page.waitForLoadState("domcontentloaded");
+    const block = await this.checkPage(page, "unknown");
+    if (block) return block;
+    return { ok: true, detail: "Masquage demandé — résultat non vérifié." };
   }
 
   private async byName(page: Page, name: RegExp): Promise<Locator | null> {

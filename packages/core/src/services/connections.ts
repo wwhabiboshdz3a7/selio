@@ -16,7 +16,8 @@ export const listConnections = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.c
  * (extension) est « prêt » en attendant l'extension.
  */
 function initialStatus(provider: MarketplaceConnection["provider"]): MarketplaceConnection["status"] {
-  return provider === "demo" ? "connected" : provider === "vinted_pro" ? "not_configured" : "ready";
+  // Etsy : « non configuré » tant que la boutique n'est pas reliée (OAuth) ; canaux manuels : « prêt » (simple étiquette).
+  return provider === "demo" ? "connected" : provider === "vinted_pro" || provider === "etsy" ? "not_configured" : "ready";
 }
 
 export function createConnection(ctx: OrgContext, raw: unknown): Promise<MarketplaceConnection> {
@@ -25,7 +26,10 @@ export function createConnection(ctx: OrgContext, raw: unknown): Promise<Marketp
   if (!parsed.success) throw new AppError("validation", "Connexion invalide", 400, parsed.error.flatten());
   return withOrg(ctx, async (tx) => {
     const quotas = (await repos.subscriptions.get(tx))?.quotas ?? PLAN_QUOTAS.free;
-    if (parsed.data.provider !== "demo" && (await repos.connections.count(tx)) >= quotas.connections) throw new AppError("quota_exceeded", `Quota de comptes connectés atteint (${quotas.connections}).`, 402);
+    // Autres plateformes que Vinted (D67) : comptes « Vente » seulement (achat et automatisations restent sur Vinted).
+    if (!["vinted", "demo", "vinted_pro"].includes(parsed.data.provider) && parsed.data.usage && parsed.data.usage !== "sale") throw new AppError("validation", "Les comptes d'une autre plateforme que Vinted sont des comptes de vente.", 400);
+    if (parsed.data.secret && parsed.data.provider === "etsy") throw new AppError("validation", "Une boutique Etsy se relie par « Relier à Etsy » (OAuth), jamais en collant un secret.", 400);
+    if (!["demo", "leboncoin", "vestiaire", "ebay"].includes(parsed.data.provider) && (await repos.connections.count(tx)) >= quotas.connections) throw new AppError("quota_exceeded", `Quota de comptes connectés atteint (${quotas.connections}).`, 402);
     // Hors quota, le simulateur reste unique par organisation.
     if (parsed.data.provider === "demo" && (await repos.connections.list(tx)).some((c) => c.provider === "demo")) throw new AppError("conflict", "Le simulateur de démonstration est déjà ajouté.", 409);
     const desc = getConnector(parsed.data.provider).describe();
@@ -47,6 +51,7 @@ export function updateConnection(ctx: OrgContext, id: string, raw: unknown): Pro
   return withOrg(ctx, async (tx) => {
     const before = await repos.connections.byId(tx, id);
     const { label, usage, displayHandle } = parsed.data;
+    if (usage !== undefined && usage !== "sale" && !["vinted", "demo", "vinted_pro"].includes(before.provider)) throw new AppError("validation", "Les comptes d'une autre plateforme que Vinted sont des comptes de vente.", 400);
     const c = await repos.connections.update(tx, id, {
       ...(label !== undefined ? { label } : {}),
       ...(usage !== undefined ? { usage } : {}),
