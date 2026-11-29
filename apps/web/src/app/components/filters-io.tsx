@@ -38,7 +38,6 @@ export function useFilterList<T extends { id: string }>(items: readonly T[], opt
     const s = opts.sorts.find((x) => x.value === sort);
     const list = items.filter((t) => (!c || c.test(t)) && (!q || fold(opts.text(t)).includes(q)));
     return s ? [...list].sort(s.compare) : list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, query, chip, sort]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pageCount);

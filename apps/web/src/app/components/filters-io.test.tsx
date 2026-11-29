@@ -41,7 +41,7 @@ function mount(path: string, element: ReactNode) {
   render(<DataProvider forceMode="demo"><ToastProvider><RouterProvider router={router} /></ToastProvider></DataProvider>);
 }
 
-const upload = (input: HTMLElement, name: string, content: BlobPart, type: string) => fireEvent.change(input, { target: { files: [new File([content], name, { type })] } });
+const upload = (input: HTMLElement, name: string, content: string | Uint8Array, type: string) => fireEvent.change(input, { target: { files: [new File([typeof content === "string" ? content : (new Uint8Array(content).buffer as ArrayBuffer)], name, { type })] } });
 
 describe("Selio Bot › Recherches : 300 recherches et plus", () => {
   it("pagination par 50, recherche, puces, tout sélectionner puis mise en pause groupée, état vide clair", async () => {
