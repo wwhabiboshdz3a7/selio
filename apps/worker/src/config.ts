@@ -262,6 +262,10 @@ export const workerEnvSchema = z
      * interrompues (quota rendu).
      */
     CRON_STUDIO_WORN: z.string().default("*/10 * * * *"),
+    /** Gestion de stock intelligente : passage quotidien (décisions et planning des republications du jour). */
+    CRON_STOCK_AUTOPILOT: z.string().default("41 5 * * *"),
+    /** E-mails de suivi (bêta) : passage horaire (résumé à 20 h, alertes à 10 h, heure de l'organisation). */
+    CRON_FOLLOWUP_EMAILS: z.string().default("7 * * * *"),
     /**
      * Fournisseur des photos portées : AUCUN modèle ni service choisi (décision d'Ibrahim, partie 7). « noop »
      * (défaut) refuse chaque demande (« aucun fournisseur configuré : décision à prendre »), quota rendu ;
@@ -369,6 +373,8 @@ export function maintenanceSchedules(env: WorkerEnv): MaintenanceSchedule[] {
     { name: "pricing.train", pattern: env.PRICING_TRAIN_CRON },
     { name: "studio.worn", pattern: env.CRON_STUDIO_WORN },
     { name: "supervision.tick", pattern: env.CRON_SUPERVISION },
+    { name: "stock.autopilot", pattern: env.CRON_STOCK_AUTOPILOT },
+    { name: "emails.followup", pattern: env.CRON_FOLLOWUP_EMAILS },
   ];
 }
 

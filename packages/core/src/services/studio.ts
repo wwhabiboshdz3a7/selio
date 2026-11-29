@@ -6,6 +6,7 @@ import {
   type GarmentKind, type ItemCategory, type LabelFieldName, type LabelReadOutput, type ListingDraft, type ListingGenerationOutput, type MeasurementName, type MeasurementsOutput, type NamedMeasurementField, type Organization, type PhotoRole, type PhotoRoleSource, type PhotoSortOutput,
   type PriceEstimate, type SellerQuestion, type SizeReference, type SortedPhoto, type StudioFields, type StudioPrep, type StudioPrepArticle,
 } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { repos } from "@selio/db";
 import { AIError, providerCanSeeImages, type AIService } from "@selio/ai";
 import {
@@ -303,7 +304,7 @@ async function studioGate(ctx: OrgContext, org: Organization) {
     if ((await repos.usage.sumKindSince(tx, "studio.listing", monthStart)) >= studioQuota) throw new AppError("quota_exceeded", `Quota Studio du mois atteint (${studioQuota}).`, 402);
     // Quota IA mensuel (plan et réglage de l'organisation), commun à toutes les requêtes IA.
     const quota = Math.min(quotas.aiRequestsPerMonth, org.settings.ai.monthlyRequestQuota || Infinity);
-    if ((await repos.aiRequests.countSince(tx, monthStart)) >= quota) throw new AppError("quota_exceeded", `Quota IA mensuel atteint (${quota}).`, 402);
+    if ((await repos.aiRequests.countSince(tx, monthStart)) >= quota) throw new AppError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     return repos.aiRequests.create(tx, { kind: "listing_generation", provider: ctx.services.ai.provider.name, model: ctx.services.ai.provider.model, status: "running" });
   });
 }

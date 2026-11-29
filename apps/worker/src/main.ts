@@ -13,7 +13,7 @@ import { cloudDrainMs, cloudLoginConcurrency, cloudProfileMaxAgeMs, cloudRunnabl
 import { CLOUD_LOGIN_JOB, CLOUD_LOGIN_QUEUE, CloudTickRunner, RunnerCloudExecutor, cloudLoginTask, cloudTick, createRedisLoginBus } from "./cloud";
 import { WebPushSender, loadVapidConfig } from "./push";
 import { CloudOffRadarReader, CloudPurchaseAdapter, CloudRadarReader, PageRateLimiter, RADAR_QUEUE, RADAR_RESUME_JOB, SingleFlight, alertsTick, radarAutoTick, radarResumeTask, radarTick, type AlertsTickSummary, type RadarAutoTickSummary, type RadarTickSummary } from "./radar";
-import { automationTick, connectorSyncTick, processJobs, stockSyncTick, renewSubscriptions, retentionTick, supervisionTickTask, type SupervisionTaskSummary } from "./tasks";
+import { automationTick, connectorSyncTick, followUpEmailsTick, processJobs, renewSubscriptions, retentionTick, stockAutopilotTick, stockSyncTick, supervisionTickTask, type SupervisionTaskSummary } from "./tasks";
 import { createPricingServices } from "./pricing";
 import { CloudTrackReader, TRACK_TICK_BUDGET_MINUTES, pricingReferencesTick, pricingTrainTask, trackTick, type PricingTrainSummary, type TrackTickSummary } from "./track";
 import { studioWornTick } from "./studio";
@@ -215,6 +215,8 @@ async function main() {
       switch (job.name) {
         case "automation.tick": result = await automationTick(services, log); break;
         case "jobs.process": result = await processJobs(services, log); break;
+        case "stock.autopilot": result = await stockAutopilotTick(services, log); break;
+        case "emails.followup": result = await followUpEmailsTick(services, log); break;
         case "connector.sync": result = await connectorSyncTick(services, log); break;
         // Passages de Radar lancés sans retenir la file (un seul à la fois chacun ; ils journalisent leur bilan).
         case "radar.tick": result = radarTicks.trigger(); break;

@@ -7,6 +7,7 @@ import type {
 import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ActivityPage, ActivityQuery, ItemSummary, UserPreferences, UserPreferencesUpdate } from "@selio/contracts";
 import type { HelpAnswer } from "@selio/contracts";
+import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
 import type { AccountStats, NegotiationResult, PeriodPreset } from "@selio/domain";
 import { DataError, type AdminOverview, type AdminUsageReport, type AnalyticsData, type AnalyticsFilters, type AutoBuyRunResult, type AutomationState, type DressingData, type DressingQuery, type MarketData, type MarketQuery, type ConversationDetail, type CustomerTimeline, type DataClient, type OverviewData, type ServiceStatus, type Session, type SuggestionResult, type UsageSummary } from "../data/types";
 import type { AutoBuyStatus, OpportunityDetail, PushConfig, PushTestResult, RadarMetricsView, RadarRunResult, RadarSettingsResult, ResumeResult } from "../data/types";
@@ -366,6 +367,10 @@ export class ApiClient implements DataClient {
   cancelWornPhoto(id: string) { return this.del<{ cancelled: true; id: string }>(`/api/studio/worn/${encodeURIComponent(id)}`); }
   getDressing(query: DressingQuery) { return this.get<DressingData>("/api/dressing", query as Query); }
   republishItem(id: string, variantId: string) { return this.post<InventoryItem>(`/api/items/${id}/republish`, { variantId }); }
+  getStockAutopilot() { return this.get<StockAutopilotOverview>("/api/stock-autopilot"); }
+  updateStockAutopilot(input: StockAutopilotUpdate) { return this.patch<StockAutopilotOverview>("/api/stock-autopilot", input); }
+  stockJournal(query: StockEventQuery) { return this.get<Page<StockEvent>>("/api/stock-autopilot/events", query as Query); }
+  runStockAutopilot() { return this.post<StockRunSummary>("/api/stock-autopilot/run", {}); }
   getMarketInsights(query: MarketQuery) { return this.get<MarketData>("/api/market/insights", query as Query); }
   // Selio Track (/api/track/*) : statistiques seulement ; la photo d'une recherche n'est jamais conservée.
   trackFilters() { return this.get<TrackFilter[]>("/api/track/filters"); }

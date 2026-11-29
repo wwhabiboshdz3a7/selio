@@ -22,13 +22,22 @@ export default function Notifications() {
       <RadarPushSettings />
       <Card>
         <h2 className="text-md font-semibold">Notifications de l'application</h2>
-        <Alert tone="info" className="mt-3">Ces notifications s'affichent dans l'application (alertes de la vue d'ensemble). L'envoi d'email n'est pas encore configuré : aucun service tiers n'est branché.</Alert>
+        <Alert tone="info" className="mt-3">Ces notifications s'affichent dans l'application (alertes de la vue d'ensemble).</Alert>
         <div className="mt-4 flex max-w-xl flex-col gap-4">
           <Toggle label="Nouveau message acheteur" checked={n.newMessage} onChange={(v) => setN({ ...n, newMessage: v })} disabled={!editable} />
           <Toggle label="Échec d'une automatisation" checked={n.automationFailure} onChange={(v) => setN({ ...n, automationFailure: v })} disabled={!editable} />
           <Toggle label="Connexion expirée ou dégradée" checked={n.connectionExpired} onChange={(v) => setN({ ...n, connectionExpired: v })} disabled={!editable} />
           <Toggle label="Article vendu : annonces à retirer à la main sur les autres plateformes" checked={n.stockSync} onChange={(v) => setN({ ...n, stockSync: v })} disabled={!editable} />
-          <Toggle label="Résumé par email" description="Disponible lorsque le service d'email sera configuré." checked={n.emailDigest} onChange={(v) => setN({ ...n, emailDigest: v })} disabled />
+          {editable ? <div><Button onClick={() => save.mutate()} loading={save.isPending}>Enregistrer</Button></div> : null}
+        </div>
+      </Card>
+      <Card>
+        <h2 className="text-md font-semibold">E-mails de suivi <span className="text-sm font-normal text-text-muted">(bêta)</span></h2>
+        <p className="mt-1 text-sm text-text-muted">Envoyés aux titulaires de l'espace, activés par défaut. Chaque e-mail contient un lien vers cette page pour les couper.</p>
+        <div className="mt-4 flex max-w-xl flex-col gap-4">
+          <Toggle label="Résumé du jour" description="Vers 20 h, ce que Selio a fait pour vous (republications, prix ajustés, réponses automatiques, relances). Envoyé seulement s'il s'est passé quelque chose." checked={n.dailyDigestEmail} onChange={(v) => setN({ ...n, dailyDigestEmail: v })} disabled={!editable} />
+          <Toggle label="Réglage manquant" description="« Attention, vous n'avez pas réglé… » quand un réglage manque à la gestion de stock intelligente (une fois par sujet et par semaine au plus)." checked={n.settingsAlertEmail} onChange={(v) => setN({ ...n, settingsAlertEmail: v })} disabled={!editable} />
+          <Toggle label="Planning des republications" description="Un e-mail quand des republications sont prévues, un autre quand elles sont toutes faites." checked={n.republicationEmail} onChange={(v) => setN({ ...n, republicationEmail: v })} disabled={!editable} />
           {editable ? <div><Button onClick={() => save.mutate()} loading={save.isPending}>Enregistrer</Button></div> : null}
         </div>
       </Card>

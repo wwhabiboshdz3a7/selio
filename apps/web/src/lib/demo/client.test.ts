@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryDemoStorage, PRICING } from "@selio/demo-data";
 import { CARD_VERIFICATION_AMOUNT_CENTS } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { effectiveAiQuota, isGenerated, listingInsights } from "@selio/domain";
 import { addMonthsUtc } from "../billing";
 import { DemoClient } from "./client";
@@ -388,7 +389,7 @@ describe("utilisation du mois et vue administrateur (démonstration)", () => {
     await client.updateOrg({ settings: { ai: { ...session!.org.settings.ai, monthlyRequestQuota: Math.max(1, before.aiRequests) } } });
     const capped = await client.getUsage();
     expect(capped.counters.aiRequests).toMatchObject({ used: before.aiRequests, quota: Math.max(1, before.aiRequests), percent: 100, warning: true, exceeded: true });
-    await expect(client.suggestReply("conv-001")).rejects.toMatchObject({ code: "quota_exceeded", message: `Quota IA mensuel atteint (${capped.counters.aiRequests.quota}).` });
+    await expect(client.suggestReply("conv-001")).rejects.toMatchObject({ code: "quota_exceeded", message: AI_BUSY_MESSAGE });
     // 0 = limite du plan : le compteur revient au quota du plan.
     await client.updateOrg({ settings: { ai: { ...session!.org.settings.ai, monthlyRequestQuota: 0 } } });
     expect((await client.getUsage()).counters.aiRequests.quota).toBe(before.quotas.aiRequestsPerMonth);

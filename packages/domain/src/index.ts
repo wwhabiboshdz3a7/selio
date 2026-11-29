@@ -42,3 +42,4 @@ export * from "./image-type";
 export * from "./pacing";
 export * from "./favorites";
 export * from "./stock-sync";
+export * from "./stock-autopilot";

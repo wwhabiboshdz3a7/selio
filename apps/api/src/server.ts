@@ -25,6 +25,7 @@ import conversationRoutes from "./routes/conversations";
 import orderRoutes from "./routes/orders";
 import analyticsRoutes from "./routes/analytics";
 import automationRoutes from "./routes/automations";
+import stockRoutes from "./routes/stock";
 import radarRoutes from "./routes/radar";
 import connectionRoutes from "./routes/connections";
 import stockSyncRoutes from "./routes/stock-sync";
@@ -185,6 +186,7 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(orderRoutes);
   await app.register(analyticsRoutes);
   await app.register(automationRoutes);
+  await app.register(stockRoutes);
   // Négociation avancée (limites de Vinted, situations, lots) et migration depuis un autre outil (sans connexion à celui-ci).
   await app.register(negotiationRoutes);
   await app.register(migrationRoutes);

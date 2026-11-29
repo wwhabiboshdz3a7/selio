@@ -170,6 +170,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
   { title: "Vente", items: [
     { to: "/studio", label: "Générateur d'annonces", icon: <Sparkles />, hint: "Ouvre Selio Studio : photos → annonce rédigée par l'IA" },
     { to: "/app/dressing", label: "Dressing intelligent", icon: <Shirt />, badgeKey: "dressingDue", hint: "Notes, rendement, republications" },
+    { to: "/app/gestion-stock", label: "Gestion de stock intelligente", icon: <RefreshCw />, hint: "Republication, baisse et hausse de prix automatiques" },
     { to: "/app/items", label: "Articles et stock", icon: <Boxes /> },
     { to: "/app/messages", label: "Messagerie", icon: <MessageSquare />, badgeKey: "unread" },
     { to: "/app/orders", label: "Commandes", icon: <Package /> },

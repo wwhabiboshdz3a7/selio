@@ -33,3 +33,4 @@ export * from "./bot";
 export * from "./capabilities";
 export * from "./activity";
 export * from "./vinted-rules";
+export * from "./stock-autopilot";

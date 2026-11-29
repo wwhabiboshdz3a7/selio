@@ -1,5 +1,5 @@
 import { repos } from "@selio/db";
-import { applyVariant, buildDressing, comparablesFromSales, newId, recordRepublication, republicationPlan, type DressingFilters } from "@selio/domain";
+import { applyVariant, buildDressing, comparablesFromSales, newId, recordRepublication, republicationPlan, republishAfterDaysFor, type DressingFilters } from "@selio/domain";
 import type { InventoryItem } from "@selio/contracts";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { updateItemTx } from "./items";
@@ -24,7 +24,9 @@ export function getDressing(ctx: OrgContext, raw: Record<string, unknown>): Prom
     const org = await repos.orgs.byId(tx, ctx.orgId);
     const items = await repos.items.all(tx);
     const sales = comparablesFromSales(await repos.orders.all(tx), new Map(items.map((i) => [i.id, i])));
-    return buildDressing(items, sales, { now: ctx.services.now(), rules: org.settings.margin, republishAfterDays: org.settings.dressing.republishAfterDays }, query);
+    // « À republier » : délais de la gestion de stock intelligente (par type d'article quand ils sont réglés).
+    const base = org.settings.dressing.republishAfterDays;
+    return buildDressing(items, sales, { now: ctx.services.now(), rules: org.settings.margin, republishAfterDays: base, republishAfterDaysFor: (i) => republishAfterDaysFor(i, org.settings.stockAutopilot, base) }, query);
   });
 }
 

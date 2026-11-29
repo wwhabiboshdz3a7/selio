@@ -2,6 +2,7 @@ import { z } from "zod";
 import { currency, email, id, isoDate, nameText, nonNegCents, rate, role, slug } from "./common";
 import { RADAR_ALERT_MIN_SCORE_DEFAULT, RADAR_DEFAULT_MAX_PAGES_PER_MINUTE } from "./radar";
 import { FAVORITES_CADENCE_MINUTES_DEFAULT, FAVORITES_CADENCE_MINUTES_MAX, FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_VALIDITY_HOURS } from "./vinted-rules";
+import { stockAutopilotSettings } from "./stock-autopilot";
 
 /**
  * Rôles d'opérateur Selio (Selio Admin), tirés de la configuration du serveur à chaque requête :
@@ -373,6 +374,14 @@ export const notificationSettings = z.object({
   connectionExpired: z.boolean().default(true),
   /** Vente sur une plateforme : annonces à retirer à la main sur les autres (synchronisation du stock, D67). */
   stockSync: z.boolean().default(true),
+  /**
+   * E-mails de suivi (bêta), activés par défaut, désactivables ici : résumé du jour (envoyé seulement s'il
+   * s'est passé quelque chose), alertes de réglage manquant (une par sujet et par 7 jours au plus),
+   * planning des republications (prévues, puis toutes faites).
+   */
+  dailyDigestEmail: z.boolean().default(true),
+  settingsAlertEmail: z.boolean().default(true),
+  republicationEmail: z.boolean().default(true),
 });
 
 /**
@@ -433,6 +442,8 @@ export const orgSettings = z.object({
   autoBuy: autoBuySettings.default({}),
   radar: radarSettings.default({}),
   dressing: dressingSettings.default({}),
+  /** Gestion de stock intelligente (republication, baisse et hausse de prix), coupée par défaut. */
+  stockAutopilot: stockAutopilotSettings.default({}),
   automation: automationSettings.default({}),
   pricing: pricingSettings.default({}),
   thresholds: declarationThresholds.default({}),

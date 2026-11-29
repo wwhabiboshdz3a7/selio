@@ -33,7 +33,7 @@ export default function CloudSettings() {
           className="mb-6 grid-cols-2 lg:grid-cols-4"
           items={[
             { label: "Offre", value: isPlan(av!.plan) ? PLAN_LABELS[av!.plan] : av!.plan, sub: av!.included ? "Cloud compris" : av!.optional ? "Cloud en option, prix à décider" : "Cloud à partir de Pro" },
-            { label: "Actions par jour", value: formatNumber(av!.actionsPerDay), sub: "au plus, tous comptes réunis" },
+            { label: "Rythme", value: "Humain", sub: "quelques minutes entre deux actions, jamais la nuit" },
             { label: "Comptes Cloud", value: formatNumber(av!.available ? av!.maxAccounts : CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT), sub: "10 au plus par organisation" },
             { label: "Comptes servis en même temps", value: formatNumber(av!.maxBrowsers), sub: "sur notre machine, pour tous les clients" },
           ]}

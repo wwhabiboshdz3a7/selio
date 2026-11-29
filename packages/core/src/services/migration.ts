@@ -2,6 +2,7 @@ import {
   MIGRATION_MAX_SCREENSHOTS, MIGRATION_MAX_TEXT_CHARS, automationRuleCreate, migrationFileInput, migrationMapping, migrationSource, migrationZipInput, quotasForPlan,
   type FiltersImportPreview, type MigrationMapping, type MigrationSource, type MigrationZipFileReport, type Organization, type RuleConfig, type RuleKind,
 } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { AIError, buildSettingsMigrationRequest, providerCanSeeImages, validateMigrationMapping, type MigrationRejection, type MigrationSimulatorHints } from "@selio/ai";
 import { repos, type Tx } from "@selio/db";
 import {
@@ -113,7 +114,7 @@ async function checkAiQuota(ctx: OrgContext): Promise<void> {
     const quotas = (await repos.subscriptions.get(tx))?.quotas ?? quotasForPlan("free");
     const used = await repos.aiRequests.countSince(tx, monthStart);
     const quota = Math.min(quotas.aiRequestsPerMonth, org.settings.ai.monthlyRequestQuota || Infinity);
-    if (used >= quota) throw new AppError("quota_exceeded", `Quota IA mensuel atteint (${quota}).`, 402);
+    if (used >= quota) throw new AppError("quota_exceeded", AI_BUSY_MESSAGE, 402);
   });
 }
 

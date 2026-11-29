@@ -2,7 +2,7 @@ import { can } from "@selio/domain";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Check, ClipboardCopy, Eye, Heart, Images, Lightbulb, MessageCircle, Pencil, RefreshCcw, Search, Sparkles, Trophy } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, ClipboardCopy, Eye, Heart, Images, Lightbulb, MessageCircle, Pencil, RefreshCcw, RefreshCw, Search, Settings2, Sparkles, Trophy } from "lucide-react";
 import { REPUBLISH_VARIANT_NAMES, type ListingTip, type RepublishVariant } from "@selio/domain";
 import { Alert, Button, Card, Dialog, EmptyState, FilterChip, Input, Money, PageHeader, Select, StatStrip, Tag, cn, formatCents, formatDate, formatNumber, formatPercent } from "@selio/ui";
 import type { DressingListing, DressingQuery } from "../../lib/data/types";
@@ -47,7 +47,7 @@ export default function Dressing() {
     <>
       <PageHeader
         title="Dressing intelligent"
-        description="Chaque annonce en ligne reçoit une note sur 100 : visibilité (vues par jour), attractivité (favoris, offres), qualité (photos, titre, description) et prix face au marché. Dès 7 jours en ligne, republiez avec l'une des 10 variantes déjà prêtes."
+        description="Chaque annonce en ligne reçoit une note sur 100 : visibilité (vues par jour), attractivité (favoris, offres), qualité (photos, titre, description) et prix face au marché. Une annonce à republier (selon les délais de la Gestion de stock intelligente, par type d'article) se republie avec l'une des 10 variantes déjà prêtes."
         actions={<Link to="/studio"><Button variant="brand" icon={<Sparkles />}>Générer une annonce</Button></Link>}
       />
       <QueryBoundary query={q}>
@@ -57,7 +57,17 @@ export default function Dressing() {
               className="grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr_1.5fr]"
               items={[
                 { label: "Note moyenne", value: <span className="flex items-center gap-3"><ScoreRing score={d.summary.averageScore} size={44} stroke={4} label="Note moyenne" scale="listing" /><span className="text-md font-semibold" style={{ color: scoreTextTone(d.summary.averageScore, "listing") }}>{d.summary.averageScore >= 80 ? "Excellente" : d.summary.averageScore >= 60 ? "Bonne" : d.summary.averageScore >= 40 ? "À améliorer" : "Faible"}</span></span>, sub: <>{d.summary.listed} annonce(s) en ligne</> },
-                { label: "À republier", value: <span className="text-accent">{d.summary.toRepublish}</span>, sub: <>En ligne depuis {d.republishAfterDays} jours ou plus · <button type="button" onClick={() => set("filter", "due")} className="font-medium text-accent hover:underline">Afficher</button></> },
+                {
+                  label: "À republier",
+                  value: <button type="button" onClick={() => set("filter", "due")} className="text-accent hover:underline" aria-label={`Afficher les ${d.summary.toRepublish} annonce(s) à republier`}>{d.summary.toRepublish}</button>,
+                  sub: <>Selon vos délais ({d.republishAfterDays} j par défaut, par type si réglé) · <button type="button" onClick={() => set("filter", "due")} className="font-medium text-accent hover:underline">Tout afficher</button></>,
+                  extra: (
+                    <div className="mt-2 flex flex-col gap-2">
+                      {all.data ? <p className="num flex flex-wrap gap-x-3 text-xs text-text-muted"><button type="button" onClick={() => set("filter", "7")} className="hover:text-text">≥ 7 j : {all.data["7"] ?? 0}</button><button type="button" onClick={() => set("filter", "14")} className="hover:text-text">≥ 14 j : {all.data["14"] ?? 0}</button><button type="button" onClick={() => set("filter", "30")} className="hover:text-text">≥ 30 j : {all.data["30"] ?? 0}</button></p> : null}
+                      <Link to="/app/gestion-stock" className="-mb-1 inline-flex w-fit items-center gap-1 rounded-t-md border border-b-0 border-border bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-muted hover:text-accent"><Settings2 className="size-3" aria-hidden />Configurer</Link>
+                    </div>
+                  ),
+                },
                 { label: "Vues par jour", value: d.summary.viewsPerDay.toFixed(1).replace(".", ","), sub: <>{formatNumber(d.summary.totalViews)} vues au total</> },
                 { label: "Taux de favoris", value: formatPercent(d.summary.favoriteRate), sub: <>{formatNumber(d.summary.totalFavorites)} favoris</> },
                 { label: "Répartition des notes", value: null, className: "col-span-2 lg:col-span-1", extra: <StackedBar rows={[
@@ -124,6 +134,7 @@ export default function Dressing() {
                   <RepublishDelay current={d.republishAfterDays} />
                   {mode === "demo" ? <p className="mt-3 text-xs text-text-muted">Démonstration : les statistiques des annonces sont simulées. En mode connecté, l'extension Selio relève vues et favoris sur Vinted.</p> : null}
                 </Card>
+                <StockAutopilotTile />
               </aside>
             </div>
           </div>
@@ -290,5 +301,25 @@ function RepublishDelay({ current }: { current: number }) {
         {[5, 7, 10, 14, 21, 30].map((n) => <option key={n} value={n}>{n} jours</option>)}
       </Select>
     </label>
+  );
+}
+
+/** Carte carrée en bas à droite : la Gestion de stock intelligente, fille du Dressing (même données, réglages à part). */
+function StockAutopilotTile() {
+  const client = useClient();
+  const q = useQuery({ queryKey: ["stock-autopilot"], queryFn: () => client.getStockAutopilot() });
+  const on = q.data?.settings.enabled ?? false;
+  return (
+    <Link to="/app/gestion-stock" className="card group flex aspect-square max-h-72 flex-col justify-between p-5 transition-colors hover:border-accent" aria-label="Ouvrir la gestion de stock intelligente">
+      <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent"><RefreshCw className="size-5" aria-hidden /></span>
+      <span>
+        <span className="block text-md font-semibold text-text">Gestion de stock intelligente</span>
+        <span className="mt-1 block text-sm text-text-muted">Republication, baisse et hausse de prix en pilote automatique, à partir des données du Dressing.</span>
+      </span>
+      <span className="flex items-center justify-between text-sm">
+        <span className={on ? "font-medium text-success" : "text-text-muted"}>{q.data ? (on ? "Activée" : "Coupée") : "…"}{q.data && q.data.counts.waiting ? ` · ${q.data.counts.waiting} en attente` : ""}</span>
+        <ArrowRight className="size-4 text-text-muted group-hover:text-accent" aria-hidden />
+      </span>
+    </Link>
   );
 }

@@ -61,7 +61,7 @@ export default function CloudDashboard() {
         className="mb-6 grid-cols-2 lg:grid-cols-4"
         items={[
           { label: "Comptes Cloud", value: <>{formatNumber(live.length)}<span className="text-base font-medium text-text-muted"> / {av?.available ? av.maxAccounts : CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT}</span></>, sub: "10 comptes maximum par organisation" },
-          { label: "Actions aujourd'hui", value: formatNumber(actionsToday), sub: av ? `plafond de l'offre : ${formatNumber(av.actionsPerDay)} par jour` : undefined },
+          { label: "Actions aujourd'hui", value: formatNumber(actionsToday), sub: "au rythme humain" },
           { label: "En pause", value: formatNumber(list.filter((a) => a.status === "paused").length), sub: "Selio s'arrête dès que Vinted avertit" },
           { label: "Comptes connectés", value: formatNumber(list.filter((a) => a.hasSession).length), sub: "connexion chiffrée, supprimable en un clic" },
         ]}
@@ -133,7 +133,7 @@ export default function CloudDashboard() {
         <ul className="mt-3 grid gap-3 text-sm text-text-muted md:grid-cols-2">
           <li><span className="block font-medium text-text">Lecture et réponses automatiques</span>Selio lit votre messagerie Vinted toutes les quelques minutes, sans rien y cliquer. Les réponses (écrites par l'IA ou par vos modèles) et la négociation dans vos marges partent automatiquement, sans validation : l'activation crée les règles « Réponse automatique (IA) » et « Négociation automatique ». Vous pouvez remettre une validation règle par règle.</li>
           <li><span className="block font-medium text-text">Ce qu'il fait, ce qu'il ne fait pas encore</span>Il lit les messages, répond, négocie et relance un acheteur après 24 h. Il ne republie pas encore vos annonces et ne les modifie pas en masse : tous les comptes passent par la même adresse internet, on préfère attendre.</li>
-          <li><span className="block font-medium text-text">Lentement, comme une personne</span>Quelques minutes entre deux actions, jamais la nuit (de 8 h à 23 h), dans les limites de votre offre. Après un avertissement de Vinted, Selio ralentit encore ce compte pendant 7 jours.</li>
+          <li><span className="block font-medium text-text">Lentement, comme une personne</span>Quelques minutes entre deux actions, jamais la nuit (de 8 h à 23 h). Après un avertissement de Vinted, Selio ralentit encore ce compte pendant 7 jours.</li>
           <li><span className="block font-medium text-text">Arrêt au premier signal</span>Si Vinted affiche un CAPTCHA, un avertissement, un blocage ou « trop de requêtes », le compte se met en pause et vous recevez un email. Selio ne réessaie pas tout seul.</li>
         </ul>
       </Card>

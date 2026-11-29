@@ -7,6 +7,7 @@ import {
   type FiltersBulkResult, type ItemCategory, type ItemCondition, type PlanQuotas, type RadarCatalogItem, type RadarCatalogItemInput, type RadarReadOutcome, type TrackBrandShare, type TrackCriteria, type TrackFilter,
   type TrackPhotoSearch, type TrackSalesFeed, type TrackScan, type TrackScanComponents, type TrackSnapshot, type TrackSource, type TrackTrendPoint, type TrackTrends,
 } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 
 type TrackClaimedRead = repos.TrackClaimedRead;
@@ -891,7 +892,7 @@ export async function photoSearch(ctx: OrgContext, raw: unknown, signal?: AbortS
     if ((await repos.usage.sumKindSince(tx, "track.photo_search", monthStartIso(now))) >= quota) throw new AppError("quota_exceeded", `Quota de recherches par photo du mois atteint (${quota}).`, 402);
     const ai = await aiQuotaLeftTx(tx, ctx.services, ctx.orgId);
     if (!ai.enabled) throw new AppError("ai_unavailable", "L'assistant IA est désactivé dans les paramètres.", 409);
-    if (!ai.left) throw new AppError("quota_exceeded", `Quota IA mensuel atteint (${ai.quota}).`, 402);
+    if (!ai.left) throw new AppError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     // Lecture d'une photo par le modèle 1, décomptée comme le générateur d'annonces.
     const req = await repos.aiRequests.create(tx, { kind: "listing_generation", provider: ctx.services.ai.provider.name, model: ctx.services.ai.provider.model, status: "running" });
     // Place réservée tout de suite : une requête simultanée la voit et ne dépasse pas le quota.

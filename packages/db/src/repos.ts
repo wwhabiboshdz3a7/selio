@@ -7,6 +7,8 @@ import {
   type AiRequest, type AuditLog, type AutomationRule, type CloudAccount, type CloudAction, type CloudActionDetail, type CloudConsent, type CloudJournalQuery, type CloudLoginSession, type Conversation, type ConversationQuery, type Customer, type CustomerQuery, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryQuery, type Invoice, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderQuery, type Organization, type Page, type PaymentOrder, type PurchaseRequest, type RadarSearch, type RadarRead, type RadarReadOutcome, type RadarSourceKind, type RadarAlert, type RadarAlertKind, type RadarAlertPayload, type PushSubscription, type Shipment, type Subscription, type UsageEvent, type User,
 } from "@selio/contracts";
 import { itemListing as itemListingSchema, stockSyncEvent as stockSyncEventSchema, type ConnectionListingCount, type ItemListing, type ItemListingView, type StockSyncEvent } from "@selio/contracts";
+
+import { stockEvent as stockEventSchema, type StockEvent, type StockEventQuery } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { AccountStats } from "@selio/domain";
 import { objectToColumns } from "./mapping";
@@ -3416,5 +3418,79 @@ export const stockSyncEvents = {
       [tx.orgId, Math.min(100, Math.max(1, limit))],
     );
     return rows.map(({ itemTitle, ...r }) => ({ ...parse(stockSyncEventSchema, r), itemTitle }));
+
+// ---------------------------------------------------------------- gestion de stock intelligente
+
+/** Journal de la gestion de stock intelligente (décisions, actions, réglages), sous RLS. */
+export const stockEvents = {
+  async add(tx: Tx, input: Omit<Partial<StockEvent>, "id" | "orgId" | "updatedAt"> & Pick<StockEvent, "kind" | "status" | "title">): Promise<StockEvent> {
+    return parse(stockEventSchema, await tx.insert("stock_events", { ...input, orgId: tx.orgId }));
+  },
+  async update(tx: Tx, id: string, patch: Partial<Pick<StockEvent, "status" | "reason" | "executedAt" | "jobId" | "detail" | "toCents" | "scheduledFor">>): Promise<StockEvent> {
+    return parse(stockEventSchema, await tx.update("stock_events", id, patch, "Décision de la gestion de stock"));
+  },
+  async byId(tx: Tx, id: string): Promise<StockEvent | null> {
+    const r = await tx.maybeOne("select * from stock_events where org_id = $1 and id = $2", [tx.orgId, id]);
+    return r ? parse(stockEventSchema, r) : null;
+  },
+  async byDedupe(tx: Tx, key: string): Promise<StockEvent | null> {
+    const r = await tx.maybeOne("select * from stock_events where org_id = $1 and dedupe_key = $2", [tx.orgId, key]);
+    return r ? parse(stockEventSchema, r) : null;
+  },
+  async list(tx: Tx, q: Partial<StockEventQuery> = {}): Promise<Page<StockEvent>> {
+    const where = ["org_id = $1"];
+    const params: unknown[] = [tx.orgId];
+    if (q.kind) { params.push(q.kind); where.push(`kind = $${params.length}`); }
+    if (q.status) { params.push(q.status); where.push(`status = $${params.length}`); }
+    if (q.itemId) { params.push(q.itemId); where.push(`item_id = $${params.length}`); }
+    const pageSize = Math.min(200, Math.max(1, Number(q.pageSize ?? 50)));
+    const p = Math.max(1, Number(q.page ?? 1));
+    const total = await tx.count(`select count(*) from stock_events where ${where.join(" and ")}`, params);
+    const rows = await tx.query(`select * from stock_events where ${where.join(" and ")} order by created_at desc, id limit ${pageSize} offset ${(p - 1) * pageSize}`, params);
+    return page(rows.map((r) => parse(stockEventSchema, r)), total, p, pageSize);
+  },
+  /** Décisions encore ouvertes (prévues ou en attente). */
+  async open(tx: Tx, kind?: StockEvent["kind"]): Promise<StockEvent[]> {
+    const rows = kind
+      ? await tx.query("select * from stock_events where org_id = $1 and status in ('planned','waiting') and kind = $2 order by created_at", [tx.orgId, kind])
+      : await tx.query("select * from stock_events where org_id = $1 and status in ('planned','waiting') order by created_at", [tx.orgId]);
+    return rows.map((r) => parse(stockEventSchema, r));
+  },
+  /** Dernières décisions faites par annonce et par sorte (baisse, hausse, republication) : historique du moteur. */
+  async doneForItems(tx: Tx, since: string): Promise<StockEvent[]> {
+    return (await tx.query("select * from stock_events where org_id = $1 and item_id is not null and status = 'done' and kind in ('republish','price_drop','price_raise') and created_at >= $2 order by created_at", [tx.orgId, since])).map((r) => parse(stockEventSchema, r));
+  },
+  /** Compte par sorte et statut des décisions mises à jour depuis `since` (résumé du jour). */
+  async countsSince(tx: Tx, since: string): Promise<{ kind: string; status: string; count: number }[]> {
+    return (await tx.query<{ kind: string; status: string; count: number }>("select kind, status, count(*)::int as count from stock_events where org_id = $1 and updated_at >= $2 and kind in ('republish','price_drop','price_raise') group by kind, status", [tx.orgId, since])).map((r) => ({ ...r, count: Number(r.count) }));
+  },
+  /** Republications prévues d'un jour local (planning et « toutes faites »). */
+  async republishForDay(tx: Tx, dayKey: string): Promise<StockEvent[]> {
+    return (await tx.query("select * from stock_events where org_id = $1 and kind = 'republish' and detail->>'dayKey' = $2 and job_id is not null order by scheduled_for", [tx.orgId, dayKey])).map((r) => parse(stockEventSchema, r));
+  },
+  async purgeOlderThan(tx: Tx, days: number, now: Date = new Date()): Promise<number> {
+    return (await tx.query("delete from stock_events where org_id = $1 and created_at < $2 and status not in ('planned','waiting') returning id", [tx.orgId, new Date(now.getTime() - days * 86_400_000).toISOString()])).length;
+  },
+};
+
+/** E-mails de suivi envoyés (déduplication : un résumé par jour, une alerte par sujet et par 7 jours). */
+export const emailLog = {
+  async lastSentAt(tx: Tx, kind: string, topic: string): Promise<string | null> {
+    const r = await tx.maybeOne<{ sentAt: string }>("select sent_at from org_email_log where org_id = $1 and kind = $2 and topic = $3 order by sent_at desc limit 1", [tx.orgId, kind, topic]);
+    return r?.sentAt ?? null;
+  },
+  async has(tx: Tx, kind: string, topic: string, periodKey: string): Promise<boolean> {
+    return (await tx.count("select count(*) from org_email_log where org_id = $1 and kind = $2 and topic = $3 and period_key = $4", [tx.orgId, kind, topic, periodKey])) > 0;
+  },
+  /** Réserve l'envoi (vrai si cette ligne vient d'être créée : pas de double envoi entre deux passages). */
+  async claim(tx: Tx, kind: string, topic: string, periodKey: string, at: string = new Date().toISOString()): Promise<boolean> {
+    const rows = await tx.query("insert into org_email_log (org_id, kind, topic, period_key, sent_at) values ($1, $2, $3, $4, $5) on conflict (org_id, kind, topic, period_key) do nothing returning id", [tx.orgId, kind, topic, periodKey, at]);
+    return rows.length > 0;
+  },
+  async setRecipients(tx: Tx, kind: string, topic: string, periodKey: string, recipients: number): Promise<void> {
+    await tx.query("update org_email_log set recipients = $5, updated_at = now() where org_id = $1 and kind = $2 and topic = $3 and period_key = $4", [tx.orgId, kind, topic, periodKey, recipients]);
+  },
+  async release(tx: Tx, kind: string, topic: string, periodKey: string): Promise<void> {
+    await tx.query("delete from org_email_log where org_id = $1 and kind = $2 and topic = $3 and period_key = $4", [tx.orgId, kind, topic, periodKey]);
   },
 };

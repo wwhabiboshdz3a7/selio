@@ -178,12 +178,15 @@ function textNorm(s: string | null | undefined): string {
  * réservées) avec note, plan de republication, filtres « en ligne depuis
  * N jours » et tris. Partagée par la démonstration et le serveur.
  */
-export function buildDressing(items: InventoryItem[], sales: { brand: string | null; category: string | null; salePriceCents: Cents }[], opts: { now: Date; rules?: MarginRules; republishAfterDays: number }, query: DressingFilters = {}): { listings: { item: InventoryItem; performance: ListingPerformance; plan: RepublicationPlan }[]; summary: DressingSummary; leaderboard: ReturnType<typeof variantLeaderboard>; republishAfterDays: number } {
-  const all = items.filter((i) => i.status === "listed" || i.status === "reserved").map((item) => ({
-    item,
-    performance: scoreListing(item, { now: opts.now, rules: opts.rules, marketPriceCents: marketPriceFor(item, sales), republishAfterDays: opts.republishAfterDays }),
-    plan: republicationPlan(item, { now: opts.now, republishAfterDays: opts.republishAfterDays }),
-  }));
+export function buildDressing(items: InventoryItem[], sales: { brand: string | null; category: string | null; salePriceCents: Cents }[], opts: { now: Date; rules?: MarginRules; republishAfterDays: number; /** Délai propre à l'article (Gestion de stock intelligente : réglage par type d'article). */ republishAfterDaysFor?: (item: InventoryItem) => number }, query: DressingFilters = {}): { listings: { item: InventoryItem; performance: ListingPerformance; plan: RepublicationPlan }[]; summary: DressingSummary; leaderboard: ReturnType<typeof variantLeaderboard>; republishAfterDays: number } {
+  const all = items.filter((i) => i.status === "listed" || i.status === "reserved").map((item) => {
+    const after = opts.republishAfterDaysFor?.(item) ?? opts.republishAfterDays;
+    return {
+      item,
+      performance: scoreListing(item, { now: opts.now, rules: opts.rules, marketPriceCents: marketPriceFor(item, sales), republishAfterDays: after }),
+      plan: republicationPlan(item, { now: opts.now, republishAfterDays: after }),
+    };
+  });
   const summary = summarizeDressing(all.map((l) => l.performance));
   let list = all;
   const f = query.filter ?? "all";
