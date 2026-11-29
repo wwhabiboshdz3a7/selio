@@ -29,7 +29,7 @@ const PAGES: { href: string; heading: RegExp }[] = [
   { href: "/bot/achat-auto", heading: /Achat automatique/ },
   { href: "/bot", heading: /Selio Bot : recherche et achat/ },
   // Le menu de Selio Bot ramène dans Selio Manager par les comptes Vinted (le compte Achat).
-  { href: "/app/accounts", heading: /Comptes Vinted/ },
+  { href: "/app/accounts", heading: /^Comptes$/ },
   { href: "/app/analytics", heading: /Analyses/ },
   { href: "/app/journal", heading: /Journal d'activité/ },
   // Selio Cloud et Selio Agent : intégrés au Manager (même menu).

@@ -48,14 +48,18 @@ test.describe("aide de l'application", () => {
     await expect(page.getByRole("button", { name: "Résilier" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Voir mes factures/ })).toHaveAttribute("href", "/app/settings/invoices");
     await expect(page.getByText("Plus de 10 comptes Vinted")).toBeVisible();
-    // Mon utilisation : une jauge par compteur, « utilisé / quota », date de remise à zéro, alerte à 80 %.
+    // Mon utilisation : une jauge par compteur limité, « utilisé / quota », date de remise à zéro, alerte à 80 %.
     await page.getByRole("link", { name: "Mon utilisation du mois" }).click();
     await expect(page).toHaveURL(/\/app\/settings\/usage$/);
     await expect(page.getByRole("heading", { name: "Mon utilisation" })).toBeVisible();
     await expect(page.getByText(/remise à zéro le/)).toBeVisible();
-    for (const name of ["Réponses de mon IA perso", "Actions automatiques aujourd'hui", "Annonces Studio", "Photos portées", "Scans de niche", "Recherches par photo", "Actions Cloud aujourd'hui"]) {
+    for (const name of ["Annonces Studio", "Photos portées", "Scans de niche", "Recherches par photo", "Filtres suivis"]) {
       await expect(page.getByRole("progressbar", { name })).toBeVisible();
     }
+    // Bêta : aucune limite visible pour mon IA perso ni les automatisations ; leur activité reste affichée, sans quota.
+    for (const name of [/IA perso/, /Actions automatiques/, /Actions Cloud/]) await expect(page.getByRole("progressbar", { name })).toHaveCount(0);
+    await expect(page.getByText("Sans quota : pour information.")).toBeVisible();
+    await expect(page.getByText("Réponses de mon IA perso", { exact: true })).toBeVisible();
     await expect(page.getByRole("progressbar", { name: "Annonces Studio" })).toHaveAttribute("aria-valuetext", /sur 20\)$/);
   });
 });

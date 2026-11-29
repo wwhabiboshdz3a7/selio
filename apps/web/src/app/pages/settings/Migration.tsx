@@ -122,12 +122,12 @@ export default function Migration() {
       {!editable ? <Alert tone="info" title="Consultation">Seuls le propriétaire et les administrateurs importent des réglages.</Alert> : (
         <Card>
           <div className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-end">
-              <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-end">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-sm font-semibold text-text">Ce que vous avez</span>
                 <Segmented ariaLabel="Type d'import" value={kind} onChange={(v) => { setKind(v); setLocalError(null); }} items={[{ value: "text", label: "Texte collé" }, { value: "screenshot", label: "Captures d'écran" }, { value: "rgpd_file", label: "Fichier RGPD" }, { value: "zip", label: "Dossier ZIP" }]} />
               </div>
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-text">
+              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-text">
                 Outil d'origine (facultatif)
                 <Select value={source} onChange={(e) => setSource(e.target.value as MigrationSource | "")} aria-label="Outil d'origine">
                   <option value="">Je ne précise pas</option>
@@ -166,8 +166,8 @@ export default function Migration() {
 
             {kind === "rgpd_file" ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-                  <FileUp className="size-4 text-text-muted" aria-hidden />{file ? file.name : "Choisir le fichier"}
+                <label className="inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
+                  <FileUp className="size-4 shrink-0 text-text-muted" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{file ? file.name : "Choisir le fichier"}</span>
                   <input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" className="sr-only" aria-label="Fichier obtenu au titre de la portabilité RGPD" onChange={(e) => { void readFile(e.target.files); e.target.value = ""; }} />
                 </label>
                 <p className="text-xs text-text-muted">Le fichier que l'autre outil vous remet quand vous lui demandez vos données (droit à la portabilité, RGPD article 20). JSON, CSV ou texte ; il est lu dans votre navigateur puis converti, sans jamais contacter cet outil.</p>
@@ -176,8 +176,8 @@ export default function Migration() {
 
             {kind === "zip" ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-                  <FolderArchive className="size-4 text-text-muted" aria-hidden />{zip ? zip.name : "Choisir l'archive .zip"}
+                <label className="inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
+                  <FolderArchive className="size-4 shrink-0 text-text-muted" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{zip ? zip.name : "Choisir l'archive .zip"}</span>
                   <input type="file" accept=".zip,application/zip,application/x-zip-compressed" className="sr-only" aria-label="Archive ZIP exportée par l'autre outil" onChange={(e) => { void readZip(e.target.files); e.target.value = ""; }} />
                 </label>
                 <p className="text-xs text-text-muted">L'export d'un autre outil (Bleam, V-Tools…) : un dossier compressé de fichiers JSON, CSV ou TXT, parfois des images. Selio l'ouvre sur son serveur, sans rien exécuter, et vous montre ce qu'il a reconnu fichier par fichier : recherches et filtres, modèles de messages, réglages de négociation. 8 Mo et 500 fichiers au plus ; les images ne sont pas lues.</p>

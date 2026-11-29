@@ -238,24 +238,42 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByRole("heading", { name: "Qui peut faire quoi" })).toBeVisible();
   });
 
-  test("Automatisation : état des automatisations, les blocs, l'après-vente sans action manuelle et le stock automatique", async ({ page }) => {
+  test("Automatisation : état des automatisations, les blocs, l'après-vente sans interrupteur sans effet et le stock automatique", async ({ page }) => {
     await openDemo(page, "/app/automatisation");
     await expect(page.getByRole("heading", { name: "Tout le parcours, automatisé" })).toBeVisible();
     // Le tableau d'état et l'arrêt d'urgence sont dans Selio Manager (plus dans Selio Bot).
     await expect(page.getByRole("heading", { name: "État des automatisations" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Arrêter toutes les automatisations" })).toBeVisible();
     for (const name of ["Messages aux favoris", "Réponse automatique", "Négociation par IA", "Message après-vente", "Relances"]) await expect(page.getByRole("link", { name: new RegExp(name) }).filter({ visible: true }).first()).toBeVisible();
+    // Après-vente : seul le message après la vente est automatique ; les étapes pas encore faites n'ont plus d'interrupteur.
     await gotoApp(page, "/app/automatisation/apres-vente");
-    await page.getByLabel("Impression automatique des bordereaux").check();
-    await page.getByLabel("Imprimante").fill("Imprimante du bureau");
-    await expect(page.getByText(/Commandé et imprimé sur « Imprimante du bureau »/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Après-vente et bordereaux" })).toBeVisible();
+    const soon = page.getByTestId("after-sale-soon");
+    await expect(soon.getByRole("heading", { name: "Pas encore automatique" })).toBeVisible();
+    await expect(soon).toContainText("Bordereaux commandés et imprimés à la vente");
+    await expect(soon.getByRole("link", { name: "Commandes" })).toHaveAttribute("href", "/app/orders");
+    await expect(page.getByText("Impression automatique des bordereaux")).toHaveCount(0);
+    await expect(page.getByLabel("Imprimante")).toHaveCount(0);
+    const soldMessage = page.getByRole("switch", { name: "Envoyer un message après la vente" });
+    const before = await soldMessage.getAttribute("aria-checked");
+    const after = before === "true" ? "false" : "true";
+    await soldMessage.click();
+    await expect(soldMessage).toHaveAttribute("aria-checked", after);
+    await expect(page.getByRole("textbox", { name: "Message après la vente", exact: true })).toBeEnabled({ enabled: after === "true" });
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Impression automatique des bordereaux")).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Envoyer un message après la vente" })).toHaveAttribute("aria-checked", after);
+    // Stock automatique : renvoie à la gestion de stock intelligente, sans interrupteur « Remettre en ligne » sans effet.
     await gotoApp(page, "/app/automatisation/stock");
-    await page.getByRole("switch", { name: /Remettre en ligne automatiquement/ }).click();
-    await expect(page.getByText(/Remis en ligne automatiquement/).first()).toBeVisible();
+    const truth = page.getByTestId("auto-stock-truth");
+    await expect(truth.getByText("Gestion de stock intelligente", { exact: true })).toBeVisible();
+    await expect(truth.getByText(/^(Activée|Arrêtée)$/)).toBeVisible();
+    await expect(page.getByRole("switch", { name: /Remettre en ligne/ })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Remise en ligne d'un article vendu" })).toContainText("Pas encore automatique");
+    await truth.getByRole("link", { name: /Régler la gestion de stock/ }).click();
+    await expect(page).toHaveURL(/\/app\/gestion-stock$/);
+    await expect(page.getByRole("heading", { name: "Gestion de stock intelligente" })).toBeVisible();
     await noHorizontalOverflow(page);
   });
 });

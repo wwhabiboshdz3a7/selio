@@ -60,13 +60,15 @@ test.describe("réglages : négociation, comptes et accès, assistant IA", () =>
     await expect(page.getByText("Rôle mis à jour")).toBeVisible();
   });
 
-  test("assistant IA : état en pourcentages, sans compteur de jetons", async ({ page }) => {
+  test("assistant IA : état en pourcentages, sans compteur de jetons ni quota visible", async ({ page }) => {
     await openDemo(page);
     await gotoApp(page, "/app/settings/ai");
     await expect(page.getByRole("heading", { name: "État de l'assistant" })).toBeVisible();
-    for (const label of ["Disponibilité", "Quota du mois", "Brouillons validés", "Refus et replis"]) {
+    for (const label of ["Disponibilité", "Brouillons validés", "Refus et replis"]) {
       await expect(page.getByRole("img", { name: new RegExp(`^${label} : \\d+ %$`) })).toBeVisible();
     }
+    // Bêta : aucune limite visible pour mon IA perso, donc plus de jauge « Quota du mois ».
+    await expect(page.getByRole("img", { name: /^Quota du mois/ })).toHaveCount(0);
     await expect(page.getByText("Disjoncteur", { exact: true })).toBeVisible();
     await expect(page.getByText(/Délai maximal \d/).first()).toBeVisible();
     await expect(page.getByText(/simulateur déterministe/)).toBeVisible();

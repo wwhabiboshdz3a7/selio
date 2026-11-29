@@ -35,17 +35,41 @@ test.describe("nouveaux modules", () => {
     await expect(page.getByRole("heading", { name: "Annonce mise en vente" })).toBeVisible();
   });
 
-  test("dressing intelligent : à republier, variantes pré-faites, republication enregistrée", async ({ page }) => {
+  test("dressing intelligent : à republier selon la gestion de stock, variantes prêtes, republication enregistrée, 8 republications préfaites", async ({ page }) => {
     await openDemo(page);
     await gotoApp(page, "/app/dressing");
     await expect(page.getByRole("heading", { name: "Dressing intelligent" })).toBeVisible();
-    await page.getByRole("radio", { name: /À republier/ }).click();
-    await page.getByRole("button", { name: "Republier" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText(/Conseillée : variante/)).toBeVisible();
-    expect(await dialog.getByRole("button", { name: "J'ai republié avec cette variante" }).count()).toBeGreaterThanOrEqual(8);
-    await dialog.getByRole("button", { name: "J'ai republié avec cette variante" }).first().click();
-    await expect(page.getByText(/Republication enregistrée/)).toBeVisible();
+    // Le compteur « À republier » (délais de la gestion de stock intelligente) filtre la liste.
+    await page.getByRole("button", { name: /^Afficher les \d+ annonce\(s\) à republier$/ }).click();
+    await expect(page.getByRole("radio", { name: /À republier/ })).toHaveAttribute("aria-checked", "true");
+    const card = page.getByRole("article").filter({ has: page.getByRole("button", { name: "Republier", exact: true }) }).first();
+    const title = (await card.getByRole("link").first().textContent())?.trim() ?? "";
+    expect(title).not.toBe("");
+    await card.getByRole("button", { name: "Republier", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `Republier « ${title} »` });
+    await expect(dialog.getByText(/^Conseillée : variante \d+ « .+ »$/)).toBeVisible();
+    // Dix variantes déjà prêtes (titre, description, prix, couverture, créneau).
+    await expect(dialog.getByRole("button", { name: "J'ai republié avec cette variante" })).toHaveCount(10);
+    // La variante choisie s'applique à l'annonce (nouveau titre) et la republication est enregistrée.
+    const first = dialog.getByRole("listitem").first();
+    const variantTitle = (await first.getByText(/^« .+ »$/).textContent())?.trim() ?? "";
+    expect(variantTitle).toMatch(/^« .+ »$/);
+    await first.getByRole("button", { name: "J'ai republié avec cette variante" }).click();
+    await expect(page.getByText(`Republication enregistrée : ${variantTitle}`)).toBeVisible();
+    await expect(dialog).toBeHidden();
+    // Délais et recettes se règlent dans la gestion de stock intelligente : 8 republications préfaites, une seule choisie.
+    await page.getByRole("link", { name: "Configurer", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/gestion-stock$/);
+    await expect(page.getByRole("heading", { name: "Gestion de stock intelligente" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Republication préfaite (recette)" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: "Soirées de semaine" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Choisir|Recette choisie)$/ })).toHaveCount(8);
+    await expect(page.getByRole("button", { name: "Recette choisie" })).toHaveCount(1);
+    await page.getByRole("button", { name: "Choisir", exact: true }).first().click();
+    await expect(page.getByText("Modifications non enregistrées")).toBeVisible();
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Recette choisie" })).toHaveCount(1);
   });
 
   test("Selio Track, achat auto et galerie de graphiques", async ({ page }) => {

@@ -47,8 +47,8 @@ export default function Onboarding() {
       <PageHeader title="Démarrage" description={`${STEPS.length} étapes courtes pour configurer Selio. Vous pouvez revenir ici à tout moment.`} actions={<Button variant="ghost" onClick={() => dismiss.mutate()} loading={dismiss.isPending}>Terminer plus tard</Button>} />
       {typeof referralMessage === "string" ? <div className="mb-4 max-w-2xl" data-testid="referral-message"><Alert tone="info" title="Parrainage">{referralMessage}</Alert></div> : null}
       <ProgressBar value={completed.size} max={STEPS.length} label="Progression" className="mb-6 max-w-md" />
-      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <ol className="flex flex-col gap-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <ol className="flex min-w-0 flex-col gap-1">
           {STEPS.map((s, i) => (
             <li key={s.key}>
               <button type="button" onClick={() => setCurrent(i)} className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm", i === current ? "bg-surface-muted text-text" : "text-text-muted hover:text-text")} aria-current={i === current ? "step" : undefined}>
