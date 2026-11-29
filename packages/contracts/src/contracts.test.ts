@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FILIALE_IDS, userPreferences, userPreferencesUpdate,
   CHARGE_RETRY_DELAYS_DAYS, DATA_RETENTION_DAYS_AFTER_END, DEFAULT_TRIAL_DAYS, DEFAULT_VAT_RATE, INVOICE_NUMBER_RE, PAID_PLANS, PLANS, PLAN_LABELS, PLAN_QUOTAS, SUBSCRIPTION_PROVIDERS, TRIAL_DAYS, TRIAL_DAYS_OPTIONS, TRIAL_PLAN, USAGE_EVENT_KINDS, USAGE_WARNING_RATE, VAT_FRANCHISE_NOTICE,
   buildUsageCounter, checkoutInput, completeQuotas, inventoryItemCreate, invoice, invoiceAmounts, isLegacyQuotas, negotiationAutomation, nextChargeDelayDays, orderCreate, paymentOrder, planQuotas, quotasForPlan, registerInput, replySuggestion, resolveQuotas, subscription, trialDays, usageEvent, usagePercent,
 } from "./index";
@@ -196,5 +197,19 @@ describe("facturation : abonnement Revolut, factures, relances", () => {
     expect(checkoutInput.parse({ plan: "pro" })).toEqual({ plan: "pro", cycle: "monthly" });
     expect(checkoutInput.parse({ plan: "agence", cycle: "yearly" }).cycle).toBe("yearly");
     expect(checkoutInput.safeParse({ plan: "free" }).success).toBe(false);
+  });
+});
+
+describe("préférences du hub (filiales retirées)", () => {
+  it("par défaut aucune filiale retirée ; liste validée (filiale connue, sans doublon, au plus cinq)", () => {
+    expect(userPreferences.parse({})).toEqual({ shortcuts: null, hubHidden: null });
+    expect(FILIALE_IDS).toEqual(["selio", "studio", "track", "bot", "generateur"]);
+    expect(userPreferencesUpdate.parse({ hubHidden: ["track", "bot"] })).toEqual({ hubHidden: ["track", "bot"] });
+    expect(userPreferencesUpdate.parse({ hubHidden: null })).toEqual({ hubHidden: null });
+    // Une mise à jour des raccourcis ne touche pas aux filiales retirées (champ absent, pas « null »).
+    expect(userPreferencesUpdate.parse({ shortcuts: ["studio"] })).toEqual({ shortcuts: ["studio"] });
+    expect(userPreferencesUpdate.safeParse({ hubHidden: ["cloud"] }).success).toBe(false);
+    expect(userPreferencesUpdate.safeParse({ hubHidden: ["track", "track"] }).success).toBe(false);
+    expect(userPreferencesUpdate.safeParse({ hubHidden: [...FILIALE_IDS, "track"] }).success).toBe(false);
   });
 });

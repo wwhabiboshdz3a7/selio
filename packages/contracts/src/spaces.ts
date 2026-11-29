@@ -7,6 +7,15 @@ import { isoDate } from "./common";
  * Selio Agent (aperçu) a une donnée propre, enregistrée en démonstration.
  */
 
+/**
+ * Les cinq filiales, dans l'ordre officiel (Selio Manager, Studio, Track, Bot, Compte). Identifiants
+ * historiques gardés : « selio » pour Selio Manager, « generateur » pour Selio Compte. Selio Cloud et
+ * Selio Agent sont des fonctionnalités de Selio Manager, pas des filiales.
+ */
+export const FILIALE_IDS = ["selio", "studio", "track", "bot", "generateur"] as const;
+export const filialeId = z.enum(FILIALE_IDS);
+export type FilialeId = z.infer<typeof filialeId>;
+
 /** Couleurs d'accent proposées pour la marque blanche : toutes issues de la charte (jamais une couleur libre). */
 export const WHITE_LABEL_ACCENTS = ["amethyste", "pervenche", "jade", "orchidee", "acier", "champagne", "encre"] as const;
 export const whiteLabelAccent = z.enum(WHITE_LABEL_ACCENTS);

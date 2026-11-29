@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ExternalLink, Lock, Minus, Plus } from "lucide-react";
 import { AGENCY_EXAMPLE_CLIENTS } from "@selio/demo-data";
 import { ROLE_LABELS } from "@selio/contracts";
-import { PageHeader, StatusBadge, Tag, buttonClass, cn, formatCents, formatNumber } from "@selio/ui";
+import { Button, IconButton, PageHeader, StatusBadge, Tag, buttonClass, cn, formatCents, formatNumber } from "@selio/ui";
+import { LOCKED_MESSAGE, accessSummary, hubLayout } from "../access";
+import { FilialeSearch } from "../FilialeSearch";
+import { useFilialeAccess, useHubHidden } from "../hub-data";
 import { seesFinances } from "../../../lib/roles";
 import { checklistProgress, loadComptes } from "../../../lib/comptes";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
@@ -12,7 +15,7 @@ import { Sparkline } from "../../../components/charts";
 import { ItemThumb } from "../../components/common";
 import { BrandMark, initialsOf } from "../components";
 import { useNavCounts } from "../../layout";
-import { MANAGER_FEATURES, SPACES, spaceStateLabel, type FeatureDef, type FeatureId, type SpaceDef, type SpaceId, type SpaceState } from "../spaces";
+import { MANAGER_FEATURES, SPACES, spaceById, spaceStateLabel, standaloneHref, type FeatureDef, type FeatureId, type SpaceDef, type SpaceId, type SpaceState } from "../spaces";
 import { useAutoBuyStatus } from "../../components/radar";
 import { summarizeGenerated, useAllItems, useDressingScores } from "../studio-data";
 import { prefetchProps } from "../../prefetch";
@@ -21,7 +24,7 @@ interface Figure { label: string; value: ReactNode; hint?: string }
 
 const STATE_TONE: Record<SpaceState, "success" | "accent" | "neutral"> = { available: "success", preview: "accent", development: "neutral" };
 
-function SpaceCard({ space, figures, figuresNote, signal, secondary, integrated, rank }: { space: SpaceDef | FeatureDef; figures: Figure[]; figuresNote?: ReactNode; signal?: ReactNode; secondary?: { to: string; label: string }; /** Selio Manager : ses fonctionnalités intégrées (Selio Cloud, Selio Agent). */ integrated?: ReactNode; /** Rang de la filiale dans l'écosystème (1 à 5). */ rank?: number }) {
+function SpaceCard({ space, figures, figuresNote, signal, secondary, integrated, rank, onRemove }: { space: SpaceDef | FeatureDef; figures: Figure[]; figuresNote?: ReactNode; signal?: ReactNode; secondary?: { to: string; label: string }; /** Selio Manager : ses fonctionnalités intégrées (Selio Cloud, Selio Agent). */ integrated?: ReactNode; /** Rang de la filiale dans l'écosystème (1 à 5). */ rank?: number; /** Filiale : « − » la retire du hub (sans retirer l'accès). */ onRemove?: () => void }) {
   const { mode } = useData();
   const available = space.state === "available";
   return (
@@ -63,6 +66,36 @@ function SpaceCard({ space, figures, figuresNote, signal, secondary, integrated,
             Ouvrir {space.id === "selio" ? space.name : space.short} <ArrowRight aria-hidden />
           </Link>
           {secondary ? <Link to={secondary.to} className={buttonClass({ variant: "ghost" })}>{secondary.label}</Link> : null}
+          {isFiliale(space) ? (
+            <span className="ml-auto flex items-center gap-1">
+              {/* Filiale seule, dans un autre onglet : son écran à elle (/filiale/<nom>). */}
+              <a href={standaloneHref(space.id)} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir ${space.name} dans un nouvel onglet`} title="Ouvrir dans un nouvel onglet" className="press inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text max-md:size-11 [&>svg]:size-4">
+                <ExternalLink aria-hidden />
+              </a>
+              {onRemove ? <IconButton label={`Retirer ${space.name} de votre hub`} onClick={onRemove}><Minus /></IconButton> : null}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function isFiliale(space: SpaceDef | FeatureDef): space is SpaceDef {
+  return SPACES.some((s) => s.id === space.id);
+}
+
+/** Filiale verrouillée par l'offre : cadenas et message neutre, sans lien ni prix (abonnements à décider). */
+function LockedCard({ space, rank }: { space: SpaceDef; rank: number }) {
+  return (
+    <article data-space={space.id} data-locked aria-labelledby={`espace-${space.id}`} className="card flex min-w-0 flex-col overflow-hidden">
+      <div className="flex flex-1 items-start gap-3.5 p-5">
+        <span className="space-tile size-11 opacity-60" aria-hidden>{space.icon}</span>
+        <div className="min-w-0 flex-1">
+          <p className="num text-[11px] font-medium tracking-wider text-text-muted uppercase">Filiale {rank}</p>
+          <h3 id={`espace-${space.id}`} className="flex items-center gap-1.5 text-md font-bold text-text">{space.name}<Lock className="size-4 text-text-muted" aria-label="(verrouillée)" /></h3>
+          <p className="text-sm text-text-muted">{space.tagline}</p>
+          <p className="mt-2 text-sm font-medium text-text">{LOCKED_MESSAGE}</p>
         </div>
       </div>
     </article>
@@ -105,6 +138,11 @@ export default function Hub() {
   const cloudAvailability = useQuery({ queryKey: ["cloud-availability"], queryFn: () => client.cloudAvailability() });
   const searches = useQuery({ queryKey: ["searches"], queryFn: () => client.listSearches() });
   const autoBuy = useAutoBuyStatus();
+  // Accès selon l'offre (spaces/access.ts) et filiales retirées du hub (« − », préférence par personne).
+  const { access, planLabel, trial } = useFilialeAccess();
+  const hub = useHubHidden();
+  // Tant que l'offre n'est pas lue : rien n'est verrouillé (jamais de cadenas par erreur).
+  const layout = hubLayout(access ?? { accessible: SPACES.map((s) => s.id), locked: [] }, hub.hidden);
   const cloudLive = (cloudAccounts.data ?? []).filter((a) => a.status !== "stopped");
   const studio = items.data ? summarizeGenerated(items.data.items, scores.data) : null;
   const first = session.user.displayName.split(" ")[0];
@@ -200,31 +238,89 @@ export default function Hub() {
   return (
     <>
       <PageHeader
-        eyebrow={`Bonjour ${first}`}
-        title="Selio et ses filiales"
-        description="Un compte, une IA, cinq filiales : Selio Manager gère et automatise votre activité au quotidien ; Studio, Track, Bot et Compte s'appuient sur ses données, sans rien ressaisir. Pour passer de l'une à l'autre, utilisez le bloc « Vous êtes dans » en haut du menu."
+        eyebrow="Selio Hub"
+        title={`Bonjour ${first}, bienvenue dans Selio`}
+        description="Un compte, une IA, cinq filiales : Selio Manager gère et automatise votre activité au quotidien ; Studio, Track, Bot et Compte s'appuient sur ses données, sans rien ressaisir. Chaque filiale s'ouvre aussi seule, dans un nouvel onglet ; pour passer de l'une à l'autre, cherchez-la ci-dessous ou utilisez le bloc « Vous êtes dans » en haut du menu."
       />
 
-      <h2 className="mb-3 text-sm font-bold tracking-wider text-text uppercase">Les cinq filiales</h2>
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {SPACES.map((space, i) => (
-          <SpaceCard
-            key={space.id}
-            rank={i + 1}
-            space={space}
-            figures={figures[space.id] ?? []}
-            signal={signals[space.id]}
-            figuresNote={notes[space.id]}
-            secondary={secondaryOf[space.id]}
-            integrated={space.id === "selio" ? (
-              <div className="rounded-lg border border-dashed border-border-strong p-3" aria-label="Intégrés à Selio Manager" role="group">
-                <p className="mb-2 text-xs font-bold tracking-wider text-text-muted uppercase">Intégrés à Selio Manager</p>
-                <ul className="flex flex-col gap-2">{MANAGER_FEATURES.map((f) => <IntegratedLine key={f.id} feature={f} />)}</ul>
-              </div>
-            ) : null}
-          />
-        ))}
+      <section aria-label="Votre accès et la recherche" className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <p className="text-sm text-text-muted">
+          {access ? (
+            <>
+              <span data-testid="hub-access-summary" className="font-semibold text-text">{accessSummary(access)}</span>
+              {planLabel ? <> avec votre offre {planLabel}{trial ? " (essai)" : ""}.</> : "."}
+              {access.locked.length > 0 ? <> Les autres portent un cadenas : elles seront disponibles avec une offre supérieure.</> : null}
+            </>
+          ) : <span className="text-text-muted">Lecture de votre offre…</span>}
+        </p>
+        <FilialeSearch className="w-full md:max-w-sm" />
+      </section>
+
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold tracking-wider text-text uppercase">Selio et ses filiales</h2>
+        {layout.hidden.length > 0 ? <button type="button" onClick={hub.showAll} className="tap-target rounded-md px-2 py-1 text-sm font-medium text-accent hover:bg-surface-muted">Tout réafficher</button> : null}
       </div>
+      {layout.shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border-strong p-6 text-center text-sm text-text-muted">Aucune filiale dans votre hub : ajoutez-en une avec « + » ci-dessous. Elles restent toutes accessibles depuis la recherche et le menu.</p>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {layout.shown.map((id) => {
+            const space = spaceById(id);
+            return (
+              <SpaceCard
+                key={space.id}
+                rank={SPACES.indexOf(space) + 1}
+                space={space}
+                figures={figures[space.id] ?? []}
+                signal={signals[space.id]}
+                figuresNote={notes[space.id]}
+                secondary={secondaryOf[space.id]}
+                onRemove={() => hub.hide(space.id, space.name)}
+                integrated={space.id === "selio" ? (
+                  <div className="rounded-lg border border-dashed border-border-strong p-3" aria-label="Intégrés à Selio Manager" role="group">
+                    <p className="mb-2 text-xs font-bold tracking-wider text-text-muted uppercase">Intégrés à Selio Manager</p>
+                    <ul className="flex flex-col gap-2">{MANAGER_FEATURES.map((f) => <IntegratedLine key={f.id} feature={f} />)}</ul>
+                  </div>
+                ) : null}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {layout.hidden.length > 0 ? (
+        <section aria-labelledby="retirees" className="mt-6">
+          <h2 id="retirees" className="mb-1 text-sm font-bold tracking-wider text-text uppercase">Retirées de votre hub</h2>
+          <p className="mb-3 text-sm text-text-muted">Toujours accessibles (recherche, menu, adresse) : elles sont seulement masquées ici.</p>
+          <ul className="grid gap-2 md:grid-cols-2">
+            {layout.hidden.map((id) => {
+              const space = spaceById(id);
+              return (
+                <li key={id} data-space={id} className="card flex items-center gap-3 p-3">
+                  <span className="space-tile size-8" aria-hidden>{space.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-text">{space.name}</span>
+                    <span className="block truncate text-xs text-text-muted">{space.tagline}</span>
+                  </span>
+                  <Button variant="secondary" size="sm" icon={<Plus />} aria-label={`Ajouter ${space.name} à votre hub`} onClick={() => hub.show(id, space.name)}>Ajouter</Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {layout.locked.length > 0 ? (
+        <section aria-labelledby="verrouillees" className="mt-6">
+          <h2 id="verrouillees" className="mb-3 text-sm font-bold tracking-wider text-text uppercase">Avec une offre supérieure</h2>
+          <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+            {layout.locked.map((id) => {
+              const space = spaceById(id);
+              return <LockedCard key={id} space={space} rank={SPACES.indexOf(space) + 1} />;
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <section aria-labelledby="integres" className="mt-8">
         <h2 id="integres" className="mb-1 text-sm font-bold tracking-wider text-text uppercase">Intégrés à Selio Manager</h2>

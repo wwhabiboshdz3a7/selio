@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Check, ChevronsUpDown, LayoutGrid } from "lucide-react";
+import { Check, ChevronsUpDown, LayoutGrid, Lock } from "lucide-react";
 import { Tag, cn } from "@selio/ui";
 import { Logo } from "../../components/Logo";
 import { HUB_PATH, MANAGER_FEATURES, SPACES, spaceStateLabel, type SpaceArea } from "./spaces";
+import { LOCKED_MESSAGE } from "./access";
+import { FilialeSearch } from "./FilialeSearch";
+import { useFilialeAccess } from "./hub-data";
 import { useData } from "../../lib/data/provider";
 import { prefetchProps } from "../prefetch";
 
@@ -30,6 +33,7 @@ export function SpacePill({ area, className }: { area: SpaceArea; className?: st
  */
 export function SpaceSwitcher({ area }: { area: SpaceArea }) {
   const { mode } = useData();
+  const { access } = useFilialeAccess();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -86,11 +90,26 @@ export function SpaceSwitcher({ area }: { area: SpaceArea }) {
       {open ? (
         <nav id={panelId} aria-label="Changer d'espace" className="absolute top-full left-0 z-50 mt-1 max-h-[calc(100dvh-5rem)] w-[20rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface p-1.5 shadow-md">
           <p className="px-2.5 pt-1.5 pb-2 text-xs text-text-muted"><span className="font-semibold text-text">Selio et ses filiales.</span> Un seul compte, les mêmes données : choisissez où travailler.</p>
+          <FilialeSearch variant="inline" className="px-1 pb-2" onNavigate={() => setOpen(false)} />
           <div className="border-t border-border pt-1.5 pb-1">
             <p className="px-2.5 pb-1 text-[10px] font-bold tracking-wider text-text-muted uppercase">Les cinq filiales</p>
             <ul className="flex flex-col gap-0.5">
               {SPACES.map((s) => {
                 const current = s.id === area;
+                if (access && !access.filiales[s.id].accessible && !current) {
+                  // Filiale verrouillée par l'offre : cadenas, pas de lien (message neutre, aucun prix).
+                  return (
+                    <li key={s.id}>
+                      <div data-space={s.id} data-locked aria-disabled="true" className="flex items-start gap-3 rounded-md px-2.5 py-2">
+                        <span className="space-tile size-8 opacity-60" aria-hidden>{s.icon}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-sm font-bold text-text-muted">{s.name}<Lock className="size-3.5" aria-label="(verrouillée)" /></span>
+                          <span className="block text-xs text-text-muted">{LOCKED_MESSAGE}</span>
+                        </span>
+                      </div>
+                    </li>
+                  );
+                }
                 return (
                   <li key={s.id}>
                     <Link to={s.home} {...prefetchProps(s.home)} data-space={s.id} aria-current={current ? "true" : undefined} className={cn("flex items-start gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-surface-muted", current && "bg-surface-muted")}>

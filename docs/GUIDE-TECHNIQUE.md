@@ -31,6 +31,28 @@ Et un espace interne : **Selio Admin** (`/admin`), réservé à l'équipe (Ibrah
 
 L'ancien nom « Selio Radar » a disparu de l'interface : ses écrans sont ceux de Selio Bot (les adresses `/app/radar` et les noms techniques `radar_*` sont gardés dans le code).
 
+#### Selio Hub : accueil, recherche, filiales seules
+
+Le hub (`/app/espaces`, onglet « Selio Hub ») est la page d'arrivée après connexion :
+
+- **Accueil et accès** : « Bonjour {prénom}, bienvenue dans Selio », puis « Vous avez accès à N filiales sur 5 » avec l'offre en cours (lue par `GET /api/org/plan`, ouvert à tout membre, sans donnée de paiement). Les filiales accessibles sont actives ; les autres portent un cadenas et le message neutre « Disponible avec une offre supérieure — bientôt » (aucun prix, aucun parcours de paiement : les abonnements seront rediscutés).
+- **Recherche** (hub et sélecteur « Vous êtes dans ») : par nom, autres noms et ce qu'on fait dans chaque filiale (« track », « tendances », « achat », « annonces », « messages »…), et les pages principales de chaque filiale ; au clavier ↑ ↓, Entrée, Échap. « Selio Track » met Selio Track en tête puis les autres filiales. Code : `apps/web/src/app/spaces/search.ts` (pur, testé) et `FilialeSearch.tsx`.
+- **+ / −** : « − » retire une filiale du hub, « + » la remet. Rangé par personne côté serveur (`users.preferences.hubHidden`, `PATCH /api/auth/preferences`, colonne JSON existante : pas de migration). Par défaut, toutes les filiales accessibles sont affichées. Retirer ne fait que masquer : la filiale reste ouverte par la recherche, le menu et son adresse.
+- **Filiale seule** : chaque carte a « Ouvrir dans un nouvel onglet » (`/filiale/manager`, `/filiale/studio`, `/filiale/track`, `/filiale/bot`, `/filiale/compte`, et `/filiale/<nom>/<page>` pour une page précise). L'adresse mène à l'adresse habituelle de la page (les liens profonds ne changent pas) et l'onglet garde un écran propre à la filiale : son nom, son menu (sans les liens « Dans Selio Manager »), « Retour au hub » et le compte. Le choix vit dans le `sessionStorage` de l'onglet ; revenir au hub le retire. `/manager` mène à Selio Manager (`/app`). Le titre de l'onglet suit la filiale (« Selio Track », « Selio Hub »…).
+
+**Accès aux filiales selon l'offre** — une seule fonction pure, `filialeAccess(plan, quotas, capabilities)` dans `apps/web/src/app/spaces/access.ts` (tests : `access.test.ts`), à modifier là seulement quand les abonnements seront décidés :
+
+| Filiale | Règle (quotas déjà appliqués par le serveur) | Accès de base | Starter | Pro (essai, bêta) | Agence |
+|---|---|---|---|---|---|
+| Selio Manager | toujours | oui | oui | oui | oui |
+| Selio Studio | `studioListingsPerMonth > 0` | cadenas | cadenas | oui | oui |
+| Selio Track | `trackFiltersFollowed > 0` | cadenas | cadenas | oui | oui |
+| Selio Bot | offre payante (Starter, Pro, Agence) | cadenas | oui | oui | oui |
+| Selio Compte | toujours | oui | oui | oui | oui |
+| **Total** | | **2 sur 5** | **3 sur 5** | **5 sur 5** | **5 sur 5** |
+
+Les quotas lus sont ceux de l'abonnement (un devis sur mesure qui ouvre Studio à un Starter l'active). Les capacités du serveur (`GET /api/capabilities`) disent seulement si Track et Bot lisent Vinted en réel ; elles ne changent pas l'accès. Le cadenas est un affichage : il ne bloque aucune adresse (Studio et Track restent refusés par le serveur hors offre, avec leurs propres écrans d'explication). Selio Cloud et Selio Agent, fonctionnalités du Manager, gardent leurs règles (`cloudAvailabilityFor`, quota de membres) et n'ont pas de cadenas dans le hub.
+
 ### 1.2 Deux modes, clairement séparés
 
 | Mode | Ce qu'il montre | Ce qu'il ne montre pas |

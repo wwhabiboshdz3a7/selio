@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { id, isoDate, nonNegCents } from "./common";
+import { FILIALE_IDS, filialeId } from "./spaces";
 
 /**
  * Journal d'activité de Selio Manager : ce que Selio, Studio, Selio Bot et l'équipe ont fait, en phrases
@@ -205,6 +206,12 @@ export const MAX_SHORTCUTS = 12;
 export const userPreferences = z.object({
   /** null : raccourcis par défaut. */
   shortcuts: z.array(shortcutId).max(MAX_SHORTCUTS).refine((l) => new Set(l).size === l.length, "Raccourci en double").nullable().default(null),
+  /**
+   * Hub (accueil central) : filiales retirées par la personne avec le bouton « − ». null (ou liste vide) : toutes
+   * les filiales accessibles sont affichées. Retirer une filiale la masque seulement du hub : l'accès n'est jamais
+   * retiré (adresses, menus et recherche restent ouverts). Une filiale débloquée plus tard apparaît d'elle-même.
+   */
+  hubHidden: z.array(filialeId).max(FILIALE_IDS.length).refine((l) => new Set(l).size === l.length, "Filiale en double").nullable().default(null),
 });
 export type UserPreferences = z.infer<typeof userPreferences>;
 export const userPreferencesUpdate = userPreferences.partial();

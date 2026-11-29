@@ -75,10 +75,13 @@ describe("raccourcis personnalisés (démonstration)", () => {
     const storage = new MemoryDemoStorage();
     const a = new DemoClient(storage, () => NOW);
     await a.login({ email: "marie@demo.selio.local", password: "demo" });
-    expect(await a.getPreferences()).toEqual({ shortcuts: null });
+    expect(await a.getPreferences()).toEqual({ shortcuts: null, hubHidden: null });
     await a.updatePreferences({ shortcuts: ["journal", "studio"] });
+    // Filiales retirées du hub : rangées avec les raccourcis, sans les écraser.
+    await a.updatePreferences({ hubHidden: ["track"] });
     const b = new DemoClient(storage, () => NOW);
-    expect((await b.getPreferences()).shortcuts).toEqual(["journal", "studio"]);
+    expect(await b.getPreferences()).toEqual({ shortcuts: ["journal", "studio"], hubHidden: ["track"] });
+    await expect(b.updatePreferences({ hubHidden: ["cloud" as never] })).rejects.toMatchObject({ status: 400 });
     await expect(b.updatePreferences({ shortcuts: ["studio", "studio"] })).rejects.toMatchObject({ status: 400 });
     expect((await b.updatePreferences({ shortcuts: null })).shortcuts).toBeNull();
     expect(DEFAULT_SHORTCUTS.slice(0, 3)).toEqual(["items", "messages", "radar"]);

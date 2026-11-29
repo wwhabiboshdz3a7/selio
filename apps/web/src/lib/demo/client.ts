@@ -14,7 +14,7 @@ import { buildDemoState } from "@selio/demo-data";
 import { DEAL_ENTRIES, LocalDemoStorage, buildMarketObservations, type DemoState, type DemoStorage } from "@selio/demo-data";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { DataError, type AdminOrgUsage, type AdminOverview, type AdminUsageReport, type AnalyticsData, type AnalyticsFilters, type AutoBuyRunResult, type AutomationState, type CheckoutOutcome, type DressingData, type DressingQuery, type MarketData, type MarketQuery, type ConversationDetail, type CustomerTimeline, type DataClient, type OverviewData, type ServiceStatus, type Session, type SuggestionResult, type UsageSummary } from "../data/types";
-import type { AiHealthData, StudioDraftInput } from "../data/types";
+import type { AiHealthData, OrgPlan, StudioDraftInput } from "../data/types";
 import { effectiveAiQuota, summarizeAiRequests } from "@selio/domain";
 import { PLANS, PLAN_LABELS, TRIAL_DAYS, buildUsageCounter, quotasForPlan, type PaidPlan, type PlanQuotas, type TrialDays, type UsageCounter } from "@selio/contracts";
 import { CARD_VERIFICATION_AMOUNT_CENTS, DATA_RETENTION_DAYS_AFTER_END, DEFAULT_VAT_RATE, PAID_PLANS, invoiceAmounts, type BillingCycle, type Invoice, type InvoiceView } from "@selio/contracts";
@@ -2646,6 +2646,12 @@ export class DemoClient implements DataClient {
   async getSubscription(): Promise<Subscription> {
     this.settleSubscription();
     return this.s.subscription;
+  }
+  /** Comme GET /api/org/plan : offre et quotas pour tout membre, sans donnée de paiement. */
+  async getOrgPlan(): Promise<OrgPlan> {
+    this.settleSubscription();
+    const sub = this.s.subscription;
+    return { plan: sub.plan, planLabel: PLAN_LABELS[sub.plan], status: sub.status, trial: sub.status === "trialing", quotas: sub.quotas };
   }
   private requireBillingManage(): void {
     if (!can(this.session().role, "billing.manage")) throw new DataError("forbidden", "Seul le propriétaire peut gérer l'abonnement.", 403);

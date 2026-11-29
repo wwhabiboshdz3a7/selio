@@ -39,7 +39,7 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByRole("article", { name: "Selio Manager", exact: true }).getByRole("definition").first()).not.toHaveText("—");
     await noHorizontalOverflow(page);
 
-    await page.getByRole("link", { name: "Ouvrir Selio Studio" }).click();
+    await page.getByRole("link", { name: "Ouvrir Selio Studio", exact: true }).click();
     await expect(page).toHaveURL(/\/studio$/);
     await expect(page.getByRole("heading", { name: "Générateur d'annonces" })).toBeVisible();
 

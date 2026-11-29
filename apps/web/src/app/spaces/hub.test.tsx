@@ -1,7 +1,8 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@selio/ui";
+import type { Plan } from "@selio/contracts";
 import { isGenerated } from "@selio/domain";
 import { DataProvider, getDemoClient, queryClient } from "../../lib/data/provider";
 import { RequireSession } from "../layout";
@@ -76,5 +77,114 @@ describe("accueil central des espaces", () => {
     expect(screen.getByRole("link", { name: "Ouvrir Selio Cloud" }).getAttribute("href")).toBe("/cloud");
     expect(screen.getByRole("link", { name: "Ouvrir Selio Track" }).getAttribute("href")).toBe("/track");
     expect(screen.getByRole("link", { name: "Ouvrir Selio Compte" }).getAttribute("href")).toBe("/comptes");
+    // Accueil et accès : la démonstration est en essai Pro, les cinq filiales sont actives, sans cadenas.
+    expect(screen.getByRole("heading", { level: 1, name: "Bonjour Marie, bienvenue dans Selio" })).toBeTruthy();
+    expect((await screen.findByTestId("hub-access-summary")).textContent).toBe("Vous avez accès à 5 filiales sur 5");
+    expect(screen.getByText(/avec votre offre Pro \(essai\)/)).toBeTruthy();
+    expect(document.querySelector("[data-locked]")).toBeNull();
+    // Chaque filiale s'ouvre seule dans un nouvel onglet (écran à elle).
+    const tab = screen.getByRole("link", { name: "Ouvrir Selio Track dans un nouvel onglet" });
+    expect(tab.getAttribute("href")).toBe("/filiale/track");
+    expect(tab.getAttribute("target")).toBe("_blank");
+    expect(tab.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByRole("link", { name: "Ouvrir Selio Manager dans un nouvel onglet" }).getAttribute("href")).toBe("/filiale/manager");
+    expect(screen.getByRole("link", { name: "Ouvrir Selio Compte dans un nouvel onglet" }).getAttribute("href")).toBe("/filiale/compte");
+    // Selio Cloud et Selio Agent ne sont pas des filiales : ni « − », ni onglet à part.
+    expect(within(card("Selio Cloud")).queryByRole("button", { name: /Retirer/ })).toBeNull();
+  });
+});
+
+/** Démonstration fraîche (offre au choix) et hub monté avec une page « ailleurs » pour suivre la navigation. */
+async function mountHub(plan?: Plan) {
+  const client = getDemoClient();
+  await client.resetDemo();
+  await client.login({ email: "marie@demo.selio.local", password: "demo" });
+  if (plan) await client.adminSetPlan((await client.getSession())!.org.id, plan);
+  queryClient.clear();
+  const router = createMemoryRouter([
+    { path: "/app/espaces", element: <RequireSession><Hub /></RequireSession> },
+    { path: "*", element: <p data-testid="ailleurs">ailleurs</p> },
+  ], { initialEntries: ["/app/espaces"] });
+  render(
+    <DataProvider forceMode="demo">
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </DataProvider>,
+  );
+  await screen.findByTestId("hub-access-summary");
+  return { client, router };
+}
+
+describe("hub : recherche, « + / − » et cadenas", () => {
+  it("recherche au clavier : « Selio Track » retrouve les filiales, ↓ puis Entrée ouvre, Échap efface", async () => {
+    const { router } = await mountHub();
+    const box = screen.getByRole("combobox", { name: "Rechercher une filiale ou une page" });
+    fireEvent.change(box, { target: { value: "Selio Track" } });
+    const options = within(screen.getByRole("listbox", { name: "Résultats de la recherche" })).getAllByRole("option");
+    expect(options.slice(0, 5).map((o) => o.textContent)).toEqual([
+      expect.stringContaining("Selio Track"), expect.stringContaining("Selio Manager"), expect.stringContaining("Selio Studio"), expect.stringContaining("Selio Bot"), expect.stringContaining("Selio Compte"),
+    ]);
+    expect(options[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(box.getAttribute("aria-activedescendant")).toBe(options[0]!.id);
+    // Échap efface la recherche.
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect((box as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    // « achat » → Selio Bot en tête ; ↓ passe au résultat suivant, ↑ revient, Entrée ouvre Selio Bot.
+    fireEvent.change(box, { target: { value: "achat" } });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")[1]!.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByTestId("ailleurs")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/bot");
+  });
+
+  it("« − » retire une filiale du hub (enregistré pour la personne), « + » la remet ; l'accès n'est pas retiré", async () => {
+    const { client } = await mountHub();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer Selio Studio de votre hub" }));
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Selio Studio" })).toBeNull());
+    expect(await screen.findByText("Selio Studio retiré de votre hub")).toBeTruthy();
+    await waitFor(async () => expect((await client.getPreferences()).hubHidden).toEqual(["studio"]));
+    const removed = screen.getByRole("region", { name: "Retirées de votre hub" });
+    expect(within(removed).getByText("Selio Studio")).toBeTruthy();
+    // Toujours accessible : le compte reste « 5 sur 5 », et la recherche l'ouvre.
+    expect(screen.getByTestId("hub-access-summary").textContent).toBe("Vous avez accès à 5 filiales sur 5");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "studio" } });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")[0]!.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+    // « + » : de retour, à sa place dans l'ordre officiel.
+    fireEvent.click(within(removed).getByRole("button", { name: "Ajouter Selio Studio à votre hub" }));
+    await waitFor(() => expect(screen.getAllByRole("article").map((a) => a.querySelector("h2, h3")?.textContent).slice(0, 3)).toEqual(["Selio Manager", "Selio Studio", "Selio Track"]));
+    await waitFor(async () => expect((await client.getPreferences()).hubHidden).toBeNull());
+    expect(screen.queryByRole("region", { name: "Retirées de votre hub" })).toBeNull();
+  });
+
+  it("Starter : 3 filiales sur 5 actives, Studio et Track au cadenas, sans lien ni prix", async () => {
+    await mountHub("starter");
+    expect(screen.getByTestId("hub-access-summary").textContent).toBe("Vous avez accès à 3 filiales sur 5");
+    for (const name of ["Selio Manager", "Selio Bot", "Selio Compte"]) {
+      const card = screen.getByRole("article", { name });
+      expect(card.hasAttribute("data-locked")).toBe(false);
+      expect(within(card).getByRole("link", { name: `Ouvrir ${name}` })).toBeTruthy();
+    }
+    const locked = screen.getByRole("region", { name: "Avec une offre supérieure" });
+    for (const name of ["Selio Studio", "Selio Track"]) {
+      const card = within(locked).getByRole("article", { name: `${name} (verrouillée)` });
+      expect(card.hasAttribute("data-locked")).toBe(true);
+      expect(within(card).getByText("Disponible avec une offre supérieure — bientôt")).toBeTruthy();
+      expect(within(card).queryByRole("link")).toBeNull();
+      expect(within(card).queryByRole("button")).toBeNull();
+      expect(card.textContent).not.toMatch(/€/);
+    }
+    // La recherche montre le cadenas et n'ouvre pas une filiale verrouillée.
+    const box = screen.getByRole("combobox");
+    fireEvent.change(box, { target: { value: "tendances" } });
+    const first = within(screen.getByRole("listbox")).getAllByRole("option")[0]!;
+    expect(first.getAttribute("aria-disabled")).toBe("true");
+    expect(first.textContent).toContain("Disponible avec une offre supérieure — bientôt");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.queryByTestId("ailleurs")).toBeNull();
   });
 });

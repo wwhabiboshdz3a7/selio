@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BellRing, Bot, Boxes, Camera, ChevronDown, Eye, Lock, CircleUser, ClipboardList, CreditCard, Gauge, Heart, ListChecks, LogOut, Menu as MenuIcon, MessageSquare, MessagesSquare, Moon, Package, Pause, Printer, RefreshCw, Settings, Shirt, Sparkles, Sun, TrendingUp, Users, Workflow, X, Zap } from "lucide-react";
+import { ArrowRight, Bot, Camera, ChevronDown, Eye, LayoutGrid, Lock, ClipboardList, CreditCard, LogOut, Menu as MenuIcon, Moon, Pause, RefreshCw, Settings, Sparkles, Sun, X, Zap } from "lucide-react";
 import { Avatar, Banner, Button, IconButton, LoadingState, Menu, Tag, cn, formatDate } from "@selio/ui";
 import type { ServerCapabilities, Subscription } from "@selio/contracts";
 import { ArrowLeftRight } from "lucide-react";
@@ -14,9 +14,8 @@ import { unsubscribeOnLogout } from "../lib/push";
 import { announceSession } from "../lib/session-sync";
 import { Logo } from "../components/Logo";
 import { ROLE_LABELS } from "@selio/contracts";
-import { HandCoins, History } from "lucide-react";
 import { LifeBuoy } from "lucide-react";
-import { HUB_PATH, SPACE_GROUPS, featureById, featureForPath, readLastSpace, spaceForPath, writeLastSpace, type FeatureId, type SpaceArea } from "./spaces/spaces";
+import { HUB_PATH, MANAGER_GROUPS, SPACE_GROUPS, documentTitleFor, featureForPath, readLastSpace, readStandalone, spaceById, spaceForPath, standaloneGroups, writeLastSpace, writeStandalone, type FeatureId, type SpaceArea, type SpaceDef } from "./spaces/spaces";
 import { SpacePill, SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { PHOTOS_HOME, hasReducedView, reducedViewTarget, seesFinances } from "../lib/roles";
 import { DataError, type Session } from "../lib/data/types";
@@ -64,57 +63,27 @@ export function RequireOperator({ children }: { children: ReactNode }) {
 }
 
 export interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean; badgeKey?: "unread" | "awaiting" | "toReview" | "dressingDue"; hint?: string; /** Sous-menu affiché quand on est dans ces pages (Selio Cloud, Selio Agent). */ children?: NavItem[] }
-export interface NavGroup { title?: string; items: NavItem[] }
+/** `crossLinks` : groupe de liens vers d'autres filiales (« Dans Selio Manager »…), masqué quand la filiale est ouverte seule. */
+export interface NavGroup { title?: string; items: NavItem[]; crossLinks?: boolean }
 
-const cloudFeature = featureById("cloud");
-const agentFeature = featureById("agents");
+/** Menu de Selio Manager : défini avec ceux des filiales (spaces/spaces.tsx), pour la recherche du hub. */
+const GROUPS: NavGroup[] = MANAGER_GROUPS;
 
 /**
- * Menu de Selio Manager (gestion et automatisation de l'activité Vinted), dans l'ordre du parcours du
- * revendeur : vente, automatisations du compte, puis le pilotage. Selio Cloud et Selio Agent y sont intégrés
- * (« Équipe et Cloud »), avec leurs pages en sous-menu. La recherche et l'achat d'articles vivent dans
- * Selio Bot, l'analyse du marché dans Selio Track : le Manager garde un lien vers chacun.
+ * En-tête d'une filiale ouverte seule : le logo Selio et le nom de la filiale (même bloc que le sélecteur
+ * d'espace, sans la liste des autres filiales) ; mène à l'accueil de la filiale.
  */
-const GROUPS: NavGroup[] = [
-  { items: [
-    { to: "/app", label: "Vue d'ensemble", icon: <Gauge />, end: true },
-  ] },
-  { title: "Vente", items: [
-    { to: "/studio", label: "Générateur d'annonces", icon: <Sparkles />, hint: "Ouvre Selio Studio : photos → annonce rédigée par l'IA" },
-    { to: "/app/dressing", label: "Dressing intelligent", icon: <Shirt />, badgeKey: "dressingDue", hint: "Notes, rendement, republications" },
-    { to: "/app/items", label: "Articles et stock", icon: <Boxes /> },
-    { to: "/app/messages", label: "Messagerie", icon: <MessageSquare />, badgeKey: "unread" },
-    { to: "/app/orders", label: "Commandes", icon: <Package /> },
-    { to: "/app/customers", label: "Clients", icon: <Users /> },
-  ] },
-  { title: "Automatisation", items: [
-    { to: "/app/automatisation", label: "Tout le parcours", icon: <Workflow />, end: true, hint: "État des automatisations, « Arrêter toutes les automatisations »" },
-    { to: "/app/automatisation/negociation", label: "Négociation par IA", icon: <HandCoins />, hint: "Accepter, refuser ou contre-offrir selon vos marges" },
-    { to: "/app/automatisation/favoris", label: "Messages aux favoris", icon: <Heart /> },
-    { to: "/app/automatisation/reponse", label: "Réponse automatique", icon: <MessagesSquare /> },
-    { to: "/app/automatisation/relances", label: "Relances", icon: <BellRing />, hint: "Une relance par acheteur sans réponse après 24 h" },
-    { to: "/app/automatisation/apres-vente", label: "Après-vente", icon: <Printer />, hint: "Bordereaux et messages après la vente" },
-    { to: "/app/automatisation/stock", label: "Stock", icon: <RefreshCw />, hint: "Remise en ligne automatique après une vente" },
-  ] },
-  { title: "Piloter", items: [
-    { to: "/app/accounts", label: "Comptes Vinted", icon: <CircleUser />, hint: "Comptes vente, achat et perso" },
-    { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
-    { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
-    { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },
-  ] },
-  { title: "Équipe et Cloud", items: [
-    { to: cloudFeature.home, label: cloudFeature.name, icon: cloudFeature.icon, hint: cloudFeature.tagline, children: cloudFeature.nav },
-    { to: agentFeature.home, label: agentFeature.name, icon: agentFeature.icon, hint: agentFeature.tagline, children: agentFeature.nav },
-  ] },
-  { title: "Les autres filiales", items: [
-    { to: "/bot", label: "Ouvrir Selio Bot", icon: <Bot />, hint: "Recherche et achat d'articles : bonnes affaires, achats à valider" },
-    { to: "/track", label: "Ouvrir Selio Track", icon: <TrendingUp />, hint: "Analyse du marché et des opportunités (Pro et Agence)" },
-  ] },
-  { items: [
-    { to: "/app/help", label: "Aide", icon: <LifeBuoy />, hint: "FAQ et assistant" },
-    { to: "/app/settings", label: "Paramètres", icon: <Settings /> },
-  ] },
-];
+function StandaloneHeader({ space }: { space: SpaceDef }) {
+  return (
+    <Link to={space.home} aria-label={`${space.name}, accueil de la filiale`} className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-surface-muted">
+      <Logo height={18} />
+      <span data-space={space.id} className="min-w-0 flex-1 border-l border-border pl-2.5">
+        <span className="block text-[10px] leading-none font-medium tracking-wider text-text-muted uppercase">Filiale seule</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-sm leading-tight font-bold text-text"><span className="space-dot" aria-hidden /><span className="truncate">{space.name}</span></span>
+      </span>
+    </Link>
+  );
+}
 
 /** Dans les pages de Selio Cloud ou de Selio Agent : le groupe « Équipe et Cloud » remonte sous la vue d'ensemble, sous-menu visible. */
 function featureFirst(groups: NavGroup[]): NavGroup[] {
@@ -220,7 +189,23 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     if (ownedArea) writeLastSpace(ownedArea);
   }, [ownedArea]);
-  const groups = reduced ? PHOTOS_GROUPS : area === "selio" ? (feature ? featureFirst(GROUPS) : GROUPS) : SPACE_GROUPS[area];
+  // Filiale seule (onglet ouvert par /filiale/<nom>) : écran propre à la filiale tant qu'on reste dans ses pages
+  // (ou dans les pages communes) ; le hub reprend l'écran complet et oublie ce choix pour l'onglet.
+  const standalone = !reduced && area !== "hub" && readStandalone() === area ? area : null;
+  useEffect(() => {
+    if (area === "hub") writeStandalone(null);
+  }, [area]);
+  // Titre de l'onglet : « Selio Hub », « Selio Track »… (un onglet par filiale se reconnaît dans la barre).
+  useEffect(() => {
+    const previous = document.title;
+    document.title = documentTitleFor(area, feature);
+    return () => {
+      document.title = previous;
+    };
+  }, [area, feature]);
+  const baseGroups = standalone ? standaloneGroups(standalone) : area === "selio" ? GROUPS : SPACE_GROUPS[area as Exclude<SpaceArea, "selio">];
+  const groups = reduced ? PHOTOS_GROUPS : area === "selio" && feature ? featureFirst(baseGroups) : baseGroups;
+  const standaloneSpace = standalone ? spaceById(standalone) : null;
   // Selio Cloud : l'arrêt global des automatisations met aussi le Cloud en pause (bandeau et menu).
   const automation = useQuery({ queryKey: ["automation-state"], queryFn: () => client.getAutomationState(), enabled: feature === "cloud" && !reduced, staleTime: 15_000 });
   const cloudPaused = feature === "cloud" && automation.data?.globalPaused === true;
@@ -235,9 +220,16 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
     <div className="flex h-full flex-col">
       <div className="space-rule shrink-0" aria-hidden />
       <div className="flex h-16 shrink-0 items-center justify-between gap-1 px-2">
-        {reduced ? <Link to={PHOTOS_HOME} className="flex min-w-0 flex-1 items-center gap-2 px-2" aria-label="Selio, articles à photographier"><Logo height={20} /></Link> : <SpaceSwitcher area={area} />}
+        {reduced ? <Link to={PHOTOS_HOME} className="flex min-w-0 flex-1 items-center gap-2 px-2" aria-label="Selio, articles à photographier"><Logo height={20} /></Link> : standaloneSpace ? <StandaloneHeader space={standaloneSpace} /> : <SpaceSwitcher area={area} />}
         <IconButton label="Fermer le menu" className="md:hidden" onClick={() => setOpen(false)} size="sm"><X /></IconButton>
       </div>
+      {standaloneSpace ? (
+        <div className="shrink-0 px-3 pb-3">
+          <Link to={HUB_PATH} onClick={() => writeStandalone(null)} className={linkClass({ isActive: false })}>
+            <LayoutGrid aria-hidden /> <span className="flex-1 truncate">Retour au hub</span>
+          </Link>
+        </div>
+      ) : null}
       {/* Bêta : badge discret avec la date de fin. */}
       {s.beta?.state === "running" ? <div className="-mt-1 shrink-0 px-4 pb-3"><BetaBadge beta={s.beta} /></div> : null}
       {!reduced && spaceNote ? (
@@ -245,7 +237,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           <span className="font-semibold text-text">{spaceNote.label}</span> — {spaceNote.text}
         </p>
       ) : null}
-      {area === "selio" && !reduced ? <div className="shrink-0 px-3 pb-3">
+      {area === "selio" && !reduced && !standalone ? <div className="shrink-0 px-3 pb-3">
         <Link to="/studio" {...prefetchProps("/studio")} className="press group bg-brand flex items-center gap-3 rounded-lg px-3 py-2.5 text-white shadow-sm ring-1 ring-white/10 ring-inset hover:brightness-110">
           <Sparkles className="size-[18px] shrink-0 text-gold-300" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -324,7 +316,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
   );
 
   return (
-    <div className="app-shell flex bg-bg" data-space={area}>
+    <div className="app-shell flex bg-bg" data-space={area} data-standalone={standalone ?? undefined}>
       <a href="#contenu-app" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">Aller au contenu</a>
       {/* Barre latérale : collée en haut et haute d'un écran, elle suit le défilement ; le bloc compte reste toujours visible. */}
       <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 self-start border-r border-border bg-surface-sidebar md:block">{sidebar}</aside>
@@ -361,10 +353,12 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           <IconButton label="Ouvrir le menu" onClick={() => setOpen(true)}><MenuIcon /></IconButton>
           {reduced
             ? <Link to={PHOTOS_HOME} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, articles à photographier"><Logo height={20} /></Link>
-            : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, vos espaces"><Logo height={20} /><SpacePill area={area} /></Link>}
+            : standaloneSpace
+              ? <Link to={standaloneSpace.home} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label={`${standaloneSpace.name}, accueil de la filiale`}><Logo height={20} /><SpacePill area={area} /></Link>
+              : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, vos espaces"><Logo height={20} /><SpacePill area={area} /></Link>}
           <BetaBadge beta={s.beta} className="max-[380px]:hidden [&>span]:hidden" />
           {admin ? <Tag>Admin</Tag> : null}
-          <Link to="/studio" aria-label="Générer une annonce" className="press bg-brand inline-flex size-11 items-center justify-center rounded-lg text-white"><Sparkles className="size-4 text-gold-300" aria-hidden /></Link>
+          {!standalone || standalone === "selio" || standalone === "studio" ? <Link to="/studio" aria-label="Générer une annonce" className="press bg-brand inline-flex size-11 items-center justify-center rounded-lg text-white"><Sparkles className="size-4 text-gold-300" aria-hidden /></Link> : null}
           <IconButton label={resolved === "dark" ? "Mode clair" : "Mode sombre"} size="sm" onClick={() => setPreference(resolved === "dark" ? "light" : "dark")}>{resolved === "dark" ? <Sun /> : <Moon />}</IconButton>
         </header>
         <NavigationProgress />

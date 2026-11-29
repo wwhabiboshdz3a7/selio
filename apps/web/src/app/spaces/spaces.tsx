@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bot, Calculator, CircleUser, Cloud, FileCheck, Filter, Gauge, LineChart, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
+import { BellRing, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -62,8 +62,8 @@ export interface FeatureDef extends Omit<SpaceDef, "id"> {
   nav: NavItem[];
 }
 
-export { APP_PATH_PATTERN, FEATURE_PREFIXES, HUB_PATH, SPACE_PREFIXES } from "./paths";
-import { FEATURE_PREFIXES, HUB_PATH, SPACE_PREFIXES } from "./paths";
+export { APP_PATH_PATTERN, FEATURE_PREFIXES, FILIALE_SLUGS, HUB_PATH, SPACE_PREFIXES, STANDALONE_PREFIX } from "./paths";
+import { FEATURE_PREFIXES, FILIALE_SLUGS, HUB_PATH, SPACE_PREFIXES, STANDALONE_PREFIX } from "./paths";
 
 export const SPACES: readonly SpaceDef[] = [
   {
@@ -153,6 +153,57 @@ export function featureForPath(pathname: string): FeatureId | null {
 
 const SETTINGS: NavGroup = { items: [{ to: "/app/settings", label: "Paramètres", icon: <Settings /> }] };
 
+const cloudFeature = featureById("cloud");
+const agentFeature = featureById("agents");
+
+/**
+ * Menu de Selio Manager (gestion et automatisation de l'activité Vinted), dans l'ordre du parcours du
+ * revendeur : vente, automatisations du compte, puis le pilotage. Selio Cloud et Selio Agent y sont intégrés
+ * (« Équipe et Cloud »), avec leurs pages en sous-menu. La recherche et l'achat d'articles vivent dans
+ * Selio Bot, l'analyse du marché dans Selio Track : le Manager garde un lien vers chacun (`crossLinks` : groupe
+ * masqué quand la filiale est ouverte seule).
+ */
+export const MANAGER_GROUPS: NavGroup[] = [
+  { items: [
+    { to: "/app", label: "Vue d'ensemble", icon: <Gauge />, end: true },
+  ] },
+  { title: "Vente", items: [
+    { to: "/studio", label: "Générateur d'annonces", icon: <Sparkles />, hint: "Ouvre Selio Studio : photos → annonce rédigée par l'IA" },
+    { to: "/app/dressing", label: "Dressing intelligent", icon: <Shirt />, badgeKey: "dressingDue", hint: "Notes, rendement, republications" },
+    { to: "/app/items", label: "Articles et stock", icon: <Boxes /> },
+    { to: "/app/messages", label: "Messagerie", icon: <MessageSquare />, badgeKey: "unread" },
+    { to: "/app/orders", label: "Commandes", icon: <Package /> },
+    { to: "/app/customers", label: "Clients", icon: <Users /> },
+  ] },
+  { title: "Automatisation", items: [
+    { to: "/app/automatisation", label: "Tout le parcours", icon: <Workflow />, end: true, hint: "État des automatisations, « Arrêter toutes les automatisations »" },
+    { to: "/app/automatisation/negociation", label: "Négociation par IA", icon: <HandCoins />, hint: "Accepter, refuser ou contre-offrir selon vos marges" },
+    { to: "/app/automatisation/favoris", label: "Messages aux favoris", icon: <Heart /> },
+    { to: "/app/automatisation/reponse", label: "Réponse automatique", icon: <MessagesSquare /> },
+    { to: "/app/automatisation/relances", label: "Relances", icon: <BellRing />, hint: "Une relance par acheteur sans réponse après 24 h" },
+    { to: "/app/automatisation/apres-vente", label: "Après-vente", icon: <Printer />, hint: "Bordereaux et messages après la vente" },
+    { to: "/app/automatisation/stock", label: "Stock", icon: <RefreshCw />, hint: "Remise en ligne automatique après une vente" },
+  ] },
+  { title: "Piloter", items: [
+    { to: "/app/accounts", label: "Comptes Vinted", icon: <CircleUser />, hint: "Comptes vente, achat et perso" },
+    { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
+    { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
+    { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },
+  ] },
+  { title: "Équipe et Cloud", items: [
+    { to: cloudFeature.home, label: cloudFeature.name, icon: cloudFeature.icon, hint: cloudFeature.tagline, children: cloudFeature.nav },
+    { to: agentFeature.home, label: agentFeature.name, icon: agentFeature.icon, hint: agentFeature.tagline, children: agentFeature.nav },
+  ] },
+  { title: "Les autres filiales", crossLinks: true, items: [
+    { to: "/bot", label: "Ouvrir Selio Bot", icon: <Bot />, hint: "Recherche et achat d'articles : bonnes affaires, achats à valider" },
+    { to: "/track", label: "Ouvrir Selio Track", icon: <TrendingUp />, hint: "Analyse du marché et des opportunités (Pro et Agence)" },
+  ] },
+  { items: [
+    { to: "/app/help", label: "Aide", icon: <LifeBuoy />, hint: "FAQ et assistant" },
+    { to: "/app/settings", label: "Paramètres", icon: <Settings /> },
+  ] },
+];
+
 /** Menus propres aux filiales (celui de Selio Manager, avec Cloud et Agent, reste dans layout.tsx). */
 export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
   hub: [
@@ -168,7 +219,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
       { to: "/studio/performances", label: "Ce qui performe", icon: <Lightbulb />, hint: "Ce que vos ventes apprennent" },
       { to: "/studio/photos-portees", label: "Photos portées", icon: <MoonStar />, hint: "File de nuit et quota du mois" },
     ] },
-    { title: "Dans Selio Manager", items: [
+    { title: "Dans Selio Manager", crossLinks: true, items: [
       { to: "/app/dressing", label: "Dressing intelligent", icon: <Shirt /> },
       { to: "/app/automatisation/negociation", label: "Négociation par IA", icon: <HandCoins /> },
     ] },
@@ -185,7 +236,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
       { to: "/track/ventes", label: "Flux des ventes", icon: <LineChart />, hint: "Par marque et catégorie" },
       { to: "/track/vendeurs", label: "Vendeurs concurrents", icon: <Scale />, hint: "À valider juridiquement (RGPD)" },
     ] },
-    { title: "Dans Selio Bot", items: [
+    { title: "Dans Selio Bot", crossLinks: true, items: [
       { to: "/app/radar", label: "Bonnes affaires", icon: <Radar />, hint: "Track identifie, Selio Bot achète" },
       { to: "/bot/achat-auto", label: "Achat automatique", icon: <Bot /> },
     ] },
@@ -198,7 +249,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
       { to: "/app/purchase", label: "À valider", icon: <ShoppingCart />, badgeKey: "toReview", hint: "Achat rapide : vous validez chaque achat en 1 clic" },
       { to: "/bot/achat-auto", label: "Achat automatique", icon: <Workflow />, hint: "Ouverture progressive, dans vos limites" },
     ] },
-    { title: "Dans Selio Manager", items: [
+    { title: "Dans Selio Manager", crossLinks: true, items: [
       { to: "/app/accounts", label: "Comptes Vinted", icon: <CircleUser />, hint: "Le compte Achat utilisé par Selio Bot" },
       { to: "/track", label: "Selio Track", icon: <TrendingUp />, hint: "Analyse du marché : où chercher" },
     ] },
@@ -206,7 +257,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
   ],
   generateur: [
     { title: "Selio Compte", items: [{ to: "/comptes", label: "Services et checklist", icon: <UserPlus />, end: true, hint: "Services sur devis, checklist à suivre vous-même dans Vinted" }] },
-    { title: "Dans Selio Manager", items: [
+    { title: "Dans Selio Manager", crossLinks: true, items: [
       { to: "/studio", label: "Selio Studio", icon: <Sparkles />, hint: "Les premières annonces à partir de vos photos" },
       { to: "/app/accounts", label: "Comptes Vinted", icon: <Users /> },
       { to: "/agents", label: "Selio Agent", icon: <ShieldCheck />, hint: "Déléguer des accès à un prestataire" },
@@ -245,4 +296,64 @@ export function writeLastSpace(area: SpaceArea): void {
   } catch {
     // stockage indisponible : l'espace reste celui de l'adresse
   }
+}
+
+// ---------------------------------------------------------------- filiale seule (écran à elle)
+
+/** Filiale désignée par son nom public dans l'adresse (/filiale/track, /filiale/manager…). */
+export function spaceBySlug(slug: string | undefined): SpaceDef | null {
+  const entry = Object.entries(FILIALE_SLUGS).find(([, s]) => s === slug);
+  return entry ? spaceById(entry[0] as SpaceId) : null;
+}
+
+/** Adresse « filiale seule » (bouton « Ouvrir dans un nouvel onglet » du hub). */
+export function standaloneHref(id: SpaceId): string {
+  return `${STANDALONE_PREFIX}/${FILIALE_SLUGS[id]}`;
+}
+
+/**
+ * Adresse réelle d'une page de filiale ouverte seule : /filiale/track/filtres → /track/filtres,
+ * /filiale/manager/messages → /app/messages. Une page mal formée mène à l'accueil de la filiale (jamais
+ * ailleurs : l'adresse reste sous celle de la filiale, et le routeur renvoie une page inconnue à son accueil).
+ */
+export function standaloneTarget(space: SpaceDef, rest: string | undefined): string {
+  const clean = (rest ?? "").replace(/^\/+|\/+$/g, "");
+  if (!clean || !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(clean)) return space.home;
+  return `${space.home}/${clean}`;
+}
+
+const STANDALONE_KEY = "selio.filiale-seule";
+
+/**
+ * Filiale ouverte seule dans CET onglet (sessionStorage : propre à l'onglet, gardé au rechargement). Posée par
+ * /filiale/<nom>, retirée par « Retour au hub » ou en arrivant sur le hub.
+ */
+export function readStandalone(): SpaceId | null {
+  try {
+    const v = sessionStorage.getItem(STANDALONE_KEY);
+    return SPACES.some((sp) => sp.id === v) ? (v as SpaceId) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStandalone(id: SpaceId | null): void {
+  try {
+    if (id) sessionStorage.setItem(STANDALONE_KEY, id);
+    else sessionStorage.removeItem(STANDALONE_KEY);
+  } catch {
+    // stockage indisponible : l'écran reste celui de l'application complète
+  }
+}
+
+/** Menu d'une filiale ouverte seule : ses propres pages, sans les liens vers les autres filiales. */
+export function standaloneGroups(id: SpaceId): NavGroup[] {
+  const groups = id === "selio" ? MANAGER_GROUPS : SPACE_GROUPS[id];
+  return groups.filter((g) => !g.crossLinks);
+}
+
+/** Titre de l'onglet : « Selio Hub », le nom de la filiale, ou celui de Selio Cloud / Selio Agent. */
+export function documentTitleFor(area: SpaceArea, feature: FeatureId | null): string {
+  if (feature) return featureById(feature).name;
+  return area === "hub" ? "Selio Hub" : spaceById(area).name;
 }

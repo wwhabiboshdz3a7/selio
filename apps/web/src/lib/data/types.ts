@@ -28,6 +28,18 @@ export type VariantLeaderboardRow = ReturnType<typeof variantLeaderboard>[number
 export type Mode = "demo" | "connected";
 
 /**
+ * Offre de l'organisation telle que tout membre la voit (GET /api/org/plan) : plan, quotas et état, SANS
+ * aucune donnée de paiement. Sert à l'accès aux filiales du hub (spaces/access.ts).
+ */
+export interface OrgPlan {
+  plan: Plan;
+  planLabel: string;
+  status: Subscription["status"];
+  trial: boolean;
+  quotas: Subscription["quotas"];
+}
+
+/**
  * Résultat du démarrage de paiement côté application : identique à `CheckoutResult` de l'API, sauf
  * que la démonstration peut le marquer `simulated` (aucun formulaire ouvert, succès immédiat).
  */
@@ -1014,6 +1026,8 @@ export interface DataClient {
    * rien n'est masqué. Serveur pas encore à jour (404) : `LEGACY_SERVER_CAPABILITIES`.
    */
   getCapabilities(): Promise<ServerCapabilities>;
+  /** Offre et quotas de l'organisation, lisibles par tout membre (aucune donnée de paiement). */
+  getOrgPlan(): Promise<OrgPlan>;
   getSubscription(): Promise<Subscription>;
   getUsage(): Promise<UsageSummary>;
   /**

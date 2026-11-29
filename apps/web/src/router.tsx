@@ -5,6 +5,7 @@ import { MarketingLayout } from "./marketing/layout";
 import { AppLayout, RequireSession } from "./app/layout";
 import { RouteError } from "./components/RouteError";
 import { RequireFinances } from "./app/components/finance";
+import { ManagerAlias, StandaloneEntry } from "./app/spaces/StandaloneEntry";
 
 const lazy = (loader: () => Promise<{ default: React.ComponentType }>) => async () => {
   const mod = await loader();
@@ -269,6 +270,11 @@ export const router = createBrowserRouter([
       { path: "*", element: <Navigate to="/comptes" replace /> },
     ]),
   },
+  // Filiale seule (nouvel onglet depuis le hub) : /filiale/track, /filiale/manager/messages… mènent à l'adresse
+  // habituelle de la page, avec l'écran propre à la filiale pour cet onglet. /manager : Selio Manager (/app).
+  { path: "/filiale", element: <Navigate to="/app/espaces" replace /> },
+  { path: "/filiale/:slug/*", element: <StandaloneEntry /> },
+  { path: "/manager/*", element: <ManagerAlias /> },
   // L'ancien « générateur de compte » est devenu Selio Compte.
   { path: "/generateur", element: <Navigate to="/comptes" replace /> },
   { path: "/generateur/*", element: <Navigate to="/comptes" replace /> },

@@ -188,7 +188,7 @@ describe("journal d'activité (API, base réelle)", () => {
 describe("raccourcis par utilisateur", () => {
   it("par défaut, enregistrés, retrouvés à la session suivante ; propres à chaque personne ; validés", async () => {
     if (!available) return;
-    expect((await call("GET", "/api/auth/preferences")).json).toEqual({ shortcuts: null });
+    expect((await call("GET", "/api/auth/preferences")).json).toEqual({ shortcuts: null, hubHidden: null });
     const saved = await call("PATCH", "/api/auth/preferences", { shortcuts: ["studio", "orders_to_ship", "journal"] });
     expect(saved.status).toBe(200);
     expect(saved.json.shortcuts).toEqual(["studio", "orders_to_ship", "journal"]);
@@ -205,6 +205,34 @@ describe("raccourcis par utilisateur", () => {
     expect((await call("PATCH", "/api/auth/preferences", { shortcuts: [...DEFAULT_SHORTCUTS, "dressing", "purchase", "customers", "analytics", "journal"] })).status).toBe(400);
     // Retour aux raccourcis par défaut.
     expect((await call("PATCH", "/api/auth/preferences", { shortcuts: null })).json.shortcuts).toBeNull();
+  });
+
+  it("hub : filiales retirées (« − ») enregistrées par personne, retrouvées sur un autre appareil, sans toucher aux raccourcis", async () => {
+    if (!available) return;
+    await call("PATCH", "/api/auth/preferences", { shortcuts: ["studio", "journal"] });
+    const saved = await call("PATCH", "/api/auth/preferences", { hubHidden: ["track", "generateur"] });
+    expect(saved.status, saved.text).toBe(200);
+    // Fusion : les raccourcis déjà enregistrés sont gardés.
+    expect(saved.json).toEqual({ shortcuts: ["studio", "journal"], hubHidden: ["track", "generateur"] });
+    // Autre appareil (nouvelle session) : le même hub.
+    const login = await built.app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "marie@activity.test", password: "motdepasse-A1" } });
+    cookies.tablet = cookieOf(login);
+    expect((await call("GET", "/api/auth/preferences", undefined, "tablet")).json.hubHidden).toEqual(["track", "generateur"]);
+    // Propre à chaque personne : l'exécuteur garde le hub par défaut ; le contributeur photos peut régler le sien.
+    expect((await call("GET", "/api/auth/preferences", undefined, "exec")).json.hubHidden).toBeNull();
+    expect((await call("PATCH", "/api/auth/preferences", { hubHidden: ["bot"] }, "photo")).status).toBe(200);
+    expect((await call("GET", "/api/auth/preferences")).json.hubHidden).toEqual(["track", "generateur"]);
+    // Refus : filiale inconnue (Selio Cloud n'est pas une filiale), doublon, trop nombreuses.
+    expect((await call("PATCH", "/api/auth/preferences", { hubHidden: ["cloud"] })).status).toBe(400);
+    expect((await call("PATCH", "/api/auth/preferences", { hubHidden: ["bot", "bot"] })).status).toBe(400);
+    expect((await call("PATCH", "/api/auth/preferences", { hubHidden: ["selio", "studio", "track", "bot", "generateur", "selio"] })).status).toBe(400);
+    expect((await call("GET", "/api/auth/preferences")).json.hubHidden).toEqual(["track", "generateur"]);
+    // « + » sur la dernière filiale retirée, puis retour au hub par défaut.
+    expect((await call("PATCH", "/api/auth/preferences", { hubHidden: ["generateur"] })).json.hubHidden).toEqual(["generateur"]);
+    const reset = await call("PATCH", "/api/auth/preferences", { hubHidden: null });
+    expect(reset.json).toEqual({ shortcuts: ["studio", "journal"], hubHidden: null });
+    // Sans session : refusé.
+    expect((await built.app.inject({ method: "GET", url: "/api/auth/preferences" })).statusCode).toBe(401);
   });
 });
 

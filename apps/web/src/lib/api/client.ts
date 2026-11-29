@@ -10,7 +10,7 @@ import { DataError, type AdminOverview, type AdminUsageReport, type AnalyticsDat
 import type { AutoBuyStatus, OpportunityDetail, PushConfig, PushTestResult, RadarMetricsView, RadarRunResult, RadarSettingsResult, ResumeResult } from "../data/types";
 import { autoBuySettings, type PushSubscriptionInput, type PushSubscriptionView, type RadarSettingsUpdate } from "@selio/contracts";
 import { normalizeAutoBuyStatus, normalizePushConfig } from "../radar";
-import type { AiHealthData } from "../data/types";
+import type { AiHealthData, OrgPlan } from "../data/types";
 import type { BillingCycle, Invoice, InvoiceView, PaidPlan, TrackSource, UsageCounter, WhiteLabel, WhiteLabelInput } from "@selio/contracts";
 import type { CheckoutOutcome, CloudAccountView, CloudAvailabilityView, CloudJournalFilters, CloudLoginStart } from "../data/types";
 import type { BotSummary } from "@selio/contracts";
@@ -439,7 +439,8 @@ export class ApiClient implements DataClient {
    * Offre et quotas seulement (GET /api/org/plan, ouvert à tout membre, sans donnée de paiement) : l'abonnement
    * complet est réservé aux rôles qui voient les finances (403 « finances_forbidden » pour l'exécuteur).
    */
-  private planQuotas() { return this.get<Pick<Subscription, "plan" | "quotas">>("/api/org/plan"); }
+  private planQuotas() { return this.getOrgPlan(); }
+  getOrgPlan() { return this.get<OrgPlan>("/api/org/plan"); }
   getUsage() { return this.get<UsageSummary>("/api/billing/usage"); }
   previewCheckout(plan: PaidPlan, opts: { cycle?: BillingCycle } = {}) { return this.get<CheckoutPreview>("/api/billing/checkout/preview", { plan, cycle: opts.cycle ?? "monthly" }); }
   startCheckout(plan: PaidPlan, opts: { cycle?: BillingCycle } = {}) { return this.post<CheckoutOutcome>("/api/billing/checkout", { plan, cycle: opts.cycle ?? "monthly" }); }
