@@ -29,3 +29,4 @@ export * from "./admin";
 export * from "./bot";
 export * from "./capabilities";
 export * from "./activity";
+export * from "./stock-autopilot";

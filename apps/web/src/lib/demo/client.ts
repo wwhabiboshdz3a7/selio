@@ -3,6 +3,7 @@ import {
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
   automationRuleCreate as automationRuleCreateSchema, inventoryItemCreate as inventoryItemCreateSchema, inventoryItemUpdate as inventoryItemUpdateSchema, customerCreate as customerCreateSchema, orderCreate as orderCreateSchema, radarSearchCreate as radarSearchCreateSchema, orgSettings as orgSettingsSchema, connectionCreate as connectionCreateSchema, connectionUpdate as connectionUpdateSchema, type ConnectionUpdate,
 } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import {
   PERSONAL_ACCOUNT_SKIP, computeAccountStats, countsTowardQuota, isAutomatable, resolvePurchaseAccount, type AccountStats,
   analyzeMarket, applyVariant, autoBuyDecision, buildDashboard, buildDressing, canStillCancel, cancelableUntil, comparablesFromMarket, daysOnline, granularityFor, periodLabel, priceListingDraft, purchaseCost, recordRepublication, republicationPlan, type Comparable,
@@ -69,6 +70,10 @@ import { NO_WORN_PROVIDER, isFromPrepInput, adjustToPrep, checkPrepareInput, dem
 import { STUDIO_MODEL_MAX_PHOTOS, WORN_OVERAGE_UNIT_CENTS, generatorPhoto as generatorPhotoSchema, type GeneratorPhoto } from "@selio/contracts";
 import type { StoredStudioPhoto, StudioGenerateFromPrepInput, StudioPrepAnswersInput, StudioPrepareOptions, StudioPrepareRequest, StudioPrepResultView, StudioPrepView, ValidatePrepResultView, WornPhotoRequestInput, WornPhotosView, WornPhotoView, WornPose } from "../data/types";
 import { WORN_NIGHT_DEFAULT, inNightWindow, nextNightWindow } from "../studio/prep";
+import { demoRunStock, demoStockJournal, demoStockOverview, type DemoStockInput } from "./stock";
+import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
+import { stockAutopilotUpdate } from "@selio/contracts";
+import { republishAfterDaysFor } from "@selio/domain";
 import { demoApplyMigration, demoBundles, demoConvertMigration, demoEndToEndMargins, demoImportMigrationFile, demoThresholds, planFollowUps } from "./selling";
 import { recordMeasuredLimits, vintedLimitsStatus } from "@selio/domain";
 import { vintedLimitsMeasurementInput, type MigrationApplyInput, type MigrationConvertInput, type MigrationFileInput, type VintedLimits, type VintedLimitsMeasurementInput } from "@selio/contracts";
@@ -99,6 +104,8 @@ type Subsidiaries = Pick<UsageSummary, "studio" | "track" | "cloud">;
 type DemoBillingState = DemoState & { invoices?: Invoice[] };
 /** Essai de rôle de la démonstration (« voir comme… ») : rangé à côté de l'état partagé. */
 type DemoRoleHolder = DemoState & { rolePreview?: Role | null };
+/** Journal de la gestion de stock intelligente (démonstration ; absent des démos enregistrées avant elle). */
+type DemoStockHolder = DemoState & { stockEvents?: StockEvent[] };
 /** Selio Admin en démonstration : comptes d'exemple, qualification du compte de la démo, essai de rôle d'opérateur. */
 type DemoAdminHolder = DemoState & { admin?: DemoAdminState; operatorRolePreview?: OperatorRole | null };
 /** Selio Cloud de la démonstration : même principe, créé au premier accès (voir ./cloud.ts). */
@@ -966,7 +973,7 @@ export class DemoClient implements DataClient {
     const detail = await this.getConversation(conversationId);
     if (!st.org.settings.ai.enabled) throw new DataError("ai_unavailable", "L'assistant IA est désactivé dans les paramètres.", 409);
     const { used, quota } = this.aiMonth();
-    if (used >= quota) throw new DataError("quota_exceeded", `Quota IA mensuel atteint (${quota}).`, 402);
+    if (used >= quota) throw new DataError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     const item = detail.item;
     const evaluation = detail.lastOffer?.evaluation ?? null;
     const inbound = detail.messages.filter((m) => m.direction === "inbound");
@@ -2007,7 +2014,7 @@ export class DemoClient implements DataClient {
     const studioUsed = st.usage.filter((u) => u.kind === "studio.listing" && u.createdAt.startsWith(monthKey)).reduce((sum, u) => sum + u.quantity, 0);
     if (studioUsed >= studioQuota) throw new DataError("quota_exceeded", `Quota Studio du mois atteint (${studioQuota}).`, 402);
     const ai = this.aiMonth();
-    if (ai.used >= ai.quota) throw new DataError("quota_exceeded", `Quota IA mensuel atteint (${ai.quota}).`, 402);
+    if (ai.used >= ai.quota) throw new DataError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     const req: AiRequest = { id: newId(), orgId: st.org.id, kind: "listing_generation", provider: "mock", model: "selio-mock-v1", status: "running", conversationId: null, itemId: null, promptTokens: 0, outputTokens: 0, latencyMs: 0, validated: false, rejectionReason: null, error: null, createdAt: this.now(), finishedAt: null };
     st.aiRequests.unshift(req);
     return req;
@@ -2225,7 +2232,8 @@ export class DemoClient implements DataClient {
 
   // ---------- dressing intelligent ----------
   private dressing(query: DressingQuery = {}) {
-    return buildDressing(this.s.items, this.comparables(), { now: this.clock(), rules: this.margin(), republishAfterDays: this.s.org.settings.dressing.republishAfterDays }, query);
+    const base = this.s.org.settings.dressing.republishAfterDays;
+    return buildDressing(this.s.items, this.comparables(), { now: this.clock(), rules: this.margin(), republishAfterDays: base, republishAfterDaysFor: (i) => republishAfterDaysFor(i, this.s.org.settings.stockAutopilot, base) }, query);
   }
   async getDressing(query: DressingQuery): Promise<DressingData> {
     return this.dressing(query);
@@ -2243,6 +2251,44 @@ export class DemoClient implements DataClient {
     this.audit("item.republished", "inventory_item", id, { variantId });
     this.persist();
     return after;
+  }
+
+  // ---------- gestion de stock intelligente ----------
+  private stockInput(): DemoStockInput {
+    const st = this.s as DemoStockHolder;
+    return {
+      settings: st.org.settings.stockAutopilot, republishAfterDays: st.org.settings.dressing.republishAfterDays, timezone: st.org.settings.timezone,
+      items: st.items, orders: st.orders, connections: st.connections, events: st.stockEvents ?? [], now: this.clock(),
+    };
+  }
+  async getStockAutopilot(): Promise<StockAutopilotOverview> {
+    return demoStockOverview(this.stockInput());
+  }
+  async updateStockAutopilot(input: StockAutopilotUpdate): Promise<StockAutopilotOverview> {
+    if (!can(this.session().role, "automations.write")) throw new DataError("forbidden", "Action réservée au titulaire et aux administrateurs.", 403);
+    const parsed = stockAutopilotUpdate.safeParse(input);
+    if (!parsed.success) throw new DataError("validation", parsed.error.issues[0]?.message ?? "Réglages invalides", 400);
+    const st = this.s as DemoStockHolder;
+    const wasOn = st.org.settings.stockAutopilot.enabled;
+    st.org = { ...st.org, settings: { ...st.org.settings, stockAutopilot: parsed.data.settings, dressing: { ...st.org.settings.dressing, ...(parsed.data.republishAfterDays ? { republishAfterDays: parsed.data.republishAfterDays } : {}) } }, updatedAt: this.now() };
+    const title = wasOn !== parsed.data.settings.enabled ? (parsed.data.settings.enabled ? "Gestion de stock intelligente activée" : "Gestion de stock intelligente coupée") : "Réglages modifiés";
+    const now = this.now();
+    st.stockEvents = [{ id: newId(), orgId: st.org.id, itemId: null, kind: "settings", status: "done", title, reason: "", fromCents: null, toCents: null, scheduledFor: null, executedAt: now, jobId: null, dedupeKey: null, detail: {}, createdAt: now, updatedAt: now }, ...(st.stockEvents ?? [])];
+    st.stockEvents = demoRunStock({ ...this.stockInput(), orgId: st.org.id, trigger: "settings" }).events;
+    this.audit("stock_autopilot.updated", "organization", st.org.id, { enabled: parsed.data.settings.enabled });
+    this.persist();
+    return demoStockOverview(this.stockInput());
+  }
+  async stockJournal(query: StockEventQuery): Promise<Page<StockEvent>> {
+    return demoStockJournal((this.s as DemoStockHolder).stockEvents ?? [], query);
+  }
+  async runStockAutopilot(): Promise<StockRunSummary> {
+    if (!can(this.session().role, "automations.write")) throw new DataError("forbidden", "Action réservée au titulaire et aux administrateurs.", 403);
+    const st = this.s as DemoStockHolder;
+    const r = demoRunStock({ ...this.stockInput(), orgId: st.org.id, trigger: "manual" });
+    st.stockEvents = r.events;
+    this.persist();
+    return r.summary;
   }
 
   // ---------- analyse des revendeurs ----------
@@ -2369,7 +2415,7 @@ export class DemoClient implements DataClient {
     if (this.monthCount("track.photo_search") >= quota) throw new DataError("quota_exceeded", `Quota de recherches par photo du mois atteint (${quota}).`, 402);
     if (!st.org.settings.ai.enabled) throw new DataError("ai_unavailable", "L'assistant IA est désactivé dans les paramètres.", 409);
     const ai = this.aiMonth();
-    if (ai.used >= ai.quota) throw new DataError("quota_exceeded", `Quota IA mensuel atteint (${ai.quota}).`, 402);
+    if (ai.used >= ai.quota) throw new DataError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     const image = parsed.data.photo.slice(parsed.data.photo.indexOf(",") + 1);
     const req: AiRequest = { id: newId(), orgId: st.org.id, kind: "listing_generation", provider: "mock", model: "selio-mock-v1", status: "running", conversationId: null, itemId: null, promptTokens: 0, outputTokens: 0, latencyMs: 0, validated: false, rejectionReason: null, error: null, createdAt: this.now(), finishedAt: null };
     st.aiRequests.unshift(req);

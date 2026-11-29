@@ -121,3 +121,17 @@ export function alertEmail(input: { title: string; body: string; link?: string; 
     ...(input.link ? { cta: { label: input.linkLabel ?? "Ouvrir Selio", url: input.link } } : {}),
   });
 }
+
+/**
+ * E-mail de suivi (bêta) : résumé du jour, réglage manquant, planning des republications. Toujours avec le lien
+ * vers les préférences (désactivation en un clic dans Paramètres › Notifications).
+ */
+export function followUpEmail(input: { subject: string; title: string; lines: string[]; link: string; linkLabel: string; preferencesLink: string }): RenderedEmail {
+  assertLink(input.preferencesLink);
+  return render(input.subject, {
+    title: input.title,
+    paragraphs: input.lines.length ? input.lines : [input.title],
+    cta: { label: input.linkLabel, url: input.link },
+    note: `Vous recevez cet e-mail de suivi (bêta) parce qu'il est activé pour votre espace. Pour ne plus le recevoir : ${input.preferencesLink}`,
+  });
+}

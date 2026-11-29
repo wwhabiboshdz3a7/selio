@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PRICE_SHARE_SALES_NOTICE, type AI_STATUS, type AiRequest, type AiStatus } from "@selio/contracts";
 import { aiOutcome, can } from "@selio/domain";
-import { Alert, Button, Card, DescriptionList, Field, Input, ProgressBar, Segmented, Select, StatusBadge, Table, TableWrap, Td, Th, Toggle, Tr, formatDateTime, formatNumber, formatTime, type StatusTone } from "@selio/ui";
+import { Alert, Button, Card, DescriptionList, Field, Input, ProgressBar, Segmented, Select, StatusBadge, Table, TableWrap, Td, Th, Toggle, Tr, formatDateTime, formatTime, type StatusTone } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import type { AiHealthData } from "../../../lib/data/types";
 import { Gauge, StackedBar } from "../../../components/charts";
@@ -89,7 +89,6 @@ export default function Ai() {
           <Toggle label="Validation humaine avant envoi" description="Les brouillons IA ne partent jamais seuls. Désactivée, avec Selio Cloud actif : les réponses automatiques sont rédigées par l'IA et envoyées sans validation (sinon, le gabarit de la règle est envoyé)." checked={ai.requireApproval} onChange={(v) => setAi({ ...ai, requireApproval: v })} disabled={!editable} />
           <Field label="Ton">{(p) => <Select id={p.id} value={ai.tone} onChange={(e) => setAi({ ...ai, tone: e.target.value as typeof ai.tone })} disabled={!editable}><option value="friendly">Chaleureux et concis</option><option value="neutral">Neutre et professionnel</option><option value="concise">Très court</option></Select>}</Field>
           <Field label="Signature" hint="Ajoutée en fin de message.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={ai.signature} onChange={(e) => setAi({ ...ai, signature: e.target.value })} maxLength={120} disabled={!editable} />}</Field>
-          <Field label="Quota mensuel de requêtes" hint={health.data ? `Votre plan en permet ${formatNumber(health.data.quota.planLimit)} par mois ; 0 = la limite du plan.` : "Borné par votre plan ; 0 = la limite du plan."}>{(p) => <Input id={p.id} aria-describedby={p.describedBy} type="number" min={0} max={100000} value={ai.monthlyRequestQuota} onChange={(e) => setAi({ ...ai, monthlyRequestQuota: Number(e.target.value) })} disabled={!editable} />}</Field>
           {editable ? <div><Button onClick={() => save.mutate(undefined)} loading={save.isPending}>Enregistrer</Button></div> : null}
         </div>
       </Card>
@@ -158,7 +157,6 @@ function rateTone(rate: number | null, goodAbove: number, badBelow: number): str
 }
 
 function HealthPanel({ h, s }: { h: AiHealthData; s: AiStatus }) {
-  const quotaRate = h.quota.limit > 0 ? h.quota.used / h.quota.limit : 0;
   const refusals = h.fallbackRate;
   const queueLoad = s.queue.concurrency > 0 ? s.queue.running / s.queue.concurrency : 0;
   const latencyRate = h.avgLatencyMs !== null ? h.avgLatencyMs / h.limits.timeoutMs : 0;
@@ -170,9 +168,8 @@ function HealthPanel({ h, s }: { h: AiHealthData; s: AiStatus }) {
       : { title: "En test", text: "Une requête d'essai vérifie que le modèle répond de nouveau." };
   return (
     <>
-      <div className="mt-5 grid grid-cols-2 gap-x-2 gap-y-5 lg:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-x-2 gap-y-5 lg:grid-cols-3">
         <Gauge size={150} label="Disponibilité" value={h.availabilityRate ?? 0} max={1} valueLabel={pct(h.availabilityRate)} tone={rateTone(h.availabilityRate, 0.8, 0.5)} sublabel={h.finished ? `${h.succeeded} réussie${h.succeeded > 1 ? "s" : ""} sur ${h.finished}` : "Aucune requête terminée"} />
-        <Gauge size={150} label="Quota du mois" value={h.quota.used} max={h.quota.limit} tone={quotaRate >= 1 ? "var(--danger)" : quotaRate >= 0.8 ? "var(--warning)" : "var(--accent-vivid)"} sublabel={`${formatNumber(h.quota.used)} sur ${formatNumber(h.quota.limit)} requêtes`} />
         <Gauge size={150} label="Brouillons validés" value={h.validatedRate ?? 0} max={1} valueLabel={pct(h.validatedRate)} tone={rateTone(h.validatedRate, 0.8, 0.5)} sublabel={h.produced ? `${h.validated} sur ${h.produced} passés par les contrôles` : "Aucune sortie produite"} />
         <Gauge size={150} label="Refus et replis" value={refusals ?? 0} max={1} valueLabel={pct(refusals)} tone={refusals !== null && refusals > 0.2 ? "var(--warning)" : "var(--tone-slate)"} sublabel={`${h.rejected} rejetée${h.rejected > 1 ? "s" : ""} · ${h.fallbacks} repli${h.fallbacks > 1 ? "s" : ""}`} />
       </div>

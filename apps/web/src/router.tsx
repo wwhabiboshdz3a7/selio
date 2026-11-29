@@ -88,6 +88,9 @@ export const router = createBrowserRouter([
       // Le générateur d'annonces vit dans Selio Studio ; l'ancienne adresse y mène.
       { path: "studio", element: <Navigate to="/studio" replace /> },
       { path: "dressing", lazy: lazy(() => import("./app/pages/Dressing")) },
+      // Gestion de stock intelligente (fille du Dressing intelligent) et son journal.
+      { path: "gestion-stock", lazy: lazy(() => import("./app/pages/StockAutopilot")) },
+      { path: "gestion-stock/journal", lazy: lazy(() => import("./app/pages/StockJournal")) },
       { path: "market", element: <Navigate to="/track" replace /> },
       { path: "auto-buy", lazy: lazy(() => import("./app/pages/AutoBuy")) },
       { path: "onboarding", lazy: lazy(() => import("./app/pages/Onboarding")) },

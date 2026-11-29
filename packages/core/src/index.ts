@@ -28,6 +28,8 @@ export { referralConfigFromEnv } from "./services/referral";
 export * as admin from "./services/admin";
 export * as studio from "./services/studio";
 export * as dressing from "./services/dressing";
+export * as stockAutopilot from "./services/stock-autopilot";
+export * as followUpEmails from "./services/follow-up-emails";
 export * as aiHealth from "./services/ai-health";
 export * as market from "./services/market";
 export * as help from "./services/help";

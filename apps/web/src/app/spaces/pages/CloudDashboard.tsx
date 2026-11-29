@@ -60,7 +60,7 @@ export default function CloudDashboard() {
         className="mb-6 grid-cols-2 lg:grid-cols-4"
         items={[
           { label: "Comptes Cloud", value: <>{formatNumber(live.length)}<span className="text-base font-medium text-text-muted"> / {av?.available ? av.maxAccounts : CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT}</span></>, sub: "10 comptes maximum par organisation" },
-          { label: "Actions aujourd'hui", value: formatNumber(actionsToday), sub: av ? `plafond de l'offre : ${formatNumber(av.actionsPerDay)} par jour` : undefined },
+          { label: "Actions aujourd'hui", value: formatNumber(actionsToday), sub: "au rythme humain" },
           { label: "En pause", value: formatNumber(list.filter((a) => a.status === "paused").length), sub: "pause au premier avertissement de Vinted" },
           { label: "Sessions enregistrées", value: formatNumber(list.filter((a) => a.hasSession).length), sub: "chiffrées, supprimables en un clic" },
         ]}
@@ -131,7 +131,7 @@ export default function CloudDashboard() {
         <ul className="mt-3 grid gap-3 text-sm text-text-muted md:grid-cols-2">
           <li><span className="block font-medium text-text">Lecture et réponses automatiques</span>Selio lit votre messagerie Vinted à intervalles réguliers, sans rien y cliquer. Les réponses (rédigées par l'IA ou vos gabarits) et la négociation dans vos marges partent automatiquement, sans validation : l'activation crée les règles « Réponse automatique (IA) » et « Négociation automatique » et coupe la validation avant envoi. Vous pouvez la remettre règle par règle.</li>
           <li><span className="block font-medium text-text">Actions légères seulement</span>Lire, répondre à un message, négocier par message, relancer un acheteur après 24 h. Republier et modifier en masse restent fermés : à décider, l'adresse étant partagée.</li>
-          <li><span className="block font-medium text-text">Au rythme humain</span>Un navigateur ouvert seulement pour agir puis refermé, quelques minutes entre deux actions, jamais la nuit, dans les plafonds de votre offre.</li>
+          <li><span className="block font-medium text-text">Au rythme humain</span>Un navigateur ouvert seulement pour agir puis refermé, quelques minutes entre deux actions, jamais la nuit.</li>
           <li><span className="block font-medium text-text">Arrêt au premier signal</span>CAPTCHA, avertissement, blocage ou « trop de requêtes » : le compte passe en pause, vous êtes prévenu, rien n'est retenté.</li>
         </ul>
       </Card>

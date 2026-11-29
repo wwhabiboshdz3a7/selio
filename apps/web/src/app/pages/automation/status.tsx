@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Ban, Cloud, Hourglass, Laptop, Lock, Play, Power, Server, Sparkles } from "lucide-react";
-import { BOT_PLACE_LABELS, BOT_STATE_LABELS, BOT_STOP_TEXT, PLAN_LABELS, isPlan, type BotAction, type BotId, type BotPlace, type BotState, type BotSummary, type BotView } from "@selio/contracts";
+import { BOT_PLACE_LABELS, BOT_STATE_LABELS, BOT_STOP_TEXT, type BotAction, type BotId, type BotPlace, type BotState, type BotSummary, type BotView } from "@selio/contracts";
 import { Alert, Button, ConfirmDialog, StatStrip, StatusBadge, buttonClass, cn, formatDateTime, formatNumber, formatRelative, type StatusTone } from "@selio/ui";
 import { useClient } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
@@ -178,7 +178,6 @@ export function BotStateIcon({ state }: { state: BotState }) {
 export function AutomationStatusBoard({ summary }: { summary: BotSummary }) {
   const list = accountAutomations(summary.bots);
   const on = list.filter((b) => b.state === "on").length;
-  const planLabel = isPlan(summary.plan) ? PLAN_LABELS[summary.plan] : summary.plan;
   return (
     <section aria-labelledby="etat-automatisations" className="mb-10">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -195,7 +194,7 @@ export function AutomationStatusBoard({ summary }: { summary: BotSummary }) {
         className="mb-4 grid-cols-2 lg:grid-cols-3"
         items={[
           { label: "Automatisations allumées", value: <>{formatNumber(on)}<span className="text-base font-medium text-text-muted"> / {list.length}</span></>, sub: summary.stopped ? "coupées par l'arrêt d'urgence" : "les autres sont arrêtées, en attente ou bientôt là" },
-          { label: "Actions aujourd'hui", value: formatNumber(summary.actionsToday), sub: `plafond de l'offre ${planLabel} : ${formatNumber(summary.actionsPerDay)} par jour` },
+          { label: "Actions aujourd'hui", value: formatNumber(summary.actionsToday), sub: "au rythme humain, pauses comprises" },
           { label: "Selio Cloud", value: summary.cloud.ready ? "Prêt" : "Pas encore", sub: summary.cloud.ready ? `${summary.cloud.activeAccounts} compte(s) actif(s)` : "les automatisations passent par l'extension" },
         ]}
       />

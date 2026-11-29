@@ -1,3 +1,4 @@
+import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
 import type { AdminAddToMyOrgInput, BetaStatus, CheckoutPreview, InviteOutcome, ServerCapabilities, SignupCodeCheck } from "@selio/contracts";
 import type {
   AiRequest, AiStatus, AuditLog, ListingDraft, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
@@ -948,6 +949,11 @@ export interface DataClient {
   // Dressing intelligent
   getDressing(query: DressingQuery): Promise<DressingData>;
   republishItem(id: string, variantId: string): Promise<InventoryItem>;
+  // Gestion de stock intelligente (republication, baisse et hausse de prix, journal)
+  getStockAutopilot(): Promise<StockAutopilotOverview>;
+  updateStockAutopilot(input: StockAutopilotUpdate): Promise<StockAutopilotOverview>;
+  stockJournal(query: StockEventQuery): Promise<Page<StockEvent>>;
+  runStockAutopilot(): Promise<StockRunSummary>;
   // Analyse des revendeurs et des niches
   getMarketInsights(query: MarketQuery): Promise<MarketData>;
   // Selio Track (Pro et Agence) : statistiques seulement, aucune annonce, aucune photo, aucun pseudo

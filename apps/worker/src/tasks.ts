@@ -1,7 +1,7 @@
 import { repos, type Db } from "@selio/db";
 import { getConnector } from "@selio/connectors";
 import { quotasForPlan } from "@selio/contracts";
-import { admin, automation, billing, cloud, connections as connectionsService, migration, pricing, radar, supervision, track, type OrgContext, type Services, type SupervisionTarget } from "@selio/core";
+import { admin, automation, billing, cloud, connections as connectionsService, followUpEmails, migration, pricing, radar, stockAutopilot, supervision, track, type OrgContext, type Services, type SupervisionTarget } from "@selio/core";
 import { studioRetention } from "./studio";
 
 /** Contexte « système » : actions du worker, journalisées avec l'acteur `system`. */
@@ -37,6 +37,45 @@ export async function automationTick(services: Services, log: TaskLogger): Promi
     }
   }
   return { orgs: orgIds.length, rules, created };
+}
+
+/**
+ * Gestion de stock intelligente : passage quotidien pour chaque organisation (rapprochement des décisions ouvertes,
+ * décisions du jour, planning des republications). Une organisation en échec n'arrête pas les autres.
+ */
+export async function stockAutopilotTick(services: Services, log: TaskLogger): Promise<{ orgs: number; created: number; waiting: number; errors: number }> {
+  let created = 0, waiting = 0, errors = 0;
+  const orgIds = await allOrgIds(services.db);
+  for (const orgId of orgIds) {
+    try {
+      const r = await stockAutopilot.runForOrg(services, orgId, { trigger: "daily" });
+      created += r.created;
+      waiting += r.waiting;
+    } catch (err) {
+      errors++;
+      log.error({ orgId, error: err instanceof Error ? err.name : "Error" }, "gestion de stock : échec pour une organisation");
+    }
+  }
+  return { orgs: orgIds.length, created, waiting, errors };
+}
+
+/** E-mails de suivi (bêta) : résumé du jour, réglages manquants, planning des republications. */
+export async function followUpEmailsTick(services: Services, log: TaskLogger): Promise<{ orgs: number; digests: number; alerts: number; planning: number; errors: number }> {
+  const out = { orgs: 0, digests: 0, alerts: 0, planning: 0, errors: 0 };
+  for (const orgId of await allOrgIds(services.db)) {
+    out.orgs++;
+    try {
+      const r = await followUpEmails.followUpTick(services, orgId);
+      if (r.digest) out.digests++;
+      out.alerts += r.alerts;
+      if (r.planned) out.planning++;
+      if (r.done) out.planning++;
+    } catch (err) {
+      out.errors++;
+      log.error({ orgId, error: err instanceof Error ? err.name : "Error" }, "e-mails de suivi : échec pour une organisation");
+    }
+  }
+  return out;
 }
 
 /** Exécute les tâches serveur échues (nouvelles tentatives comprises). */

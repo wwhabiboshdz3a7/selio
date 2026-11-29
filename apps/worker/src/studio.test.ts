@@ -105,6 +105,8 @@ describe("worker : Studio (configuration)", () => {
     expect(env).toMatchObject({ CRON_STUDIO_WORN: "*/10 * * * *", WORN_PHOTO_PROVIDER: "noop", WORN_NIGHT_WINDOW: { startHour: 22, endHour: 6 }, WORN_NIGHT_TIMEZONE: "Europe/Paris", WORN_OVERAGE_ENABLED: false });
     expect(env.OLLAMA_OCR_MODEL).toBeUndefined();
     expect(maintenanceSchedules(env).find((s) => s.name === "studio.worn")).toEqual({ name: "studio.worn", pattern: "*/10 * * * *" });
+    // Gestion de stock intelligente (chaque jour) et e-mails de suivi (chaque heure).
+    expect(maintenanceSchedules(env).filter((s) => s.name === "stock.autopilot" || s.name === "emails.followup")).toEqual([{ name: "stock.autopilot", pattern: "41 5 * * *" }, { name: "emails.followup", pattern: "7 * * * *" }]);
     expect(studioServicesConfig(env)).toEqual({ wornOverageEnabled: false, wornOverageUnitCents: 25, wornNightWindow: { startHour: 22, endHour: 6, timezone: "Europe/Paris" } });
     expect(studioServicesConfig(loadEnv({ ...base, WORN_OVERAGE_ENABLED: "true", WORN_OVERAGE_CENTS: "30", WORN_NIGHT_WINDOW: "23h-5h" }))).toEqual({ wornOverageEnabled: true, wornOverageUnitCents: 30, wornNightWindow: { startHour: 23, endHour: 5, timezone: "Europe/Paris" } });
     expect(loadEnv({ ...base, WORN_PHOTO_PROVIDER: "mock" }).WORN_PHOTO_PROVIDER).toBe("mock");

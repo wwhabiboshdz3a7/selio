@@ -1,4 +1,5 @@
 import { conversationQuery, draftCreate, type AiRequest, type Conversation, type Message, type Organization, type Provider } from "@selio/contracts";
+import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { getConnector } from "@selio/connectors";
 import { applyLimitsToDecision, applySituationOverride, evaluateOffer, extractOfferCents, sanitizeUntrustedText, scanForInjection, situationEscalates, situationPromptContext, type NegotiationResult } from "@selio/domain";
@@ -180,7 +181,7 @@ export async function suggestReply(ctx: OrgContext, conversationId: string, sign
     const quotas = (await repos.subscriptions.get(tx))?.quotas ?? PLAN_QUOTAS.free;
     const used = await repos.aiRequests.countSince(tx, monthStart);
     const quota = Math.min(quotas.aiRequestsPerMonth, org.settings.ai.monthlyRequestQuota || Infinity);
-    if (used >= quota) throw new AppError("quota_exceeded", `Quota IA mensuel atteint (${quota}).`, 402);
+    if (used >= quota) throw new AppError("quota_exceeded", AI_BUSY_MESSAGE, 402);
     return repos.aiRequests.create(tx, { kind: "reply_suggestion", provider: ctx.services.ai.provider.name, model: ctx.services.ai.provider.model, status: "running", conversationId, itemId: detail.item?.id ?? null });
   });
   const suspicious = detail.messages.some((m) => m.direction === "inbound" && scanForInjection(m.body).suspicious);

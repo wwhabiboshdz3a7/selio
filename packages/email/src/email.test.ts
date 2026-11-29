@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import nodemailer from "nodemailer";
-import { alertEmail, invitationEmail, passwordResetEmail, paymentFailedEmail, escapeHtml } from "./templates";
+import { alertEmail, followUpEmail, invitationEmail, passwordResetEmail, paymentFailedEmail, escapeHtml } from "./templates";
 import { maskEmail } from "./mask";
 import { NoopEmailProvider } from "./providers/noop";
 import { SMTP_TIMEOUTS_MS, SmtpEmailProvider, smtpTransportOptions, type MailTransport } from "./providers/smtp";
@@ -171,5 +171,16 @@ describe("configuration", () => {
     expect(emailStartupWarnings(loadEmailConfig({ EMAIL_PROVIDER: "smtp", SMTP_URL: "smtp://smtp.exemple.fr:587" }), "production")).toEqual([]);
     expect(createEmailProvider(noop)).toBeInstanceOf(NoopEmailProvider);
     expect(createEmailProvider({ provider: "smtp", from: "x@y.z", smtpUrl: "smtp://u:p@smtp.exemple.fr:587" })).toBeInstanceOf(SmtpEmailProvider);
+  });
+});
+
+describe("e-mail de suivi (bêta)", () => {
+  it("sujet préfixé, lignes échappées en HTML, lien vers les préférences toujours présent", () => {
+    const m = followUpEmail({ subject: "Votre journée : 2 republications", title: "Ce que Selio a fait", lines: ["Réponses automatiques : 3.", "<b>piège</b>"], link: "https://selio.example/app/gestion-stock/journal", linkLabel: "Voir le journal", preferencesLink: "https://selio.example/app/settings/notifications" });
+    expect(m.subject).toBe("Selio — Votre journée : 2 republications");
+    expect(m.text).toContain("Réponses automatiques : 3.");
+    expect(m.text).toContain("https://selio.example/app/settings/notifications");
+    expect(m.html).toContain("&lt;b&gt;piège&lt;/b&gt;");
+    expect(() => followUpEmail({ subject: "x", title: "x", lines: [], link: "https://selio.example", linkLabel: "x", preferencesLink: "javascript:alert(1)" })).toThrow();
   });
 });

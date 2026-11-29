@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import { PLAN_LABELS, buildUsageCounter, type UsageCounter } from "@selio/contracts";
+import { PLAN_LABELS, type UsageCounter } from "@selio/contracts";
 import { Alert, Card, DescriptionList, Tag, formatDate, formatNumber } from "@selio/ui";
 import { useCapabilities } from "../../../lib/capabilities";
 import { useClient, useData } from "../../../lib/data/provider";
@@ -47,15 +47,15 @@ function Section({ title, tag, description, children }: { title: string; tag?: R
   );
 }
 
-function UsageReport({ u, actionsToday, planLabel, trackFilters }: { u: UsageSummary; actionsToday: number | null; planLabel: string | null; trackFilters: UsageCounter | null }) {
+function UsageReport({ u, planLabel, trackFilters }: { u: UsageSummary; actionsToday: number | null; planLabel: string | null; trackFilters: UsageCounter | null }) {
   const { mode } = useData();
   // Mode connecté : jamais « Aperçu » ni « En développement » ; Track et Cloud « En cours d'activation » tant qu'ils ne sont pas ouverts.
   const caps = useCapabilities();
   const trackTag = mode === "demo" ? "En développement" : caps.data?.trackLive ? null : "En cours d'activation";
   const cloudTag = mode === "demo" ? "Aperçu" : caps.data?.cloud ? null : "En cours d'activation";
   const reset = nextResetDate(u.period.from);
-  const automationToday = buildUsageCounter(actionsToday ?? 0, u.quotas.automationActionsPerDay);
-  const warning = u.warning || automationToday.warning;
+  // Bêta : aucune limite visible pour mon IA perso ni les automatisations (sécurités techniques internes seulement).
+  const warning = u.warning && !u.counters.aiRequests.warning;
   return (
     <div className="flex flex-col gap-4">
       <Card>
@@ -76,10 +76,6 @@ function UsageReport({ u, actionsToday, planLabel, trackFilters }: { u: UsageSum
         )}
       </Card>
 
-      <Section title="Mon IA perso et automatisations" description="Réponses rédigées par mon IA perso ce mois-ci ; les questions d'aide ne comptent pas. Les actions automatiques ont un plafond par jour.">
-        <UsageMeter label="Réponses de mon IA perso" counter={u.counters.aiRequests} hint="Par mois." />
-        <UsageMeter label="Actions automatiques aujourd'hui" counter={automationToday} hint={actionsToday === null ? "Plafond par jour." : `Plafond par jour · ${formatNumber(u.automationActions)} ce mois-ci.`} />
-      </Section>
 
       <Section title="Selio Studio" description="Annonces rédigées à partir de vos photos. Inclus dans Pro et Agence ; Studio seul se paie à la photo.">
         <UsageMeter label="Annonces Studio" counter={u.studio.listings} hint="Par mois." />
@@ -93,7 +89,7 @@ function UsageReport({ u, actionsToday, planLabel, trackFilters }: { u: UsageSum
       </Section>
 
       <Section title="Selio Cloud" tag={cloudTag ? <Tag>{cloudTag}</Tag> : undefined} description={u.cloud.included ? "Inclus dans votre offre : vos réponses et relances continuent quand votre ordinateur est éteint." : "Inclus dans Agence ; en option avec Pro, prix à décider."}>
-        <UsageMeter label="Actions Cloud aujourd'hui" counter={u.cloud.actions} hint="Plafond par jour, au rythme humain." excludedHint="Plafond par jour de votre offre" />
+        <p className="text-sm text-text-muted">{formatNumber(u.cloud.actions.used)} action(s) Cloud aujourd'hui, au rythme humain.</p>
       </Section>
 
       <Card>
@@ -101,6 +97,7 @@ function UsageReport({ u, actionsToday, planLabel, trackFilters }: { u: UsageSum
         <p className="text-sm text-text-muted">Sans quota : pour information.</p>
         <DescriptionList className="mt-4" columns={2} items={[
           { label: "Actions automatiques", value: formatNumber(u.automationActions), numeric: true },
+          { label: "Réponses de mon IA perso", value: formatNumber(u.counters.aiRequests.used), numeric: true },
           { label: "Synchronisations", value: formatNumber(u.connectorSyncs), numeric: true },
           { label: "Exports CSV", value: formatNumber(u.exports), numeric: true },
           { label: "Captures de l'extension", value: formatNumber(u.extensionCaptures), numeric: true },

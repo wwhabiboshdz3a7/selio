@@ -780,7 +780,7 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect(capped.json.warning).toBe(true);
     const adminCapped = (await call("GET", "/api/admin/usage")).json.orgs.find((o: { id: string }) => o.id === a_org());
     expect(adminCapped.counters.aiRequests).toMatchObject({ used: capped.json.counters.aiRequests.used, quota: 1, exceeded: true });
-    expect((await call("POST", "/api/studio/generate", { photos: [{ id: "p1", url: photo, alt: "pull.jpg" }] })).json.error).toMatchObject({ code: "quota_exceeded", message: "Quota IA mensuel atteint (1)." });
+    expect((await call("POST", "/api/studio/generate", { photos: [{ id: "p1", url: photo, alt: "pull.jpg" }] })).json.error).toMatchObject({ code: "quota_exceeded", message: "Réessayez dans un instant : l'assistant est très demandé." });
     await call("PATCH", "/api/org", { settings: { ai: { ...orgA.settings.ai, monthlyRequestQuota: 0 } } });
     expect((await call("GET", "/api/billing/usage")).json.counters.aiRequests.quota).toBe(1500);
     await call("PATCH", "/api/org", { settings: { ai: orgA.settings.ai } });
