@@ -35,5 +35,6 @@ export async function serverCapabilities(services: Services, flags: { trackLive:
     payment,
     paymentSandbox: payment === "revolut" && services.payments ? services.payments.testMode : null,
     email: !!services.email && services.email.delivers !== false,
+    referral: services.config?.referralEnabled === true,
   };
 }

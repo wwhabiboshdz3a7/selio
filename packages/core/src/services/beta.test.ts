@@ -21,10 +21,11 @@ describe("état de l'accès bêta (fonction pure)", () => {
     });
   });
 
-  it("rappels J-7 et J-1, sauf si un moyen de paiement est prêt", () => {
+  it("rappels J-7 et J-1, sauf si une carte est enregistrée", () => {
     expect(computeBetaStatus(access, sub(), at(23.5), { simulated: true }).reminder).toBe(7);
     expect(computeBetaStatus(access, sub(), at(29.5), { simulated: true }).reminder).toBe(1);
-    expect(computeBetaStatus(access, sub({ simulatedCheckoutAt: start }), at(29.5), { simulated: true })).toMatchObject({ reminder: null, paymentReady: true });
+    // Forfait retenu en paiement simulé : ce n'est pas une donnée bancaire, la bêta bloquera quand même.
+    expect(computeBetaStatus(access, sub({ simulatedCheckoutAt: start }), at(29.5), { simulated: true })).toMatchObject({ reminder: 1, paymentReady: false });
     // Forfait retenu en simulé : ne compte pas comme une carte quand Revolut est configuré.
     expect(computeBetaStatus(access, sub({ simulatedCheckoutAt: start }), at(29.5), { simulated: false })).toMatchObject({ reminder: 1, paymentReady: false });
     expect(computeBetaStatus(access, sub({ cardOnFile: true }), at(29.5), { simulated: false })).toMatchObject({ reminder: null, paymentReady: true });

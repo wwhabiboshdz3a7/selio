@@ -223,3 +223,22 @@ export function AutomationStatusBoard({ summary }: { summary: BotSummary }) {
     </section>
   );
 }
+
+/**
+ * État réel d'une automatisation sur sa page de réglages : celui que le moteur applique (règles allumées,
+ * réglage de la page, arrêt global, lieu d'exécution : Selio Cloud, automatisation complète par l'extension,
+ * ou extension à la demande), lu dans la même synthèse que le tableau de bord.
+ */
+export function RuleTruth({ botId, className }: { botId: BotId; className?: string }) {
+  const q = useAutomationSummary();
+  const bot = q.data?.bots.find((b) => b.id === botId);
+  if (!bot) return null;
+  return (
+    <div className={cn("card flex flex-col gap-2 p-4", className)} data-testid={`rule-truth-${botId}`}>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-text"><span className="font-semibold">État réel</span><BotStateBadge state={bot.state} /><span className="text-text-muted">{bot.rulesEnabled}/{bot.rulesTotal} règle{bot.rulesTotal > 1 ? "s" : ""} allumée{bot.rulesEnabled > 1 ? "s" : ""}</span></p>
+      <p className="text-sm text-text-muted">{bot.stateDetail}</p>
+      <BotPlaceLine place={bot.place} detail={bot.placeDetail} />
+      <Link to="/app/automations" className="text-xs font-medium text-accent hover:underline">Règles, horaires et file des tâches</Link>
+    </div>
+  );
+}

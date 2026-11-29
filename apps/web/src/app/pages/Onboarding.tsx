@@ -28,6 +28,14 @@ export default function Onboarding() {
   const step = STEPS[current]!;
   const complete = useAppMutation((key: string) => client.completeOnboardingStep(key), { invalidate: ["session"], onSuccess: () => { if (current < STEPS.length - 1) setCurrent(current + 1); } });
   const dismiss = useAppMutation(() => client.updateOrg({ settings: { onboarding: { completedSteps: [...completed], dismissed: true } } }), { invalidate: ["session"], success: "Démarrage terminé", onSuccess: () => navigate("/app") });
+  // « Terminer le démarrage » : l'étape est validée PUIS le démarrage fermé, dans cet ordre (jamais en parallèle :
+  // la fermeture réécrit la liste des étapes faites et effacerait la dernière).
+  const finish = useAppMutation(async () => {
+    await client.completeOnboardingStep("checklist");
+    return client.updateOrg({ settings: { onboarding: { completedSteps: [...new Set([...completed, "checklist"])], dismissed: true } } });
+  }, { invalidate: ["session"], success: "Démarrage terminé", onSuccess: () => navigate("/app") });
+  // Automatisation complète activée (extension ou Cloud) : validation IA coupée et réponse automatique en envoi direct.
+  const fullAuto = !session.org.settings.ai.requireApproval && session.org.settings.automation.autoReply.sendWithoutApproval;
   const [org, setOrg] = useState({ name: session.org.name, timezone: session.org.settings.timezone });
   const saveOrg = useAppMutation(() => client.updateOrg({ name: org.name, settings: { timezone: org.timezone } }), { invalidate: ["session"], onSuccess: () => complete.mutate(step.key) });
   const [margin, setMargin] = useState(session.org.settings.margin);
@@ -90,7 +98,8 @@ export default function Onboarding() {
               <Field label="Marge minimale (€)">{(p) => <MoneyInput id={p.id} value={margin.minMarginCents} onChange={(v) => setMargin({ ...margin, minMarginCents: v ?? 0 })} allowEmpty={false} />}</Field>
               <Field label="Remise maximale (%)">{(p) => <Input id={p.id} type="number" min={0} max={90} value={Math.round(margin.maxDiscountRate * 100)} onChange={(e) => setMargin({ ...margin, maxDiscountRate: Number(e.target.value) / 100 })} />}</Field>
               <Field label="Contre-propositions max par acheteur">{(p) => <Input id={p.id} type="number" min={0} max={10} value={margin.maxRoundsPerCustomer} onChange={(e) => setMargin({ ...margin, maxRoundsPerCustomer: Number(e.target.value) })} />}</Field>
-              <div className="sm:col-span-2"><Toggle label="Validation humaine avant envoi des brouillons IA" description="Recommandé." checked={ai.requireApproval} onChange={(v) => setAi({ ...ai, requireApproval: v })} /></div>
+              {fullAuto ? <div className="sm:col-span-2"><Alert tone="info" title="Automatisation complète activée">Les réponses et la négociation partent sans validation (extension ou Selio Cloud). Réactiver la validation ci-dessous repasse les réponses IA en brouillons à valider.</Alert></div> : null}
+              <div className="sm:col-span-2"><Toggle label="Validation humaine avant envoi des brouillons IA" description={fullAuto ? "Désactivée par l'automatisation complète : laissez-la coupée pour que tout parte seul." : "Recommandé tant que l'automatisation complète n'est pas activée."} checked={ai.requireApproval} onChange={(v) => setAi({ ...ai, requireApproval: v })} /></div>
               <div className="sm:col-span-2"><Button onClick={() => saveAi.mutate()} loading={saveAi.isPending} iconRight={<ChevronRight />}>Enregistrer et continuer</Button></div>
             </div>
           ) : null}
@@ -100,7 +109,7 @@ export default function Onboarding() {
                 {STEPS.slice(0, -1).map((s) => <li key={s.key} className="flex items-center gap-2"><span className={cn("size-2 rounded-full", completed.has(s.key) ? "bg-success" : "bg-gray-300")} aria-hidden />{s.title} — {completed.has(s.key) ? "fait" : "à faire"}</li>)}
                 <li className="flex items-center gap-2"><span className="size-2 rounded-full bg-success" aria-hidden />Règles de marge : {formatNumber(Math.round(session.org.settings.margin.minMarginRate * 100))} % minimum</li>
               </ul>
-              <div className="flex gap-2"><Button onClick={() => { complete.mutate(step.key); dismiss.mutate(); }} loading={dismiss.isPending}>Terminer le démarrage</Button></div>
+              <div className="flex gap-2"><Button onClick={() => finish.mutate(undefined)} loading={finish.isPending}>Terminer le démarrage</Button></div>
             </div>
           ) : null}
         </Card>

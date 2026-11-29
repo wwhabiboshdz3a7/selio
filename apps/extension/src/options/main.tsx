@@ -117,14 +117,17 @@ function Options() {
           <h2 className="text-md font-semibold">Automatisation complète dans ce navigateur</h2>
           <p className="mt-1 text-text-muted">Sans Selio Cloud : tant que ce Chrome est ouvert et connecté à Vinted, Selio lit votre messagerie et envoie les réponses et la négociation automatiques, sans validation (l'activation crée les règles de réponse IA et de négociation et coupe la validation avant envoi), dans un onglet en arrière-plan ouvert puis refermé. Le serveur décide du rythme (heures actives, quelques minutes entre deux actions, plafonds) ; au premier CAPTCHA ou avertissement de Vinted, tout s'arrête et vous êtes prévenu. Aucun cookie n'est lu.</p>
           {auto === null ? <p className="mt-2 text-text-muted">Chargement…</p> : !auto.consentCurrent ? (
-            <Alert tone="info" className="mt-3">Acceptez d'abord les conditions dans Selio (Selio Cloud › Accord, version {auto.consentVersion}) : elles couvrent aussi ce mode. Puis revenez ici.</Alert>
+            <Alert tone="info" className="mt-3">
+              Acceptez d'abord l'accord pour l'automatisation complète (extension ou Cloud, version {auto.consentVersion}) dans Selio : il vaut pour l'extension quel que soit votre forfait. Puis revenez ici.
+              {status.siteUrl ? <> <a className="font-medium text-accent underline" href={`${status.siteUrl}/cloud/accord`} target="_blank" rel="noreferrer" data-testid="consent-link">Ouvrir l'accord dans Selio</a></> : <> (Selio › Selio Cloud › Accord)</>}
+            </Alert>
           ) : auto.connections.length === 0 ? (
             <p className="mt-2 text-text-muted">Aucun compte Vinted automatisable (ajoutez-en un dans Selio ; un compte Perso n'est jamais automatisé).</p>
           ) : (
             <ul className="mt-3 flex flex-col gap-3">
               {auto.connections.map((c) => (
                 <li key={c.connectionId} className="flex flex-col gap-2">
-                  <Toggle label={c.label} description={c.cloudActive ? "Déjà actif dans Selio Cloud : le Cloud s'en charge en premier." : c.enabled ? (c.lastActionAt ? `Dernière action ${formatRelative(c.lastActionAt)}` : "Activée : première lecture dans la minute.") : "Désactivée (par défaut)."} checked={c.enabled} onChange={(v) => void toggleAuto(c.connectionId, v)} />
+                  <Toggle label={c.label} description={c.cloudActive ? "Déjà actif dans Selio Cloud : le Cloud s'en charge en premier." : c.enabled && !c.onThisDevice ? "Activée dans un autre navigateur : ce navigateur ne fait rien. Réactivez-la ici pour l'y déplacer." : c.enabled ? (c.lastActionAt ? `Dernière action ${formatRelative(c.lastActionAt)}` : "Activée dans ce navigateur : première lecture dans la minute.") : "Désactivée (par défaut)."} checked={c.enabled && c.onThisDevice} onChange={(v) => void toggleAuto(c.connectionId, v)} />
                   {c.pausedReason ? (
                     <Alert tone="danger">
                       <p>En pause : {c.pausedLabel}. Rien n'est retenté. Vérifiez le compte dans Vinted, puis reprenez.</p>
@@ -138,7 +141,7 @@ function Options() {
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-text-muted">Un seul compte Vinted par navigateur. Lecture toutes les {auto?.intervalMinutes ?? 10} minutes environ ; chaque action est inscrite au journal de Selio (source « navigateur »).</p>
+          <p className="mt-2 text-xs text-text-muted">Un seul compte Vinted par navigateur, et ce navigateur doit être connecté à CE compte Vinted : sinon rien n'est lu ni envoyé (« Mauvais compte Vinted connecté dans ce navigateur »). Lecture toutes les {auto?.intervalMinutes ?? 10} minutes environ ; chaque action est inscrite au journal de Selio (source « navigateur »).</p>
           {autoMsg ? <Alert tone={autoMsg.tone} className="mt-3">{autoMsg.text}</Alert> : null}
         </div>
       ) : null}

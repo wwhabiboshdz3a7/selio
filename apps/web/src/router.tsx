@@ -24,7 +24,16 @@ const fullScreen = (page: React.ReactNode) => <RequireSession><Suspense fallback
 const guarded = (routes: RouteObject[]): RouteObject[] =>
   routes.map((r) => ({ ...r, ...(r.element ? {} : { errorElement: <RouteError inline /> }), ...(r.children ? { children: guarded(r.children) } : {}) }) as RouteObject);
 
-export const router = createBrowserRouter([
+/**
+ * Écran pendant le premier chargement d'une route paresseuse (`lazy`) : sans lui, React Router prévient
+ * « No `HydrateFallback` element provided » et la page reste vide le temps du chargement.
+ */
+function RouteHydrateFallback() {
+  return <LoadingState variant="spinner" label="Chargement…" className="min-h-dvh" />;
+}
+const withHydrateFallback = (routes: RouteObject[]): RouteObject[] => routes.map((r) => ({ HydrateFallback: RouteHydrateFallback, ...r }) as RouteObject);
+
+export const router = createBrowserRouter(withHydrateFallback([
   {
     path: "/",
     element: <MarketingLayout />,
@@ -293,4 +302,4 @@ export const router = createBrowserRouter([
   { path: "/agence/facturation", element: <Navigate to="/agents/facturation" replace /> },
   { path: "/agence/*", element: <Navigate to="/agents" replace /> },
   { path: "/global/*", element: <Navigate to="/app/espaces" replace /> },
-]);
+]));

@@ -1,7 +1,7 @@
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
-  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, isVintedPauseReason, normalizeVintedHost,
-  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type Job,
+  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost,
+  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type ExtensionExpectedMember, type Job, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { checkMessageDelay, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
@@ -18,7 +18,10 @@ import { pacingForConnectionTx } from "./pacing";
  * Automatisation complète par l'extension (D64) : tant que le Chrome du vendeur est ouvert, l'extension
  * demande au serveur quoi faire (`nextAction`), l'exécute dans un onglet en arrière-plan, puis en rend compte
  * (`reportAction`). TOUTES les décisions sont prises ici, comme pour Selio Cloud :
- * - interrupteur activé par le client (accord courant obligatoire), un seul compte Vinted par navigateur ;
+ * - interrupteur activé par le client (accord courant obligatoire), un seul compte Vinted par navigateur, et
+ *   POUR CE NAVIGATEUR seulement (identifiant de navigateur) : un autre Chrome de l'organisation ne reçoit rien ;
+ * - compte Vinted attendu remis avec chaque lecture et chaque envoi : le script de page vérifie le membre
+ *   connecté avant d'agir (autre compte → « wrong_account » : rien lu ni envoyé, pas de pause) ;
  * - arrêt global, accord courant, pause venue de Vinted (reprise acquittée par le client), coupe-circuit,
  *   heures actives, une action à la fois, plafond horaire (12), délai humain (3 min + 0 à 4 min), plafond
  *   du jour de l'offre pour les envois ; tâche de plus de 24 h écartée ;
@@ -40,13 +43,28 @@ function extensionHost(host: unknown): string | null {
   return (EXTENSION_AUTO_HOSTS as readonly string[]).includes(www) ? www : null;
 }
 
+/** Identifiant de navigateur valide, sinon null (jamais une erreur : une ancienne extension n'en envoie pas). */
+export function deviceOf(raw: unknown): string | null {
+  const parsed = extensionDeviceId.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Compte Vinted attendu dans le navigateur : identifiant de membre et pseudo enregistrés, sinon le nom du compte. */
+export function expectedMemberOf(connection: Pick<MarketplaceConnection, "label" | "config">): ExtensionExpectedMember {
+  const cfg = (connection.config ?? {}) as Record<string, unknown>;
+  const memberId = typeof cfg.vintedMemberId === "string" && /^\d{1,20}$/.test(cfg.vintedMemberId) ? cfg.vintedMemberId : null;
+  const handle = typeof cfg.displayHandle === "string" && cfg.displayHandle.trim() ? cfg.displayHandle.trim().slice(0, 100) : connection.label.trim().slice(0, 100) || null;
+  return { memberId, handle };
+}
+
 async function eligibleConnections(tx: Tx) {
   return (await repos.connections.list(tx)).filter((c) => c.provider === "vinted" && c.status !== "disconnected" && isAutomatable(c));
 }
 
 // ---------------------------------------------------------------- état, interrupteur, reprise
 
-export async function autoState(ctx: OrgContext): Promise<ExtensionAutoState> {
+export async function autoState(ctx: OrgContext, deviceRaw?: unknown): Promise<ExtensionAutoState> {
+  const device = deviceOf(deviceRaw);
   return withOrg(ctx, async (tx) => {
     const autos = new Map((await repos.extensionAutos.list(tx)).map((a) => [a.connectionId, a]));
     const cloud = new Map((await repos.cloudAccounts.list(tx)).map((a) => [a.connectionId, a]));
@@ -60,6 +78,7 @@ export async function autoState(ctx: OrgContext): Promise<ExtensionAutoState> {
         return {
           connectionId: c.id, label: c.label, enabled: a?.enabled ?? false, pausedReason: a?.pausedReason ?? null, pausedLabel: a?.pausedReason ? CLOUD_PAUSE_REASON_LABELS[a.pausedReason] : null,
           lastSeenAt: a?.lastSeenAt ?? null, lastActionAt: a?.lastActionAt ?? null, cloudActive: cl?.status === "active" && cl.hasSession,
+          onThisDevice: !!a?.enabled && device !== null && a.deviceId === device,
         };
       }),
     };
@@ -80,7 +99,8 @@ export async function setAuto(ctx: OrgContext, raw: unknown): Promise<ExtensionA
     const connection = (await eligibleConnections(tx)).find((c) => c.id === parsed.data.connectionId);
     if (!connection) throw new AppError("validation", "Compte Vinted introuvable, déconnecté ou Perso : il ne peut pas être automatisé.", 400);
     if (parsed.data.enabled) {
-      if (!(await hasValidConsent(tx))) throw new AppError("consent_required", "Acceptez d'abord les conditions de l'automatisation dans Selio (Selio Cloud › Accord) : elles couvrent aussi l'automatisation complète par l'extension.", 409, { version: CLOUD_CONSENT_VERSION });
+      if (!(await hasValidConsent(tx))) throw new AppError("consent_required", "Acceptez d'abord l'accord pour l'automatisation complète dans Selio (Selio Cloud › Accord) : il vaut pour l'extension, quel que soit votre forfait.", 409, { version: CLOUD_CONSENT_VERSION });
+      if (!parsed.data.deviceId) throw new AppError("validation", "Mettez à jour l'extension Selio : l'automatisation complète s'active désormais pour un navigateur précis.", 400);
       if (!extensionHost(connection.config.vintedHost)) throw new AppError("validation", "Ce domaine Vinted n'est pas encore pris en charge par l'extension (vinted.fr, .be, .com).", 400);
       for (const other of await repos.extensionAutos.list(tx)) {
         if (other.connectionId !== connection.id && other.enabled) {
@@ -88,7 +108,7 @@ export async function setAuto(ctx: OrgContext, raw: unknown): Promise<ExtensionA
           await repos.jobs.browserAutoToApproval(tx, other.connectionId);
         }
       }
-      await repos.extensionAutos.upsert(tx, connection.id, { enabled: true, enabledAt: nowIso, enabledBy: ctx.userId, lastSeenAt: nowIso });
+      await repos.extensionAutos.upsert(tx, connection.id, { enabled: true, enabledAt: nowIso, enabledBy: ctx.userId, deviceId: parsed.data.deviceId, lastSeenAt: nowIso });
       // Plein automatique : règles de réponse et de négociation actives, sans dernier clic (D64).
       await ensureFullAutoTx(ctx, tx, "extension");
     } else {
@@ -97,11 +117,11 @@ export async function setAuto(ctx: OrgContext, raw: unknown): Promise<ExtensionA
     }
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: parsed.data.enabled ? "extension.auto.enabled" : "extension.auto.disabled", targetType: "connection", targetId: connection.id, meta: { consentVersion: CLOUD_CONSENT_VERSION }, ip: ctx.ip });
   });
-  return autoState(ctx);
+  return autoState(ctx, parsed.data.deviceId);
 }
 
 /** Reprise après une pause : acquittement explicite exigé quand la pause vient de Vinted (rien ne reprend seul). */
-export async function resumeAuto(ctx: OrgContext, raw: unknown): Promise<ExtensionAutoState> {
+export async function resumeAuto(ctx: OrgContext, raw: unknown, deviceRaw?: unknown): Promise<ExtensionAutoState> {
   requireAction(ctx, "cloud.manage");
   const parsed = extensionAutoResumeInput.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Reprise invalide", 400, parsed.error.flatten());
@@ -115,7 +135,7 @@ export async function resumeAuto(ctx: OrgContext, raw: unknown): Promise<Extensi
     await repos.extensionAutos.upsert(tx, auto.connectionId, { pausedReason: null, pausedAt: null });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "extension.auto.resumed", targetType: "connection", targetId: auto.connectionId, meta: { previousReason: auto.pausedReason, acknowledged: isVintedPauseReason(auto.pausedReason) }, ip: ctx.ip });
   });
-  return autoState(ctx);
+  return autoState(ctx, deviceRaw);
 }
 
 // ---------------------------------------------------------------- prochaine action (décidée par le serveur)
@@ -146,8 +166,11 @@ async function recoverStaleTx(tx: Tx, auto: ExtensionAuto, now: Date): Promise<v
  * Ce que l'extension doit faire maintenant pour le compte activé : attendre (avec la raison et le délai),
  * lire la messagerie, ou envoyer un message préparé. Chaque appel compte comme un signe de vie de l'extension
  * (routage des tâches vers le navigateur). La tâche rendue est prise sous verrou (jamais deux fois).
+ * Seul le navigateur qui a activé l'interrupteur reçoit une action : un autre (autre poste, autre compte
+ * Vinted connecté) attend, sans compter comme un signe de vie.
  */
-export async function nextAction(ctx: OrgContext): Promise<ExtensionAutoNext> {
+export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<ExtensionAutoNext> {
+  const device = deviceOf(deviceRaw);
   const { services } = ctx;
   const now = services.now();
   const nowIso = now.toISOString();
@@ -155,6 +178,7 @@ export async function nextAction(ctx: OrgContext): Promise<ExtensionAutoNext> {
   return withOrg(ctx, async (tx) => {
     const auto = (await repos.extensionAutos.list(tx)).find((a) => a.enabled);
     if (!auto) return wait("disabled", 30);
+    if (!device || auto.deviceId !== device) return wait("other_device", 30);
     const connection = (await eligibleConnections(tx)).find((c) => c.id === auto.connectionId);
     if (!connection) return wait("connection_unavailable", 30);
     await repos.extensionAutos.upsert(tx, auto.connectionId, { lastSeenAt: nowIso });
@@ -185,7 +209,7 @@ export async function nextAction(ctx: OrgContext): Promise<ExtensionAutoNext> {
       for (const job of await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso)) {
         const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now);
         if (prepared === "skip") continue;
-        return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, retryInMinutes: 3 };
+        return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: 3 };
       }
     }
     if (dailyLimited) return wait("daily_limit", 60);
@@ -204,7 +228,7 @@ export async function nextAction(ctx: OrgContext): Promise<ExtensionAutoNext> {
     });
     const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: auto.connectionId, kind: "sync_inbox", level: "light", status: "running", jobId: job.id, startedAt: nowIso, createdAt: nowIso });
     await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
-    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, retryInMinutes: 3 };
+    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: 3 };
   });
 }
 
@@ -332,14 +356,18 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
       if (action) await repos.cloudActions.update(tx, action.id, { status: "paused", finishedAt: nowIso, detail });
     } else {
       // Erreur, page non reconnue, délai, session Vinted absente du navigateur : jamais renvoyé si un clic a pu avoir lieu.
+      // Mauvais compte Vinted connecté dans ce navigateur : rien lu ni envoyé, action écartée, AUCUNE pause.
+      const wrongAccount = code === "wrong_account";
       await settleMessage(CLOUD_RUN_CODE_LABELS[code]);
-      const requeue = !sync && nothingSent && code === "not_logged_in";
+      const requeue = !sync && nothingSent && (code === "not_logged_in" || wrongAccount);
       await repos.jobs.update(tx, ref.job.id, requeue
         ? { status: "queued", startedAt: null, error: CLOUD_RUN_CODE_LABELS[code], result: { ...(ref.job.result ?? {}), code } }
-        : { status: "failed", error: nothingSent ? CLOUD_RUN_CODE_LABELS[code] : `${CLOUD_RUN_CODE_LABELS[code]}. ${UNCERTAIN}`, result: { ...(ref.job.result ?? {}), code }, finishedAt: nowIso });
-      if (action) await repos.cloudActions.update(tx, action.id, { status: "failed", finishedAt: nowIso, detail });
-      // Navigateur déconnecté de Vinted : on attend 30 min avant de redemander.
-      if (code === "not_logged_in") pace.nextActionAt = new Date(now.getTime() + 30 * 60_000).toISOString();
+        : sync && wrongAccount
+          ? { status: "skipped", error: CLOUD_RUN_CODE_LABELS[code], result: { ...(ref.job.result ?? {}), code }, finishedAt: nowIso }
+          : { status: "failed", error: nothingSent ? CLOUD_RUN_CODE_LABELS[code] : `${CLOUD_RUN_CODE_LABELS[code]}. ${UNCERTAIN}`, result: { ...(ref.job.result ?? {}), code }, finishedAt: nowIso });
+      if (action) await repos.cloudActions.update(tx, action.id, { status: wrongAccount ? "skipped" : "failed", finishedAt: nowIso, detail });
+      // Navigateur déconnecté de Vinted, ou connecté à un autre compte : on attend 30 min avant de redemander.
+      if (code === "not_logged_in" || wrongAccount) pace.nextActionAt = new Date(now.getTime() + 30 * 60_000).toISOString();
     }
     await repos.extensionAutos.upsert(tx, ref.connectionId, pace);
   });

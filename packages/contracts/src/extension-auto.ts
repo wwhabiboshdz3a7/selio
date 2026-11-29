@@ -17,6 +17,13 @@ export const EXTENSION_AUTO_SEEN_MINUTES = 30;
 /** Hôtes Vinted où le script de l'extension est présent (manifeste) : l'automatisation complète n'agit que là. */
 export const EXTENSION_AUTO_HOSTS = ["www.vinted.fr", "www.vinted.be", "www.vinted.com"] as const;
 
+/**
+ * Identifiant de navigateur (tiré au hasard par l'extension, gardé dans son stockage local) : l'interrupteur
+ * est activé POUR CE NAVIGATEUR. Le serveur ne remet les actions qu'à ce navigateur-là (jamais au Chrome
+ * d'un autre poste relié à la même organisation, qui peut être connecté à un autre compte Vinted).
+ */
+export const extensionDeviceId = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+
 export const extensionAuto = z.object({
   id,
   orgId: id,
@@ -24,6 +31,8 @@ export const extensionAuto = z.object({
   enabled: z.boolean().default(false),
   enabledAt: isoDate.nullable().default(null),
   enabledBy: z.string().nullable().default(null),
+  /** Navigateur qui a activé l'interrupteur (seul à recevoir les actions). */
+  deviceId: z.string().nullable().default(null),
   pausedReason: cloudPauseReason.nullable().default(null),
   pausedAt: isoDate.nullable().default(null),
   warningsCount: z.number().int().min(0).default(0),
@@ -52,21 +61,30 @@ export const extensionAutoState = z.object({
       lastActionAt: isoDate.nullable(),
       /** Compte déjà actif dans Selio Cloud : le Cloud passe en premier. */
       cloudActive: z.boolean(),
+      /** Activée dans CE navigateur (l'identifiant de navigateur de la demande) ; sinon, dans un autre. */
+      onThisDevice: z.boolean().default(false),
     }),
   ),
 });
 export type ExtensionAutoState = z.infer<typeof extensionAutoState>;
 
-export const extensionAutoSetInput = z.object({ connectionId: id, enabled: z.boolean() }).strict();
+export const extensionAutoSetInput = z.object({ connectionId: id, enabled: z.boolean(), deviceId: extensionDeviceId.optional() }).strict();
 export const extensionAutoResumeInput = z.object({ connectionId: id, acknowledge: z.boolean().default(false) }).strict();
 
 const retry = z.number().min(0.5).max(240);
 
+/**
+ * Compte Vinted attendu dans le navigateur : le script de page vérifie le membre connecté AVANT de lire ou
+ * d'envoyer (autre compte → code « wrong_account », rien n'est lu ni envoyé, le compte n'est pas mis en pause).
+ */
+export const extensionExpectedMember = z.object({ memberId: z.string().regex(/^\d{1,20}$/).nullable(), handle: z.string().trim().min(1).max(100).nullable() });
+export type ExtensionExpectedMember = z.infer<typeof extensionExpectedMember>;
+
 /** Réponse de `GET /api/ext/auto/next` : attendre, lire la messagerie, ou envoyer un message préparé. */
 export const extensionAutoNext = z.discriminatedUnion("action", [
   z.object({ action: z.literal("wait"), reason: z.string().max(60), retryInMinutes: retry }),
-  z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), retryInMinutes: retry }),
-  z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), retryInMinutes: retry }),
+  z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), member: extensionExpectedMember, retryInMinutes: retry }),
+  z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember, retryInMinutes: retry }),
 ]);
 export type ExtensionAutoNext = z.infer<typeof extensionAutoNext>;
 

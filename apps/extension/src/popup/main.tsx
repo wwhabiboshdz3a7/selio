@@ -17,8 +17,9 @@ function Popup() {
       setStatus(s);
       if (s.paired) void sendToBackground({ type: "autoState" }).then((r) => {
         if (!r.ok) return;
-        const d = r.data as { server: { connections: { enabled: boolean; pausedLabel: string | null }[] }; local: { lastOutcome: string | null; lastTickAt: string | null } };
-        const on = d.server.connections.find((c) => c.enabled);
+        const d = r.data as { server: { connections: { enabled: boolean; onThisDevice?: boolean; pausedLabel: string | null }[] }; local: { lastOutcome: string | null; lastTickAt: string | null } };
+        // Activée dans CE navigateur seulement (sinon, c'est un autre poste qui s'en charge).
+        const on = d.server.connections.find((c) => c.enabled && c.onThisDevice);
         setAuto({ enabled: Boolean(on), pausedLabel: on?.pausedLabel ?? null, lastOutcome: d.local.lastOutcome, lastTickAt: d.local.lastTickAt });
       });
     });

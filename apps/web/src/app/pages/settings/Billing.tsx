@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CreditCard, Receipt } from "lucide-react";
-import { CHARGE_RETRY_DELAYS_DAYS, DATA_RETENTION_DAYS_AFTER_END, PLAN_LABELS, SUBSCRIPTION_STATUS_LABELS, TRIAL_DAYS, type BillingCycle, type PaidPlan, type Subscription } from "@selio/contracts";
+import { BETA_DAYS, CHARGE_RETRY_DELAYS_DAYS, DATA_RETENTION_DAYS_AFTER_END, PLAN_LABELS, SUBSCRIPTION_STATUS_LABELS, TRIAL_DAYS, type BillingCycle, type PaidPlan, type Subscription } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { Alert, Button, Card, ConfirmDialog, DescriptionList, Segmented, StatusBadge, Tag, buttonClass, formatCents, formatDate } from "@selio/ui";
 import { PLAN_OFFERS, TRIAL_OFFER, planOffer } from "@selio/demo-data";
@@ -168,7 +168,7 @@ export default function Billing() {
     <div className="flex flex-col gap-4">
       {session.beta ? <BetaCard beta={session.beta} manage={manage} simulated={simulated} /> : null}
       <QueryBoundary query={sub} skeleton="spinner">
-        {(sx) => <OfferCard s={sx} simulated={simulated} manage={manage} onCancel={() => setCancelOpen(true)} onReactivate={() => reactivate.mutate(undefined)} reactivating={reactivate.isPending} onCardUpdate={() => cardUpdate.mutate(undefined)} cardUpdating={cardUpdate.isPending} />}
+        {(sx) => <OfferCard s={sx} beta={session.beta ?? null} simulated={simulated} manage={manage} onCancel={() => setCancelOpen(true)} onReactivate={() => reactivate.mutate(undefined)} reactivating={reactivate.isPending} onCardUpdate={() => cardUpdate.mutate(undefined)} cardUpdating={cardUpdate.isPending} />}
       </QueryBoundary>
 
       {confirming ? (
@@ -322,8 +322,11 @@ export function SimulatedCheckoutDialog({ plan, cycle, onClose, onConfirm, confi
   );
 }
 
-function OfferCard({ s, simulated, manage, onCancel, onReactivate, reactivating, onCardUpdate, cardUpdating }: { s: Subscription; simulated: boolean; manage: boolean; onCancel: () => void; onReactivate: () => void; reactivating: boolean; onCardUpdate: () => void; cardUpdating: boolean }) {
+function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactivating, onCardUpdate, cardUpdating }: { s: Subscription; beta: BetaStatus | null; simulated: boolean; manage: boolean; onCancel: () => void; onReactivate: () => void; reactivating: boolean; onCardUpdate: () => void; cardUpdating: boolean }) {
   const trial = s.status === "trialing";
+  // Essai ouvert par la bêta : libellé et durée de la bêta, jamais « Essai 14 jours ».
+  const betaTrial = trial && beta?.state === "running";
+  const betaDays = beta?.endsAt ? Math.max(1, Math.round((new Date(beta.endsAt).getTime() - new Date(beta.startedAt).getTime()) / 86_400_000)) : BETA_DAYS;
   const left = s.currentPeriodEnd ? daysLeft(s.currentPeriodEnd) : null;
   const running = isRunning(s);
   const plural = (n: number | null) => (n !== null && n > 1 ? "s" : "");
@@ -336,7 +339,7 @@ function OfferCard({ s, simulated, manage, onCancel, onReactivate, reactivating,
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-md font-semibold">Votre offre</h2>
         <span className="flex flex-wrap gap-2">
-          <Tag accent>{trial ? TRIAL_OFFER.name : PLAN_LABELS[s.plan]}</Tag>
+          <Tag accent>{betaTrial ? `Bêta ${betaDays} jours` : trial ? TRIAL_OFFER.name : PLAN_LABELS[s.plan]}</Tag>
           {s.provider === "revolut" && s.testMode ? <Tag>Bac à sable Revolut</Tag> : null}
           <StatusBadge tone={STATUS_TONE[s.status]}>{SUBSCRIPTION_STATUS_LABELS[s.status]}</StatusBadge>
         </span>
@@ -345,12 +348,18 @@ function OfferCard({ s, simulated, manage, onCancel, onReactivate, reactivating,
       {trial ? (
         <div className="mt-4">
           <p className="text-base text-text">
-            {left === null ? "Essai en cours" : left > 0 ? <><span className="num font-semibold">{left} jour{plural(left)}</span> d'essai restant{plural(left)}</> : "Période d'essai terminée"}
+            {left === null ? (betaTrial ? "Bêta en cours" : "Essai en cours") : left > 0 ? <><span className="num font-semibold">{left} jour{plural(left)}</span> {betaTrial ? "de bêta" : "d'essai"} restant{plural(left)}</> : betaTrial ? "Bêta terminée" : "Période d'essai terminée"}
             {s.currentPeriodEnd ? <span className="text-text-muted"> · {left && left > 0 ? "jusqu'au" : "le"} {formatDate(s.currentPeriodEnd)}</span> : null}
           </p>
           <p className="mt-1 text-sm text-text-muted">
-            Toutes les fonctions et les limites du plan {PLAN_LABELS[s.plan]} pendant {TRIAL_DAYS} jours.{" "}
-            {simulated
+            Toutes les fonctions et les limites du plan {PLAN_LABELS[s.plan]} pendant {betaTrial ? betaDays : TRIAL_DAYS} jours{betaTrial ? " (accès bêta, sans carte)" : ""}.{" "}
+            {betaTrial
+              ? simulated
+                ? `Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture.${nextPlan ? ` Forfait retenu pour la suite : ${nextPlan} (${CYCLE_LABELS[s.cycle]}).` : ""} Sans carte enregistrée, l'accès est suspendu à la fin de la bêta ; vos données sont conservées.`
+                : s.cardOnFile
+                  ? `Votre carte est enregistrée : rien n'est débité avant la fin de la bêta, puis l'offre ${nextPlan ?? PLAN_LABELS[s.plan]} (${CYCLE_LABELS[s.cycle]}) démarre automatiquement.`
+                  : `Enregistrez votre carte avant la fin de la bêta pour garder l'accès : sans carte, l'accès est suspendu à la fin du mois ; vos données sont conservées.`
+            : simulated
               ? `Paiement pas encore activé : aucune carte n'est demandée.${nextPlan ? ` Offre retenue : ${nextPlan} (${CYCLE_LABELS[s.cycle]}).` : " Choisissez votre offre ci-dessous."} Rien ne sera débité à la fin de l'essai.`
               : s.cardOnFile
               ? `Votre carte est enregistrée : rien n'est débité avant la fin de l'essai, puis l'offre ${nextPlan ?? PLAN_LABELS[s.plan]} (${CYCLE_LABELS[s.cycle]}) démarre automatiquement.`
@@ -414,9 +423,11 @@ function BetaCard({ beta, manage, simulated }: { beta: BetaStatus; manage: boole
       </div>
       <p className="mt-2 text-sm text-text-muted">
         {beta.blocked
-          ? "Ajoutez un moyen de paiement pour continuer : l'accès de toute l'équipe reprend aussitôt. Vos données sont conservées."
+          ? simulated
+            ? "Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture, et l'accès de toute l'équipe reprendra aussitôt. Vous pouvez déjà retenir votre forfait. Vos données sont conservées."
+            : "Ajoutez un moyen de paiement pour continuer : l'accès de toute l'équipe reprend aussitôt. Vos données sont conservées."
           : beta.state === "running"
-            ? `Selio ${PLAN_LABELS[beta.plan]} offert${end ? ` jusqu'au ${end}` : ""}, sans carte.${beta.paymentReady ? " Votre forfait pour la suite est retenu : rien ne sera bloqué." : " Ajoutez un moyen de paiement avant la fin pour continuer sans interruption."}`
+            ? `Selio ${PLAN_LABELS[beta.plan]} offert${end ? ` jusqu'au ${end}` : ""}, sans carte.${beta.paymentReady ? " Votre carte est enregistrée : rien ne sera bloqué." : simulated ? " Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture. Sans carte enregistrée, l'accès sera suspendu à la fin de la bêta (données conservées)." : " Ajoutez un moyen de paiement avant la fin pour continuer sans interruption."}`
             : `Bêta commencée le ${betaDateLabel(beta.startedAt)}. Merci d'avoir testé Selio !`}
       </p>
       <p className="mt-1 text-xs text-text-muted">Ouverte le <span className="num">{betaDateLabel(beta.startedAt)}</span>{beta.code ? <> avec le code <span className="num font-medium">{beta.code}</span></> : null}{beta.invoiceNumber ? <> · facture <span className="num">{beta.invoiceNumber}</span> à 0,00 €</> : null}.</p>

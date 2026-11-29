@@ -280,5 +280,5 @@ export function PhoneCard({ title, children, caption }: { title: string; childre
 /** En-tête de page d'automatisation : interrupteur général et rappel honnête sur l'exécution. */
 export function HonestNote() {
   const mode = useDataMode();
-  return <p className="mt-2 text-xs text-text-muted">{mode === "demo" ? "En démonstration, rien n'est envoyé : les conversations à droite sont des exemples. " : ""}Avec un compte Vinted, les actions passent par l'extension, navigateur ouvert (Selio Cloud, en développement, les fera tourner sans ordinateur allumé).</p>;
+  return <p className="mt-2 text-xs text-text-muted">{mode === "demo" ? "En démonstration, rien n'est envoyé : les conversations à droite sont des exemples. " : ""}Avec un compte Vinted, l'automatisation complète passe par l'extension (navigateur ouvert, sans validation, ouverte à tous pendant la bêta) ou par Selio Cloud (ordinateur éteint, selon votre offre).</p>;
 }

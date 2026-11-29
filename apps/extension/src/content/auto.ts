@@ -4,12 +4,13 @@ import {
   INBOX_WAIT_SELECTORS,
   inboxPageDiagnostic,
   parseConversationPage,
+  parseCurrentMember,
   parseInboxDocumentLoose,
   selectConversationsToOpen,
   type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { SEND_BUTTON_IN_FORM, SEND_BUTTON_NAME, countSentCopies, detectBlock } from "@selio/cloud/browser";
-import type { CloudRunCode } from "@selio/contracts";
+import type { CloudRunCode, ExtensionExpectedMember } from "@selio/contracts";
 
 /**
  * Automatisation complète dans le navigateur du vendeur (D64) — partie « page » : ce que le content script
@@ -19,6 +20,9 @@ import type { CloudRunCode } from "@selio/contracts";
  * - envoi : conversation reconnue AVANT d'écrire (aucun clic à l'aveugle), texte mis dans le champ de
  *   réponse, clic sur le bouton d'envoi, confirmation quand le message apparaît ; sans confirmation, effets
  *   « inconnus » (le serveur ne renvoie jamais) ;
+ * - compte Vinted vérifié AVANT toute lecture ou tout envoi (membre connecté lu par l'adaptateur `v1-tools`, comme
+ *   la liaison du compte en un clic) : autre compte → « wrong_account », rien lu ni envoyé (le serveur ne met pas
+ *   le compte en pause) ; déconnecté → « not_logged_in » ; membre non reconnu → « selector_missing » ;
  * - `detectBlock` sur chaque page : au premier CAPTCHA, avertissement, blocage ou « trop de requêtes », arrêt
  *   avec le code (le serveur met en pause, prévient, ne retente rien).
  * Ne renvoie que des données de conversation (messages lus) et des codes ; jamais rien d'autre de la page.
@@ -47,6 +51,21 @@ export function pageSignal(env: AutoEnv): AutoFailure | null {
   return signal ? { ok: false, code: signal.code, sideEffects: "none" } : null;
 }
 
+/**
+ * Le navigateur est-il connecté au compte Vinted de l'automatisation ? Identifiant de membre comparé s'il est
+ * connu des deux côtés, sinon le pseudo (sans tenir compte de la casse). null : c'est le bon compte.
+ */
+export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | undefined): AutoFailure | null {
+  if (!expected) return null;
+  const member = parseCurrentMember(minimal(env.doc));
+  if (member.state === "logged_out") return { ok: false, code: "not_logged_in", sideEffects: "none" };
+  if (member.state !== "logged_in") return { ok: false, code: "selector_missing", sideEffects: "none" };
+  if (expected.memberId && member.memberId) return member.memberId === expected.memberId ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
+  if (expected.handle) return member.handle.toLowerCase() === expected.handle.toLowerCase() ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
+  // Rien pour comparer : on n'agit pas à l'aveugle.
+  return { ok: false, code: "wrong_account", sideEffects: "none" };
+}
+
 /** Attend qu'un des éléments apparaisse (rendu côté client), au plus `timeoutMs`. */
 export async function waitForAny(env: AutoEnv, selectors: readonly string[], timeoutMs: number): Promise<boolean> {
   const until = env.now() + timeoutMs;
@@ -66,12 +85,14 @@ export async function waitForAny(env: AutoEnv, selectors: readonly string[], tim
 export type InboxRead = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number> } | AutoFailure;
 
 /** Liste des conversations : celles à ouvrir (non lues, sinon les 3 plus récentes), ou un diagnostic de structure. */
-export async function readInbox(env: AutoEnv, max: number): Promise<InboxRead> {
+export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionExpectedMember): Promise<InboxRead> {
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, INBOX_WAIT_SELECTORS, AUTO_WAIT_MS);
   const again = pageSignal(env);
   if (again) return again;
+  const who = memberCheck(env, expected);
+  if (who) return who;
   const list = parseInboxDocumentLoose(minimal(env.doc), env.url());
   if (!list || list.entries.length === 0) {
     return { ok: true, listSource: "none", listed: 0, chosen: [], diagnostic: inboxPageDiagnostic(env.doc.documentElement?.outerHTML ?? "", 0) };
@@ -84,12 +105,14 @@ export type ConversationRead =
   | AutoFailure;
 
 /** Conversation affichée (adaptateur v1) ; la page doit bien être celle de la conversation demandée. */
-export async function readConversation(env: AutoEnv, ref: string): Promise<ConversationRead> {
+export async function readConversation(env: AutoEnv, ref: string, expected?: ExtensionExpectedMember): Promise<ConversationRead> {
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, CONVERSATION_WAIT_SELECTORS, AUTO_WAIT_MS);
   const again = pageSignal(env);
   if (again) return again;
+  const who = memberCheck(env, expected);
+  if (who) return who;
   if (!new RegExp(`/inbox/${ref}(?:[/?#]|$)`).test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   const parsed = parseConversationPage(minimal(env.doc), env.url());
   if (!parsed.ok || !parsed.data) return { ok: false, code: "selector_missing", sideEffects: "none" };
@@ -128,10 +151,13 @@ function fill(composer: HTMLTextAreaElement, text: string): void {
 export type SendResult = { ok: true; code: "ok" } | AutoFailure;
 
 /** Envoie le texte préparé par le serveur dans la conversation affichée, puis vérifie qu'il apparaît. */
-export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_CONFIRM_MS): Promise<SendResult> {
+export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember): Promise<SendResult> {
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, COMPOSER_SELECTORS, AUTO_WAIT_MS);
+  // Bon compte Vinted avant d'écrire quoi que ce soit.
+  const who = memberCheck(env, expected);
+  if (who) return who;
   const composer = composerOf(env.doc);
   if (!composer) return pageSignal(env) ?? { ok: false, code: "selector_missing", sideEffects: "none" };
   // Aucun clic à l'aveugle : la conversation doit être reconnue avant d'écrire.

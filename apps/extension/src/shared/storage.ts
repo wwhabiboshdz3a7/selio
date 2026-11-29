@@ -38,6 +38,20 @@ export async function writeConfig(patch: Partial<StoredConfig>): Promise<StoredC
   return next;
 }
 
+/**
+ * Identifiant de CE navigateur (automatisation complète) : tiré au hasard une fois, gardé dans le stockage local
+ * de l'extension, hors de la configuration (il survit à une dissociation). Le serveur ne remet les actions qu'au
+ * navigateur qui a activé l'interrupteur.
+ */
+const DEVICE_KEY = "selioDevice";
+export async function getDeviceId(): Promise<string> {
+  const raw = (await chrome.storage.local.get(DEVICE_KEY))[DEVICE_KEY];
+  if (typeof raw === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(raw)) return raw;
+  const id = crypto.randomUUID().replace(/-/g, "");
+  await chrome.storage.local.set({ [DEVICE_KEY]: id });
+  return id;
+}
+
 export async function clearConfig(): Promise<void> {
   await chrome.storage.local.remove("selio");
 }

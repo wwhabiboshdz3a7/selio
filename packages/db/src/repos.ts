@@ -1604,7 +1604,7 @@ export const extensionAutos = {
     const r = await tx.maybeOne("select * from extension_autos where org_id = $1 and connection_id = $2 for update", [tx.orgId, connectionId]);
     return r ? parse(extensionAutoSchema, r) : null;
   },
-  async upsert(tx: Tx, connectionId: string, patch: Partial<Pick<ExtensionAuto, "enabled" | "enabledAt" | "enabledBy" | "pausedReason" | "pausedAt" | "lastSeenAt" | "lastActionAt" | "nextActionAt" | "warningsCount">>): Promise<ExtensionAuto> {
+  async upsert(tx: Tx, connectionId: string, patch: Partial<Pick<ExtensionAuto, "enabled" | "enabledAt" | "enabledBy" | "deviceId" | "pausedReason" | "pausedAt" | "lastSeenAt" | "lastActionAt" | "nextActionAt" | "warningsCount">>): Promise<ExtensionAuto> {
     const existing = await this.byConnection(tx, connectionId);
     if (!existing) return parse(extensionAutoSchema, await tx.insert("extension_autos", { ...patch, connectionId, orgId: tx.orgId }));
     return parse(extensionAutoSchema, await tx.update("extension_autos", existing.id, patch, "Automatisation de l'extension"));

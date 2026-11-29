@@ -261,7 +261,8 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       if (autoSendUsed) { sendResponse({ ok: false, code: "error", sideEffects: "unknown" }); return; }
       autoSendUsed = true;
     }
-    const run = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref) : sendMessage(autoEnv, m.text);
+    // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
+    const run = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
     run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoSend" ? "unknown" : "none" }));
     return true;
   }

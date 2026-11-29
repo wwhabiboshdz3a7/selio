@@ -12,7 +12,7 @@ import type { UsageSummary } from "../types-data";
 import { markWornOverageBilled, wornOverageLines } from "./worn-photos";
 import { qualify as qualifyReferral } from "./referral";
 import { consumeForInvoice as consumeOfferForInvoice, discountLineFor as offerDiscountLineFor, type InstallmentDiscount } from "./offers";
-import { betaBlockedSince, clearBetaBlock, endBetaIfUnpaid, sendBetaReminders } from "./beta";
+import { betaBlockedSince, endBetaIfUnpaid, sendBetaReminders } from "./beta";
 
 export { USAGE_WARNING_RATE, buildUsageCounter, usagePercent } from "@selio/contracts";
 
@@ -316,6 +316,8 @@ async function startSimulatedCheckout(ctx: OrgContext, plan: PaidPlan, cycle: Bi
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "billing.simulated_checkout", targetType: "subscription", meta: { plan, cycle, planAmountCents: preview.priceCents, dueCents: preview.dueCents, ...(preview.discount ? { discountCents: preview.discount.amountCents, discountLabel: preview.discount.label } : {}), trialEndsAt: preview.trialEndsAt, startsTrial: preview.startsTrial, simulated: true }, ip: ctx.ip });
   });
   const end = preview.trialEndsAt ? ` jusqu'au ${formatDateFr(new Date(preview.trialEndsAt))}` : "";
+  // Bêta en cours : le forfait est retenu, mais sans carte la bêta bloque à sa fin (pas une donnée bancaire).
+  const inBeta = await withOrg(ctx, async (tx) => (await repos.betaAccesses.get(tx, ctx.orgId)) !== null);
   const discountNote = preview.discount ? `, remise « ${preview.discount.label.replace(/^Remise : /, "")} » comprise` : "";
   return {
     orderToken: null,
@@ -325,20 +327,22 @@ async function startSimulatedCheckout(ctx: OrgContext, plan: PaidPlan, cycle: Bi
     captureMode: null,
     simulated: true,
     trialEndsAt: preview.trialEndsAt,
-    message: `Offre ${PLAN_LABELS[plan]} (${cycleLabel(cycle)}, ${formatEuros(preview.dueCents)}${discountNote}) retenue. ${preview.startsTrial ? "Votre essai de 14 jours démarre" : "Votre essai continue"}${end}, sans carte. ${SIMULATED_PAYMENT_NOTICE}`,
+    message: inBeta
+      ? `Offre ${PLAN_LABELS[plan]} (${cycleLabel(cycle)}, ${formatEuros(preview.dueCents)}${discountNote}) retenue pour après la bêta. Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture. Sans carte enregistrée, l'accès sera suspendu à la fin de la bêta${end ? ` (${end.replace(/^ jusqu'au /, "le ")})` : ""} ; vos données seront conservées. ${SIMULATED_PAYMENT_NOTICE}`
+      : `Offre ${PLAN_LABELS[plan]} (${cycleLabel(cycle)}, ${formatEuros(preview.dueCents)}${discountNote}) retenue. ${preview.startsTrial ? "Votre essai de 14 jours démarre" : "Votre essai continue"}${end}, sans carte. ${SIMULATED_PAYMENT_NOTICE}`,
   };
 }
 
 /**
- * Page de paiement après la fin du mois de bêta (paiement simulé) : le forfait est retenu comme moyen de paiement
- * (aucune carte, rien n'est débité), le blocage est levé ; le compte reste « en attente du paiement » (accès de
- * base, données conservées) jusqu'à l'ouverture du paiement en ligne ou une décision de l'équipe Selio.
+ * Page de paiement après la fin du mois de bêta (paiement simulé) : le forfait est retenu pour la suite (aucune
+ * carte, rien n'est débité), mais ce n'est PAS une donnée bancaire : le blocage reste en place jusqu'à
+ * l'ouverture du paiement par carte (la carte sera demandée à ce moment-là) ou une décision de l'équipe Selio
+ * (prolongation, accès offert). Données conservées.
  */
 async function recordPaymentMethodAfterBeta(ctx: OrgContext, plan: PaidPlan, cycle: BillingCycle, preview: CheckoutPreview): Promise<CheckoutResult> {
   const now = ctx.services.now().toISOString();
   await withOrg(ctx, async (tx) => {
     await repos.subscriptions.upsert(tx, { pendingPlan: plan, cycle, simulatedCheckoutAt: now, cancelAtPeriodEnd: false });
-    await clearBetaBlock(tx, ctx.orgId);
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "billing.simulated_checkout", targetType: "subscription", meta: { plan, cycle, planAmountCents: preview.priceCents, dueCents: preview.dueCents, afterBeta: true, simulated: true }, ip: ctx.ip });
   });
   return {
@@ -349,7 +353,7 @@ async function recordPaymentMethodAfterBeta(ctx: OrgContext, plan: PaidPlan, cyc
     captureMode: null,
     simulated: true,
     trialEndsAt: null,
-    message: `Forfait ${PLAN_LABELS[plan]} (${cycleLabel(cycle)}, ${formatEuros(preview.dueCents)}) retenu, sans carte : rien n'est débité. Votre espace est rouvert en accès de base en attendant l'ouverture du paiement en ligne ; l'équipe Selio vous recontacte. ${SIMULATED_PAYMENT_NOTICE}`,
+    message: `Forfait ${PLAN_LABELS[plan]} (${cycleLabel(cycle)}, ${formatEuros(preview.dueCents)}) retenu pour la suite : rien n'est débité. Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture. D'ici là, votre accès reste suspendu (données conservées) ; l'équipe Selio vous recontacte. ${SIMULATED_PAYMENT_NOTICE}`,
   };
 }
 

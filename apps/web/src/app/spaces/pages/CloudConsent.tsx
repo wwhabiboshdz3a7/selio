@@ -16,7 +16,12 @@ const RISKS: { icon: ReactNode; title: string; text: string }[] = [
   { icon: <UserCheck />, title: "Votre responsabilité", text: "Vous restez seul titulaire et responsable de votre compte Vinted et de ce qui y est envoyé. Pause, arrêt et suppression de la session à tout moment." },
 ];
 
-/** Écran d'accord : risques, texte complet, case à cocher ; l'accord enregistré s'affiche ensuite. */
+/**
+ * Écran d'accord pour l'automatisation complète : risques, texte complet, case à cocher ; l'accord enregistré
+ * s'affiche ensuite. Le même texte couvre Selio Cloud ET l'automatisation complète par l'extension : il
+ * s'accepte quel que soit le forfait (l'extension en a besoin pour tous, en bêta). L'activation du Cloud,
+ * elle, reste réservée aux offres qui le comprennent.
+ */
 export default function CloudConsent() {
   const client = useClient();
   const session = useRequiredSession();
@@ -24,32 +29,39 @@ export default function CloudConsent() {
   const availability = useCloudAvailability();
   const canManage = useCanManageCloud();
   const [checked, setChecked] = useState(false);
-  const accept = useAppMutation(() => client.acceptCloudConsent({ version: CLOUD_CONSENT_VERSION, accepted: true }), { invalidate: CLOUD_KEYS, success: "Accord enregistré : vous pouvez relier vos comptes", onSuccess: () => setChecked(false) });
+  const av = availability.data;
+  const cloudOpen = av?.available !== false;
+  const accept = useAppMutation(() => client.acceptCloudConsent({ version: CLOUD_CONSENT_VERSION, accepted: true }), {
+    invalidate: CLOUD_KEYS,
+    success: cloudOpen ? "Accord enregistré : vous pouvez relier vos comptes" : "Accord enregistré : activez l'automatisation complète dans les options de l'extension",
+    onSuccess: () => setChecked(false),
+  });
 
   const view = consent.data;
-  const av = availability.data;
   const recorded = view?.accepted ?? null;
   const current = view?.current === true;
-  const blockedReason = !canManage
-    ? "Seuls un administrateur ou le propriétaire peuvent accepter les conditions du Cloud."
-    : av && !av.available
-      ? "Selio Cloud n'est pas activable avec votre offre : l'accord pourra être donné quand il le sera."
-      : null;
+  // Seul le rôle bloque : l'accord vaut aussi pour l'extension, quel que soit le forfait.
+  const blockedReason = !canManage ? "Seuls un administrateur ou le propriétaire peuvent accepter l'accord pour l'automatisation complète." : null;
 
   return (
     <>
-      <PageHeader eyebrow="Selio Cloud" title="Accord et risques" description="À lire avant toute activation : ce que fait le Cloud, ce qu'il ne fait jamais, et les risques pour votre compte Vinted." />
+      <PageHeader eyebrow="Selio Cloud · Extension" title="Accord pour l'automatisation complète (extension ou Cloud)" description="À lire avant toute activation : ce que font l'automatisation complète par l'extension et Selio Cloud, ce qu'ils ne font jamais, et les risques pour votre compte Vinted." />
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
+      {av && !av.available ? (
+        <Alert tone="info" className="mb-4" title="Valable pour l'extension, quel que soit votre forfait">
+          <span data-testid="consent-extension-mode">Selio Cloud n'est pas activable avec votre offre, mais cet accord vous permet d'activer l'automatisation complète par l'extension Selio (options de l'extension, navigateur ouvert). Le Cloud reste réservé aux offres qui le comprennent.</span>
+        </Alert>
+      ) : null}
 
       {recorded && current ? (
-        <Alert tone="success" className="mb-6" title="Accord enregistré" action={<Link to="/cloud/comptes" className={buttonClass({ variant: "secondary", size: "sm" })}>Relier mes comptes <ArrowRight aria-hidden /></Link>}>
+        <Alert tone="success" className="mb-6" title="Accord enregistré" action={cloudOpen ? <Link to="/cloud/comptes" className={buttonClass({ variant: "secondary", size: "sm" })}>Relier mes comptes <ArrowRight aria-hidden /></Link> : <Link to="/extension" className={buttonClass({ variant: "secondary", size: "sm" })}>L'extension Selio <ArrowRight aria-hidden /></Link>}>
           <span data-testid="cloud-consent-recorded">
             Accepté le <span className="num">{formatDateTime(recorded.acceptedAt)}</span>{recorded.userId === session.user.id ? " par vous" : ""}, version <span className="num">{recorded.version}</span>. Empreinte du texte : <span className="num break-all">{recorded.textHash.slice(0, 16)}…</span>
           </span>
         </Alert>
       ) : recorded ? (
         <Alert tone="warning" className="mb-6" title="Le texte a changé depuis votre accord">
-          Vous aviez accepté la version <span className="num">{recorded.version}</span> le <span className="num">{formatDateTime(recorded.acceptedAt)}</span>. Relisez la version <span className="num">{CLOUD_CONSENT_VERSION}</span> et acceptez-la : en attendant, aucune action Cloud n'a lieu.
+          Vous aviez accepté la version <span className="num">{recorded.version}</span> le <span className="num">{formatDateTime(recorded.acceptedAt)}</span>. Relisez la version <span className="num">{CLOUD_CONSENT_VERSION}</span> et acceptez-la : en attendant, aucune action automatique n'a lieu (Cloud ou extension).
         </Alert>
       ) : null}
 
@@ -82,9 +94,9 @@ export default function CloudConsent() {
               />
               {blockedReason ? <p className="text-sm text-text-muted">{blockedReason}</p> : null}
               <div>
-                <Button variant="accent" disabled={!checked || !!blockedReason} loading={accept.isPending} onClick={() => accept.mutate(undefined)}>J'active Selio Cloud</Button>
+                <Button variant="accent" disabled={!checked || !!blockedReason} loading={accept.isPending} onClick={() => accept.mutate(undefined)}>J'accepte l'accord</Button>
               </div>
-              <p className="text-xs text-text-muted">L'accord ne lance aucune action : vous reliez ensuite chaque compte et vous vous y connectez vous-même.</p>
+              <p className="text-xs text-text-muted">{cloudOpen ? "L'accord ne lance aucune action : vous activez ensuite l'automatisation complète dans les options de l'extension, ou vous reliez chaque compte à Selio Cloud et vous vous y connectez vous-même." : "L'accord ne lance aucune action : vous activez ensuite l'automatisation complète dans les options de l'extension Selio."}</p>
             </div>
           )}
         </Card>

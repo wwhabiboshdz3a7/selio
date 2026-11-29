@@ -59,6 +59,9 @@ describe("worker", () => {
     const ctx = systemContext(services, orgId);
     await services.db.withOrg(orgId, async (tx) => {
       await repos.connections.create(tx, { id: "c-demo", provider: "demo", label: "Simu", status: "connected", capabilities: [{ capability: "send_message", state: "available", note: "" }, { capability: "read_conversations", state: "available", note: "" }], transport: "simulator" });
+      // Réponse automatique en « Envoi direct » (réglage honoré par le moteur ; sinon brouillon à valider).
+      const o = await repos.orgs.byId(tx, orgId);
+      await repos.orgs.update(tx, orgId, { settings: { ...o.settings, automation: { ...o.settings.automation, autoReply: { ...o.settings.automation.autoReply, sendWithoutApproval: true } } } });
       await repos.rules.create(tx, { name: "Accusé", kind: "reply_on_new_message", enabled: true, requiresApproval: false, runsIn: "server", schedule: { days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24, timezone: "UTC" }, limits: { maxPerDay: 5, maxPerCustomerPerDay: 2, minMinutesBetweenActions: 0 }, config: { template: "Bien reçu {{prenom}}" } });
     });
     await messaging.simulateIncoming(ctx, null, "Bonjour, dispo ?");

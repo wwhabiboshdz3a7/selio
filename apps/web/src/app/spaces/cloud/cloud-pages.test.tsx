@@ -80,12 +80,12 @@ describe("Selio Cloud selon l'offre", () => {
 });
 
 describe("écran d'accord", () => {
-  it("le bouton « J'active Selio Cloud » reste désactivé tant que la case n'est pas cochée, puis l'accord s'affiche avec sa date et sa version", async () => {
+  it("le bouton « J'accepte l'accord » reste désactivé tant que la case n'est pas cochée, puis l'accord s'affiche avec sa date et sa version", async () => {
     const client = await demo({ plan: "agence" });
     mount("/cloud/accord", <CloudConsent />);
     expect(await screen.findByTestId("cloud-consent-text")).toBeTruthy();
     for (const title of ["Les règles de Vinted", "Une adresse partagée", "Pause au premier avertissement", "Votre responsabilité"]) expect(screen.getByText(title)).toBeTruthy();
-    const button = screen.getByRole("button", { name: "J'active Selio Cloud" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "J'accepte l'accord" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect((await client.cloudConsent()).accepted).toBeNull();
@@ -96,15 +96,23 @@ describe("écran d'accord", () => {
     expect(recorded.textContent).toMatch(/Accepté le \d{2}\/\d{2}\/\d{4}/);
     expect(recorded.textContent).toContain(`version ${CLOUD_CONSENT_VERSION}`);
     expect(recorded.textContent).toMatch(/par vous/);
-    expect(screen.queryByRole("button", { name: "J'active Selio Cloud" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "J'accepte l'accord" })).toBeNull();
     expect((await client.cloudConsent()).current).toBe(true);
   });
 
-  it("sur Pro, l'accord ne peut pas « activer » un Cloud qui n'est pas activable", async () => {
-    await demo();
+  it("sur Pro, l'accord s'accepte pour l'automatisation complète par l'extension (le Cloud reste fermé)", async () => {
+    const client = await demo();
     mount("/cloud/accord", <CloudConsent />);
-    expect(await screen.findByText(/n'est pas activable avec votre offre/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "J'active Selio Cloud" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByTestId("consent-extension-mode")).textContent).toMatch(/automatisation complète par l'extension/);
+    expect(screen.getByRole("heading", { name: /Accord pour l'automatisation complète \(extension ou Cloud\)/ })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "J'accepte l'accord" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /J'ai lu ce texte et j'accepte/ }));
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(await screen.findByTestId("cloud-consent-recorded")).toBeTruthy();
+    expect((await client.cloudConsent()).current).toBe(true);
+    expect((await client.cloudAvailability()).available).toBe(false);
   });
 });
 

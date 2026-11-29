@@ -7,6 +7,7 @@ import { usePageMeta } from "../../lib/seo";
 import { Container, Eyebrow, TrustRow } from "../components";
 import { trackConversion } from "../tracking";
 import { queryClient, sessionKey, useData } from "../../lib/data/provider";
+import { useCapabilities } from "../../lib/capabilities";
 import { connectedModeAvailable } from "../../lib/env";
 import { errorMessage } from "../../lib/errors";
 import type { Mode } from "../../lib/data/types";
@@ -25,6 +26,9 @@ export default function Register() {
   const [form, setForm] = useState({ displayName: "", orgName: "", email: "", password: "" });
   // Lien partagé « /inscription?parrain=CODE » : le code préremplit le champ (facultatif, jamais bloquant).
   const [referral, setReferral] = useState(() => referralCodeFromSearch(location.search));
+  // Parrainage fermé sur ce serveur (REFERRAL_ENABLED=false) : pas de champ « code de parrainage ».
+  const caps = useCapabilities();
+  const referralOpen = mode === "demo" || caps.data?.referral === true;
   // Lien d'une offre « /inscription?code=PRINTEMPS » (bandeau, campagne) : le code promo préremplit son champ.
   const [promo, setPromo] = useState(() => promoCodeFromSearch(location.search));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -81,7 +85,7 @@ export default function Register() {
         setErrors({ promoCode: checked.message });
         return;
       }
-      const session = await client.register({ ...parsed.data, referralCode: referralCodeForSignup(referral), promoCode: promoCodeForSignup(promo) });
+      const session = await client.register({ ...parsed.data, referralCode: referralOpen ? referralCodeForSignup(referral) : undefined, promoCode: promoCodeForSignup(promo) });
       // Conversion publicitaire : seulement un vrai compte (jamais la démonstration), et seulement
       // si la mesure ou la publicité est configurée et acceptée (../tracking.ts).
       if (mode === "connected") trackConversion("inscription");
@@ -118,7 +122,7 @@ export default function Register() {
           <Field label="Nom de l'organisation" required error={errors.orgName} hint="Votre boutique, votre atelier, votre nom de vendeur.">{(p) => <Input id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} value={form.orgName} onChange={(e) => setForm({ ...form, orgName: e.target.value })} autoComplete="organization" maxLength={ORG_NAME_MAX} />}</Field>
           <Field label="Email" required error={errors.email}>{(p) => <Input id={p.id} type="email" invalid={p.invalid} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />}</Field>
           <Field label="Mot de passe" required error={errors.password} hint="Dix caractères minimum.">{(p) => <Input id={p.id} type="password" invalid={p.invalid} aria-describedby={p.describedBy} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" />}</Field>
-          <ReferralCodeField value={referral} onChange={setReferral} />
+          {referralOpen ? <ReferralCodeField value={referral} onChange={setReferral} /> : null}
           <PromoCodeField
             value={promo}
             onChange={(v) => { setPromo(v); setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "promoCode"))); }}

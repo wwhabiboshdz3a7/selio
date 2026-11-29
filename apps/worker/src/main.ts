@@ -4,7 +4,7 @@ import IORedis from "ioredis";
 import pino from "pino";
 import { BrowserSlots, PlaywrightRunner, PurchaseRunner, RadarReader, probeChromium, sweepStaleProfiles, type CloudLogger } from "@selio/cloud";
 import { createAIService } from "@selio/ai";
-import { EtsyClient, createPaymentProvider, etsyConfigFromEnv, loadPaymentConfig, paymentStartupNotices, resolvePaymentMode } from "@selio/connectors";
+import { EtsyClient, createPaymentProvider, etsyConfigFromEnv, isExplicitSimulated, loadPaymentConfig, paymentStartupNotices, resolvePaymentMode } from "@selio/connectors";
 import { Db, SecretBox, createPool } from "@selio/db";
 import { pricing, referralConfigFromEnv, supervision, wornPhotos, type Services, type WornRunSummary } from "@selio/core";
 import { createEmailProvider, emailStartupWarnings, loadEmailConfig } from "@selio/email";
@@ -32,7 +32,7 @@ async function main() {
   const emailConfig = loadEmailConfig(env);
   // Paiement simulé (PAYMENT_MODE, ou Revolut pas encore configuré) : aucun débit, fin d'essai « en attente du paiement ».
   const paymentMode = resolvePaymentMode(env, paymentConfig);
-  for (const n of paymentStartupNotices(paymentConfig, env.NODE_ENV, paymentMode)) log[n.level](n.message);
+  for (const n of paymentStartupNotices(paymentConfig, env.NODE_ENV, paymentMode, { explicitSimulated: isExplicitSimulated(env) })) log[n.level](n.message);
   for (const m of emailStartupWarnings(emailConfig, env.NODE_ENV)) log.warn(m);
   const etsyConfig = etsyConfigFromEnv(process.env);
   const services: Services = {

@@ -72,6 +72,9 @@ beforeEach(async () => {
 
 const advance = (minutes: number) => { clock = new Date(clock.getTime() + minutes * 60_000); };
 const rng0 = () => 0;
+/** Identifiant de CE navigateur (l'interrupteur est activé pour lui seul). */
+const DEV = "navigateur0123456789abcdef";
+const OTHER_DEV = "autre0navigateur987654321";
 
 async function setupOrg(): Promise<{ ctx: OrgContext; connectionId: string }> {
   const n = ++seq;
@@ -114,15 +117,15 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
   it("interrupteur : refusé sans l'accord courant ; un seul compte à la fois ; coupé, les envois en file redeviennent à valider", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
-    await expect(ext.setAuto(ctx, { connectionId, enabled: true })).rejects.toMatchObject({ code: "consent_required" });
+    await expect(ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV })).rejects.toMatchObject({ code: "consent_required" });
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
     const second = `conn-ext-b-${Date.now()}`;
     await services.db.withOrg(ctx.orgId, (tx) => repos.connections.create(tx, { id: second, provider: "vinted", label: "Vinted 2", status: "connected", usage: "sale" }));
-    expect((await ext.setAuto(ctx, { connectionId, enabled: true })).connections.find((c) => c.connectionId === connectionId)).toMatchObject({ enabled: true });
-    const state = await ext.setAuto(ctx, { connectionId: second, enabled: true });
+    expect((await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV })).connections.find((c) => c.connectionId === connectionId)).toMatchObject({ enabled: true });
+    const state = await ext.setAuto(ctx, { connectionId: second, enabled: true, deviceId: DEV });
     expect(state.connections.filter((c) => c.enabled).map((c) => c.connectionId)).toEqual([second]);
     // Lecture seule ou rôle sans gestion : refusé.
-    await expect(ext.setAuto({ ...ctx, role: "viewer" }, { connectionId, enabled: true })).rejects.toBeTruthy();
+    await expect(ext.setAuto({ ...ctx, role: "viewer" }, { connectionId, enabled: true, deviceId: DEV })).rejects.toBeTruthy();
   });
 
   it("de bout en bout : lecture (navigateur), réponse en file pour l'extension, envoi confirmé, rythme humain, journal « navigateur » sans texte", async () => {
@@ -130,23 +133,23 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
     await addReplyRule(ctx);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "disabled" });
-    await ext.setAuto(ctx, { connectionId, enabled: true });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "disabled" });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
 
-    const first = await ext.nextAction(ctx);
+    const first = await ext.nextAction(ctx, DEV);
     expect(first).toMatchObject({ action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5 });
     if (first.action !== "sync_inbox") return;
     // Une seule action à la fois.
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "busy" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "busy" });
     const report = await ext.reportAction(ctx, { jobId: first.jobId, code: "ok", inbox: inbox("8801", "Bonjour, il est encore dispo ?", "2026-11-27T08:55:00.000Z") }, { rng: rng0 });
     expect(report.inbox).toMatchObject({ messagesIn: 1, jobsCreated: 1 });
     const reply = (await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.list(tx, {}))).items.find((j) => j.kind === "automation.send_message")!;
     expect(reply).toMatchObject({ runsIn: "browser", status: "queued", payload: { extAuto: true, connectionId, cloudKind: "reply" } });
 
     // Délai humain : rien avant 3 min.
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "too_soon" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "too_soon" });
     advance(4);
-    const send = await ext.nextAction(ctx);
+    const send = await ext.nextAction(ctx, DEV);
     // Plein automatique : validation IA coupée à l'activation, la réponse est rédigée par l'IA (fournisseur de test).
     expect(send).toMatchObject({ action: "send", jobId: reply.id, conversationUrl: "https://www.vinted.fr/inbox/8801", text: expect.stringMatching(/\S/) });
     if (send.action !== "send") return;
@@ -159,24 +162,24 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(conv.map((m) => [m.direction, m.status])).toEqual([["inbound", "received"], ["outbound", "sent"]]);
     // Après l'envoi : délai humain, puis la lecture suivante n'arrive qu'après l'intervalle.
     advance(4);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "idle" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "idle" });
     advance(4);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "sync_inbox" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
   });
 
   it("barrières du serveur : arrêt global, heures actives, coupe-circuit, et extension absente depuis longtemps (routage normal)", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
-    await ext.setAuto(ctx, { connectionId, enabled: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
     await automation.setGlobalPause(ctx, true);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "global_pause" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "global_pause" });
     await automation.setGlobalPause(ctx, false);
     clock = new Date("2026-11-28T02:00:00.000Z");
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "outside_active_hours" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "outside_active_hours" });
     clock = new Date(T0);
     await cloud.tripCircuit(services, "blocked", clock);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "machine_paused" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "machine_paused" });
     await cloud.clearCircuit(services);
     // Extension plus vue depuis 31 min : une nouvelle réponse suit le chemin habituel (validation, pas d'envoi automatique).
     await addReplyRule(ctx, true);
@@ -198,19 +201,19 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
-    await ext.setAuto(ctx, { connectionId, enabled: true });
-    const sync = await ext.nextAction(ctx);
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const sync = await ext.nextAction(ctx, DEV);
     if (sync.action !== "sync_inbox") throw new Error("lecture attendue");
     const r = await ext.reportAction(ctx, { jobId: sync.jobId, code: "captcha" });
     expect(r).toMatchObject({ paused: true, inbox: null });
     expect(sent.at(-1)?.subject).toMatch(/automatisation complète en pause/);
     advance(30);
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "paused" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "paused" });
     // Un second compte rendu de la même action est refusé (rien n'est rejoué).
     await expect(ext.reportAction(ctx, { jobId: sync.jobId, code: "ok" })).rejects.toMatchObject({ code: "conflict" });
     await expect(ext.resumeAuto(ctx, { connectionId })).rejects.toMatchObject({ code: "acknowledge_required" });
     await ext.resumeAuto(ctx, { connectionId, acknowledge: true });
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "sync_inbox" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
   });
 
   it("envoi : clic sans confirmation → échec, jamais renvoyé ; rien cliqué → remis en file ; dernier message du vendeur → rien envoyé", async () => {
@@ -218,33 +221,75 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
     await addReplyRule(ctx);
-    await ext.setAuto(ctx, { connectionId, enabled: true });
-    const sync = await ext.nextAction(ctx);
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const sync = await ext.nextAction(ctx, DEV);
     if (sync.action !== "sync_inbox") throw new Error("lecture attendue");
     await ext.reportAction(ctx, { jobId: sync.jobId, code: "ok", inbox: { listSource: "dom", conversations: [
       { ref: "8901", buyerHandle: "a_test", itemExternalRef: null, messages: [{ direction: "inbound", body: "Salut", at: "2026-11-27T08:50:00.000Z" }] },
       { ref: "8902", buyerHandle: "b_test", itemExternalRef: null, messages: [{ direction: "inbound", body: "Hello", at: "2026-11-27T08:51:00.000Z" }] },
     ] } }, { rng: rng0 });
     advance(4);
-    const s1 = await ext.nextAction(ctx);
+    const s1 = await ext.nextAction(ctx, DEV);
     if (s1.action !== "send") throw new Error("envoi attendu");
     await ext.reportAction(ctx, { jobId: s1.jobId, code: "timeout", sideEffects: "unknown" }, { rng: rng0 });
     expect(await jobOf(ctx, s1.jobId)).toMatchObject({ status: "failed" });
     advance(4);
-    const s2 = await ext.nextAction(ctx);
+    const s2 = await ext.nextAction(ctx, DEV);
     if (s2.action !== "send") throw new Error("envoi attendu");
     expect(s2.jobId).not.toBe(s1.jobId);
     // Navigateur déconnecté de Vinted, rien cliqué : la tâche est remise en file, l'extension attend 30 min.
     await ext.reportAction(ctx, { jobId: s2.jobId, code: "not_logged_in", sideEffects: "none" }, { rng: rng0 });
     expect(await jobOf(ctx, s2.jobId)).toMatchObject({ status: "queued" });
-    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "too_soon" });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "too_soon" });
     // Le vendeur répond lui-même entre-temps : la réponse remise en file n'est jamais envoyée.
     const convId = (await jobOf(ctx, s2.jobId)).payload.conversationId as string;
     await services.db.withOrg(ctx.orgId, (tx) => repos.messages.create(tx, { conversationId: convId, direction: "outbound", source: "user", status: "sent", body: "Je réponds moi-même.", sentAt: clock.toISOString() }));
     advance(31);
-    const next = await ext.nextAction(ctx);
+    const next = await ext.nextAction(ctx, DEV);
     expect(next.action).not.toBe("send");
     expect(await jobOf(ctx, s2.jobId)).toMatchObject({ status: "skipped", result: { reason: "already_answered" } });
     expect(await jobOf(ctx, s1.jobId)).toMatchObject({ status: "failed" });
+  });
+});
+
+describe("automatisation complète : un seul navigateur, le bon compte Vinted (PostgreSQL)", () => {
+  it("activée pour CE navigateur : un autre navigateur de l'organisation n'obtient rien et ne compte pas comme vu ; l'activation sans navigateur est refusée", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await expect(ext.setAuto(ctx, { connectionId, enabled: true })).rejects.toMatchObject({ code: "validation" });
+    const state = await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    expect(state.connections.find((c) => c.connectionId === connectionId)).toMatchObject({ enabled: true, onThisDevice: true });
+    expect((await ext.autoState(ctx, OTHER_DEV)).connections.find((c) => c.connectionId === connectionId)).toMatchObject({ enabled: true, onThisDevice: false });
+    advance(31);
+    // Autre navigateur (autre poste, autre compte Vinted connecté) : jamais de lecture, jamais d'envoi.
+    expect(await ext.nextAction(ctx, OTHER_DEV)).toMatchObject({ action: "wait", reason: "other_device" });
+    expect(await ext.nextAction(ctx)).toMatchObject({ action: "wait", reason: "other_device" });
+    // … et il ne fait pas passer l'extension pour « vue » (routage des tâches vers le navigateur).
+    expect(await services.db.withOrg(ctx.orgId, (tx) => automation.extensionAutoConnectionsTx(tx, clock))).not.toContain(connectionId);
+    const next = await ext.nextAction(ctx, DEV);
+    expect(next).toMatchObject({ action: "sync_inbox", member: { memberId: null, handle: "Vinted test" } });
+  });
+
+  it("compte Vinted attendu remis avec l'action ; « wrong_account » : rien enregistré, lecture écartée, AUCUNE pause, nouvel essai dans 30 min", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await services.db.withOrg(ctx.orgId, (tx) => repos.connections.update(tx, connectionId, { config: { vintedMemberId: "4242", displayHandle: "vendeuse_lea", vintedHost: "www.vinted.fr" } }));
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const sync = await ext.nextAction(ctx, DEV);
+    expect(sync).toMatchObject({ action: "sync_inbox", member: { memberId: "4242", handle: "vendeuse_lea" } });
+    if (sync.action !== "sync_inbox") return;
+    const r = await ext.reportAction(ctx, { jobId: sync.jobId, code: "wrong_account", sideEffects: "none" }, { rng: rng0 });
+    expect(r).toMatchObject({ paused: false, inbox: null });
+    expect(await jobOf(ctx, sync.jobId)).toMatchObject({ status: "skipped", error: "Mauvais compte Vinted connecté dans ce navigateur" });
+    const auto = await services.db.withOrg(ctx.orgId, (tx) => repos.extensionAutos.byConnection(tx, connectionId));
+    expect(auto).toMatchObject({ pausedReason: null, warningsCount: 0 });
+    expect(sent).toHaveLength(0);
+    const actions = await services.db.withOrg(ctx.orgId, (tx) => repos.cloudActions.listAll(tx, {}));
+    expect(actions[0]).toMatchObject({ kind: "sync_inbox", status: "skipped", detail: { code: "wrong_account" } });
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "too_soon" });
+    advance(31);
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
   });
 });

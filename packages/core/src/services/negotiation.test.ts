@@ -12,6 +12,8 @@ import * as migration from "./migration";
 import * as negotiation from "./negotiation";
 import { detectBundleOffer, offerAmountsCents } from "./negotiation";
 import * as orgService from "./org";
+import { ensureFullAutoTx } from "./full-auto";
+import * as bot from "./bot";
 
 /**
  * Négociation avancée et migration de bout en bout sur PostgreSQL (base dédiée selio_test_core_negotiation,
@@ -337,8 +339,12 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     clock = new Date(T0.getTime() + 3_600_000);
     await services.db.withOrg(ctx.orgId, (tx) => repos.messages.create(tx, { conversationId: conv.id, direction: "inbound", source: "buyer", status: "received", body: "Et les deux à 45 € ?", offerCents: 4500, createdAt: new Date(Date.now() + 60_000).toISOString() }));
     const again = await automation.runRuleNow(ctx, r.id);
-    expect(again.created).toBe(0);
+    // Au-delà des contre-offres : transmise au vendeur (tâche à traiter dans Messages, jamais envoyée seule).
+    expect(again.created).toBe(1);
     expect(again.skipped.map((s) => s.reason)).toContain("Politique : escalate");
+    const transmitted = (await automation.listJobs(ctx, {})).items.find((j) => j.ruleId === r.id && j.payload.handoff === true)!;
+    expect(transmitted).toMatchObject({ status: "awaiting_approval", payload: { decision: "escalate", conversationId: conv.id } });
+    expect(transmitted.payload.body).toBeUndefined();
     const second = await messaging.getConversation(ctx, conv.id);
     expect(second.bundleOffer?.offerCents).toBe(4500);
   });
@@ -427,8 +433,10 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     expect(ambiguous.bundleOffer!.evaluation.reasons.join(" ")).toMatch(/ambigu/);
     const r = await rule(ctx, "auto_negotiate");
     const run = await automation.runRuleNow(ctx, r.id);
-    expect(run.created).toBe(0);
+    // Transmis au vendeur : une tâche à traiter dans Messages (sans texte, jamais envoyée seule), rien n'est envoyé.
+    expect(run.created).toBe(1);
     expect(run.skipped.map((s) => s.reason)).toContain("Politique : escalate");
+    expect((await automation.listJobs(ctx, {})).items.find((j) => j.ruleId === r.id)).toMatchObject({ status: "awaiting_approval", payload: { handoff: true, decision: "escalate" } });
 
     // Lots désactivés : l'offre de lot est transmise, jamais jugée comme une offre sur la seule veste (40 € ≥ 30 € affichés).
     await services.db.withOrg(ctx.orgId, async (tx) => {
@@ -449,7 +457,8 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     const disabled = await messaging.getConversation(solo, lotConv.id);
     expect(disabled.bundleOffer?.evaluation.decision).toBe("escalate");
     const soloRule = await rule(solo, "auto_negotiate");
-    expect((await automation.runRuleNow(solo, soloRule.id)).created).toBe(0);
+    // Transmise au vendeur (tâche sans texte) : rien n'est envoyé.
+    expect((await automation.runRuleNow(solo, soloRule.id)).created).toBe(1);
     expect((await messaging.getConversation(solo, lotConv.id)).messages.some((m) => m.direction === "outbound")).toBe(false);
 
     // Lot sans ambiguïté (deux articles en cours, « les deux ») : contre-offre de lot qui NOMME les articles.
@@ -694,5 +703,103 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     expect(updated.listingCheck.warnings.find((w) => w.code === "blurry_photo")?.photoIndex).toBe(1);
     expect(codes).not.toContain("no_label_photo");
     expect((await items.getItem(ctx, created.id)).photos).toHaveLength(3);
+  });
+});
+
+describe("plein automatique : réglages honorés, transmissions et offres jamais auto-répondues (PostgreSQL)", () => {
+  const setAutomation = (ctx: OrgContext, patch: (a: Record<string, unknown> & { autoReply: Record<string, unknown>; negotiation: Record<string, unknown> }) => Record<string, unknown>) =>
+    services.db.withOrg(ctx.orgId, async (tx) => {
+      const o = await repos.orgs.byId(tx, ctx.orgId);
+      await repos.orgs.update(tx, ctx.orgId, { settings: { ...o.settings, automation: patch(o.settings.automation as never) as never } });
+    });
+  const replyRule = (ctx: OrgContext) => automation.createRule(ctx, { name: "Réponse", kind: "reply_on_new_message", enabled: true, requiresApproval: false, runsIn: "server", schedule: ALWAYS, limits: OPEN_LIMITS, config: { template: "Bonjour {{prenom}}, merci pour votre message !" } });
+  const jobsOf = async (ctx: OrgContext, ruleId: string) => (await automation.listJobs(ctx, {})).items.filter((j) => j.ruleId === ruleId);
+
+  it("réglages de l'onglet Automatisation : réponse coupée → aucune réponse ; « Brouillon à valider » → à valider ; « Envoi direct » → envoyée ; négociation coupée → rien ; le plein automatique les rallume", async () => {
+    if (!available) return;
+    clock = new Date(T0);
+    const ctx = await setupOrg("pro");
+    const connectionId = await demoConnection(ctx);
+    const r = await replyRule(ctx);
+    // Par défaut : « Brouillon à valider » (sendWithoutApproval = false), même si la règle n'exige pas de validation.
+    const c1 = await conversation(ctx, { connectionId, messages: [{ direction: "inbound", body: "Il est encore dispo ?", hoursAgo: 1 }] });
+    expect((await automation.runRuleNow(ctx, r.id)).created).toBe(1);
+    expect((await jobsOf(ctx, r.id)).find((j) => j.payload.conversationId === c1.id)).toMatchObject({ status: "awaiting_approval" });
+    // Réponse automatique désactivée : rien n'est créé.
+    await setAutomation(ctx, (a) => ({ ...a, autoReply: { ...a.autoReply, enabled: false } }));
+    const c2 = await conversation(ctx, { connectionId, messages: [{ direction: "inbound", body: "Vous envoyez quand ?", hoursAgo: 1 }] });
+    const off = await automation.runRuleNow(ctx, r.id);
+    expect(off.created).toBe(0);
+    expect(off.skipped.map((s) => s.reason)).toEqual(["Réponse automatique désactivée dans ses réglages"]);
+    // « Envoi direct » : la réponse part seule.
+    await setAutomation(ctx, (a) => ({ ...a, autoReply: { ...a.autoReply, enabled: true, sendWithoutApproval: true } }));
+    expect((await automation.runRuleNow(ctx, r.id)).created).toBe(1);
+    expect((await jobsOf(ctx, r.id)).find((j) => j.payload.conversationId === c2.id)).toMatchObject({ status: "succeeded" });
+    // Négociation automatique désactivée : aucune offre traitée.
+    await setAutomation(ctx, (a) => ({ ...a, negotiation: { ...a.negotiation, enabled: false } }));
+    const item = await items.createItem(ctx, { title: "Veste", purchasePriceCents: 1000, listedPriceCents: 4000, floorPriceCents: 3000, status: "listed" });
+    await conversation(ctx, { connectionId, itemId: item.id, messages: [{ direction: "inbound", body: "35 € ?", hoursAgo: 1, offerCents: 3500 }] });
+    const nego = await rule(ctx, "auto_negotiate");
+    const n = await automation.runRuleNow(ctx, nego.id);
+    expect(n).toMatchObject({ created: 0, skipped: [{ reason: "Négociation automatique désactivée dans ses réglages" }] });
+    // Les écrans (synthèse des automatisations) disent la vérité : règle allumée, réglage coupé → arrêtée.
+    await setAutomation(ctx, (a) => ({ ...a, autoReply: { ...a.autoReply, enabled: false, sendWithoutApproval: false } }));
+    const state = async (id: string) => (await bot.summary(ctx)).bots.find((b) => b.id === id)!.state;
+    expect(await state("negotiation")).toBe("off");
+    expect(await state("replies")).toBe("off");
+    // Activation du plein automatique : réponse activée en envoi direct, négociation activée.
+    const full = await services.db.withOrg(ctx.orgId, (tx) => ensureFullAutoTx(ctx, tx, "extension"));
+    expect(full.settingsTurnedOn).toBe(true);
+    const after = await services.db.withOrg(ctx.orgId, async (tx) => (await repos.orgs.byId(tx, ctx.orgId)).settings.automation);
+    expect(after).toMatchObject({ autoReply: { enabled: true, sendWithoutApproval: true }, negotiation: { enabled: true } });
+    expect(await state("negotiation")).toBe("on");
+    expect(await state("replies")).toBe("on");
+  });
+
+  it("situation « transmettre au vendeur » : jamais de réponse générique, même sans règle de situation ; transmise une seule fois", async () => {
+    if (!available) return;
+    clock = new Date(T0);
+    const ctx = await setupOrg("pro");
+    const connectionId = await demoConnection(ctx);
+    await setAutomation(ctx, (a) => ({ ...a, autoReply: { ...a.autoReply, enabled: true, sendWithoutApproval: true, situations: [
+      { id: "litige", name: "Litige", keywords: ["remboursement", "tache"], matchMode: "any", response: { kind: "template", template: "Je regarde." }, decisionOverride: "escalate", enabled: true },
+    ] } }));
+    const r = await replyRule(ctx);
+    const conv = await conversation(ctx, { connectionId, messages: [{ direction: "inbound", body: "Il y a une tache, je veux un remboursement", hoursAgo: 1 }] });
+    expect((await automation.runRuleNow(ctx, r.id)).created).toBe(1);
+    const [handoff] = await jobsOf(ctx, r.id);
+    expect(handoff).toMatchObject({ status: "awaiting_approval", payload: { handoff: true, decision: "escalate", situationId: "litige" } });
+    expect(handoff!.payload.body).toBeUndefined();
+    await expect(automation.approveJob(ctx, handoff!.id)).rejects.toMatchObject({ status: 409 });
+    expect((await messaging.getConversation(ctx, conv.id)).messages.some((m) => m.direction === "outbound")).toBe(false);
+    // Nouveau passage (worker, lecture suivante) : rien de plus, et une règle de situation ne la double pas.
+    expect((await automation.runRuleNow(ctx, r.id)).created).toBe(0);
+    const ks = await rule(ctx, "keyword_situation");
+    expect((await automation.runRuleNow(ctx, ks.id)).created).toBe(0);
+  });
+
+  it("offre que la négociation fait attendre (« hold ») : jamais de réponse générique ; réévaluée ensuite par la négociation", async () => {
+    if (!available) return;
+    clock = new Date(T0);
+    const ctx = await setupOrg("pro");
+    const connectionId = await demoConnection(ctx);
+    await setAutomation(ctx, (a) => ({ ...a, autoReply: { ...a.autoReply, enabled: true, sendWithoutApproval: true } }));
+    const item = await items.createItem(ctx, { title: "Manteau", purchasePriceCents: 2000, listedPriceCents: 8000, floorPriceCents: 6000, status: "listed" });
+    // Dernier message du vendeur il y a 10 s : délai minimal entre deux messages (60 s) → la négociation attend.
+    const conv = await conversation(ctx, { connectionId, itemId: item.id, messages: [{ direction: "inbound", body: "Bonjour", hoursAgo: 1 }, { direction: "outbound", body: "Bonjour !", hoursAgo: 20 / 3600 }, { direction: "inbound", body: "70 € ?", hoursAgo: 10 / 3600, offerCents: 7000 }] });
+    const nego = await rule(ctx, "auto_negotiate");
+    const r = await replyRule(ctx);
+    const held = await automation.runRuleNow(ctx, nego.id);
+    expect(held.created).toBe(0);
+    expect(held.skipped.map((s) => s.reason)).toContain("Politique : hold");
+    const reply = await automation.runRuleNow(ctx, r.id);
+    expect(reply.created).toBe(0);
+    expect(reply.skipped.map((s) => s.reason)).toContain("Offre de prix : laissée à la négociation automatique");
+    expect((await messaging.getConversation(ctx, conv.id)).messages.filter((m) => m.direction === "outbound")).toHaveLength(1);
+    // Le délai passé, la négociation réévalue l'offre et répond (jamais la réponse générique).
+    clock = new Date(T0.getTime() + 2 * 60_000);
+    expect((await automation.runRuleNow(ctx, nego.id)).created).toBe(1);
+    expect((await automation.runRuleNow(ctx, r.id)).created).toBe(0);
+    expect((await jobsOf(ctx, r.id))).toHaveLength(0);
   });
 });

@@ -149,7 +149,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 migrate api worker
 curl -s http://127.0.0.1:8787/api/health
 ```
 
-Les migrations (0001 à 0023) s'appliquent toutes seules. Puis vérifier l'IA depuis le projet :
+Les migrations (0001 à 0031) s'appliquent toutes seules. Puis vérifier l'IA depuis le projet :
 
 ```bash
 cd ~/selio

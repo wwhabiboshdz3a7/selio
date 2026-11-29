@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { AUTO_ALARM, autoTargetAllowed, autoTick, chromeAutoDeps, type AutoDeps, type ChromeLike } from "../src/background/auto";
-import { readConversation, readInbox, sendMessage, type AutoEnv } from "../src/content/auto";
+import { memberCheck, readConversation, readInbox, sendMessage, type AutoEnv } from "../src/content/auto";
 import type { ToContent } from "../src/shared/messages";
 import manifest from "../manifest.json";
 import pkg from "../package.json";
@@ -107,9 +107,10 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
 function fakeDeps(next: unknown, answers: Partial<Record<ToContent["type"], unknown[]>> = {}) {
   const calls: { api: { method: string; path: string; body?: unknown }[]; opened: string[]; navigated: string[]; asked: ToContent[]; closed: number[]; scheduled: number[] } = { api: [], opened: [], navigated: [], asked: [], closed: [], scheduled: [] };
   const deps: AutoDeps = {
+    deviceId: DEVICE,
     async api<T>(method: "GET" | "POST", path: string, body?: unknown) {
       calls.api.push({ method, path, body });
-      return (path === "/api/ext/auto/next" ? next : { status: "recorded" }) as T;
+      return (path.startsWith("/api/ext/auto/next") ? next : { status: "recorded" }) as T;
     },
     async openTab(url) { calls.opened.push(url); return 7; },
     async navigate(_tab, url) { calls.navigated.push(url); return true; },
@@ -122,6 +123,8 @@ function fakeDeps(next: unknown, answers: Partial<Record<ToContent["type"], unkn
 }
 
 const JOB = "11111111-1111-4111-8111-111111111111";
+const DEVICE = "navigateur0123456789abcdef";
+const MEMBER = { memberId: "42", handle: "vendeuse_lea" };
 
 describe("service worker : un réveil, une action décidée par le serveur", () => {
   it("attendre : rien n'est ouvert, réveil au délai du serveur", async () => {
@@ -134,7 +137,7 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
   it("lecture : onglet sur la messagerie, conversations retenues lues, compte rendu, onglet refermé", async () => {
     const conversation = { ref: "1001", buyerHandle: "lea", itemExternalRef: null, messages: [{ direction: "inbound", body: "Bonjour", at: null, offerCents: null }] };
     const { deps, calls } = fakeDeps(
-      { action: "sync_inbox", jobId: JOB, inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5, retryInMinutes: 3 },
+      { action: "sync_inbox", jobId: JOB, inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5, member: MEMBER, retryInMinutes: 3 },
       { autoReadInbox: [{ ok: true, listSource: "dom", listed: 2, chosen: ["1001"] }], autoReadConversation: [{ ok: true, conversation }] },
     );
     expect(await autoTick(deps)).toEqual({ kind: "sync_inbox", code: "ok" });
@@ -148,7 +151,7 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
 
   it("CAPTCHA pendant la lecture : arrêt immédiat, compte rendu du code, conversations suivantes jamais ouvertes", async () => {
     const { deps, calls } = fakeDeps(
-      { action: "sync_inbox", jobId: JOB, inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5, retryInMinutes: 3 },
+      { action: "sync_inbox", jobId: JOB, inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5, member: MEMBER, retryInMinutes: 3 },
       { autoReadInbox: [{ ok: true, listSource: "dom", listed: 2, chosen: ["1001", "1002"] }], autoReadConversation: [{ ok: false, code: "captcha", sideEffects: "none" }] },
     );
     expect(await autoTick(deps)).toEqual({ kind: "sync_inbox", code: "captcha" });
@@ -158,10 +161,12 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
   });
 
   it("envoi : texte du serveur transmis à la page, compte rendu ; pas de réponse du script → effets inconnus", async () => {
-    const send = { action: "send", jobId: JOB, conversationUrl: "https://www.vinted.fr/inbox/1001", text: "Bonjour, oui !", retryInMinutes: 3 };
+    const send = { action: "send", jobId: JOB, conversationUrl: "https://www.vinted.fr/inbox/1001", text: "Bonjour, oui !", member: MEMBER, retryInMinutes: 3 };
     const ok = fakeDeps(send, { autoSend: [{ ok: true, code: "ok" }] });
     expect(await autoTick(ok.deps)).toEqual({ kind: "send", code: "ok" });
-    expect(ok.calls.asked).toEqual([{ type: "autoSend", text: "Bonjour, oui !" }]);
+    expect(ok.calls.asked).toEqual([{ type: "autoSend", text: "Bonjour, oui !", member: MEMBER }]);
+    // Le navigateur se présente : seul celui qui a activé l'interrupteur reçoit des actions.
+    expect(ok.calls.api[0]!.path).toBe(`/api/ext/auto/next?device=${DEVICE}`);
     const silent = fakeDeps(send, {});
     expect(await autoTick(silent.deps)).toEqual({ kind: "send", code: "error" });
     expect(silent.calls.api.find((c) => c.path === "/api/ext/auto/report")!.body).toMatchObject({ code: "error", sideEffects: "unknown" });
@@ -169,7 +174,7 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
 
   it("adresse hors Vinted ou hors messagerie : jamais ouverte", async () => {
     for (const url of ["https://evil.example.com/inbox/1", "https://www.vinted.fr/items/1", "http://www.vinted.fr/inbox/1", "https://www.vinted.de/inbox/1", "https://www.vinted.fr/inbox/1?x=1"]) expect(autoTargetAllowed(url, "conversation"), url).toBe(false);
-    const { deps, calls } = fakeDeps({ action: "send", jobId: JOB, conversationUrl: "https://evil.example.com/inbox/1", text: "x", retryInMinutes: 3 });
+    const { deps, calls } = fakeDeps({ action: "send", jobId: JOB, conversationUrl: "https://evil.example.com/inbox/1", text: "x", member: MEMBER, retryInMinutes: 3 });
     expect(await autoTick(deps)).toEqual({ kind: "send", code: "error" });
     expect(calls.opened).toEqual([]);
   });
@@ -202,12 +207,53 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
     expect(tab).toBe(42);
     expect(created).toEqual([{ url: "https://www.vinted.fr/inbox/1", active: false }]);
     // 1er essai non remis → nouvel essai ; 2e remis sans réponse → null, jamais un 3e envoi.
-    expect(await deps.ask(42, { type: "autoSend", text: "Bonjour" })).toBeNull();
+    expect(await deps.ask(42, { type: "autoSend", text: "Bonjour", member: MEMBER })).toBeNull();
     expect(sent).toHaveLength(2);
     // Un onglet que l'extension n'a pas ouvert n'est jamais piloté.
-    expect(await deps.ask(99, { type: "autoReadInbox", max: 5 })).toBeNull();
+    expect(await deps.ask(99, { type: "autoReadInbox", max: 5, member: MEMBER })).toBeNull();
     deps.schedule(0.1);
     deps.schedule(3);
     expect(alarms).toEqual([{ name: AUTO_ALARM, delay: 0.5 }, { name: AUTO_ALARM, delay: 3 }]);
+  });
+});
+
+/** En-tête Vinted synthétique avec le membre connecté (menu du compte, adaptateur `v1-tools`). */
+const header = (memberId: string, handle: string) => `<header><div data-testid="header--user-menu"><a href="/member/${memberId}-${handle}">${handle}</a></div></header>`;
+
+describe("bon compte Vinted dans le navigateur (vérifié avant de lire ou d'envoyer)", () => {
+  it("même membre : lecture faite ; autre membre : « wrong_account », rien lu, aucun effet", async () => {
+    const good = page("https://www.vinted.fr/inbox", INBOX.replace("<body>", `<body>${header("42", "vendeuse_lea")}`));
+    expect(await readInbox(good.env, 5, MEMBER)).toMatchObject({ ok: true, chosen: ["1001"] });
+    const other = page("https://www.vinted.fr/inbox", INBOX.replace("<body>", `<body>${header("77", "autre_compte")}`));
+    const r = await readInbox(other.env, 5, MEMBER);
+    expect(r).toEqual({ ok: false, code: "wrong_account", sideEffects: "none" });
+    expect(JSON.stringify(r)).not.toContain("1001");
+    // Pseudo seulement (identifiant inconnu côté Selio) : comparé sans tenir compte de la casse.
+    expect(memberCheck(good.env, { memberId: null, handle: "Vendeuse_Lea" })).toBeNull();
+    expect(memberCheck(other.env, { memberId: null, handle: "vendeuse_lea" })).toMatchObject({ code: "wrong_account" });
+    // Déconnecté : « not_logged_in » ; membre non reconnu : page non reconnue (jamais d'action à l'aveugle).
+    const out = page("https://www.vinted.fr/inbox", `<!doctype html><html><body><header><a data-testid="header--login-button" href="/member/signup">Connexion</a></header></body></html>`);
+    expect(memberCheck(out.env, MEMBER)).toMatchObject({ code: "not_logged_in" });
+    expect(memberCheck(page("https://www.vinted.fr/inbox", INBOX).env, MEMBER)).toMatchObject({ code: "selector_missing" });
+  });
+
+  it("envoi sur le mauvais compte : rien n'est écrit ni cliqué", async () => {
+    const { win, env } = page("https://www.vinted.fr/inbox/987", conversationFixture.replace("<body>", `<body>${header("77", "autre_compte")}`));
+    let submitted = false;
+    win.document.querySelector("form")?.addEventListener("submit", (e) => { e.preventDefault(); submitted = true; });
+    expect(await sendMessage(env, "Bonjour", 2_000, MEMBER)).toEqual({ ok: false, code: "wrong_account", sideEffects: "none" });
+    expect(submitted).toBe(false);
+    expect((win.document.querySelector("textarea") as unknown as HTMLTextAreaElement | null)?.value ?? "").toBe("");
+  });
+
+  it("service worker : « wrong_account » rendu tel quel au serveur, sans autre conversation ouverte", async () => {
+    const { deps, calls } = fakeDeps(
+      { action: "sync_inbox", jobId: JOB, inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5, member: MEMBER, retryInMinutes: 3 },
+      { autoReadInbox: [{ ok: false, code: "wrong_account", sideEffects: "none" }] },
+    );
+    expect(await autoTick(deps)).toEqual({ kind: "sync_inbox", code: "wrong_account" });
+    expect(calls.navigated).toEqual([]);
+    expect(calls.asked[0]).toMatchObject({ type: "autoReadInbox", member: MEMBER });
+    expect(calls.api.find((c) => c.path === "/api/ext/auto/report")!.body).toMatchObject({ code: "wrong_account", sideEffects: "none" });
   });
 });

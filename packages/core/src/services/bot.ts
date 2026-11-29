@@ -82,6 +82,8 @@ export async function summary(ctx: OrgContext, opts: BotSummaryOptions = {}): Pr
       reasons: auto.reasons, notice: auto.notice,
     };
     const rules = await repos.rules.list(tx);
+    const a = (await repos.orgs.byId(tx, ctx.orgId)).settings.automation;
+    const extensionAuto = (await automation.extensionAutoConnectionsTx(tx, ctx.services.now())).size > 0;
     return {
       stopped: state.globalPaused,
       stoppedAt: state.pausedAt,
@@ -91,7 +93,7 @@ export async function summary(ctx: OrgContext, opts: BotSummaryOptions = {}): Pr
       actionsPerDay: quotas.automationActionsPerDay,
       cloud: cloudView,
       autoBuy,
-      bots: describeBots({ rules, plan, quotas, cloud: cloudView, stopped: state.globalPaused, autoBuy, recent }),
+      bots: describeBots({ rules, plan, quotas, cloud: cloudView, stopped: state.globalPaused, autoBuy, recent, settings: { autoReplyEnabled: a.autoReply.enabled, negotiationEnabled: a.negotiation.enabled, soldMessageEnabled: a.afterSale.soldMessage.enabled }, extensionAuto }),
     };
   });
 }

@@ -7,6 +7,7 @@ import { Button, IconButton, PageHeader, Segmented, Toggle, buttonClass, formatC
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
 import { AdvancedNegotiation, situationProblems, wordingProblems } from "./NegotiationAdvanced";
+import { RuleTruth } from "./status";
 import { BUYER, ChatMock, HonestNote, InlineMoney, Journey, JourneyStep, NumberInput, PercentInput, PhoneCard, SAMPLE, SaveBar, Sentence, TemplateField, pct, sample, type ChatLine } from "./shared";
 
 const EXAMPLES = [800, 1500, 3000, 6000] as const;
@@ -66,6 +67,7 @@ export default function Negotiation() {
           <Segmented ariaLabel="Prix de l'article d'exemple" size="sm" value={String(example)} onChange={(v) => setExample(Number(v))} items={EXAMPLES.map((c) => ({ value: String(c), label: eur(c) }))} />
         </div>
       </div>
+      <RuleTruth botId="negotiation" className="-mt-4 mb-8" />
 
       <Journey label="Étapes de la négociation automatique">
         <JourneyStep

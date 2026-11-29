@@ -27,6 +27,8 @@ export interface ServerCapabilities {
   paymentSandbox: boolean | null;
   /** Emails réellement envoyés (SMTP) ; faux : journalisés seulement (« noop »). */
   email: boolean;
+  /** Parrainage ouvert (REFERRAL_ENABLED) ; faux : ni champ à l'inscription, ni appel à GET /api/referral. */
+  referral?: boolean;
 }
 
 /** Capacités supposées quand le serveur ne connaît pas encore GET /api/capabilities (serveur pas à jour). */
@@ -41,4 +43,5 @@ export const LEGACY_SERVER_CAPABILITIES: ServerCapabilities = {
   payment: "revolut",
   paymentSandbox: null,
   email: false,
+  referral: false,
 };

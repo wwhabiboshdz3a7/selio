@@ -1,11 +1,11 @@
 import { toBackground, type BackgroundResponse, type ExtensionStatus, type ToBackground } from "../shared/messages";
-import { clearConfig, readConfig, readPendingPair, writeConfig, writePendingPair } from "../shared/storage";
+import { clearConfig, getDeviceId, readConfig, readPendingPair, writeConfig, writePendingPair } from "../shared/storage";
 import { apiRequest, ExtApiError } from "../shared/api";
 import { selioPatternsOf } from "../shared/site-bridge";
 import { senderKind, type SenderKind } from "./sender";
 import { pairFromSite, pairWithToken, type PairDeps } from "./pairing";
 import { comparablesFailure, fetchComparables, isQuietComparablesError } from "./comparables";
-import { extensionAutoState, type ExtensionAutoState } from "@selio/contracts";
+import { CLOUD_RUN_CODE_LABELS, extensionAutoState, type ExtensionAutoState } from "@selio/contracts";
 import { AUTO_ALARM, autoTick, chromeAutoDeps } from "./auto";
 
 /**
@@ -40,9 +40,12 @@ const api = <T>(method: "GET" | "POST", path: string, body?: unknown) => withTok
 
 // ---------------------------------------------------------------- automatisation complète (D64)
 
-/** Miroir local de l'interrupteur (le serveur reste seul juge) ; réveil programmé ou annulé. */
+/**
+ * Miroir local de l'interrupteur (le serveur reste seul juge) ; réveil programmé ou annulé. Seul l'interrupteur
+ * activé DANS CE NAVIGATEUR compte : activé depuis un autre poste, celui-ci ne fait rien.
+ */
 async function mirrorAuto(state: ExtensionAutoState): Promise<void> {
-  const on = state.connections.find((c) => c.enabled) ?? null;
+  const on = state.connections.find((c) => c.enabled && c.onThisDevice) ?? null;
   const c = await readConfig();
   await writeConfig({ auto: { ...c.auto, enabled: on !== null, connectionId: on?.connectionId ?? null, pausedLabel: on?.pausedLabel ?? null } });
   if (on) chrome.alarms.create(AUTO_ALARM, { delayInMinutes: 0.5 });
@@ -50,7 +53,7 @@ async function mirrorAuto(state: ExtensionAutoState): Promise<void> {
 }
 
 async function refreshAutoState(): Promise<ExtensionAutoState> {
-  const state = extensionAutoState.parse(await api("GET", "/api/ext/auto/state"));
+  const state = extensionAutoState.parse(await api("GET", `/api/ext/auto/state?device=${encodeURIComponent(await getDeviceId())}`));
   await mirrorAuto(state);
   return state;
 }
@@ -61,9 +64,10 @@ async function onAutoAlarm(): Promise<void> {
   if (!c.auto.enabled || !c.token || !c.apiBaseUrl || ticking) return;
   ticking = true;
   try {
-    const deps = chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body));
+    const deps = chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId() });
     const outcome = await autoTick(deps);
-    const label = outcome.kind === "wait" ? `attente (${outcome.reason})` : outcome.kind === "error" ? "erreur" : `${outcome.kind === "send" ? "envoi" : "lecture"} : ${outcome.code}`;
+    // Autre compte Vinted connecté dans ce navigateur : message clair, rien n'a été lu ni envoyé (pas de pause).
+    const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${outcome.kind === "send" ? "envoi" : "lecture"} : ${outcome.code}`;
     const fresh = await readConfig();
     await writeConfig({ auto: { ...fresh.auto, lastTickAt: new Date().toISOString(), lastOutcome: label, pausedLabel: outcome.kind === "wait" && outcome.reason === "paused" ? fresh.auto.pausedLabel ?? "en pause" : outcome.kind === "wait" ? fresh.auto.pausedLabel : null } });
   } finally {
@@ -190,12 +194,12 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       case "autoState":
         return { ok: true, data: { server: await refreshAutoState(), local: (await readConfig()).auto } };
       case "autoSet": {
-        const state = extensionAutoState.parse(await api("POST", "/api/ext/auto/enable", { connectionId: m.connectionId, enabled: m.enabled }));
+        const state = extensionAutoState.parse(await api("POST", `/api/ext/auto/enable?device=${encodeURIComponent(await getDeviceId())}`, { connectionId: m.connectionId, enabled: m.enabled, deviceId: await getDeviceId() }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
       }
       case "autoResume": {
-        const state = extensionAutoState.parse(await api("POST", "/api/ext/auto/resume", { connectionId: m.connectionId, acknowledge: m.acknowledge }));
+        const state = extensionAutoState.parse(await api("POST", `/api/ext/auto/resume?device=${encodeURIComponent(await getDeviceId())}`, { connectionId: m.connectionId, acknowledge: m.acknowledge }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
       }

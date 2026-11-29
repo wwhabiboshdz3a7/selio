@@ -198,9 +198,10 @@ export const CLOUD_ACTION_STATUS_LABELS: Record<CloudActionStatus, string> = {
  * avertissement, blocage, trop de requêtes → pause du compte), une session expirée
  * (→ connexion à refaire), une erreur technique, ou « unavailable » : aucun navigateur n'a pu être
  * lancé (créneaux occupés, Chromium en panne) — rien n'a touché Vinted, la tâche est remise en file
- * sans compter dans les plafonds.
+ * sans compter dans les plafonds. « wrong_account » (extension seulement) : le navigateur est connecté à un
+ * autre compte Vinted que celui de l'automatisation — rien n'est lu ni envoyé, le compte n'est PAS mis en pause.
  */
-export const CLOUD_RUN_CODES = ["ok", "captcha", "warning", "blocked", "rate_limited", "not_logged_in", "selector_missing", "timeout", "error", "unavailable"] as const;
+export const CLOUD_RUN_CODES = ["ok", "captcha", "warning", "blocked", "rate_limited", "not_logged_in", "selector_missing", "timeout", "error", "unavailable", "wrong_account"] as const;
 export const cloudRunCode = z.enum(CLOUD_RUN_CODES);
 export type CloudRunCode = z.infer<typeof cloudRunCode>;
 
@@ -215,6 +216,7 @@ export const CLOUD_RUN_CODE_LABELS: Record<CloudRunCode, string> = {
   timeout: "Délai dépassé",
   error: "Erreur technique",
   unavailable: "Aucun navigateur libre : action remise en file",
+  wrong_account: "Mauvais compte Vinted connecté dans ce navigateur",
 };
 
 export const CLOUD_LOGIN_SESSION_STATUSES = ["open", "done", "expired", "cancelled"] as const;

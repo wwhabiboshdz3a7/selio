@@ -19,10 +19,12 @@ import { AppError, sendEmail, webLink, withOrg, type OrgContext, type Services }
  *   qualifié « Bêta ».
  * - Fin du mois (worker, `endBetaIfUnpaid`) sans moyen de paiement : abonnement en attente du paiement et accès
  *   bêta terminé : écran de blocage et 402 `beta_ended` sur les actions métier (`betaBlockedSince`). Données
- *   conservées. Avec un moyen de paiement (carte, ou forfait retenu en paiement simulé), la suite habituelle.
+ *   conservées. Avec une carte enregistrée (ou un accès offert par l'équipe), la suite habituelle. En paiement
+ *   simulé, un forfait retenu sur la page de paiement n'est PAS une donnée bancaire : la bêta bloque quand même
+ *   à la fin du mois (règle d'Ibrahim : « au bout d'un mois ça bloque s'ils ne mettent pas de données bancaires »).
  * - Rappels J-7 et J-1 par email (`sendBetaReminders`) seulement si l'envoi d'emails est réellement configuré.
- * - Déblocage : prolongation d'essai ou accès offert (Selio Admin), paiement, ou forfait retenu sur la page de
- *   paiement en paiement simulé (`billing.startCheckout`).
+ * - Déblocage : prolongation d'essai ou accès offert (Selio Admin), ou carte enregistrée (paiement réel). Le
+ *   forfait retenu en paiement simulé est gardé pour la suite, sans lever le blocage.
  */
 
 const ACTIVE_STATUSES: readonly Subscription["status"][] = ["trialing", "active", "past_due"];
@@ -55,7 +57,8 @@ export function computeBetaStatus(b: BetaAccessRecord, sub: Subscription | null,
   const blocked = !!b.endedAt && !!sub?.awaitingPaymentSince && !ACTIVE_STATUSES.includes(sub.status);
   const endsAt = grantedRunning ? (isGrantWithoutEnd(sub!.grantedUntil) ? null : sub!.grantedUntil!) : trialing ? sub!.currentPeriodEnd : null;
   const daysLeft = running && endsAt ? betaDaysLeft(endsAt, now) : null;
-  const paymentReady = !!sub && (sub.cardOnFile || grantedRunning || (opts.simulated && !!sub.simulatedCheckoutAt));
+  // Données bancaires seulement (carte enregistrée) ou accès offert : un forfait retenu en paiement simulé ne compte pas.
+  const paymentReady = !!sub && (sub.cardOnFile || grantedRunning);
   return {
     code: b.code,
     plan: isPaid(b.plan) ? b.plan : BETA_PLAN,
@@ -186,11 +189,12 @@ export async function betaRefusalForExistingAccount(services: Services, orgId: s
 /**
  * Fin du mois de bêta (essai échu) : sans moyen de paiement, l'accès bêta est terminé (compte bloqué, données
  * conservées, email aux titulaires). Rend vrai si c'est le cas ; faux pour un compte sans bêta ou dont le moyen de
- * paiement est prêt (carte enregistrée, ou forfait retenu en paiement simulé) : la suite habituelle s'applique.
+ * paiement est prêt (carte enregistrée) : la suite habituelle s'applique. En paiement simulé, aucune carte : la bêta
+ * bloque à la fin du mois, même avec un forfait retenu (gardé pour la suite).
  */
 export async function endBetaIfUnpaid(services: Services, orgId: string, sub: Subscription): Promise<boolean> {
   const simulated = isSimulated(services);
-  const ready = simulated ? !!sub.simulatedCheckoutAt : sub.cardOnFile && !!sub.paymentMethodId && !sub.cancelAtPeriodEnd;
+  const ready = sub.cardOnFile && !!sub.paymentMethodId && !sub.cancelAtPeriodEnd;
   if (ready) return false;
   const now = services.now();
   const ended = await services.db.withOrg(orgId, async (tx) => {

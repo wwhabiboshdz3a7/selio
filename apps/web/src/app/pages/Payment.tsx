@@ -61,7 +61,7 @@ export default function Payment() {
           <Clock className="mt-0.5 size-5 shrink-0 text-gold-text" aria-hidden />
           <div>
             <p className="font-semibold text-gold-text">{PAYMENT_OPENING_TITLE}</p>
-            <p className="mt-0.5 text-text-muted">Choisissez votre forfait et confirmez : rien n'est débité. Dès l'ouverture du paiement sécurisé, vous recevrez un lien pour enregistrer votre carte.</p>
+            <p className="mt-0.5 text-text-muted">Choisissez votre forfait et confirmez : rien n'est débité. Dès l'ouverture du paiement sécurisé, vous recevrez un lien pour enregistrer votre carte.{s.beta ? " Confirmer un forfait n'est pas une carte enregistrée : sans carte, l'accès est suspendu à la fin de la bêta." : ""}</p>
           </div>
         </div>
 
@@ -108,7 +108,7 @@ export default function Payment() {
               </div>
               <div className="mt-5 rounded-xl border border-dashed border-border-strong bg-surface-muted/60 px-4 py-3.5">
                 <p className="flex items-center gap-2 text-sm font-medium text-text"><ShieldCheck className="size-4 text-text-muted" aria-hidden />Moyen de paiement</p>
-                <p className="mt-1 text-sm text-text-muted">Le paiement par carte s'ouvre très prochainement, dans un formulaire sécurisé : vos coordonnées bancaires ne passeront jamais par Selio. Aujourd'hui, aucune carte n'est demandée.</p>
+                <p className="mt-1 text-sm text-text-muted">Le paiement par carte s'ouvre très prochainement, dans un formulaire sécurisé : vos coordonnées bancaires ne passeront jamais par Selio. Aujourd'hui, aucune carte n'est demandée{s.beta ? " ; votre carte vous sera demandée dès l'ouverture du paiement. Sans carte enregistrée, l'accès est suspendu à la fin de la bêta (données conservées)." : "."}</p>
               </div>
             </section>
 
@@ -129,7 +129,7 @@ export default function Payment() {
                   <p className="mt-2 text-xs text-text-muted">{SIMULATED_PAYMENT_NOTICE}</p>
                   {p.blockedReason ? <Alert tone="warning" className="mt-4">{p.blockedReason}</Alert> : null}
                   <Button variant="accent" fullWidth size="lg" className="mt-5" onClick={() => confirm.mutate(undefined)} loading={confirm.isPending} disabled={p.blockedReason !== null} data-testid="payment-confirm">Confirmer mon forfait</Button>
-                  <p className="mt-3 text-center text-xs text-text-muted">{p.afterBeta ? "Votre espace est rouvert (accès de base) dès la confirmation, en attendant l'ouverture du paiement." : "Sans engagement : changez de forfait à tout moment."}</p>
+                  <p className="mt-3 text-center text-xs text-text-muted">{p.afterBeta ? "Votre forfait est retenu pour la suite ; l'accès reprend dès que votre carte est enregistrée (à l'ouverture du paiement) ou sur décision de l'équipe Selio." : "Sans engagement : changez de forfait à tout moment."}</p>
                 </>
               )}
             </aside>

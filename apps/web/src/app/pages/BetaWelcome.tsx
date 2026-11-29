@@ -90,7 +90,7 @@ export default function BetaWelcome() {
           <li className="flex items-start gap-2 rounded-lg bg-white/[0.07] px-3 py-2.5 ring-1 ring-white/10 ring-inset"><Wallet className="mt-0.5 size-4 shrink-0 text-gold-300" aria-hidden /><span>Rien à payer, sans carte</span></li>
           <li className="flex items-start gap-2 rounded-lg bg-white/[0.07] px-3 py-2.5 ring-1 ring-white/10 ring-inset"><HeartHandshake className="mt-0.5 size-4 shrink-0 text-gold-300" aria-hidden /><span>Vos retours comptent</span></li>
         </ul>
-        <p className="bw-rise mx-auto mt-5 max-w-md text-sm text-white/65" style={{ animationDelay: "1400ms" }}>Une remarque, une idée, un bug ? Dites-le nous depuis l'Aide : chaque retour façonne Selio.</p>
+        <p className="bw-rise mx-auto mt-5 max-w-md text-sm text-white/65" style={{ animationDelay: "1400ms" }}>Une remarque, une idée, un bug ? Dites-le-nous depuis l'Aide : chaque retour façonne Selio.</p>
         <div className="bw-rise mt-8" style={{ animationDelay: "1500ms" }}>
           <button
             type="button"

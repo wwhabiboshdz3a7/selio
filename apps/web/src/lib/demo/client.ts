@@ -1304,7 +1304,7 @@ export class DemoClient implements DataClient {
       stopped: state.globalPaused, stoppedAt: state.pausedAt, canManage: can(this.session().role, "automations.write"),
       plan: st.subscription.plan, actionsToday: state.actionsToday, actionsPerDay: st.subscription.quotas.automationActionsPerDay,
       cloud, autoBuy,
-      bots: describeBots({ rules: st.rules, plan: st.subscription.plan, quotas: st.subscription.quotas, cloud, stopped: state.globalPaused, autoBuy, recent }),
+      bots: describeBots({ rules: st.rules, plan: st.subscription.plan, quotas: st.subscription.quotas, cloud, stopped: state.globalPaused, autoBuy, recent, settings: { autoReplyEnabled: st.org.settings.automation.autoReply.enabled, negotiationEnabled: st.org.settings.automation.negotiation.enabled, soldMessageEnabled: st.org.settings.automation.afterSale.soldMessage.enabled } }),
       simulated: true,
     };
   }
@@ -2915,7 +2915,7 @@ export class DemoClient implements DataClient {
   }
   /** Démonstration : rien n'est masqué (les données sont fictives et signalées comme telles). */
   async getCapabilities(): Promise<ServerCapabilities> {
-    return { demo: true, version: "démonstration", trackLive: true, cloud: true, radarLive: true, vision: true, pricingModel: true, payment: "revolut", paymentSandbox: true, email: false };
+    return { demo: true, version: "démonstration", trackLive: true, cloud: true, radarLive: true, vision: true, pricingModel: true, payment: "revolut", paymentSandbox: true, email: false, referral: true };
   }
   /** Récapitulatif avant paiement (démonstration) : même calcul de prix et de remise que le paiement simulé. */
   async previewCheckout(plan: PaidPlan, opts: { cycle?: BillingCycle } = {}): Promise<CheckoutPreview> {

@@ -85,6 +85,13 @@ export interface BotInputs {
   stopped: boolean;
   autoBuy: BotSummary["autoBuy"];
   recent?: Partial<Record<BotId, BotAction[]>>;
+  /**
+   * Réglages de l'onglet Automatisation que le moteur honore : une règle allumée dont le réglage est coupé
+   * n'agit pas (absent : réglages par défaut, tout activé).
+   */
+  settings?: { autoReplyEnabled: boolean; negotiationEnabled: boolean; soldMessageEnabled: boolean };
+  /** Automatisation complète par l'extension active sur un compte (interrupteur, extension vue récemment). */
+  extensionAuto?: boolean;
 }
 
 const euros = (cents: number) => `${centsToDecimalString(cents)} €`;
@@ -94,6 +101,7 @@ function cloudPlace(cloud: BotInputs["cloud"]): string {
 }
 
 const EXTENSION_PLACE = "ordinateur allumé et Vinted ouvert.";
+const EXTENSION_AUTO_PLACE = "automatisation complète par l'extension : navigateur ouvert, sans validation, au rythme humain.";
 const DRAFTS_PLACE = "brouillons à valider dans Messages ; vous les envoyez.";
 
 /** Pourquoi Selio Cloud ne prend pas le relais (forfait, serveur, compte, accord). */
@@ -119,14 +127,26 @@ export function describeBots(input: BotInputs): BotView[] {
       input.stopped ? view("stopped", "Coupé par « Arrêter toutes les automatisations » : rien ne part jusqu'à la reprise.", place, placeDetail, planLimit) : view("on", detail, place, placeDetail, planLimit);
     const off = (place: BotPlace, placeDetail: string, planLimit?: string) => view("off", own.length === 0 ? "Aucune règle créée : réglez-le, puis allumez-le." : "Règles arrêtées : allumez-en une pour qu'il agisse.", place, placeDetail, planLimit);
 
+    /** Réglage de l'onglet Automatisation coupé : règles allumées, mais rien ne part. */
+    const offBySetting = (detail: string, place: BotPlace, placeDetail: string) => view("off", detail, place, placeDetail);
+    // Où partent les réponses et la négociation : Selio Cloud (compte actif), sinon l'automatisation complète
+    // par l'extension (sans validation), sinon l'extension à la demande.
+    const replyPlace: BotPlace = input.cloud.ready ? "cloud" : "extension";
+    const replyPlaceDetail = input.cloud.ready
+      ? `${cloudPlace(input.cloud)} Sans compte actif dans le Cloud, par l'extension.`
+      : input.extensionAuto ? EXTENSION_AUTO_PLACE : `${EXTENSION_PLACE} ${cloudWaitReason(input.cloud)}`;
+
     switch (id) {
       case "negotiation": {
-        const place = "décision calculée sur le serveur selon vos planchers ; envoi par l'extension, ordinateur allumé (Selio Cloud ne négocie pas : actions légères seulement sur l'adresse partagée).";
-        return enabled.length === 0 ? off("extension", place) : running("Il traite chaque nouvelle offre selon vos planchers.", "extension", place);
+        const place = `décision calculée sur le serveur selon vos planchers ; envoi ${input.cloud.ready ? `par Selio Cloud, ${cloudPlace(input.cloud)}` : input.extensionAuto ? `par l'${EXTENSION_AUTO_PLACE}` : `par l'extension, ${EXTENSION_PLACE}`}`;
+        if (enabled.length > 0 && input.settings?.negotiationEnabled === false) return offBySetting("Négociation automatique désactivée dans ses réglages : aucune offre n'est traitée automatiquement.", replyPlace, place);
+        return enabled.length === 0 ? off(replyPlace, place) : running("Il traite chaque nouvelle offre selon vos planchers.", replyPlace, place);
       }
       case "replies": {
-        const place = input.cloud.ready ? `${cloudPlace(input.cloud)} Sans compte actif dans le Cloud, par l'extension.` : `${EXTENSION_PLACE} ${cloudWaitReason(input.cloud)}`;
-        return enabled.length === 0 ? off(input.cloud.ready ? "cloud" : "extension", place) : running("Il répond aux nouveaux messages selon vos gabarits.", input.cloud.ready ? "cloud" : "extension", place);
+        const genericOff = input.settings?.autoReplyEnabled === false;
+        const situationsOn = enabled.some((r) => r.kind === "keyword_situation");
+        if (enabled.length > 0 && genericOff && !situationsOn) return offBySetting("Réponse automatique désactivée dans ses réglages : aucune réponse générique ne part.", replyPlace, replyPlaceDetail);
+        return enabled.length === 0 ? off(replyPlace, replyPlaceDetail) : running(genericOff ? "Réponse générique désactivée dans ses réglages ; les situations par mots-clés restent actives." : "Il répond aux nouveaux messages selon vos gabarits.", replyPlace, replyPlaceDetail);
       }
       case "follow_up": {
         const mode = input.quotas.followUp24h;
@@ -150,6 +170,7 @@ export function describeBots(input: BotInputs): BotView[] {
         return enabled.length === 0 ? off("extension", place) : running("Il repère les articles dormants et prépare leur remontée.", "extension", place);
       }
       case "after_sale": {
+        if (enabled.length > 0 && input.settings?.soldMessageEnabled === false) return offBySetting("Message après la vente désactivé dans ses réglages : rien ne part après une vente.", "extension", EXTENSION_PLACE);
         return enabled.length === 0 ? off("extension", EXTENSION_PLACE) : running("Il écrit à l'acheteur après chaque vente.", "extension", EXTENSION_PLACE);
       }
       case "favorites":

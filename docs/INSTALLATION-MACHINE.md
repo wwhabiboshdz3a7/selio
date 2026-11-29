@@ -68,7 +68,7 @@ docker compose -f docker-compose.prod.yml logs -f api      # attendre « listeni
 curl -s http://127.0.0.1:8787/api/health
 ```
 
-Le service `migrate` applique les migrations 0001 à 0023 tout seul. Les photos (MinIO) : voir DEPLOYMENT.md, partie « Photos ».
+Le service `migrate` applique les migrations 0001 à 0031 tout seul. Les photos (MinIO) : voir DEPLOYMENT.md, partie « Photos ».
 
 ## 5. Adresse publique et vitrine
 

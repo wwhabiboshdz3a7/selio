@@ -90,7 +90,7 @@ describe("capacités du serveur", () => {
     const r = await built.app.inject({ method: "GET", url: "/api/capabilities" });
     expect(r.statusCode).toBe(200);
     expect(r.headers["cache-control"]).toBe("no-store");
-    expect(JSON.parse(r.body)).toEqual({ demo: false, version: expect.any(String), trackLive: false, cloud: false, radarLive: false, vision: false, pricingModel: false, payment: "simulated", paymentSandbox: null, email: false });
+    expect(JSON.parse(r.body)).toEqual({ demo: false, version: expect.any(String), trackLive: false, cloud: false, radarLive: false, vision: false, pricingModel: false, payment: "simulated", paymentSandbox: null, email: false, referral: false });
     expect(r.body).not.toContain(ENCRYPTION_KEY);
   });
 });

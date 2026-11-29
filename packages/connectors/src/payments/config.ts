@@ -57,16 +57,28 @@ export function loadPaymentConfig(env: Record<string, unknown> = process.env): P
   return { provider: "revolut", secretKey: cfg.REVOLUT_SECRET_KEY, webhookSecret: cfg.REVOLUT_WEBHOOK_SECRET ?? null, mode: cfg.REVOLUT_MODE, apiVersion: cfg.REVOLUT_API_VERSION, liveAllowed: cfg.REVOLUT_LIVE_ALLOWED };
 }
 
+/** PAYMENT_MODE=simulated écrit explicitement (et non déduit de l'absence de clé Revolut). */
+export function isExplicitSimulated(env: Record<string, unknown>): boolean {
+  const parsed = paymentConfigSchema.shape.PAYMENT_MODE.safeParse(env.PAYMENT_MODE);
+  return parsed.success && parsed.data === "simulated";
+}
+
 /** Mode de paiement effectif (PAYMENT_MODE et présence d'une clé Revolut) : « revolut » ou « simulated ». */
 export function resolvePaymentMode(env: Record<string, unknown>, cfg: PaymentConfig | null): BillingPaymentMode {
   const parsed = paymentConfigSchema.shape.PAYMENT_MODE.safeParse(env.PAYMENT_MODE);
   return effectivePaymentMode(parsed.success ? parsed.data : "auto", cfg !== null);
 }
 
-/** Messages de démarrage, jamais bloquants. */
-export function paymentStartupNotices(cfg: PaymentConfig | null, nodeEnv: string | undefined, mode?: BillingPaymentMode): { level: "warn" | "info"; message: string }[] {
+/**
+ * Messages de démarrage, jamais bloquants. Paiement simulé : la raison dite est la vraie — PAYMENT_MODE=simulated
+ * choisi explicitement (`explicitSimulated`), ou mode « auto » sans clé Revolut.
+ */
+export function paymentStartupNotices(cfg: PaymentConfig | null, nodeEnv: string | undefined, mode?: BillingPaymentMode, opts: { explicitSimulated?: boolean } = {}): { level: "warn" | "info"; message: string }[] {
   const prod = nodeEnv === "production";
-  if (mode === "simulated") return [{ level: "info", message: `Paiement SIMULÉ${cfg ? " (PAYMENT_MODE=simulated, Revolut ignoré)" : " (REVOLUT_SECRET_KEY absente)"} : l'offre est enregistrée sans carte, l'essai court, rien n'est jamais débité ; à la fin de l'essai, le compte passe « en attente du paiement ».` }];
+  if (mode === "simulated") {
+    const reason = opts.explicitSimulated || cfg ? `PAYMENT_MODE=simulated choisi explicitement${cfg ? ", Revolut ignoré" : ""}` : "PAYMENT_MODE=auto et REVOLUT_SECRET_KEY absente";
+    return [{ level: "info", message: `Paiement SIMULÉ (${reason}) : l'offre est enregistrée sans carte, l'essai court, rien n'est jamais débité ; à la fin de l'essai, le compte passe « en attente du paiement » (la bêta, elle, bloque à sa fin sans carte enregistrée).` }];
+  }
   if (!cfg) return [{ level: prod ? "warn" : "info", message: "Paiement non configuré (REVOLUT_SECRET_KEY absente) : aucune commande ne peut être créée, l'abonnement reste en essai ou en accès de base." }];
   const out: { level: "warn" | "info"; message: string }[] = [];
   if (!cfg.webhookSecret) out.push({ level: "warn", message: "REVOLUT_WEBHOOK_SECRET absent : les webhooks Revolut sont refusés, aucun paiement ne sera confirmé automatiquement." });

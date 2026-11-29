@@ -31,12 +31,20 @@ export function RequireSession({ children }: { children: ReactNode }) {
   // Page demandée (lien reçu, notification, lien profond) gardée en entier, paramètres compris : la connexion y ramène.
   const from = `${location.pathname}${location.search}${location.hash}`;
   if (session.isPending) return <LoadingState variant="spinner" label="Ouverture de la session…" className="min-h-dvh" />;
-  // Serveur momentanément injoignable (redémarrage, tunnel) : on attend et on se reconnecte seul, sans déconnecter.
-  if (session.isError && session.error instanceof DataError && session.error.code === "unavailable") return <ServerUnavailable onRetry={() => void session.refetch()} />;
+  // Seul un refus d'authentification (401, 403, compte bloqué) mène à la connexion. Serveur momentanément
+  // injoignable, trop de requêtes (429) ou erreur du serveur (5xx) : on attend et on se reconnecte seul, sans déconnecter.
+  if (session.isError && !sessionRefused(session.error)) return <ServerUnavailable onRetry={() => void session.refetch()} />;
   // Compte bloqué par l'équipe Selio : le message du serveur est affiché tel quel sur la page de connexion.
   if (session.isError) return <Navigate to="/connexion" replace state={{ from, error: session.error instanceof DataError && session.error.code === "account_blocked" ? session.error.message : "La session n'a pas pu être vérifiée." }} />;
   if (!session.data) return <Navigate to="/connexion" replace state={{ from }} />;
   return <>{children}</>;
+}
+
+/** La vérification de session a-t-elle été REFUSÉE (401, 403, compte bloqué) ? Sinon, c'est une panne passagère. */
+export function sessionRefused(error: unknown): boolean {
+  if (!(error instanceof DataError)) return false;
+  if (error.code === "account_blocked" || error.code === "unauthorized" || error.code === "forbidden") return true;
+  return error.status === 401 || error.status === 403;
 }
 
 /** Écran d'attente quand l'API ne répond pas : nouvelle tentative automatique toutes les 5 secondes. */

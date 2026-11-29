@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ROLE_LABELS, type Role } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { PageHeader, cn } from "@selio/ui";
-import { useClient, useRequiredSession } from "../../lib/data/provider";
+import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
+import { useCapabilities } from "../../lib/capabilities";
 import { hasReducedView, seesFinances } from "../../lib/roles";
 
 interface SettingsItem {
@@ -44,7 +45,11 @@ export default function Settings() {
   const session = useRequiredSession();
   const client = useClient();
   // Parrainage : la section n'apparaît que si le programme est ouvert (REFERRAL_ENABLED) ou en démonstration.
-  const referral = useQuery({ queryKey: ["referral"], queryFn: () => client.getReferral(), enabled: can(session.role, "org.update"), staleTime: 60_000, retry: false });
+  // Capacité « parrainage » fermée : aucun appel à GET /api/referral.
+  const { mode } = useData();
+  const caps = useCapabilities();
+  const referralOpen = mode === "demo" || caps.data?.referral === true;
+  const referral = useQuery({ queryKey: ["referral"], queryFn: () => client.getReferral(), enabled: can(session.role, "org.update") && referralOpen, staleTime: 60_000, retry: false });
   const items = settingsItemsFor(session.role, { referral: referral.data?.enabled === true });
   return (
     <>

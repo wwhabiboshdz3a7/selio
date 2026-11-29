@@ -222,6 +222,7 @@ Toutes additives et idempotentes, appliquées dans l'ordre des noms par `pnpm db
 | `0022_manager_journal.sql` | Journal d'activité (index) et raccourcis personnalisés |
 | `0023_paiement_simule.sql` | Paiement simulé en attendant Revolut (offre retenue, « en attente du paiement ») |
 | `0030_gestion_stock_intelligente.sql` | Gestion de stock intelligente : journal des décisions (`stock_events`), e-mails de suivi envoyés (`org_email_log`) |
+| `0031_extension_navigateur.sql` | Automatisation complète par l'extension liée à UN navigateur (`extension_autos.device_id`) ; interrupteurs activés sans navigateur coupés |
 
 Les deux fichiers 0016 ne sont pas renommés : une base qui les a déjà appliqués les rejouerait.
 

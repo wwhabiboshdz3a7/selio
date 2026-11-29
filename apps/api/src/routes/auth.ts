@@ -35,7 +35,9 @@ export default async function authRoutes(app: FastifyInstance, opts: { cookieSec
     reply.status(204);
   });
 
-  app.get("/api/auth/session", async (req) => {
+  // Lue à chaque ouverture d'onglet et à chaque retour sur la page : plafond par IP bien plus haut que le plafond
+  // global (300/min), pour qu'une famille ou un bureau derrière la même adresse ne soit jamais « déconnecté ».
+  app.get("/api/auth/session", { config: { rateLimit: { max: 3000, timeWindow: "1 minute" } } }, async (req) => {
     if (!req.orgCtx) return null;
     return sessionOf(req);
   });

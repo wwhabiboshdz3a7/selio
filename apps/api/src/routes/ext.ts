@@ -167,12 +167,14 @@ export default async function extRoutes(app: FastifyInstance) {
   /**
    * Automatisation complète par l'extension (D64), jeton « sync:conversations ». Le serveur décide de tout
    * (heures actives, pause, coupe-circuit, plafonds, délai humain) ; l'extension exécute puis rend compte.
-   * Journal du serveur : identifiants et codes seulement, jamais un texte de message.
+   * Journal du serveur : identifiants et codes seulement, jamais un texte de message. Identifiant du
+   * navigateur (`?device=`) : seul celui qui a activé l'interrupteur reçoit les actions.
    */
+  const deviceParam = (req: { query: unknown }) => ((req.query ?? {}) as Record<string, unknown>).device;
   app.get("/api/ext/auto/state", async (req) => {
     const ctx = app.requireCtx(req);
     requireScope(req, "sync:conversations");
-    return extensionAuto.autoState(ctx);
+    return extensionAuto.autoState(ctx, deviceParam(req));
   });
   app.post("/api/ext/auto/enable", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
     const ctx = app.requireCtx(req);
@@ -182,12 +184,12 @@ export default async function extRoutes(app: FastifyInstance) {
   app.post("/api/ext/auto/resume", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
     const ctx = app.requireCtx(req);
     requireScope(req, "sync:conversations");
-    return extensionAuto.resumeAuto(ctx, req.body ?? {});
+    return extensionAuto.resumeAuto(ctx, req.body ?? {}, deviceParam(req));
   });
   app.get("/api/ext/auto/next", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
     const ctx = app.requireCtx(req);
     requireScope(req, "sync:conversations");
-    return extensionAuto.nextAction(ctx);
+    return extensionAuto.nextAction(ctx, deviceParam(req));
   });
   // Messagerie lue : quelques conversations (50 messages au plus chacune côté extension), 2 Mo au plus.
   app.post("/api/ext/auto/report", { bodyLimit: 2 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {

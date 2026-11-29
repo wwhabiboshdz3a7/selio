@@ -252,7 +252,7 @@ describe("fin du mois de bêta sans moyen de paiement", () => {
     expect((await json("alice", "GET", "/api/beta")).body.beta).toMatchObject({ state: "running", blocked: false, daysLeft: 7, reminder: 7 });
   });
 
-  it("page de paiement après la fin (paiement simulé) : forfait retenu sans carte, rien débité, débloqué", async () => {
+  it("page de paiement après la fin (paiement simulé) : forfait retenu sans carte, rien débité, MAIS toujours bloqué (pas une donnée bancaire)", async () => {
     if (!available) return;
     clock = new Date(start.getTime() + 31 * DAY);
     await relogin("bruno");
@@ -263,24 +263,27 @@ describe("fin du mois de bêta sans moyen de paiement", () => {
     const confirm = await json("bruno", "POST", "/api/billing/checkout", { plan: "pro", cycle: "monthly" });
     expect(confirm.status).toBe(200);
     expect(confirm.body).toMatchObject({ simulated: true, amountCents: 0, orderToken: null });
-    expect((await json("bruno", "GET", "/api/beta")).body.beta).toMatchObject({ state: "converted", blocked: false });
-    expect((await createItem("bruno")).status).toBeLessThan(300);
+    expect(confirm.body.message).toMatch(/carte vous sera demandée dès son ouverture.*accès reste suspendu/);
+    expect((await json("bruno", "GET", "/api/beta")).body.beta).toMatchObject({ state: "ended", blocked: true, paymentReady: false });
+    expect((await createItem("bruno")).status).toBe(402);
+    expect((await json("bruno", "GET", "/api/billing/subscription")).body).toMatchObject({ pendingPlan: "pro" });
     expect((await json("bruno", "GET", "/api/billing/invoices")).body).toHaveLength(1);
   });
 
-  it("avec un forfait retenu pendant le mois (paiement simulé), la fin ne bloque pas : en attente du paiement", async () => {
+  it("avec un forfait retenu pendant le mois (paiement simulé), la fin bloque quand même sans carte (règle d'Ibrahim)", async () => {
     if (!available) return;
     clock = new Date(start.getTime() + 31 * DAY);
     await register("emma", BETA_CODE);
     const chosen = await json("emma", "POST", "/api/billing/checkout", { plan: "starter", cycle: "monthly" });
     expect(chosen.body.simulated).toBe(true);
-    expect((await json("emma", "GET", "/api/beta")).body.beta).toMatchObject({ paymentReady: true, reminder: null });
+    expect(chosen.body.message).toMatch(/carte vous sera demandée.*suspendu à la fin de la bêta/);
+    expect((await json("emma", "GET", "/api/beta")).body.beta).toMatchObject({ paymentReady: false, state: "running" });
     clock = new Date(start.getTime() + 62 * DAY);
     await relogin("emma");
     await relogin("tech");
-    expect(await billing.processSubscriptionRenewal(built.services, orgs.emma!)).toMatchObject({ action: "trial_ended", reason: "awaiting_payment" });
-    expect((await json("emma", "GET", "/api/beta")).body.beta).toMatchObject({ state: "converted", blocked: false });
-    expect((await createItem("emma")).status).toBeLessThan(300);
+    expect(await billing.processSubscriptionRenewal(built.services, orgs.emma!)).toMatchObject({ action: "trial_ended", reason: "beta_ended" });
+    expect((await json("emma", "GET", "/api/beta")).body.beta).toMatchObject({ state: "ended", blocked: true });
+    expect((await createItem("emma")).status).toBe(402);
   });
 });
 

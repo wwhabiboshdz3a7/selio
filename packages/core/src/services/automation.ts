@@ -1,5 +1,5 @@
 import { counterOfferWording } from "@selio/ai";
-import { CLOUD_RULE_ACTIONS, EXTENSION_AUTO_SEEN_MINUTES, automationRuleCreate, jobQuery, negotiationAutomation, type AutomationRule, type CloudAccount, type InventoryItem, type Job, type Message, type RunLocation, type RuleKind } from "@selio/contracts";
+import { CLOUD_RULE_ACTIONS, EXTENSION_AUTO_SEEN_MINUTES, automationRuleCreate, jobQuery, negotiationAutomation, type AutomationRule, type CloudAccount, type InventoryItem, type Job, type Message, type Organization, type RunLocation, type RuleKind } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
   PERSONAL_ACCOUNT_SKIP, applyLimits, applyLimitsToDecision, checkMessageDelay, followUpTemplateAllowed, applySituationOverride, bundleMessage, daysInStock, decideFollowUp, evaluateOffer, fillTemplate, followUp24hDedupeKey, gateRule, isAutomatable, jobDedupeKey, localDayKey, recheckFollowUp, renderTemplate, retryDelayMs, situationTemplateReply,
@@ -300,6 +300,33 @@ async function followedUpSinceReplyTx(tx: Tx, conversationId: string, msgs: read
 /** Relance par défaut (sans chiffre), utilisée quand le gabarit modifié enfreint la règle des relances. */
 const DEFAULT_FOLLOW_UP_TEMPLATE = negotiationAutomation.parse({}).messages.followUp;
 
+/**
+ * Clé d'idempotence d'une transmission au vendeur : UNE par message de l'acheteur, quelle que soit la règle
+ * qui la fait (situation par mots-clés, négociation qui transmet, réponse générique qui s'efface devant une
+ * situation « transmettre au vendeur »). Garde la forme historique de la situation par mots-clés.
+ */
+export const handoffDedupeKey = (messageId: string) => `keyword_situation:handoff:${messageId}`;
+
+/**
+ * Réglages de l'onglet Automatisation qui coupent une règle (P0, réglages honorés par le moteur) :
+ * « Réponse automatique » désactivée → aucune réponse générique ; « Négociation automatique » désactivée →
+ * aucune réponse de négociation ; « Message après la vente » désactivé → aucun message après-vente.
+ */
+export function ruleOffBySettings(kind: RuleKind, automation: Organization["settings"]["automation"]): string | null {
+  if (kind === "reply_on_new_message" && !automation.autoReply.enabled) return "Réponse automatique désactivée dans ses réglages";
+  if (kind === "auto_negotiate" && !automation.negotiation.enabled) return "Négociation automatique désactivée dans ses réglages";
+  if (kind === "post_sale_message" && !automation.afterSale.soldMessage.enabled) return "Message après la vente désactivé dans ses réglages";
+  return null;
+}
+
+/**
+ * Réponse générique (fonction pure) : à valider si la règle l'exige (« Validation avant envoi ») OU si le
+ * réglage « Envoi direct » de la réponse automatique n'est pas choisi (brouillon à valider par défaut).
+ */
+export function genericReplyNeedsApproval(rule: Pick<AutomationRule, "requiresApproval">, automation: Organization["settings"]["automation"]): boolean {
+  return rule.requiresApproval || !automation.autoReply.sendWithoutApproval;
+}
+
 interface RuleTarget {
   targetId: string;
   payload: Record<string, unknown>;
@@ -323,6 +350,12 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
   const skip = (r: string) => skipped.set(r, (skipped.get(r) ?? 0) + 1);
   const dayStart = new Date(now); dayStart.setUTCHours(0, 0, 0, 0);
   let evaluated = 0, created = 0;
+  // Réglage de l'onglet Automatisation qui coupe cette règle : rien n'est évalué ni créé.
+  const offBySettings = ruleOffBySettings(rule.kind, org.settings.automation);
+  if (offBySettings) {
+    await repos.rules.update(tx, rule.id, { lastRunAt: nowIso(ctx) });
+    return { evaluated: 0, created: 0, skipped: [{ reason: offBySettings, count: 1 }] };
+  }
   const targets: RuleTarget[] = [];
   const personal = await personalAccountIds(tx);
   const cloudByConnection = CLOUD_RULE_ACTIONS[rule.kind] ? new Map((await repos.cloudAccounts.list(tx)).map((a) => [a.connectionId, a])) : new Map<string, CloudAccount>();
@@ -333,7 +366,11 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
     const quotas = rule.kind === "follow_up_24h" ? (await repos.subscriptions.get(tx))?.quotas ?? PLAN_QUOTAS.free : null;
     // Relances (ancienne règle et relance après 24 h) : jamais plus d'une par conversation sans réponse, toutes règles confondues.
     const followUpRuleIds = FOLLOW_UP_RULES.includes(rule.kind) ? new Set((await repos.rules.list(tx)).filter((r) => FOLLOW_UP_RULES.includes(r.kind)).map((r) => r.id)) : null;
-    const answeringRuleIds = rule.kind === "reply_on_new_message" ? (await repos.rules.list(tx)).filter((r) => r.id !== rule.id && ANSWERING_RULES.includes(r.kind)).map((r) => r.id) : null;
+    const allRules = rule.kind === "reply_on_new_message" ? await repos.rules.list(tx) : [];
+    const answeringRuleIds = rule.kind === "reply_on_new_message" ? allRules.filter((r) => r.id !== rule.id && ANSWERING_RULES.includes(r.kind)).map((r) => r.id) : null;
+    // Négociation automatique active (règle allumée ET réglage activé) : une offre de prix lui revient, jamais
+    // à la réponse générique — même quand elle attend (délai, « hold ») ou transmet au vendeur.
+    const negotiationActive = negotiation.enabled && allRules.some((r) => r.enabled && r.kind === "auto_negotiate");
     for (const conv of await repos.conversations.open(tx)) {
       evaluated++;
       if (conv.connectionId && personal.has(conv.connectionId)) { skip(PERSONAL_ACCOUNT_SKIP); continue; }
@@ -346,6 +383,19 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
       // Une négociation ou une situation (réponse ou transmission au vendeur) a déjà pris ce message en charge :
       // jamais une seconde réponse générique par-dessus.
       if (rule.kind === "reply_on_new_message" && answeringRuleIds && (await repos.jobs.countForConversationSince(tx, answeringRuleIds, conv.id, lastInboundAt(msgs))) > 0) { skip("Message déjà pris en charge par une autre règle"); continue; }
+      if (rule.kind === "reply_on_new_message" && last.offerCents && negotiationActive) { skip("Offre de prix : laissée à la négociation automatique"); continue; }
+      if (rule.kind === "reply_on_new_message") {
+        // Situation « transmettre au vendeur » (défaut, litige…) : jamais de réponse automatique, même sans règle
+        // de situation allumée. La conversation est transmise (une seule fois par message), rien n'est envoyable.
+        const escalation = escalationFor(org, last.body);
+        if (escalation) {
+          targets.push({
+            targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, dedupeKey: handoffDedupeKey(last.id), status: "awaiting_approval", runsIn: rule.runsIn === "cloud" ? "browser" : rule.runsIn,
+            payload: { conversationId: conv.id, customerId: conv.customerId, handoff: true, situationId: escalation.situation.id, situationName: escalation.situation.name, matchedKeywords: escalation.matchedKeywords, decision: "escalate", responseKind: escalation.situation.response.kind, note: "Situation transmise au vendeur : répondez dans Messages.", ruleName: rule.name },
+          });
+          continue;
+        }
+      }
       if (rule.kind === "follow_up_no_reply" && !(last.direction === "outbound" && (now.getTime() - new Date(last.createdAt).getTime()) / 3_600_000 >= (rule.config.delayHours ?? 48))) { skip("Délai de relance non atteint"); continue; }
       if (followUpRuleIds && (await followedUpSinceReplyTx(tx, conv.id, msgs, followUpRuleIds))) { skip("Relance déjà faite depuis la dernière réponse de l'acheteur"); continue; }
       if (rule.kind === "follow_up_24h") {
@@ -397,7 +447,7 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
           // signale la conversation au vendeur ; elle se ferme quand il répond dans Messages.
           targets.push({
             // Jamais confiée au Cloud : rien n'est envoyable, la conversation attend la réponse du vendeur.
-            targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, dedupeKey: `keyword_situation:handoff:${last.id}`, status: "awaiting_approval", runsIn: rule.runsIn === "cloud" ? "browser" : rule.runsIn,
+            targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, dedupeKey: handoffDedupeKey(last.id), status: "awaiting_approval", runsIn: rule.runsIn === "cloud" ? "browser" : rule.runsIn,
             payload: { conversationId: conv.id, customerId: conv.customerId, handoff: true, situationId: match.situation.id, situationName: match.situation.name, matchedKeywords: match.matchedKeywords, decision: escalation ? "escalate" : "reply", responseKind: match.situation.response.kind, note: escalation ? "Situation transmise au vendeur : répondez dans Messages." : "Réponse à rédiger avec mon IA perso dans Messages.", ruleName: rule.name },
           });
           continue;
@@ -424,7 +474,17 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
         ev = applySituationOverride(ev, escalationFor(org, last.body));
         // Contre-offres déjà envoyées ET encore en file ou à valider : jamais au-delà de la limite.
         ev = applyLimitsToDecision(ev, limitsContextFor(msgs, pacedLimits(limits!, await pacingForConnectionTx(tx, conv.connectionId, now)), now, await repos.jobs.pendingCounterOffers(tx, conv.id)));
-        if (ev.decision === "hold" || ev.decision === "escalate") { skip(`Politique : ${ev.decision}`); continue; }
+        // Attente (délai de réponse, limite de Vinted) : rien maintenant, l'offre est réévaluée au passage suivant.
+        if (ev.decision === "hold") { skip("Politique : hold"); continue; }
+        if (ev.decision === "escalate") {
+          // Transmission au vendeur : tâche à traiter dans Messages, sans texte, jamais envoyée seule (une par message).
+          skip("Politique : escalate");
+          targets.push({
+            targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, dedupeKey: handoffDedupeKey(last.id), status: "awaiting_approval", runsIn: rule.runsIn === "cloud" ? "browser" : rule.runsIn,
+            payload: { conversationId: conv.id, customerId: conv.customerId, handoff: true, decision: "escalate", reasons: ev.reasons, note: "Offre transmise au vendeur : répondez dans Messages.", ruleName: rule.name },
+          });
+          continue;
+        }
         const offerCents = bundle ? bundle.signal.offerCents : last.offerCents;
         const body = bundle
           ? bundleMessage(bundle.result, negotiation.messages, { prenom, titles: bundle.items.map((i) => i.title) }) ?? `Bonjour ${prenom}, merci pour votre proposition. Je ne peux pas descendre à ce prix pour le lot, les articles restent disponibles au prix affiché.`
@@ -443,10 +503,19 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
       if (rule.kind === "post_sale_message") {
         const orders = conv.itemId ? await repos.orders.forItem(tx, conv.itemId) : [];
         if (!orders.some((o) => o.customerId === conv.customerId && (o.status === "paid" || o.status === "shipped"))) { skip("Pas de vente récente"); continue; }
+        // Règle sans gabarit propre : texte « Message après la vente » de l'onglet Automatisation.
+        if (!rule.config.template?.trim()) {
+          const item = conv.itemId ? await repos.items.byId(tx, conv.itemId).catch(() => null) : null;
+          const body = fillTemplate(org.settings.automation.afterSale.soldMessage.text, { prenom, article: item?.title ?? "l'article", prix: item?.listedPriceCents != null ? eur(item.listedPriceCents) : undefined }).replace(/\s+/g, " ").trim();
+          targets.push({ targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, payload: { conversationId: conv.id, customerId: conv.customerId, body, ruleName: rule.name } });
+          continue;
+        }
       }
       // Réponse à un nouveau message : une par message de l'acheteur (dans les limites de la règle par client et par jour).
       const replyKey = rule.kind === "reply_on_new_message" ? `reply_on_new_message:${rule.id}:${last.id}` : undefined;
-      targets.push({ targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, ...(replyKey ? { dedupeKey: replyKey } : {}), payload: { conversationId: conv.id, customerId: conv.customerId, ruleName: rule.name } });
+      // Réponse générique : « Envoi direct » réglé dans l'onglet Automatisation, sinon brouillon à valider.
+      const replyStatus = rule.kind === "reply_on_new_message" ? (genericReplyNeedsApproval(rule, org.settings.automation) ? "awaiting_approval" as const : "queued" as const) : undefined;
+      targets.push({ targetId: conv.id, kind: "automation.send_message", connectionId: conv.connectionId, ...(replyKey ? { dedupeKey: replyKey } : {}), ...(replyStatus ? { status: replyStatus } : {}), payload: { conversationId: conv.id, customerId: conv.customerId, ruleName: rule.name } });
     }
   } else {
     for (const item of (await repos.items.all(tx)).filter((i) => i.status === "listed")) {

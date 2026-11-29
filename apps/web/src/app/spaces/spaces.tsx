@@ -116,7 +116,7 @@ export const MANAGER_FEATURES: readonly FeatureDef[] = [
       { to: "/cloud", label: "Tableau de bord", icon: <Cloud />, end: true, hint: "État du Cloud, comptes, dernières actions" },
       { to: "/cloud/comptes", label: "Comptes Cloud", icon: <CircleUser />, hint: "Relier, se connecter, pause, arrêt" },
       { to: "/cloud/journal", label: "Journal des actions", icon: <ListChecks />, hint: "Gardé 90 jours, export CSV" },
-      { to: "/cloud/accord", label: "Accord et risques", icon: <FileCheck />, hint: "À lire avant toute activation" },
+      { to: "/cloud/accord", label: "Accord et risques", icon: <FileCheck />, hint: "Automatisation complète, extension ou Cloud : à lire avant toute activation" },
       { to: "/cloud/reglages", label: "Réglages", icon: <SlidersHorizontal />, hint: "Heures, rythme, plafonds" },
     ],
   },

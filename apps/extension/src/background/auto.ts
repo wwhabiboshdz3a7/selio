@@ -15,6 +15,8 @@ import { isSupportedUrl, type ToContent } from "../shared/messages";
 export const AUTO_ALARM = "selio-auto";
 
 export interface AutoDeps {
+  /** Identifiant de ce navigateur : le serveur ne remet les actions qu'au navigateur qui a activé l'interrupteur. */
+  deviceId: string;
   /** Appel à l'API Selio avec le jeton de l'extension (lève une erreur si l'API refuse). */
   api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T>;
   /** Ouvre un onglet INACTIF sur l'adresse et attend son chargement ; null si impossible (aucune fenêtre…). */
@@ -60,7 +62,7 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
   const tabId = await deps.openTab(next.inboxUrl);
   if (tabId === null) return done("unavailable");
   try {
-    const list = await deps.ask<InboxAnswer>(tabId, { type: "autoReadInbox", max: next.maxConversations });
+    const list = await deps.ask<InboxAnswer>(tabId, { type: "autoReadInbox", max: next.maxConversations, member: next.member });
     if (!list) return done("error");
     if (!list.ok) return done(list.code);
     const conversations: CloudInboxConversation[] = [];
@@ -68,9 +70,9 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
     for (const ref of list.chosen.slice(0, next.maxConversations)) {
       const url = `${origin}/inbox/${ref}`;
       if (!autoTargetAllowed(url, "conversation") || !(await deps.navigate(tabId, url))) continue;
-      const read = await deps.ask<ConversationAnswer>(tabId, { type: "autoReadConversation", ref });
+      const read = await deps.ask<ConversationAnswer>(tabId, { type: "autoReadConversation", ref, member: next.member });
       if (!read) continue;
-      // Premier signal de Vinted : arrêt immédiat, rien de plus n'est ouvert.
+      // Premier signal de Vinted (ou autre compte connecté) : arrêt immédiat, rien de plus n'est ouvert ni rendu.
       if (!read.ok) {
         if (read.code === "selector_missing") continue;
         return done(read.code);
@@ -90,7 +92,7 @@ async function send(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "
   const tabId = await deps.openTab(next.conversationUrl);
   if (tabId === null) return done("unavailable", "none");
   try {
-    const res = await deps.ask<SendAnswer>(tabId, { type: "autoSend", text: next.text });
+    const res = await deps.ask<SendAnswer>(tabId, { type: "autoSend", text: next.text, member: next.member });
     // Pas de réponse du script : on ne sait pas si le clic a eu lieu, jamais renvoyé.
     if (!res) return done("error", "unknown");
     return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
@@ -103,7 +105,7 @@ async function send(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "
 export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   let next: ExtensionAutoNext;
   try {
-    const parsed = extensionAutoNext.safeParse(await deps.api("GET", "/api/ext/auto/next"));
+    const parsed = extensionAutoNext.safeParse(await deps.api("GET", `/api/ext/auto/next?device=${encodeURIComponent(deps.deviceId)}`));
     if (!parsed.success) {
       deps.schedule(15);
       return { kind: "error", message: "Réponse du serveur illisible." };
@@ -141,7 +143,7 @@ export interface ChromeLike {
   alarms: { create(name: string, info: { delayInMinutes: number }): void };
 }
 
-export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { loadTimeoutMs?: number; askTries?: number; sleep?: (ms: number) => Promise<void> } = {}): AutoDeps {
+export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { deviceId?: string; loadTimeoutMs?: number; askTries?: number; sleep?: (ms: number) => Promise<void> } = {}): AutoDeps {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const owned = new Set<number>();
@@ -164,6 +166,7 @@ export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { load
       void c.tabs.get(tabId).then((t) => { if (t.status === "complete") finish(true); }, () => finish(false));
     });
   return {
+    deviceId: opts.deviceId ?? "",
     api,
     async openTab(url) {
       let tab: { id?: number };
