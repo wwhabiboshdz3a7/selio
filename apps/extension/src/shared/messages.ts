@@ -34,6 +34,41 @@ export const capturedConversation = z.object({
 });
 export type CapturedConversation = z.infer<typeof capturedConversation>;
 
+const memberId = z.string().regex(/^\d{1,20}$/);
+const ref = z.string().regex(/^\d{1,20}$/);
+const handle = z.string().min(1).max(60).regex(/^[^\s<>"'`/\\]+$/);
+const conditionEnum = z.enum(["new_with_tags", "new_without_tags", "very_good", "good", "satisfactory"]);
+
+/** Article capturé pour un transfert vers un autre compte (revalidé par l'API). */
+export const transferItem = z.object({
+  sourceConnectionId: z.string().min(1).max(64).nullable(),
+  sourceMemberId: memberId.nullable(),
+  externalRef: ref.nullable(),
+  url: z.string().url().max(500),
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000),
+  priceCents: z.number().int().min(0).max(10_000_000).nullable(),
+  brand: z.string().max(80).nullable(),
+  size: z.string().max(40).nullable(),
+  condition: conditionEnum.nullable(),
+  photoUrls: z.array(z.string().url().max(500)).max(20),
+});
+export type TransferItem = z.infer<typeof transferItem>;
+
+/** Champs d'annonce lus sur sa propre page Vinted (« Enregistrer les modifications de l'annonce »). */
+export const listingFields = z.object({
+  externalRef: ref,
+  url: z.string().url().max(500),
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000),
+  priceCents: z.number().int().min(0).max(10_000_000).nullable(),
+  brand: z.string().max(80).nullable(),
+  size: z.string().max(40).nullable(),
+  condition: conditionEnum.nullable(),
+  connectionId: z.string().min(1).max(64).nullable(),
+});
+export type ListingFields = z.infer<typeof listingFields>;
+
 export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status") }),
   z.object({ type: z.literal("capture"), item: capturedItem, adapterVersion: z.string().max(40), purchasePriceCents: z.number().int().min(0).nullable() }),
@@ -49,12 +84,31 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("autoState") }),
   z.object({ type: z.literal("autoSet"), connectionId: z.string().min(1).max(100), enabled: z.boolean() }),
   z.object({ type: z.literal("autoResume"), connectionId: z.string().min(1).max(100), acknowledge: z.boolean() }),
+  /** Association automatique : seulement le script du site Selio (voir site-bridge.ts). */
+  z.object({ type: z.literal("siteStatus") }),
+  z.object({ type: z.literal("sitePair"), apiBaseUrl: z.string().url().max(300).refine((u) => /^https?:\/\//i.test(u), "URL http(s) requise"), token: z.string().min(20).max(200) }),
+  z.object({ type: z.literal("siteActivate") }),
+  /** Page d'options : autorisation accordée au clic, l'association en attente se termine. */
+  z.object({ type: z.literal("completePendingPair") }),
+  z.object({ type: z.literal("pendingPairInfo") }),
+  /** Outils sur Vinted (script des pages Vinted). */
+  z.object({ type: z.literal("vintedAccounts") }),
+  z.object({ type: z.literal("linkVintedAccount"), memberId: memberId.nullable(), handle: handle, host: z.enum(["www.vinted.fr", "www.vinted.be", "www.vinted.com"]) }),
+  z.object({ type: z.literal("favoritesRelance"), connectionId: z.string().min(1).max(64), buyerHandle: handle, buyerMemberId: memberId.nullable(), itemExternalRef: ref.nullable(), itemTitle: z.string().max(200).nullable() }),
+  z.object({ type: z.literal("transferCreate"), transfer: transferItem }),
+  z.object({ type: z.literal("transfersPending") }),
+  z.object({ type: z.literal("transferClose"), id: z.string().min(1).max(64), outcome: z.enum(["done", "cancelled"]), targetMemberId: memberId.nullable() }),
+  z.object({ type: z.literal("dressingInfo"), externalRefs: z.array(ref).min(1).max(60) }),
+  z.object({ type: z.literal("listingAction"), externalRef: ref, action: z.enum(["republish", "price_up", "price_down"]), percent: z.number().int().min(1).max(50), runAt: z.string().datetime().nullable() }),
+  z.object({ type: z.literal("listingSync"), listing: listingFields }),
 ]);
 export type ToBackground = z.infer<typeof toBackground>;
 
 export interface ExtensionStatus {
   paired: boolean;
   apiBaseUrl: string | null;
+  /** Adresse du site Selio (liens « Ouvrir dans Selio ») : celle de l'association automatique, sinon celle du build. */
+  siteUrl: string | null;
   orgName: string | null;
   scopes: string[];
   lastPingAt: string | null;
@@ -72,6 +126,8 @@ export type BackgroundResponse =
 export const toContent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("runDiagnostic") }),
   z.object({ type: z.literal("togglePanel") }),
+  /** Clic sur l'icône Selio (popup) sur une page Vinted : le panneau s'ouvre sur la page. */
+  z.object({ type: z.literal("openPanel") }),
   z.object({ type: z.literal("autoReadInbox"), max: z.number().int().min(1).max(20) }),
   z.object({ type: z.literal("autoReadConversation"), ref: z.string().regex(/^\d{1,20}$/) }),
   z.object({ type: z.literal("autoSend"), text: z.string().trim().min(1).max(2000) }),

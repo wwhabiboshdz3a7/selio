@@ -47,10 +47,10 @@ const INBOX = `<!doctype html><html><body><ul>
   <li><a href="https://evil.example.com/inbox/6666">Faux</a></li>
 </ul></body></html>`;
 
-describe("extension 0.2.0 : manifeste", () => {
-  it("version 0.2.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("0.2.0");
-    expect(pkg.version).toBe("0.2.0");
+describe("extension 0.3.0 : manifeste", () => {
+  it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
+    expect(manifest.version).toBe("0.3.0");
+    expect(pkg.version).toBe("0.3.0");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });

@@ -10,6 +10,8 @@ declare module "fastify" {
     sessionInfo: auth.SessionInfo | null;
     orgCtx: OrgContext | null;
     extScopes: string[] | null;
+    /** Jeton d'extension utilisé pour cette requête (auto-révocation). */
+    extTokenId: string | null;
   }
   interface FastifyInstance {
     services: Services;
@@ -30,6 +32,7 @@ export default fp(async function authPlugin(app: FastifyInstance, opts: { servic
   app.decorateRequest("sessionInfo", null);
   app.decorateRequest("orgCtx", null);
   app.decorateRequest("extScopes", null);
+  app.decorateRequest("extTokenId", null);
 
   app.addHook("onRequest", async (req) => {
     const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : null;
@@ -42,6 +45,7 @@ export default fp(async function authPlugin(app: FastifyInstance, opts: { servic
       if (access.blocked) throw adminAccounts.accountBlockedError();
       req.orgCtx = { services: opts.services, orgId: tok.orgId, userId: tok.userId, role: m.role, isOperator: access.operatorRole !== null, operatorRole: access.operatorRole, ip: clientIp(req) };
       req.extScopes = tok.scopes;
+      req.extTokenId = tok.tokenId;
       return;
     }
     const sid = req.cookies[SESSION_COOKIE];

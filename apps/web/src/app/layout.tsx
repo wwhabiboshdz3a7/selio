@@ -24,6 +24,7 @@ import { OfferBanner } from "./components/offers";
 import { BetaBadge, BetaGate, BetaReminderBanner } from "./beta";
 import type { BetaStatus } from "@selio/contracts";
 import { prefetchProps } from "./prefetch";
+import { ExtensionAutoPair } from "./components/extension-auto-pair";
 
 export function RequireSession({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -368,6 +369,8 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           <IconButton label={resolved === "dark" ? "Mode clair" : "Mode sombre"} size="sm" onClick={() => setPreference(resolved === "dark" ? "light" : "dark")}>{resolved === "dark" ? <Sun /> : <Moon />}</IconButton>
         </header>
         <NavigationProgress />
+        {/* Extension Selio : association automatique dès que la personne est connectée (aucun jeton à copier). */}
+        {admin ? null : <ExtensionAutoPair />}
         <main ref={mainRef} id="contenu-app" className="mx-auto w-full max-w-content flex-1 px-4 py-6 md:px-8 md:py-10 xl:px-12">
           {/* Bêta : écran de bienvenue tant qu'il n'est pas vu ; mois terminé sans paiement → écran de blocage. */}
           <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>

@@ -1,34 +1,42 @@
-import { toBackground, type BackgroundResponse, type ExtensionStatus } from "../shared/messages";
-import { clearConfig, readConfig, writeConfig } from "../shared/storage";
+import { toBackground, type BackgroundResponse, type ExtensionStatus, type ToBackground } from "../shared/messages";
+import { clearConfig, readConfig, readPendingPair, writeConfig, writePendingPair } from "../shared/storage";
 import { apiRequest, ExtApiError } from "../shared/api";
-import { senderAllowed } from "./sender";
+import { selioPatternsOf } from "../shared/site-bridge";
+import { senderKind, type SenderKind } from "./sender";
+import { pairFromSite, pairWithToken, type PairDeps } from "./pairing";
 import { comparablesFailure, fetchComparables, isQuietComparablesError } from "./comparables";
 import { extensionAutoState, type ExtensionAutoState } from "@selio/contracts";
 import { AUTO_ALARM, autoTick, chromeAutoDeps } from "./auto";
 
 /**
  * Service worker : seul détenteur du jeton. Il valide l'expéditeur et le
- * contenu de chaque message, puis parle à l'API Selio. Les content scripts
+ * contenu de chaque message, puis parle à l'API Selio. Les scripts de page
  * ne reçoivent que des données d'affichage, jamais le jeton.
  */
+
+/** Adresse du site Selio fixée au build (zip servi par le site) ; sinon celle de l'association automatique. */
+const BUILD_SITE_URL = ((import.meta.env.VITE_SELIO_SITE_URL as string | undefined) ?? "").replace(/\/+$/, "") || null;
+
 async function status(): Promise<ExtensionStatus> {
   const c = await readConfig();
-  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError };
+  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? BUILD_SITE_URL, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError };
 }
 
 async function withToken<T>(fn: (base: string, token: string) => Promise<T>, opts: { quiet?: (e: ExtApiError) => boolean } = {}): Promise<T> {
   const c = await readConfig();
-  if (!c.token || !c.apiBaseUrl) throw new ExtApiError("unpaired", "Extension non associée : ouvrez les options et collez un jeton Selio.", 401);
+  if (!c.token || !c.apiBaseUrl) throw new ExtApiError("unpaired", "Extension non reliée : ouvrez Selio dans ce navigateur (connecté), elle se relie toute seule.", 401);
   try {
     const out = await fn(c.apiBaseUrl, c.token);
-    await writeConfig({ lastPingAt: new Date().toISOString(), lastError: null });
+    await writeConfig({ lastPingAt: new Date().toISOString(), lastError: null, tokenRejected: false });
     return out;
   } catch (e) {
-    if (e instanceof ExtApiError && e.status === 401) await writeConfig({ lastError: "Jeton refusé (révoqué ou expiré) : créez un nouveau jeton dans Selio." });
+    if (e instanceof ExtApiError && e.status === 401) await writeConfig({ lastError: "Jeton refusé (révoqué ou expiré) : ouvrez Selio dans ce navigateur pour relier l'extension à nouveau.", tokenRejected: true });
     else if (e instanceof ExtApiError && !opts.quiet?.(e)) await writeConfig({ lastError: e.message });
     throw e;
   }
 }
+
+const api = <T>(method: "GET" | "POST", path: string, body?: unknown) => withToken((base, token) => apiRequest<T>(base, token, method, path, body));
 
 // ---------------------------------------------------------------- automatisation complète (D64)
 
@@ -42,7 +50,7 @@ async function mirrorAuto(state: ExtensionAutoState): Promise<void> {
 }
 
 async function refreshAutoState(): Promise<ExtensionAutoState> {
-  const state = extensionAutoState.parse(await withToken((base, token) => apiRequest(base, token, "GET", "/api/ext/auto/state")));
+  const state = extensionAutoState.parse(await api("GET", "/api/ext/auto/state"));
   await mirrorAuto(state);
   return state;
 }
@@ -53,7 +61,7 @@ async function onAutoAlarm(): Promise<void> {
   if (!c.auto.enabled || !c.token || !c.apiBaseUrl || ticking) return;
   ticking = true;
   try {
-    const deps = chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => withToken((base, token) => apiRequest(base, token, method, path, body)));
+    const deps = chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body));
     const outcome = await autoTick(deps);
     const label = outcome.kind === "wait" ? `attente (${outcome.reason})` : outcome.kind === "error" ? "erreur" : `${outcome.kind === "send" ? "envoi" : "lecture"} : ${outcome.code}`;
     const fresh = await readConfig();
@@ -74,12 +82,64 @@ async function ensureAutoAlarm(): Promise<void> {
 }
 chrome.runtime.onStartup.addListener(() => void ensureAutoAlarm());
 
+// ---------------------------------------------------------------- association
+
+const pairDeps: PairDeps = {
+  hasOrigin: (origin) => chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false),
+  ping: (base, token) => apiRequest<{ orgId?: string; orgName: string; scopes: string[] }>(base, token, "GET", "/api/ext/ping"),
+  revokeOwn: (base, token) => apiRequest<void>(base, token, "POST", "/api/ext/token/revoke", {}).then(() => undefined),
+  readConfig,
+  writeConfig,
+  writePending: writePendingPair,
+  now: () => Date.now(),
+};
+
+/**
+ * Qui peut envoyer quoi. Les pages de l'extension pilotent l'association manuelle, l'automatisation et les
+ * diagnostics ; le script du site Selio ne fait QUE l'association automatique ; le script des pages Vinted ne
+ * fait que lire la page et demander des données d'affichage (jamais le jeton).
+ */
+const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
+  status: ["extension", "vinted"],
+  pair: ["extension"],
+  unpair: ["extension"],
+  getDiagnostics: ["extension"],
+  autoState: ["extension"],
+  autoSet: ["extension"],
+  autoResume: ["extension"],
+  completePendingPair: ["extension"],
+  pendingPairInfo: ["extension"],
+  siteStatus: ["selio"],
+  sitePair: ["selio"],
+  siteActivate: ["selio"],
+  capture: ["vinted"],
+  rules: ["vinted"],
+  draft: ["vinted"],
+  diagnostic: ["vinted"],
+  comparables: ["vinted"],
+  vintedAccounts: ["vinted"],
+  linkVintedAccount: ["vinted"],
+  favoritesRelance: ["vinted"],
+  transferCreate: ["vinted"],
+  transfersPending: ["vinted"],
+  transferClose: ["vinted"],
+  dressingInfo: ["vinted"],
+  listingAction: ["vinted"],
+  listingSync: ["vinted"],
+};
+
+function manifestInfo() {
+  const m = chrome.runtime.getManifest() as chrome.runtime.Manifest & { host_permissions?: string[] };
+  return { selioPatterns: selioPatternsOf(m as { content_scripts?: { matches?: string[]; js?: string[] }[] }), hostPatterns: m.host_permissions ?? [], version: m.version };
+}
+
 async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
   const parsed = toBackground.safeParse(msg);
   if (!parsed.success) return { ok: false, code: "invalid_message", message: "Message invalide" };
   const m = parsed.data;
-  const fromContent = ["capture", "rules", "draft", "diagnostic", "comparables"].includes(m.type);
-  if (!senderAllowed(sender, fromContent, { id: chrome.runtime.id, baseUrl: chrome.runtime.getURL("") })) return { ok: false, code: "forbidden", message: "Expéditeur non autorisé" };
+  const info = manifestInfo();
+  const kind = senderKind(sender, { id: chrome.runtime.id, baseUrl: chrome.runtime.getURL(""), selioPatterns: info.selioPatterns });
+  if (!kind || !ALLOWED[m.type].includes(kind)) return { ok: false, code: "forbidden", message: "Expéditeur non autorisé" };
   try {
     switch (m.type) {
       case "status":
@@ -88,25 +148,54 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
         const origin = new URL(m.apiBaseUrl).origin;
         const granted = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
         if (!granted) return { ok: false, code: "permission", message: `Autorisation refusée pour ${origin}. Sans elle, l'extension ne peut pas joindre l'API.` };
-        const ping = await apiRequest<{ orgName: string; scopes: string[] }>(m.apiBaseUrl, m.token, "GET", "/api/ext/ping");
-        await writeConfig({ apiBaseUrl: m.apiBaseUrl, token: m.token, orgName: ping.orgName, scopes: ping.scopes, lastPingAt: new Date().toISOString(), lastError: null });
-        return { ok: true, data: await status() };
+        const out = await pairWithToken(pairDeps, { apiBaseUrl: m.apiBaseUrl, token: m.token, siteUrl: null, via: "manual" });
+        return out.ok ? { ok: true, data: await status() } : out;
       }
-      case "unpair":
+      case "unpair": {
+        const c = await readConfig();
+        if (c.token && c.apiBaseUrl) await pairDeps.revokeOwn(c.apiBaseUrl, c.token).catch(() => undefined);
         await chrome.alarms.clear(AUTO_ALARM);
         await clearConfig();
+        await writePendingPair(null);
         return { ok: true, data: await status() };
+      }
+      case "siteStatus": {
+        const c = await readConfig();
+        const pending = await readPendingPair();
+        return { ok: true, data: { version: info.version, paired: Boolean(c.token && c.apiBaseUrl), orgId: c.orgId, rejected: c.tokenRejected, needsPermission: pending !== null } };
+      }
+      case "sitePair": {
+        const siteUrl = sender.url!;
+        const out = await pairFromSite(pairDeps, { apiBaseUrl: m.apiBaseUrl, token: m.token, siteUrl, hostPatterns: info.hostPatterns });
+        return out.ok ? { ok: true, data: { orgName: out.orgName } } : out;
+      }
+      case "siteActivate": {
+        if (!(await readPendingPair())) return { ok: false, code: "nothing_pending", message: "Aucune association en attente : rechargez la page de Selio." };
+        await chrome.tabs.create({ url: chrome.runtime.getURL("options.html#activer"), active: true });
+        return { ok: true, data: null };
+      }
+      case "pendingPairInfo": {
+        const p = await readPendingPair();
+        return { ok: true, data: p ? { origin: new URL(p.apiBaseUrl).origin } : null };
+      }
+      case "completePendingPair": {
+        const p = await readPendingPair();
+        if (!p) return { ok: false, code: "nothing_pending", message: "Aucune association en attente : rouvrez Selio dans ce navigateur." };
+        if (!(await pairDeps.hasOrigin(new URL(p.apiBaseUrl).origin))) return { ok: false, code: "permission", message: "Autorisation du navigateur non accordée." };
+        const out = await pairWithToken(pairDeps, { apiBaseUrl: p.apiBaseUrl, token: p.token, siteUrl: p.siteUrl, via: "site" });
+        return out.ok ? { ok: true, data: await status() } : out;
+      }
       case "getDiagnostics":
         return { ok: true, data: (await readConfig()).diagnostics };
       case "autoState":
         return { ok: true, data: { server: await refreshAutoState(), local: (await readConfig()).auto } };
       case "autoSet": {
-        const state = extensionAutoState.parse(await withToken((base, token) => apiRequest(base, token, "POST", "/api/ext/auto/enable", { connectionId: m.connectionId, enabled: m.enabled })));
+        const state = extensionAutoState.parse(await api("POST", "/api/ext/auto/enable", { connectionId: m.connectionId, enabled: m.enabled }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
       }
       case "autoResume": {
-        const state = extensionAutoState.parse(await withToken((base, token) => apiRequest(base, token, "POST", "/api/ext/auto/resume", { connectionId: m.connectionId, acknowledge: m.acknowledge })));
+        const state = extensionAutoState.parse(await api("POST", "/api/ext/auto/resume", { connectionId: m.connectionId, acknowledge: m.acknowledge }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
       }
@@ -115,14 +204,10 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
         await writeConfig({ diagnostics: [m.report, ...c.diagnostics].slice(0, 20) });
         return { ok: true, data: null };
       }
-      case "capture": {
-        const data = await withToken((base, token) => apiRequest(base, token, "POST", "/api/ext/capture", { ...m.item, adapterVersion: m.adapterVersion, purchasePriceCents: m.purchasePriceCents ?? undefined }));
-        return { ok: true, data };
-      }
-      case "rules": {
-        const data = await withToken((base, token) => apiRequest(base, token, "POST", "/api/ext/rules", { externalRef: m.externalRef, listedPriceCents: m.listedPriceCents, offerCents: m.offerCents }));
-        return { ok: true, data };
-      }
+      case "capture":
+        return { ok: true, data: await api("POST", "/api/ext/capture", { ...m.item, adapterVersion: m.adapterVersion, purchasePriceCents: m.purchasePriceCents ?? undefined }) };
+      case "rules":
+        return { ok: true, data: await api("POST", "/api/ext/rules", { externalRef: m.externalRef, listedPriceCents: m.listedPriceCents, offerCents: m.offerCents }) };
       case "comparables": {
         // Lecture seule : aucune action sur la page ni dans Selio ; erreurs normalisées pour le panneau.
         try {
@@ -134,9 +219,26 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       }
       case "draft": {
         if (!m.conversation.buyerHandle) return { ok: false, code: "validation", message: "Acheteur non identifié sur la page." };
-        const data = await withToken((base, token) => apiRequest(base, token, "POST", "/api/ext/draft", { conversationRef: m.conversation.externalRef, buyerHandle: m.conversation.buyerHandle, itemTitle: m.conversation.itemTitle, itemExternalRef: m.itemExternalRef, messages: m.conversation.messages, url: m.conversation.url, adapterVersion: m.adapterVersion }));
-        return { ok: true, data };
+        return { ok: true, data: await api("POST", "/api/ext/draft", { conversationRef: m.conversation.externalRef, buyerHandle: m.conversation.buyerHandle, itemTitle: m.conversation.itemTitle, itemExternalRef: m.itemExternalRef, messages: m.conversation.messages, url: m.conversation.url, adapterVersion: m.adapterVersion }) };
       }
+      case "vintedAccounts":
+        return { ok: true, data: await api("GET", "/api/ext/vinted-accounts") };
+      case "linkVintedAccount":
+        return { ok: true, data: await api("POST", "/api/ext/vinted-accounts/link", { memberId: m.memberId, handle: m.handle, host: m.host }) };
+      case "favoritesRelance":
+        return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
+      case "transferCreate":
+        return { ok: true, data: await api("POST", "/api/ext/transfers", m.transfer) };
+      case "transfersPending":
+        return { ok: true, data: await api("GET", "/api/ext/transfers") };
+      case "transferClose":
+        return { ok: true, data: await api("POST", `/api/ext/transfers/${encodeURIComponent(m.id)}/close`, { outcome: m.outcome, targetMemberId: m.targetMemberId }) };
+      case "dressingInfo":
+        return { ok: true, data: await api("POST", "/api/ext/dressing", { externalRefs: m.externalRefs }) };
+      case "listingAction":
+        return { ok: true, data: await api("POST", "/api/ext/listing-actions", { externalRef: m.externalRef, action: m.action, percent: m.percent, runAt: m.runAt }) };
+      case "listingSync":
+        return { ok: true, data: await api("POST", "/api/ext/listing-sync", m.listing) };
     }
   } catch (e) {
     if (e instanceof ExtApiError) return { ok: false, code: e.code, message: e.message };
@@ -150,6 +252,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
-  if (details.reason === "install") void chrome.runtime.openOptionsPage();
+  // Plus de jeton à coller : à l'installation, Selio s'ouvre (adresse fixée au build) et l'extension s'y relie
+  // seule si la personne est connectée. Sans adresse connue (build de développement) : la page d'options.
+  if (details.reason === "install") {
+    if (BUILD_SITE_URL && /^https:\/\//.test(BUILD_SITE_URL)) void chrome.tabs.create({ url: `${BUILD_SITE_URL}/app/onboarding`, active: true });
+    else void chrome.runtime.openOptionsPage();
+  }
   void ensureAutoAlarm();
 });

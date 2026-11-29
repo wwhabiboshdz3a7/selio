@@ -11,7 +11,7 @@ export function sendToBackground(msg: ToBackground): Promise<BackgroundResponse>
 
 export async function getStatus(): Promise<ExtensionStatus> {
   const res = await sendToBackground({ type: "status" });
-  if (!res.ok) return { paired: false, apiBaseUrl: null, orgName: null, scopes: [], lastPingAt: null, lastError: res.message };
+  if (!res.ok) return { paired: false, apiBaseUrl: null, siteUrl: null, orgName: null, scopes: [], lastPingAt: null, lastError: res.message };
   return res.data as ExtensionStatus;
 }
 

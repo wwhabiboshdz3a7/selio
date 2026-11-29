@@ -26,13 +26,27 @@ Aider un revendeur, depuis la page Vinted qu'il a ouverte, à capturer un articl
 
 Le script de contenu ne s'exécute que dans le cadre principal (`all_frames: false`), à la fin du chargement.
 
+### Script du site Selio (`selio-site.js`, version 0.3.0)
+
+| Domaine | Pourquoi |
+|---|---|
+| L'origine HTTPS du site Selio, fixée au build (`EXTENSION_SITE_ORIGIN`, ou `VITE_SELIO_SITE_URL` pour le zip servi par le site) | Association automatique : sur le site Selio seulement, le script signale la présence de l'extension et transmet au service worker le jeton que l'application connectée lui remet (`window.postMessage` restreint à l'origine du site). Il ne lit rien d'autre de la page. |
+| `http://localhost/*`, `http://127.0.0.1/*` | Développement seulement : **retirés du paquet publié** et du zip servi par un site HTTPS. |
+
+## Accès déclaré (host_permissions, version 0.3.0)
+
+| Valeur | Pourquoi |
+|---|---|
+| L'origine HTTPS exacte de l'API Selio (`EXTENSION_API_ORIGIN`, ou `VITE_DEFAULT_API_BASE_URL` pour le zip du site) | Joindre l'API Selio sans demander d'autorisation au moment de l'association automatique (connue d'avance, une seule origine précise, jamais de joker). `pack-lib.mjs` refuse toute autre valeur. |
+| `http://127.0.0.1/*`, `http://localhost/*` | Développement seulement : retirées du paquet publié. |
+
 ## Autorisation facultative (optional_host_permissions)
 
 | Valeur | Pourquoi |
 |---|---|
 | `https://*/*` (version actuelle) ou l'origine exacte de l'API Selio (`EXTENSION_API_ORIGIN`) | Joindre l'API Selio de l'utilisateur. L'autorisation est demandée **au moment de l'association**, pour la seule origine saisie (`chrome.permissions.request({ origins: [origine] })`) ; rien n'est accordé à l'installation. |
 
-Les origines `http://127.0.0.1/*` et `http://localhost/*` du manifeste de développement sont **retirées du paquet publié** par `pnpm extension:pack`. Dès que l'adresse de production est connue, fixer `EXTENSION_API_ORIGIN=https://api.<domaine>` : l'autorisation facultative se réduit alors à cette seule origine.
+Les origines `http://127.0.0.1/*` et `http://localhost/*` du manifeste de développement sont **retirées du paquet publié** par `pnpm extension:pack`. Dès que l'adresse de production est connue, fixer `EXTENSION_API_ORIGIN=https://api.<domaine>` et `EXTENSION_SITE_ORIGIN=https://<site>` : l'accès se réduit alors à cette seule origine d'API, le script d'association au seul site Selio. L'autorisation facultative ne sert plus qu'au secours « Avancé — relier avec un jeton » des options.
 
 ## Code distant
 

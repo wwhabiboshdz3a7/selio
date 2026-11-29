@@ -2612,6 +2612,10 @@ export class DemoClient implements DataClient {
     this.persist();
     return { token, secret };
   }
+  /** En démonstration, l'extension ne se relie pas : aucun jeton n'est remis. */
+  async issueExtensionPairingToken(): Promise<{ secret: string; tokenId: string; expiresAt: string }> {
+    throw new DataError("demo_unavailable", "En démonstration, l'extension ne se relie pas : utilisez Selio en mode connecté.", 409);
+  }
   async revokeExtensionToken(id: string): Promise<void> {
     const t = this.s.tokens.find((x) => x.id === id);
     if (!t) throw new DataError("not_found", "Jeton introuvable", 404);

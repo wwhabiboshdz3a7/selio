@@ -1,13 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Download, FolderOpen, KeyRound, MoreVertical, Pin, Plus, Puzzle, ShieldCheck } from "lucide-react";
-import { Alert, Button, Field, Input, buttonClass, cn, formatDateTime, useToast } from "@selio/ui";
-import { can } from "@selio/domain";
-import type { ExtensionToken } from "@selio/contracts";
-import { useClient, useRequiredSession } from "../../lib/data/provider";
+import { Check, Copy, Download, FileText, Folder, FolderOpen, MoreVertical, Pin, Plus, Puzzle, ShieldCheck } from "lucide-react";
+import { Alert, Button, StatusBadge, buttonClass, cn, useToast } from "@selio/ui";
 import { apiBaseUrl } from "../../lib/env";
-import { useAppMutation } from "./hooks";
+import { useExtensionBridge } from "../../lib/extension-bridge";
+import { useDataMode } from "../../lib/data/provider";
 
 /** Archive de l'extension servie par le site lui-même (construite au build Netlify, voir apps/web/scripts/extension-zip.mjs). */
 export const EXTENSION_ZIP_PATH = "/extension/selio-extension.zip";
@@ -133,47 +131,74 @@ function PinSketch() {
   );
 }
 
-/** Jeton à coller dans les options de l'extension : créé ici, affiché une seule fois. */
-function TokenStep() {
-  const client = useClient();
-  const session = useRequiredSession();
-  const [issued, setIssued] = useState<{ token: ExtensionToken; secret: string } | null>(null);
-  const [label, setLabel] = useState("");
-  const create = useAppMutation(() => client.createExtensionToken({ label: label.trim() || "Navigateur" }), { invalidate: ["tokens"], onSuccess: (r) => setIssued(r) });
-  if (!can(session.role, "tokens.manage")) {
-    return <Alert tone="info">Votre rôle ne permet pas de créer un jeton : demandez-le au titulaire ou à un administrateur de l'organisation.</Alert>;
-  }
-  if (issued) {
-    return (
-      <div className="flex flex-col gap-2 rounded-md border border-success/40 bg-surface p-3" data-testid="extension-token">
-        <p className="text-sm font-medium text-text">Jeton créé pour « {issued.token.label} » : copiez-le maintenant, il ne sera plus affiché.</p>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <code className="block min-w-0 flex-1 rounded-md bg-surface-muted p-2.5 font-mono text-xs break-all text-text select-all">{issued.secret}</code>
-          <CopyButton value={issued.secret} label="Copier le jeton" />
-        </div>
-        <p className="text-xs">Expire le {formatDateTime(issued.token.expiresAt)} ; révocable à tout moment dans Comptes Vinted › Avancé.</p>
-      </div>
-    );
-  }
+/** Schéma du dossier décompressé : c'est le dossier qui contient manifest.json qu'il faut choisir. */
+function FolderSketch() {
+  const file = (name: string, strong = false) => (
+    <span className={cn("flex items-center gap-1.5 pl-6 text-xs", strong ? "font-semibold text-text" : "text-text-muted")}><FileText className="size-3.5" aria-hidden />{name}</span>
+  );
   return (
-    <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); if (!create.isPending) create.mutate(undefined); }}>
-      <Field label="Nom de ce navigateur" className="flex-1" hint="Pour le reconnaître plus tard, ex. « Chrome — PC bureau ».">
-        {(p) => <Input id={p.id} aria-describedby={p.describedBy} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ex. Chrome — PC bureau" maxLength={80} />}
-      </Field>
-      <Button type="submit" icon={<KeyRound />} loading={create.isPending}>Créer un jeton</Button>
-    </form>
+    <figure className="max-w-xl" data-testid="schema-dossier">
+      <div className="rounded-lg border border-border bg-surface p-3 shadow-sm" aria-hidden>
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-text">
+          <Folder className="size-3.5 text-accent" />selio-extension
+          <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent ring-1 ring-accent">← choisissez ce dossier</span>
+        </span>
+        <span className="mt-1 flex flex-col gap-0.5">
+          {file("manifest.json", true)}
+          {file("LISEZ-MOI.txt")}
+          {file("background.js")}
+          {file("content.js")}
+          <span className="flex items-center gap-1.5 pl-6 text-xs text-text-muted"><Folder className="size-3.5" aria-hidden />icons</span>
+        </span>
+      </div>
+      <figcaption className="mt-1.5 text-xs text-text-muted">Schéma : choisissez le dossier qui contient manifest.json, pas le fichier .zip. Si le dossier ne contient qu'un autre dossier « selio-extension », choisissez ce dossier intérieur.</figcaption>
+    </figure>
+  );
+}
+
+/** État de l'extension dans ce navigateur : détectée, reliée automatiquement, ou à activer (un clic). */
+export function ExtensionStatus() {
+  const mode = useDataMode();
+  const bridge = useExtensionBridge();
+  const badge = {
+    unknown: <StatusBadge tone="muted">Recherche de l'extension…</StatusBadge>,
+    absent: <StatusBadge tone="muted">Extension non détectée</StatusBadge>,
+    detected: <StatusBadge tone="accent">Extension détectée</StatusBadge>,
+    pairing: <StatusBadge tone="accent">Liaison en cours…</StatusBadge>,
+    paired: <StatusBadge tone="success">Extension reliée</StatusBadge>,
+    permission_required: <StatusBadge tone="warning">À activer</StatusBadge>,
+    error: <StatusBadge tone="danger">Liaison impossible</StatusBadge>,
+    demo: <StatusBadge tone="muted">Démonstration</StatusBadge>,
+  }[bridge.status];
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3" data-testid="extension-status" data-status={bridge.status}>
+      <div className="flex flex-wrap items-center gap-2">
+        {badge}
+        {bridge.version ? <span className="num text-xs">version {bridge.version}</span> : null}
+      </div>
+      {bridge.status === "paired" ? <p className="text-sm text-text">L'extension est reliée à votre compte Selio{bridge.orgName ? ` (${bridge.orgName})` : ""}, automatiquement : aucun jeton à copier.</p> : null}
+      {bridge.status === "absent" || bridge.status === "unknown" ? <p className="text-sm">Une fois l'extension installée, rechargez cette page : elle se relie toute seule à votre compte Selio.</p> : null}
+      {bridge.status === "permission_required" ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">Le navigateur doit autoriser l'extension à joindre Selio. Un clic suffit :</p>
+          <div><Button onClick={() => bridge.activate()}>Activer l'extension</Button></div>
+        </div>
+      ) : null}
+      {mode === "demo" ? <p className="text-xs">En démonstration, l'extension ne se relie pas : utilisez Selio en mode connecté.</p> : null}
+      {bridge.message ? <Alert tone={bridge.status === "error" ? "danger" : "info"}>{bridge.message}</Alert> : null}
+    </div>
   );
 }
 
 /**
- * Installation guidée de l'extension Selio, depuis le site : télécharger, installer dans Chrome, Edge ou Brave,
- * relier à son compte Selio, ajouter ses comptes Vinted (sans jamais de mot de passe Vinted), puis, en option,
- * la configuration de départ. Utilisée dans Démarrage (/app/onboarding) et dans Comptes Vinted.
+ * Installation guidée de l'extension Selio, depuis le site : télécharger, installer dans Chrome, Edge ou Brave
+ * (elle se relie seule à votre compte Selio, sans jeton), puis ajouter ses comptes Vinted en un clic depuis Vinted
+ * (sans jamais de mot de passe Vinted) et, en option, la configuration de départ. Utilisée dans Démarrage
+ * (/app/onboarding) et dans Comptes Vinted. Le jeton à coller reste possible en secours (Comptes Vinted › Avancé).
  */
 export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boolean }) {
   const pkg = useQuery({ queryKey: ["extension-package"], queryFn: fetchExtensionPackage, staleTime: 5 * 60_000 });
-  const api = extensionApiAddress();
-  const host = api.replace(/^https?:\/\//, "");
+  const paired = useExtensionBridge().status === "paired";
   return (
     <ol className="flex flex-col gap-5" aria-label="Installer l'extension Selio, étape par étape" data-testid="extension-guide">
       <Step n={1} title="Télécharger l'extension">
@@ -193,9 +218,16 @@ export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boole
         {pkg.isFetched && !pkg.data ? <div data-testid="extension-unavailable"><Alert tone="warning">Le fichier de l'extension n'est pas disponible sur cette installation : il est construit à la mise en ligne du site. Demandez-le à l'équipe Selio.</Alert></div> : null}
       </Step>
 
-      <Step n={2} title="L'installer dans le navigateur">
+      <Step n={2} title="L'installer dans le navigateur" done={paired}>
         <ol className="flex list-decimal flex-col gap-2 pl-5">
-          <li><span className="inline-flex items-center gap-1 font-medium text-text"><FolderOpen className="size-3.5" aria-hidden />Décompressez le fichier</span> : clic droit sur selio-extension.zip › « Extraire tout… » (Windows), ou double-clic (Mac). Rangez le dossier obtenu à un endroit stable, par exemple dans Documents : le navigateur le relit à chaque démarrage, ne le supprimez pas.</li>
+          <li>
+            <span className="inline-flex items-center gap-1 font-medium text-text"><FolderOpen className="size-3.5" aria-hidden />Décompressez le fichier</span> :
+            <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
+              <li>Windows : clic droit sur selio-extension.zip › « Extraire tout… » › « Extraire ». Windows crée un dossier « selio-extension » ; ouvrez-le : manifest.json doit être visible directement dedans.</li>
+              <li>Mac : double-cliquez sur le fichier (Safari l'a parfois déjà décompressé) ; le dossier « selio-extension » apparaît dans Téléchargements.</li>
+            </ul>
+            Rangez ce dossier à un endroit stable, par exemple dans Documents : le navigateur le relit à chaque démarrage, ne le supprimez pas. Le fichier LISEZ-MOI.txt du dossier rappelle ces étapes.
+          </li>
           <li>
             Ouvrez la page des extensions en collant cette adresse dans la barre d'adresse (un site ne peut pas l'ouvrir pour vous) :
             <span className="mt-1.5 flex flex-wrap gap-2">
@@ -209,37 +241,32 @@ export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boole
             </span>
           </li>
           <li>Activez le <span className="font-medium text-text">Mode développeur</span> (en haut à droite ; dans Edge, dans la colonne de gauche).</li>
-          <li>Cliquez <span className="font-medium text-text">« Charger l'extension non empaquetée »</span> et choisissez le dossier décompressé (celui qui contient le fichier manifest.json).</li>
+          <li>Cliquez <span className="font-medium text-text">« Charger l'extension non empaquetée »</span> et <span className="font-medium text-text">choisissez le dossier qui contient manifest.json</span> (pas le fichier .zip).</li>
           <li><span className="font-medium text-text">Épinglez-la</span> : pièce de puzzle à droite de la barre d'adresse, puis l'épingle à côté de « Selio — assistant revendeur ».</li>
         </ol>
         <div className="grid gap-4 lg:grid-cols-2">
+          <FolderSketch />
           <ExtensionsPageSketch />
           <PinSketch />
         </div>
+        <p>Revenez ensuite sur Selio, connecté à votre compte : l'extension s'y relie <span className="font-medium text-text">toute seule</span>, sans jeton à copier.</p>
+        <ExtensionStatus />
         <p className="text-xs">Le navigateur peut signaler les extensions en mode développeur au démarrage : c'est normal tant que Selio n'est pas publiée sur le Chrome Web Store ; gardez-la activée.</p>
       </Step>
 
-      <Step n={3} title="Relier l'extension à votre compte Selio">
-        <p>La page Options de l'extension s'ouvre seule après l'installation (sinon : clic droit sur le logo Selio › « Options »). L'adresse de Selio y est déjà remplie ; vérifiez qu'elle correspond :</p>
-        <span className="flex flex-wrap items-center gap-2">
-          <code className="rounded-md bg-surface-muted px-2.5 py-1.5 font-mono text-xs text-text" data-testid="extension-api-address">{api}</code>
-          <CopyButton value={api} label="Copier l'adresse de Selio" />
-        </span>
-        <p>Créez ensuite un jeton pour ce navigateur, collez-le dans « Jeton d'extension », cliquez <span className="font-medium text-text">« Associer »</span> et acceptez l'autorisation demandée (accès à {host} seulement). La fenêtre de l'extension affiche alors « Associée ».</p>
-        <TokenStep />
-      </Step>
-
-      <Step n={4} title="Ajouter vos comptes Vinted">
+      <Step n={3} title="Ajouter vos comptes Vinted">
         <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /><span>Selio ne vous demande jamais votre mot de passe Vinted. Connectez-vous à Vinted comme d'habitude, dans ce même navigateur : l'extension lit seulement les pages Vinted que vous ouvrez.</span></p>
         <ol className="flex list-decimal flex-col gap-1 pl-5">
-          <li>Ajoutez chaque compte dans Selio : son pseudo Vinted et sa catégorie (vente, achat ou perso).</li>
-          <li>Ouvrez une page de Vinted avec ce compte : il passe à « Connecté » dans Comptes Vinted.</li>
+          <li>Ouvrez vinted.fr (ou .be, .com), connecté au compte à ajouter.</li>
+          <li>Cliquez sur le logo Selio (pièce de puzzle › Selio ; si le navigateur le demande, autorisez l'accès au site).</li>
+          <li>Sur la page, le panneau Selio propose « Connectez votre compte Vinted à Selio » : cliquez <span className="font-medium text-text">« Oui, me connecter »</span>. Le compte arrive dans Selio en catégorie « Vente », modifiable ensuite.</li>
+          <li>Plusieurs comptes Vinted : connectez-vous à chacun tour à tour et recommencez.</li>
         </ol>
-        <div><Link to="/app/accounts?ajouter=1" className={buttonClass({ variant: "secondary" })}><Plus aria-hidden /> Ajouter un compte Vinted</Link></div>
+        <div><Link to="/app/accounts?ajouter=1" className={buttonClass({ variant: "secondary" })}><Plus aria-hidden /> Ajouter un compte à la main</Link></div>
       </Step>
 
       {showSetup ? (
-        <Step n={5} title="Configuration de départ">
+        <Step n={4} title="Configuration de départ">
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li><Link to="/app/automatisation/negociation" className="font-medium text-text underline underline-offset-2">Marges et négociation</Link> : votre marge minimale et la remise maximale acceptée.</li>
             <li><Link to="/app/automatisation" className="font-medium text-text underline underline-offset-2">Automatisations</Link> : choisissez ce que Selio fait seul, compte par compte.</li>

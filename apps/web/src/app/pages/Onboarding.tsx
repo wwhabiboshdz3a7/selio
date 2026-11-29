@@ -11,7 +11,7 @@ const STEPS = [
   { key: "account", title: "Compte et organisation", description: "Nom de l'organisation et de l'utilisateur." },
   { key: "preferences", title: "Préférences", description: "Devise, fuseau horaire, langue." },
   { key: "migration", title: "Vous venez d'un autre outil ?", description: "Reprendre vos réglages (Bleam, Clemz…)." },
-  { key: "extension", title: "Extension et comptes Vinted", description: "Télécharger, installer, relier, ajouter vos comptes." },
+  { key: "extension", title: "Extension et comptes Vinted", description: "Installer l'extension, puis ajouter vos comptes Vinted." },
   { key: "ai", title: "Règles IA et marge", description: "Plancher, marge minimale, validation." },
   { key: "checklist", title: "Checklist d'installation", description: "Vérifier que tout est prêt." },
 ] as const;
@@ -79,7 +79,7 @@ export default function Onboarding() {
           ) : null}
           {step.key === "extension" ? (
             <div className="mt-4 flex flex-col gap-4">
-              <p className="text-sm text-text-muted">L'extension relie Selio à Vinted, dans votre navigateur, sans jamais vous demander votre mot de passe Vinted. Comptez cinq minutes.</p>
+              <p className="text-sm text-text-muted">L'extension relie Selio à Vinted, dans votre navigateur, sans jamais vous demander votre mot de passe Vinted. Elle se relie seule à votre compte Selio : aucun jeton à copier. Comptez cinq minutes.</p>
               <ExtensionInstallGuide />
               <div className="flex flex-wrap gap-2 border-t border-border pt-4"><Button onClick={() => complete.mutate(step.key)} loading={complete.isPending} iconRight={<ChevronRight />}>{completed.has(step.key) ? "Continuer" : "C'est fait, continuer"}</Button></div>
             </div>

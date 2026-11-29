@@ -1,0 +1,186 @@
+import {
+  extensionDressingInput, extensionFavoritesRelanceInput, extensionTransferCloseInput, extensionTransferInput, extensionVintedLinkInput,
+  type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
+} from "@selio/contracts";
+import { repos } from "@selio/db";
+import { can, daysInStock, daysOnline, endToEndMargin, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
+import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
+import { createConnection } from "./connections";
+
+/**
+ * Outils de l'extension 0.3.0 sur les pages Vinted (jeton d'extension) :
+ * - compte Vinted relié en un clic (même règles que « Ajouter un compte Vinted » : quota de l'offre, catégorie
+ *   « Vente » par défaut, modifiable ensuite) ;
+ * - « Relancer » un membre qui a mis un article en favori : le texte du bot « Messages aux favoris » est rendu
+ *   ici, puis l'envoi est mis dans la file de l'automatisation complète (`/api/ext/auto/next` décide du moment :
+ *   heures actives, délai humain, plafonds). Aucun rythme n'est décidé par l'extension ;
+ * - transferts d'article entre deux comptes (aucune photo copiée) ;
+ * - dressing intelligent sur la page Vinted (marge, jours en stock, action conseillée).
+ * Journal du serveur : identifiants et codes seulement.
+ */
+
+function accountView(c: MarketplaceConnection): ExtensionVintedAccount {
+  const cfg = c.config as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return { connectionId: c.id, label: c.label, handle: str(cfg.displayHandle), memberId: str(cfg.vintedMemberId), host: str(cfg.vintedHost), usage: c.usage, status: c.status };
+}
+
+const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/^@+/, "").toLowerCase();
+
+/** Le compte de l'organisation qui correspond au membre lu sur la page : numéro de membre d'abord, sinon pseudo. */
+export function matchVintedAccount(list: readonly MarketplaceConnection[], who: { memberId: string | null; handle: string }): MarketplaceConnection | null {
+  const vinted = list.filter((c) => c.provider === "vinted");
+  if (who.memberId) {
+    const byId = vinted.find((c) => (c.config as Record<string, unknown>).vintedMemberId === who.memberId);
+    if (byId) return byId;
+  }
+  const h = norm(who.handle);
+  return vinted.find((c) => {
+    const cfg = c.config as Record<string, unknown>;
+    // Un compte déjà lié à un autre numéro de membre n'est jamais repris par le seul pseudo.
+    if (who.memberId && typeof cfg.vintedMemberId === "string" && cfg.vintedMemberId !== who.memberId) return false;
+    return norm(typeof cfg.displayHandle === "string" ? cfg.displayHandle : null) === h || norm(c.label) === h;
+  }) ?? null;
+}
+
+export function listVintedAccounts(ctx: OrgContext): Promise<ExtensionVintedAccount[]> {
+  requireAction(ctx, "connections.read");
+  return withOrg(ctx, async (tx) => (await repos.connections.list(tx)).filter((c) => c.provider === "vinted").map(accountView));
+}
+
+/** « Oui, me connecter » sur Vinted : crée le compte (quota de l'offre) ou reprend celui qui existe. */
+export async function linkVintedAccount(ctx: OrgContext, raw: unknown): Promise<ExtensionVintedLinkResult> {
+  requireAction(ctx, "connections.manage");
+  const parsed = extensionVintedLinkInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Compte Vinted illisible sur la page.", 400, parsed.error.flatten());
+  const who = parsed.data;
+  const seen = { extensionLastSeenAt: nowIso(ctx), linkedByExtensionAt: nowIso(ctx) };
+  const existing = await withOrg(ctx, async (tx) => {
+    const found = matchVintedAccount(await repos.connections.list(tx), who);
+    if (!found) return null;
+    const config = { ...found.config, ...seen, displayHandle: (found.config as Record<string, unknown>).displayHandle ?? who.handle, vintedHost: who.host, ...(who.memberId ? { vintedMemberId: who.memberId } : {}) };
+    const relinked = found.status === "disconnected";
+    const c = await repos.connections.update(tx, found.id, { config, status: "connected", lastError: null });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: relinked ? "connection.relinked" : "connection.seen_by_extension", targetType: "marketplace_connection", targetId: c.id, meta: { via: "extension" }, ip: ctx.ip });
+    return { outcome: relinked ? ("relinked" as const) : ("already" as const), account: accountView(c) };
+  });
+  if (existing) return existing;
+  // Même chemin que « Ajouter un compte Vinted » : quota de l'offre, catégorie « Vente » par défaut, audit.
+  const created = await createConnection(ctx, { provider: "vinted", label: who.handle, usage: "sale", config: { displayHandle: who.handle, vintedHost: who.host, ...(who.memberId ? { vintedMemberId: who.memberId } : {}) } });
+  const c = await withOrg(ctx, (tx) => repos.connections.update(tx, created.id, { config: { ...created.config, ...seen }, status: "connected", lastError: null }));
+  return { outcome: "created", account: accountView(c) };
+}
+
+const euros = (c: number) => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+
+/**
+ * « Relancer » un membre qui a mis un article en favori. Le texte vient des réglages du bot (Automatisation ›
+ * Favoris : message, remise, une seule fois par membre), le prix proposé ne descend jamais sous le plancher.
+ * L'envoi n'est possible que dans une conversation Vinted déjà connue de Selio (Vinted n'offre pas d'écrire à un
+ * membre hors conversation depuis Selio) et passe par la file de l'automatisation complète ; sinon le texte est
+ * rendu pour être collé à la main.
+ */
+export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<ExtensionFavoritesRelanceResult> {
+  requireAction(ctx, "messages.send");
+  const parsed = extensionFavoritesRelanceInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Relance invalide", 400, parsed.error.flatten());
+  const r = parsed.data;
+  const now = ctx.services.now();
+  return withOrg(ctx, async (tx) => {
+    const org = await repos.orgs.byId(tx, ctx.orgId);
+    const fav = org.settings.automation.favorites;
+    if (!fav.enabled) throw new AppError("favorites_off", "Le bot « Messages aux favoris » est arrêté : activez-le dans Selio › Automatisation › Favoris.", 409);
+    if ((await repos.automationState.get(tx)).globalPaused) throw new AppError("global_pause", "Toutes les automatisations sont arrêtées (« Tout arrêter ») : rien ne part jusqu'à la reprise.", 409);
+    const connection = await repos.connections.byId(tx, r.connectionId).catch(() => null);
+    if (!connection || connection.provider !== "vinted" || connection.status === "disconnected") throw new AppError("validation", "Compte Vinted inconnu ou déconnecté.", 400);
+    if (!isAutomatable(connection)) throw new AppError("validation", "Compte Perso : Selio n'y envoie jamais de message.", 400);
+
+    const item = r.itemExternalRef ? (await repos.items.all(tx)).find((i) => i.externalRef === r.itemExternalRef) ?? null : null;
+    const listed = item?.listedPriceCents ?? null;
+    const floor = item ? item.floorPriceCents ?? suggestFloorPrice(item, org.settings.margin) : 0;
+    const offer = listed !== null ? Math.max(floor, Math.round((listed * (1 - fav.offerRate)) / 10) * 10) : null;
+    const text = fillTemplate(fav.message, { prenom: r.buyerHandle, article: item?.title ?? r.itemTitle ?? "cet article", prix: offer !== null ? euros(offer) : "un petit prix" }).slice(0, 2000);
+
+    const dedupeKey = `ext.favorites:${connection.id}:${norm(r.buyerHandle)}:${r.itemExternalRef ?? "-"}`;
+    if (fav.onlyOncePerBuyer && (await repos.jobs.byDedupe(tx, dedupeKey))) return { status: "already_sent" as const, message: "Ce membre a déjà été relancé pour cet article (réglage « une seule fois par membre »).", text: null, scheduledFor: null };
+
+    const customer = await repos.customers.byHandle(tx, "vinted", r.buyerHandle);
+    const conv = customer ? await repos.conversations.latestVintedFor(tx, customer.id, connection.id) : null;
+    if (!conv) return { status: "no_conversation" as const, message: "Aucune conversation Vinted connue avec ce membre : Selio ne peut pas lui écrire. Copiez le message et envoyez-le vous-même depuis l'annonce.", text, scheduledFor: null };
+    const auto = await repos.extensionAutos.byConnection(tx, connection.id);
+    if (!auto?.enabled) return { status: "auto_off" as const, message: "L'automatisation complète n'est pas activée pour ce compte (options de l'extension) : copiez le message et envoyez-le vous-même.", text, scheduledFor: null };
+
+    const scheduledFor = new Date(now.getTime() + fav.delayMinutes * 60_000).toISOString();
+    const job = await repos.jobs.create(tx, {
+      kind: "automation.send_message", status: "queued", dedupeKey, ruleId: null, runsIn: "browser", maxAttempts: 1,
+      payload: { extAuto: true, connectionId: connection.id, conversationId: conv.id, customerId: conv.customerId, cloudKind: "reply", body: text, ruleName: "Messages aux favoris", favorites: true, ...(offer !== null ? { offerCents: offer } : {}) },
+      // Jamais exécutée par le worker : seule l'extension la prend (`/api/ext/auto/next`), au moment décidé par le serveur.
+      result: { awaitingBrowser: true, note: "À envoyer par l'automatisation complète de l'extension." },
+      scheduledFor, createdAt: nowIso(ctx),
+    });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "favorites.relance_queued", targetType: "job", targetId: job.id, meta: { connectionId: connection.id }, ip: ctx.ip });
+    return { status: "queued" as const, message: "Relance mise en file : elle partira par l'automatisation complète, au rythme décidé par Selio (heures actives, délai entre deux actions, plafonds).", text, scheduledFor };
+  });
+}
+
+// ---------------------------------------------------------------- transferts entre comptes
+
+export function createTransfer(ctx: OrgContext, raw: unknown): Promise<{ transfer: ExtensionTransfer; existed: boolean }> {
+  requireAction(ctx, "items.write");
+  const parsed = extensionTransferInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Article à transférer invalide", 400, parsed.error.flatten());
+  const t = parsed.data;
+  return withOrg(ctx, async (tx) => {
+    if (t.externalRef) {
+      const open = await repos.extensionTransfers.pendingByRef(tx, t.externalRef);
+      if (open) return { transfer: open, existed: true };
+    }
+    const transfer = await repos.extensionTransfers.create(tx, { createdBy: ctx.userId, sourceConnectionId: t.sourceConnectionId, sourceMemberId: t.sourceMemberId, externalRef: t.externalRef, url: t.url, title: t.title, description: t.description, priceCents: t.priceCents, brand: t.brand, size: t.size, condition: t.condition, photoUrls: t.photoUrls });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "transfer.created", targetType: "extension_transfer", targetId: transfer.id, meta: { photos: t.photoUrls.length }, ip: ctx.ip });
+    return { transfer, existed: false };
+  });
+}
+
+export function pendingTransfers(ctx: OrgContext): Promise<ExtensionTransfer[]> {
+  requireAction(ctx, "items.read");
+  return withOrg(ctx, (tx) => repos.extensionTransfers.pending(tx));
+}
+
+export function closeTransfer(ctx: OrgContext, id: string, raw: unknown): Promise<ExtensionTransfer> {
+  requireAction(ctx, "items.write");
+  const parsed = extensionTransferCloseInput.safeParse(raw ?? {});
+  if (!parsed.success) throw new AppError("validation", "Clôture invalide", 400, parsed.error.flatten());
+  return withOrg(ctx, async (tx) => {
+    const closed = await repos.extensionTransfers.close(tx, id, { status: parsed.data.outcome, targetMemberId: parsed.data.targetMemberId, doneAt: nowIso(ctx) });
+    if (!closed) throw new AppError("not_found", "Transfert introuvable ou déjà clôturé.", 404);
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: `transfer.${parsed.data.outcome}`, targetType: "extension_transfer", targetId: id, ip: ctx.ip });
+    return closed;
+  });
+}
+
+// ---------------------------------------------------------------- dressing intelligent sur la page Vinted
+
+/** Annonces affichées sur la page de dressing Vinted, vues par Selio (seulement celles qu'il connaît). */
+export function dressingInfo(ctx: OrgContext, raw: unknown): Promise<ExtensionDressingEntry[]> {
+  requireAction(ctx, "items.read");
+  const parsed = extensionDressingInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Liste d'annonces invalide", 400, parsed.error.flatten());
+  const refs = new Set(parsed.data.externalRefs);
+  const now = ctx.services.now();
+  const finances = can(ctx.role, "finances.read");
+  return withOrg(ctx, async (tx) => {
+    const org = await repos.orgs.byId(tx, ctx.orgId);
+    const out: ExtensionDressingEntry[] = [];
+    for (const item of await repos.items.all(tx)) {
+      if (!item.externalRef || !refs.has(item.externalRef) || item.status === "sold" || item.status === "archived") continue;
+      const online = item.status === "listed" || item.status === "reserved";
+      const perf = online ? scoreListing(item, { now, rules: org.settings.margin, republishAfterDays: org.settings.dressing.republishAfterDays }) : null;
+      const margin = finances && item.listedPriceCents !== null ? endToEndMargin(marginInputFromItem(item, null, null, org.settings.margin)).marginCents : null;
+      out.push({
+        externalRef: item.externalRef, itemId: item.id, title: item.title, marginCents: margin, daysInStock: daysInStock(item, now), daysOnline: online ? daysOnline(item, now) ?? null : null,
+        score: perf?.score ?? null, suggestedAction: perf?.tips[0]?.label ?? (online ? null : "Pas encore en ligne dans Selio"),
+      });
+    }
+    return out;
+  });
+}

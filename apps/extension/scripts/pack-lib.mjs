@@ -24,29 +24,121 @@ export function isPackable(relPath) {
   return true;
 }
 
+/** Script de l'association automatique : seulement sur le site Selio (origine fixée au build). */
+export const SELIO_SITE_SCRIPT = "selio-site.js";
+/** Motif d'une seule origine HTTPS, sans joker d'hôte ni chemin. */
+const HTTPS_ORIGIN_PATTERN = /^https:\/\/[a-z0-9.-]+\/\*$/;
+
+/** Origine HTTPS (sans chemin) d'une adresse, ou une erreur claire. */
+export function httpsOrigin(raw, name) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${name} invalide : ${raw}`);
+  }
+  if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password) throw new Error(`${name} doit être une origine HTTPS sans chemin (ex. https://api.exemple.fr), reçu : ${raw}`);
+  return url.origin;
+}
+
+const uniq = (list) => [...new Set(list)];
+
+/**
+ * Manifeste construit (dist/), à partir du manifeste de base (développement : localhost) et de la configuration
+ * du build, connue d'avance :
+ * - `apiBaseUrl` (VITE_DEFAULT_API_BASE_URL) en HTTPS → son origine dans `host_permissions` : l'extension joint
+ *   l'API de Selio sans demander d'autorisation au moment de l'association automatique (aucun clic de plus) ;
+ * - `siteUrl` (VITE_SELIO_SITE_URL) en HTTPS → son origine ajoutée aux pages du script `selio-site.js`.
+ * Une adresse http:// ou vide ne change rien (le manifeste de base garde localhost pour le développement).
+ */
+export function buildManifest(base, { apiBaseUrl = "", siteUrl = "" } = {}) {
+  const out = structuredClone(base);
+  if (/^https:\/\//.test(apiBaseUrl)) out.host_permissions = uniq([...(out.host_permissions ?? []), `${new URL(apiBaseUrl).origin}/*`]);
+  if (/^https:\/\//.test(siteUrl)) {
+    const origin = `${new URL(siteUrl).origin}/*`;
+    out.content_scripts = (out.content_scripts ?? []).map((cs) => ((cs.js ?? []).includes(SELIO_SITE_SCRIPT) ? { ...cs, matches: uniq([...(cs.matches ?? []), origin]) } : cs));
+  }
+  return out;
+}
+
 /**
  * Manifeste de publication, dérivé de celui de dist/ :
- * - les origines http:// de développement (127.0.0.1, localhost) sont retirées : la
- *   version publiée ne parle qu'à une API en HTTPS ;
- * - avec `apiOrigin` (https://api.exemple.fr), l'autorisation facultative est
- *   restreinte à cette seule origine au lieu de « https://* ».
+ * - les origines http:// de développement (127.0.0.1, localhost) sont retirées partout (accès, script du site) :
+ *   la version publiée ne parle qu'en HTTPS ;
+ * - avec `apiOrigin` (https://api.exemple.fr) : accès déclaré à cette seule origine (`host_permissions`) et
+ *   autorisation facultative restreinte à elle au lieu de « https://* » ;
+ * - avec `siteOrigin` : script d'association automatique sur cette seule origine (en plus de celle du build) ;
+ * - un script sans aucune page (pas d'origine du site connue) est retiré.
  */
-export function storeManifest(manifest, { apiOrigin = "", allowLocalApi = false } = {}) {
+export function storeManifest(manifest, { apiOrigin = "", siteOrigin = "", allowLocalApi = false } = {}) {
   const out = structuredClone(manifest);
-  let optional = Array.isArray(out.optional_host_permissions) ? [...out.optional_host_permissions] : [];
-  if (!allowLocalApi) optional = optional.filter((o) => !o.startsWith("http://"));
+  const keep = (o) => allowLocalApi || !o.startsWith("http://");
+  let optional = (Array.isArray(out.optional_host_permissions) ? out.optional_host_permissions : []).filter(keep);
+  let hosts = (Array.isArray(out.host_permissions) ? out.host_permissions : []).filter(keep);
   if (apiOrigin) {
-    let url;
-    try {
-      url = new URL(apiOrigin);
-    } catch {
-      throw new Error(`EXTENSION_API_ORIGIN invalide : ${apiOrigin}`);
-    }
-    if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash) throw new Error(`EXTENSION_API_ORIGIN doit être une origine HTTPS sans chemin (ex. https://api.exemple.fr), reçu : ${apiOrigin}`);
-    optional = [`${url.origin}/*`];
+    const origin = httpsOrigin(apiOrigin, "EXTENSION_API_ORIGIN");
+    optional = [`${origin}/*`];
+    hosts = uniq([...hosts, `${origin}/*`]);
   }
+  const site = siteOrigin ? `${httpsOrigin(siteOrigin, "EXTENSION_SITE_ORIGIN")}/*` : "";
+  out.content_scripts = (out.content_scripts ?? [])
+    .map((cs) => ((cs.js ?? []).includes(SELIO_SITE_SCRIPT) ? { ...cs, matches: uniq([...(cs.matches ?? []).filter(keep), ...(site ? [site] : [])]) } : cs))
+    .filter((cs) => (cs.matches ?? []).length > 0);
   out.optional_host_permissions = optional;
+  out.host_permissions = hosts;
   return out;
+}
+
+/**
+ * Chrome refuse de charger un script de contenu qui contient un « non-caractère » Unicode (U+FFFE, U+FFFF,
+ * U+FDD0–U+FDEF…) : « Could not load file 'content.js' for content script. It isn't UTF-8 encoded. », et
+ * l'extension entière ne se charge pas. Le minificateur écrit tel quel le `￿` d'une expression régulière
+ * (lecteur HTML des adaptateurs) : on le réécrit en séquence d'échappement, ce qui ne change pas le code.
+ */
+const NONCHARACTER = /[﷐-﷯￾￿]|[\uD83F\uD87F\uD8BF\uD8FF\uD93F\uD97F\uD9BF\uD9FF\uDA3F\uDA7F\uDABF\uDAFF\uDB3F\uDB7F\uDBBF\uDBFF][\uDFFE\uDFFF]/g;
+export function escapeNoncharacters(code) {
+  return code.replace(NONCHARACTER, (ch) => [...ch].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
+}
+export function hasNoncharacters(code) {
+  NONCHARACTER.lastIndex = 0;
+  const found = NONCHARACTER.test(code);
+  NONCHARACTER.lastIndex = 0;
+  return found;
+}
+
+/**
+ * Fichier LISEZ-MOI.txt à la racine du zip servi par le site : après « Extraire tout » (Windows) ou le
+ * double-clic (Mac), il dit quel dossier choisir dans « Charger l'extension non empaquetée ».
+ */
+export function installReadme(version) {
+  return [
+    `Selio — extension pour Chrome, Edge et Brave (version ${version})`,
+    "",
+    "Choisissez le dossier qui contient manifest.json.",
+    "",
+    "1. Décompressez selio-extension.zip :",
+    "   - Windows : clic droit sur le fichier > « Extraire tout... » > « Extraire ». Windows propose un dossier",
+    "     « selio-extension » ; ouvrez-le : manifest.json doit être visible directement dedans. S'il ne contient",
+    "     qu'un seul dossier « selio-extension », c'est CE dossier intérieur qu'il faut choisir.",
+    "   - Mac : double-cliquez sur le fichier ; le dossier « selio-extension » apparaît à côté (Téléchargements).",
+    "     Safari peut l'avoir déjà décompressé : utilisez alors directement ce dossier.",
+    "2. Rangez ce dossier à un endroit stable (par exemple Documents) : le navigateur le relit à chaque démarrage.",
+    "3. Ouvrez chrome://extensions (ou edge://extensions, brave://extensions) dans la barre d'adresse.",
+    "4. Activez le « Mode développeur », puis cliquez « Charger l'extension non empaquetée ».",
+    "5. Sélectionnez le dossier qui contient manifest.json (pas le fichier .zip, pas un fichier) :",
+    "",
+    "   selio-extension/          <- choisissez ce dossier",
+    "     manifest.json",
+    "     LISEZ-MOI.txt",
+    "     background.js",
+    "     content.js",
+    "     icons/",
+    "",
+    "6. Ouvrez Selio dans ce navigateur, connecté à votre compte : l'extension se relie toute seule, sans jeton.",
+    "",
+    "Selio ne demande jamais votre mot de passe Vinted. Selio est indépendant de Vinted.",
+    "",
+  ].join("\r\n");
 }
 
 /** Contrôles avant publication : erreurs bloquantes et avertissements. */
@@ -64,11 +156,27 @@ export function validateManifest(m) {
   for (const p of m.permissions ?? []) {
     if (!ALLOWED_PERMISSIONS.includes(p)) errors.push(`Permission non justifiée : ${p} (ajoutez-la à store/justifications.md et à ALLOWED_PERMISSIONS, ou retirez-la).`);
   }
-  if ((m.host_permissions ?? []).length > 0) errors.push(`host_permissions doit rester vide (accès demandé à la demande) : ${m.host_permissions.join(", ")}.`);
+  // Accès permanent : seulement l'origine de l'API Selio fixée au build (une ou deux origines HTTPS précises).
+  const hosts = m.host_permissions ?? [];
+  for (const h of hosts) {
+    if (h.startsWith("http://")) errors.push(`Origine non chiffrée dans la version publiée : ${h}.`);
+    else if (!HTTPS_ORIGIN_PATTERN.test(h)) errors.push(`host_permissions limité à l'origine de l'API Selio (une origine HTTPS précise) : ${h}.`);
+  }
+  if (hosts.length > 2) errors.push(`host_permissions : trop d'origines (${hosts.length}), seule l'API Selio est attendue.`);
   for (const cs of m.content_scripts ?? []) {
-    for (const match of cs.matches ?? []) if (!ALLOWED_CONTENT_HOSTS.includes(match)) errors.push(`Script de contenu hors des pages Vinted prises en charge : ${match}.`);
+    const js = cs.js ?? [];
+    if (js.includes(SELIO_SITE_SCRIPT)) {
+      if (js.length !== 1) errors.push(`Le script du site Selio doit être seul dans son entrée : ${js.join(", ")}.`);
+      for (const match of cs.matches ?? []) {
+        if (match.startsWith("http://")) errors.push(`Origine non chiffrée dans la version publiée : ${match}.`);
+        else if (!HTTPS_ORIGIN_PATTERN.test(match)) errors.push(`Script du site Selio hors d'une origine HTTPS précise : ${match}.`);
+      }
+    } else {
+      for (const match of cs.matches ?? []) if (!ALLOWED_CONTENT_HOSTS.includes(match)) errors.push(`Script de contenu hors des pages Vinted prises en charge : ${match}.`);
+    }
     if (cs.all_frames) errors.push("Le script de contenu ne doit pas s'exécuter dans tous les cadres (all_frames).");
   }
+  if (!(m.content_scripts ?? []).some((cs) => (cs.js ?? []).includes(SELIO_SITE_SCRIPT))) warnings.push("Aucune origine du site Selio (EXTENSION_SITE_ORIGIN) : l'association automatique est absente, seule l'association par jeton reste possible.");
   const optional = m.optional_host_permissions ?? [];
   for (const o of optional) {
     if (o.startsWith("http://")) errors.push(`Origine non chiffrée dans la version publiée : ${o}.`);
@@ -90,6 +198,7 @@ export function inspectBundle(files) {
   for (const [name, text] of files) {
     if (/\.html$/.test(name) && /<script[^>]+src=["']https?:/i.test(text)) errors.push(`${name} charge un script distant.`);
     if (/\.js$/.test(name) && /importScripts\(\s*["']https?:/.test(text)) errors.push(`${name} importe un script distant.`);
+    if (/\.js$/.test(name) && hasNoncharacters(text)) errors.push(`${name} contient un non-caractère Unicode : Chrome refuserait de charger l'extension (« It isn't UTF-8 encoded »).`);
     if (/\.js$/.test(name) && /http:\/\/127\.0\.0\.1:8787/.test(text)) warnings.push(`${name} propose http://127.0.0.1:8787 comme adresse d'API par défaut : construisez avec VITE_DEFAULT_API_BASE_URL=https://api.<domaine> pour la version publiée.`);
   }
   return { errors, warnings };

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Selio — assistant revendeur",
   "description": "Capture d'articles et aide à la rédaction sur vos pages Vinted, avec confirmation avant chaque action. Indépendant de Vinted.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "default_locale": "fr",
   "minimum_chrome_version": "116",
   "icons": {
@@ -26,11 +26,12 @@
     "alarms"
   ],
   "optional_host_permissions": [
-    "https://*/*",
+    "https://*/*"
+  ],
+  "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
-  "host_permissions": [],
   "content_scripts": [
     {
       "matches": [
@@ -40,6 +41,17 @@
       ],
       "js": [
         "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "selio-site.js"
       ],
       "run_at": "document_idle",
       "all_frames": false

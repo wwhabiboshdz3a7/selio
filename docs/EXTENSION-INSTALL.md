@@ -1,40 +1,39 @@
 # Extension navigateur — installation non empaquetée
 
-_Mis à jour le 27 novembre 2026 : version 0.2.0, automatisation complète dans le navigateur (désactivée par défaut, D64)._
+_Mis à jour le 29 novembre 2026 : version 0.3.0 — association automatique (plus de jeton à copier), compte Vinted relié en un clic, outils Selio sur les pages Vinted (expérimentaux), LISEZ-MOI.txt dans le zip._
 
-État : **construite et testée sur fixtures, expérimentale**. Les adaptateurs de page doivent être validés sur le site réel avant toute annonce de compatibilité.
+État : **construite et testée sur fixtures, expérimentale**. Les adaptateurs de page doivent être validés sur le site réel avant toute annonce de compatibilité. Tout ce qui lit une page de Vinted (membre connecté, notifications, commandes, formulaire « Vendre », dressing) n'a été vérifié que sur des pages **synthétiques**.
+
+> **Correctif important (0.3.0)** : jusqu'à la 0.2.0, `content.js` contenait un non-caractère Unicode (U+FFFF, écrit tel quel par le minificateur à partir du lecteur HTML des adaptateurs). Chrome refuse alors de charger toute l'extension (« Could not load file 'content.js' for content script. It isn't UTF-8 encoded. »). Le code source est corrigé et le build réécrit désormais tout non-caractère (`scripts/finalize.mjs`, contrôlé par `inspectBundle`). C'est très probablement l'échec rencontré au chargement du dossier décompressé.
 
 ## Installer depuis le site (parcours guidé, recommandé)
-Le site public sert lui-même l'extension : **`/extension/selio-extension.zip`** (avec sa fiche `/extension/selio-extension.json` : version, taille, empreinte). Le zip est **reconstruit à chaque build Netlify** de la cible « public » (`pnpm build:site` → `apps/web/scripts/extension-zip.mjs`) ; il n'est jamais committé. L'adresse de l'API (`VITE_API_BASE_URL` du projet Netlify, sinon l'adresse du site) est **pré-remplie** dans les options de l'extension, et l'autorisation demandée est limitée à cette seule origine (`optional_host_permissions`).
+Le site public sert lui-même l'extension : **`/extension/selio-extension.zip`** (avec sa fiche `/extension/selio-extension.json` : version, taille, empreinte, adresses de l'API et du site). Le zip est **reconstruit à chaque build Netlify** de la cible « public » (`pnpm build:site` → `apps/web/scripts/extension-zip.mjs`) ; il n'est jamais committé. Il contient à sa racine `manifest.json` **et `LISEZ-MOI.txt`** (« Choisissez le dossier qui contient manifest.json », avec le schéma du dossier).
 
-Dans l'application, après l'inscription : **Démarrage** (`/app/onboarding`, étape « Extension et comptes Vinted ») ou **Comptes Vinted** (`/app/accounts`, section « Installer l'extension Selio, pas à pas », ouverte tant qu'aucun compte Vinted n'est connecté). Le parcours, avec des schémas :
+Dans l'application : **Démarrage** (`/app/onboarding`, étape « Extension et comptes Vinted ») ou **Comptes Vinted** (`/app/accounts`). Trois étapes :
 
-1. **Télécharger** : bouton « Télécharger l'extension » (fichier `selio-extension.zip`). Sur un ordinateur, avec Chrome, Edge ou Brave.
+1. **Télécharger** : « Télécharger l'extension » (`selio-extension.zip`). Sur un ordinateur, avec Chrome, Edge ou Brave.
 2. **Installer** :
-   - décompresser le zip (clic droit › « Extraire tout… » sous Windows, double-clic sur Mac) et ranger le dossier `selio-extension` à un endroit stable (Documents) : le navigateur le relit à chaque démarrage ;
-   - ouvrir `chrome://extensions` (ou `edge://extensions`, `brave://extensions`), à coller dans la barre d'adresse (un site ne peut pas ouvrir ces pages) ;
-   - activer le **Mode développeur** (en haut à droite ; dans Edge, colonne de gauche) ;
-   - **Charger l'extension non empaquetée** → choisir le dossier décompressé (celui qui contient `manifest.json`) ;
-   - **épingler** : pièce de puzzle à droite de la barre d'adresse, puis l'épingle à côté de « Selio — assistant revendeur ».
-3. **Relier** : la page Options s'ouvre seule à l'installation (sinon clic droit sur le logo › Options). L'adresse de Selio y est déjà remplie (`https://seliovprod.netlify.app` en production) ; créer un jeton dans le parcours (« Créer un jeton », affiché une seule fois, bouton « Copier »), le coller dans « Jeton d'extension », **Associer**, accepter l'autorisation du navigateur. La fenêtre de l'extension affiche « Associée ».
-4. **Ajouter les comptes Vinted** : se connecter à Vinted comme d'habitude dans ce même navigateur, puis « Ajouter un compte Vinted » (pseudo et catégorie : vente, achat ou perso). **Aucun mot de passe Vinted n'est jamais demandé** : l'extension lit seulement les pages Vinted ouvertes. En ouvrant une page Vinted, le compte passe à « Connecté ».
-5. **Configuration de départ** (Comptes Vinted ; dans Démarrage, c'est l'étape suivante) : marges et négociation, automatisations, première annonce avec Selio Studio.
+   - décompresser : **Windows** : clic droit › « Extraire tout… » › « Extraire » ; Windows crée un dossier `selio-extension` dans lequel `manifest.json` est directement visible (le zip n'a pas de dossier intérieur). **Mac** : double-clic (Safari l'a parfois déjà décompressé) ; le dossier `selio-extension` apparaît dans Téléchargements. Ranger ce dossier à un endroit stable (Documents) ;
+   - ouvrir `chrome://extensions` (ou `edge://extensions`, `brave://extensions`), activer le **Mode développeur**, **Charger l'extension non empaquetée** → **choisir le dossier qui contient `manifest.json`** (pas le .zip) ; schéma du dossier dans le guide ;
+   - épingler l'extension ;
+   - revenir sur Selio, **connecté** : l'extension s'y relie **toute seule** (« Extension reliée »). À l'installation, l'extension ouvre elle-même Selio (`/app/onboarding`).
+3. **Ajouter les comptes Vinted** : ouvrir vinted.fr (.be, .com) connecté au compte, cliquer le logo Selio (pièce de puzzle › Selio ; autoriser l'accès au site si Chrome le demande) : le panneau Selio s'ouvre sur la page, « Connectez votre compte Vinted à Selio » › **« Oui, me connecter »** › « Compte connecté ». Déjà relié : rien n'est demandé. Pas connecté à Vinted : « Connectez-vous d'abord à Vinted ». Plusieurs comptes : se connecter à chacun tour à tour. **Aucun mot de passe Vinted n'est jamais demandé.**
+4. (Comptes Vinted) **Configuration de départ** : marges et négociation, automatisations, Studio.
 
-Sur une installation sans archive (développement, build sans extension), le bouton est grisé et un message le dit.
+## Association automatique : fonctionnement et sécurité
+- **Script du site** (`selio-site.js`) déclaré dans le manifeste **seulement** pour l'origine HTTPS du site Selio (`VITE_SELIO_SITE_URL`, sinon `URL` de Netlify, au build du zip) et, en développement seulement, `localhost` / `127.0.0.1` (retirés du zip d'un site HTTPS et du paquet du Chrome Web Store). Cadre principal seulement. Il marque la page (`data-selio-extension`) et répond au `ping` de l'application par un `hello` (version, reliée ou non, organisation, jeton refusé) — **jamais de jeton**.
+- **Application** (`apps/web/src/lib/extension-bridge.ts`, monté dans la mise en page) : personne connectée, rôle autorisé (`tokens.manage`), extension non reliée à **cette** organisation ou jeton refusé → `POST /api/extension-tokens/auto` (session par cookie, `SameSite=Lax`, refus de `Sec-Fetch-Site: cross-site`, corps JSON obligatoire, 20 par heure, réponse `no-store`) → jeton remis par `window.postMessage(…, location.origin)`. Jamais affiché, jamais dans `localStorage`/`sessionStorage` ; une tentative par organisation et par page. En démonstration : jamais.
+- **Service worker** : n'accepte `sitePair` que d'un script de l'extension sur une origine du site déclarée (`senderKind` = « selio » : identifiant de l'extension, cadre principal, adresse ET onglet sur l'origine déclarée, origine du cadre cohérente). L'adresse de l'API doit être celle du site ou une origine de `host_permissions` (jamais une adresse libre). Ping de l'API, enregistrement (jeton, organisation, site), puis **auto-révocation de l'ancien jeton** (`POST /api/ext/token/revoke`). Un script de page Vinted ne peut jamais envoyer `sitePair` ; aucune page web ne parle directement à l'extension (pas d'`externally_connectable`).
+- **Autorisation du navigateur** : l'origine HTTPS de l'API étant connue au build, elle est **déclarée dans `host_permissions`** du zip (aucun clic de plus). Sinon (adresse non déclarée) : l'association attend 10 min dans `chrome.storage.session` (mémoire seulement), le guide affiche **« Activer l'extension »**, qui ouvre la page de l'extension où « Activer l'extension » demande l'autorisation (un geste de l'utilisateur est exigé par Chrome).
+- **Réassociation** : jeton révoqué (401 → « jeton refusé ») ou autre organisation → nouvelle association automatique à la prochaine page de Selio. Les jetons d'association jamais utilisés depuis plus de 2 minutes sont révoqués au jeton suivant.
+- **Secours** : options de l'extension › « Avancé — relier avec un jeton » ; Comptes Vinted › « Avancé — jetons de l'extension Selio » (liste, révocation, jeton manuel).
 
 ## Construire à la main (développement)
 ```bash
-pnpm build:extension      # → apps/extension/dist (adresse par défaut : VITE_DEFAULT_API_BASE_URL, sinon http://127.0.0.1:8787)
-VITE_API_BASE_URL=https://seliovprod.netlify.app pnpm build:site   # site public + apps/web/dist/extension/selio-extension.zip
+pnpm build:extension      # → apps/extension/dist (API par défaut : VITE_DEFAULT_API_BASE_URL, sinon http://127.0.0.1:8787 ; script du site sur localhost)
+VITE_API_BASE_URL=https://seliovprod.netlify.app pnpm build:site   # site public + apps/web/dist/extension/selio-extension.zip (SELIO_SITE_URL facultatif, sinon URL)
 ```
-Contrôle facultatif dans Chromium (service worker, popup, options) : `cd apps/extension && node scripts/check-extension.mjs`. Pour une installation manuelle, « Charger l'extension non empaquetée » → `apps/extension/dist`.
-
-## Associer à un compte Selio (détail)
-1. Le jeton se crée dans le parcours guidé, ou dans Comptes Vinted › « Avancé — relier l'extension Selio » › **Créer un jeton** (nommer l'appareil). Le secret s'affiche une seule fois. Cette section « Avancé » liste aussi les jetons et permet de les révoquer.
-2. Dans les Options de l'extension : l'URL de l'API est pré-remplie (zip du site) ; coller le jeton, puis **Associer**. Chrome demande l'autorisation d'accès à l'origine de l'API (nécessaire, limitée à cette origine).
-3. Le popup indique « Associé » et le nom de l'organisation. Les connexions Vinted de l'organisation passent en « Connecté » tant que l'extension donne signe de vie.
-
-L'extension exige un serveur Selio (mode connecté) : elle appelle `/api/ext/*` à l'adresse du site, relayée par Netlify vers l'API.
+Contrôles dans Chromium : `cd apps/extension && node scripts/check-extension.mjs` (service worker, popup, options) et **`node scripts/check-pairing.mjs`** (fausse page Selio locale : association automatique sans jeton tapé ; origine non déclarée : extension absente). Chromium de Playwright requis (`PLAYWRIGHT_CHROMIUM_PATH` si besoin).
 
 ## Utiliser
 - Page **article** sur vinted.fr : bouton « Selio · article » → aperçu des champs lus, prix d'achat facultatif, **Capturer vers le stock** (statut « en stock », à compléter dans l'application).
@@ -62,15 +61,31 @@ Décision d'Ibrahim du 27 novembre 2026 ([DECISIONS.md](DECISIONS.md) D64) : le 
 
 **Limites** : comme pour le Cloud, les pages de la messagerie n'ont pas été observées en réel (adaptateur sur données synthétiques). L'extension ne lit que le HTML (pas de JSON de Vinted) ; ouvrir une conversation peut la marquer comme lue. Navigateur fermé ou en veille : rien ne se passe (Selio Cloud prend le relais s'il est actif).
 
+
+## Outils Selio sur Vinted (0.3.0, EXPÉRIMENTAL)
+Aucune page réelle de Vinted n'a été observée : tout repose sur l'adaptateur `vinted-tools-v1` (`packages/connectors/src/vinted/adapters/v1-tools.ts`), construit sur des fixtures synthétiques. Structure non reconnue : message clair et **diagnostic de structure seulement** (compteurs, préfixes de `data-testid`), jamais de texte de la page. Aucune requête vers Vinted, aucun cookie, **aucun clic sur un bouton de Vinted**.
+
+- **Compte relié en un clic** : membre connecté lu dans le JSON déjà chargé par la page (`__NEXT_DATA__`, clé du compte connecté) ou dans le menu du compte de l'en-tête (jamais le lien du vendeur d'une annonce). `POST /api/ext/vinted-accounts/link` : compte repris (numéro de membre, sinon pseudo) ou créé par le même chemin que « Ajouter un compte Vinted » (quota de l'offre, catégorie « Vente », modifiable ensuite).
+- **Messages aux favoris** : notifications « mis en favori » affichées sur la page ; « Relancer » → `POST /api/ext/favorites/relance`. Le serveur rend le texte du bot (Automatisation › Favoris : message, remise jamais sous le plancher, une fois par membre) et **met l'envoi dans la file de l'automatisation complète** (`/api/ext/auto/next` décide du moment : heures actives, délai humain, plafonds). Limite honnête : il faut une conversation Vinted déjà connue de Selio avec ce membre et l'automatisation complète activée ; sinon le texte s'affiche avec « Copier le message » (envoi à la main). Une conversation dont le dernier message est déjà le vôtre est écartée par le serveur (`already_answered`).
+- **Générer les bordereaux** : liens de bordereaux présents sur la page des commandes (https, domaines Vinted seulement) ; « Ouvrir le bordereau suivant (n/N) » ouvre **un onglet par clic** ; l'impression reste à faire (Ctrl + P).
+- **Transférer vers un autre compte** : sur sa propre annonce, « Transposer » enregistre titre, description, prix, marque, taille, état et adresses des photos (`POST /api/ext/transfers`, table `extension_transfers`, migration 0028). Connecté à l'autre compte, la page « Vendre » (`/items/new`) affiche « Article à transférer : … » › « Pré-remplir le formulaire » (titre, description, prix ; la personne complète marque, taille, état et **publie elle-même**) › « Marquer comme transféré ». **Les photos ne sont pas copiées** : le navigateur interdit de remplir un champ de fichier depuis un script ; elles sont proposées en liens à enregistrer puis ajouter.
+- **Dressing intelligent** : sur son propre dressing (`/member/<son numéro>`), « Afficher Selio sous mes annonces » → sous chaque carte (hôte isolé, shadow DOM fermé) : marge projetée (rôle avec finances), jours en stock, note, action conseillée (`POST /api/ext/dressing`), et les icônes **Republier, Hausse de prix, Baisse de prix, Enregistrer les modifications de l'annonce, Transposer vers un autre compte, Planifier**. Chaque action demande une confirmation. Republier / hausse / baisse / planifier → `POST /api/ext/listing-actions` : tâche enregistrée dans Selio (`runs_in = 'browser'`, jamais exécutée par le worker) ; **action lourde** : tant que le serveur n'autorise pas les actions lourdes (`CLOUD_HEAVY_ACTIONS`), elle reste **« en attente d'activation »** et rien n'est fait sur Vinted. Aucun exécuteur d'action lourde n'existe encore dans l'extension. « Enregistrer les modifications » (sur la page de l'annonce) → `POST /api/ext/listing-sync` : titre, description, prix, marque, taille, état mis à jour dans le stock Selio (créé si absent). Ces icônes ne mènent pas aux réglages de la « Gestion de stock intelligente ».
+- **Barre d'outils de l'annonce** : capture vers le stock, comparables (existants), et les mêmes actions sur sa propre annonce.
+
 ## Permissions et sécurité
-- `storage`, `activeTab`, `alarms` (réveils de l'automatisation complète, seulement si elle est activée), content script limité à `vinted.fr/.be/.com`, origine API autorisée explicitement (`optional_host_permissions`). Pas de `tabs`, `cookies`, `webRequest`.
+- `storage`, `activeTab`, `alarms` (automatisation complète, seulement si elle est activée) ; script de page sur `vinted.fr/.be/.com` ; script d'association sur l'origine du site Selio seulement ; accès déclaré (`host_permissions`) à l'origine HTTPS de l'API Selio seulement ; autorisation facultative pour le secours manuel. Pas de `tabs`, `cookies`, `webRequest`, `externally_connectable`.
 - Aucun mot de passe, cookie ou session Vinted n'est lu ni stocké ; aucun CAPTCHA n'est contourné. Sans l'automatisation complète, aucun clic n'est effectué à votre place ; avec elle (activée par vous), seuls les envois décidés par le serveur Selio sont faits, dans l'onglet ouvert par l'extension.
-- Le jeton reste dans le stockage de l'extension (service worker) ; révocable depuis Selio ; expiration 90 jours.
-- Comparables : le content script n'envoie au service worker que les six champs de l'article (schéma strict, toute autre donnée est refusée) ; le service worker, seul détenteur du jeton, les revalide avant d'appeler `POST /api/ext/comparables` (côté API, livré en parallèle : portée `capture:items`, 30 appels par minute et par membre ; voir BUILD_STATUS.md) et revalide la réponse ; le panneau l'affiche en texte seulement. Le panneau suit la charte (rôles de `tokens.css`, clair et sombre selon le système).
+- Le jeton reste dans le stockage de l'extension (service worker) ; il ne transite que de l'API à l'application Selio, puis de la page du site au script de l'extension (même origine) ; révocable depuis Selio ; expiration 90 jours ; auto-révoqué à la dissociation et à chaque nouvelle association.
+- Comparables : le content script n'envoie au service worker que les six champs de l'article (schéma strict) ; le service worker les revalide avant `POST /api/ext/comparables` et revalide la réponse ; texte seulement dans le panneau, qui suit la charte (rôles de `tokens.css`).
 
 ## Révoquer / dissocier
-- Depuis Selio : Comptes Vinted › « Avancé » › Jetons › **Révoquer** (effet immédiat : le popup affiche « Jeton refusé »).
-- Depuis l'extension : Options › **Dissocier** (efface le stockage local).
+- Depuis Selio : Comptes Vinted › « Avancé — jetons de l'extension Selio » › **Révoquer** (le popup affiche « Jeton refusé » ; la prochaine page de Selio relie à nouveau l'extension si vous êtes connecté).
+- Depuis l'extension : Options › **Dissocier** (révoque le jeton et efface le stockage local).
+
+## À faire côté production (PC / site)
+- Variables du build Netlify « public » : `VITE_API_BASE_URL` (API, HTTPS) ; `SELIO_SITE_URL` facultatif (sinon `URL` de Netlify). Reconstruire le site (`pnpm build:site`) pour servir le zip 0.3.0.
+- API : appliquer la migration **0028** (`pnpm db:migrate`) et redéployer l'API (nouvelles routes `/api/extension-tokens/auto` et `/api/ext/*`).
+- Chez chaque utilisateur : supprimer l'ancienne extension, décompresser le nouveau zip, « Charger l'extension non empaquetée » sur le dossier qui contient `manifest.json`, puis ouvrir Selio connecté.
 
 ## Mettre à jour un adaptateur
 Lancer le diagnostic sur la page concernée, relever les champs manquants, créer `packages/connectors/src/vinted/adapters/v2.ts` avec une fixture, puis reconstruire l'extension.

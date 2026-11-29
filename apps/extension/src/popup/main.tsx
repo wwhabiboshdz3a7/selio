@@ -22,7 +22,11 @@ function Popup() {
         setAuto({ enabled: Boolean(on), pausedLabel: on?.pausedLabel ?? null, lastOutcome: d.local.lastOutcome, lastTickAt: d.local.lastTickAt });
       });
     });
-    void activeTab().then(setTab);
+    // Clic sur l'icône Selio sur une page Vinted : le panneau s'ouvre sur la page (compte à relier, outils).
+    void activeTab().then((t) => {
+      setTab(t);
+      if (t?.id && isSupportedUrl(t.url)) void sendToContent(t.id, { type: "openPanel" });
+    });
   }, []);
   const supported = isSupportedUrl(tab?.url);
   const runDiag = async () => {
@@ -46,6 +50,7 @@ function Popup() {
         {status?.orgName ? <p className="mt-1 font-medium">{status.orgName}</p> : null}
         {status?.lastPingAt ? <p className="text-xs text-text-muted">Dernier contact {formatRelative(status.lastPingAt)}</p> : null}
         {status?.lastError ? <p className="mt-1 text-xs text-danger">{status.lastError}</p> : null}
+        {status && !status.paired ? <p className="mt-1 text-xs text-text-muted">Ouvrez Selio dans ce navigateur, connecté à votre compte : l'extension se relie toute seule.</p> : null}
         {auto ? (
           <div className="mt-2 flex items-center justify-between gap-2" data-testid="auto-status">
             <span className="text-text-muted">Automatisation complète</span>
@@ -75,7 +80,7 @@ function Popup() {
         ) : null}
       </div>
       <p className="text-[11px] text-text-muted">{auto?.enabled ? "Automatisation complète active : réponses et négociation partent automatiquement depuis ce navigateur, au rythme décidé par Selio." : "Aucune action n'est déclenchée sans votre confirmation."} L'extension ne stocke ni mot de passe ni cookie Vinted. Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
-      {status?.apiBaseUrl ? <a className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text" href={status.apiBaseUrl.replace(/\/api.*$/, "")} target="_blank" rel="noreferrer"><ExternalLink className="size-3" /> Ouvrir Selio</a> : null}
+      {status?.siteUrl ?? status?.apiBaseUrl ? <a className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text" href={(status.siteUrl ?? status.apiBaseUrl ?? "").replace(/\/api.*$/, "")} target="_blank" rel="noreferrer"><ExternalLink className="size-3" /> Ouvrir Selio</a> : null}
     </div>
   );
 }

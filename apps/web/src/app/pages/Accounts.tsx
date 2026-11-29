@@ -426,15 +426,15 @@ function ExtensionLink() {
       <summary className="flex cursor-pointer list-none items-center gap-3 p-4 md:p-5 [&::-webkit-details-marker]:hidden">
         <KeyRound className="size-4 shrink-0 text-text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-text">Avancé — relier l'extension Selio</span>
-          <span className="block text-xs text-text-muted">À faire une fois par navigateur : un jeton relie l'extension à votre organisation.</span>
+          <span className="block text-base font-semibold text-text">Avancé — jetons de l'extension Selio</span>
+          <span className="block text-xs text-text-muted">En secours seulement : l'extension se relie d'elle-même quand vous ouvrez Selio dans le même navigateur. Ici : liste des jetons, révocation, jeton manuel.</span>
         </span>
         <ChevronDown className="size-4 shrink-0 text-text-muted transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="flex flex-col gap-4 border-t border-border p-4 md:p-5">
         <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-text-muted">
-          <li>Créez un jeton ci-dessous (nommez l'appareil, par exemple « Chrome — PC bureau »).</li>
-          <li>Collez-le dans les options de l'extension Selio. Il n'est affiché qu'une fois.</li>
+          <li>Seulement si la liaison automatique est impossible : créez un jeton ci-dessous (nommez l'appareil, par exemple « Chrome — PC bureau »).</li>
+          <li>Collez-le dans les options de l'extension Selio (section « Avancé »). Il n'est affiché qu'une fois.</li>
           <li>Ouvrez Vinted dans ce navigateur : vos comptes passent à « Connecté ».</li>
         </ol>
         <p className="text-xs text-text-muted">Droits limités (capture d'articles, lecture des règles, brouillons), expiration après 90 jours, révocation immédiate.{mode === "demo" ? " En démonstration, le jeton est fictif." : ""}</p>

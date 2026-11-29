@@ -44,7 +44,22 @@ function Options() {
     const d = await sendToBackground({ type: "getDiagnostics" });
     if (d.ok) setDiags(d.data as typeof diags);
   };
-  useEffect(() => { void refresh(); }, []);
+  const [pending, setPending] = useState<{ origin: string } | null>(null);
+  useEffect(() => {
+    void refresh();
+    void sendToBackground({ type: "pendingPairInfo" }).then((r) => setPending(r.ok ? (r.data as { origin: string } | null) : null));
+  }, []);
+  /** « Activer l'extension » : l'autorisation du navigateur exige ce clic, puis l'association en attente se termine. */
+  const activate = async (origin: string) => {
+    setBusy(true);
+    setMsg(null);
+    const granted = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
+    const res = granted ? await sendToBackground({ type: "completePendingPair" }) : { ok: false as const, code: "permission", message: `Autorisation refusée pour ${origin} : l'extension ne peut pas joindre Selio.` };
+    setBusy(false);
+    if (res.ok) { setPending(null); setMsg({ tone: "success", text: "Extension reliée à Selio. Vous pouvez fermer cet onglet." }); }
+    else setMsg({ tone: "danger", text: res.message });
+    await refresh();
+  };
   const pair = async () => {
     setBusy(true);
     setMsg(null);
@@ -56,7 +71,7 @@ function Options() {
   };
   const unpair = async () => {
     await sendToBackground({ type: "unpair" });
-    setMsg({ tone: "info", text: "Extension dissociée. Pensez à révoquer le jeton dans Selio › Comptes Vinted (section « Avancé »)." });
+    setMsg({ tone: "info", text: "Extension dissociée : son jeton a été révoqué. Rouvrez Selio dans ce navigateur pour la relier à nouveau." });
     await refresh();
   };
   return (
@@ -76,10 +91,23 @@ function Options() {
             <div className="mt-3"><Button variant="danger" onClick={() => void unpair()}>Dissocier</Button></div>
           </div>
         ) : (
-          <div className="mt-3 flex flex-col gap-3">
-            <Field label="URL de l'API Selio" hint="L'extension demandera l'autorisation d'accéder à cette origine.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field>
-            <Field label="Jeton d'extension" hint="Créé dans Selio › Comptes Vinted › Avancé — relier l'extension Selio. Affiché une seule fois.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" />}</Field>
-            <div><Button onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()}>Associer</Button></div>
+          <div className="mt-3 flex flex-col gap-3 text-sm">
+            {pending ? (
+              <div className="flex flex-col gap-2" id="activer" data-testid="pending-pair">
+                <p>Selio demande à relier l'extension à <span className="font-medium">{pending.origin}</span>. Le navigateur doit d'abord l'autoriser à joindre cette adresse.</p>
+                <div><Button onClick={() => void activate(pending.origin)} loading={busy}>Activer l'extension</Button></div>
+              </div>
+            ) : (
+              <p className="text-text-muted">Plus de jeton à copier : ouvrez Selio dans ce navigateur, connecté à votre compte, et l'extension se relie toute seule.</p>
+            )}
+            <details className="rounded-md border border-border p-3" data-testid="manual-pairing">
+              <summary className="cursor-pointer text-text-muted">Avancé — relier avec un jeton</summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <Field label="URL de l'API Selio" hint="L'extension demandera l'autorisation d'accéder à cette origine.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field>
+                <Field label="Jeton d'extension" hint="Créé dans Selio › Comptes Vinted › Avancé. Affiché une seule fois.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" />}</Field>
+                <div><Button variant="secondary" onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()}>Associer</Button></div>
+              </div>
+            </details>
           </div>
         )}
         {msg ? <Alert tone={msg.tone} className="mt-3">{msg.text}</Alert> : null}
@@ -121,7 +149,7 @@ function Options() {
           <li>Propose de capturer un article vers votre stock et de préparer une réponse. Vous confirmez chaque action.</li>
           <li>Sans l'automatisation complète, n'envoie jamais de message à votre place : le texte est inséré dans le champ, vous cliquez sur Envoyer. Avec elle (désactivée par défaut, ci-dessus), envoie les réponses automatiques décidées par Selio.</li>
           <li>Ne stocke ni mot de passe ni cookie Vinted ; le jeton Selio reste dans le stockage de l'extension et peut être révoqué depuis l'application.</li>
-          <li>Permissions : stockage, onglet actif, réveils programmés (automatisation complète), vinted.fr/.be/.com, et l'origine de l'API que vous autorisez explicitement.</li>
+          <li>Permissions : stockage, onglet actif, réveils programmés (automatisation complète), vinted.fr/.be/.com, le site Selio (association automatique) et l'adresse de l'API Selio fixée à la construction de l'extension.</li>
         </ul>
         <p className="mt-2 text-xs text-text-muted">Les adaptateurs sont construits sur des fixtures et restent expérimentaux tant qu'ils n'ont pas été validés sur le site réel. Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
       </div>

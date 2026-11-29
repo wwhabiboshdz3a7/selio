@@ -25,7 +25,13 @@ export declare const CWS_LIMITS: { nameMax: number; shortNameMax: number; descri
 export declare const ALLOWED_PERMISSIONS: string[];
 export declare const ALLOWED_CONTENT_HOSTS: string[];
 export declare function isPackable(relPath: string): boolean;
-export declare function storeManifest(manifest: ChromeManifest, options?: { apiOrigin?: string; allowLocalApi?: boolean }): ChromeManifest;
+export declare const SELIO_SITE_SCRIPT: string;
+export declare function httpsOrigin(raw: string, name: string): string;
+export declare function buildManifest(manifest: ChromeManifest, options?: { apiBaseUrl?: string; siteUrl?: string }): ChromeManifest;
+export declare function storeManifest(manifest: ChromeManifest, options?: { apiOrigin?: string; siteOrigin?: string; allowLocalApi?: boolean }): ChromeManifest;
+export declare function installReadme(version: string): string;
+export declare function escapeNoncharacters(code: string): string;
+export declare function hasNoncharacters(code: string): boolean;
 export declare function validateManifest(manifest: ChromeManifest): CheckResult;
 export declare function inspectBundle(files: Iterable<[string, string]>): CheckResult;
 export declare function crc32(buf: Uint8Array): number;

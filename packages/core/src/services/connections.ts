@@ -1,4 +1,4 @@
-import { connectionCreate, connectionUpdate, type ConnectionTestResult, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
+import { AUTO_PAIR_STALE_MINUTES, AUTO_PAIR_TOKEN_LABEL, connectionCreate, connectionUpdate, type ConnectionTestResult, type ExtensionPairingToken, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
 import { repos, hashSecret, newSecret, secretsMatch } from "@selio/db";
 import { monthStart, type AccountStats } from "@selio/domain";
 import { describeConnectors, getConnector } from "@selio/connectors";
@@ -143,6 +143,38 @@ export function createToken(ctx: OrgContext, label: string): Promise<{ token: Ex
     const token = await repos.tokens.create(tx, { userId: ctx.userId, label: (label || "Extension").slice(0, 80), prefix, secretHash: hashSecret(secretPart), scopes: [...TOKEN_SCOPES], expiresAt: new Date(ctx.services.now().getTime() + 90 * 86_400_000).toISOString() });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "token.created", targetType: "extension_token", targetId: token.id, meta: { label: token.label }, ip: ctx.ip });
     return { token, secret };
+  });
+}
+
+/**
+ * Association automatique de l'extension (0.3.0) : jeton créé pour la personne connectée sur le site Selio
+ * (session par cookie), remis par la page du site à l'extension, jamais affiché. Les jetons d'association
+ * automatique de cette personne restés inutilisés (remise interrompue) sont révoqués au passage.
+ */
+export function issuePairingToken(ctx: OrgContext): Promise<ExtensionPairingToken> {
+  requireAction(ctx, "tokens.manage");
+  const prefix = `slx_${newSecret(6).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toLowerCase()}`;
+  const secretPart = newSecret(32);
+  const now = ctx.services.now();
+  return withOrg(ctx, async (tx) => {
+    const staleBefore = now.getTime() - AUTO_PAIR_STALE_MINUTES * 60_000;
+    for (const t of await repos.tokens.list(tx)) {
+      if (t.userId !== ctx.userId || t.label !== AUTO_PAIR_TOKEN_LABEL || t.revokedAt || t.lastUsedAt) continue;
+      if (new Date(t.createdAt).getTime() > staleBefore) continue;
+      await repos.tokens.revoke(tx, t.id);
+      await repos.audit.add(tx, { actorUserId: ctx.userId, action: "token.revoked", targetType: "extension_token", targetId: t.id, meta: { reason: "auto_pair_unused" }, ip: ctx.ip });
+    }
+    const token = await repos.tokens.create(tx, { userId: ctx.userId, label: AUTO_PAIR_TOKEN_LABEL, prefix, secretHash: hashSecret(secretPart), scopes: [...TOKEN_SCOPES], expiresAt: new Date(now.getTime() + 90 * 86_400_000).toISOString() });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "token.created", targetType: "extension_token", targetId: token.id, meta: { label: token.label, auto: true }, ip: ctx.ip });
+    return { secret: `${prefix}.${secretPart}`, tokenId: token.id, expiresAt: token.expiresAt };
+  });
+}
+
+/** L'extension révoque son propre jeton (dissociation, nouvelle association) : aucun autre droit n'est exigé. */
+export function revokeOwnToken(ctx: OrgContext, tokenId: string): Promise<void> {
+  return withOrg(ctx, async (tx) => {
+    await repos.tokens.revoke(tx, tokenId);
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "token.revoked", targetType: "extension_token", targetId: tokenId, meta: { reason: "extension_self" }, ip: ctx.ip });
   });
 }
 

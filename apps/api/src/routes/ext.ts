@@ -63,7 +63,7 @@ export default async function extRoutes(app: FastifyInstance) {
     const ctx = app.requireCtx(req);
     await connections.touchExtension(ctx);
     const org = await app.services.db.withGlobal((tx) => repos.orgs.byId(tx, ctx.orgId));
-    return { ok: true, orgName: org.name, scopes: req.extScopes, margin: org.settings.margin, serverTime: app.services.now().toISOString() };
+    return { ok: true, orgId: ctx.orgId, orgName: org.name, scopes: req.extScopes, margin: org.settings.margin, serverTime: app.services.now().toISOString() };
   });
 
   app.post("/api/ext/capture", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
