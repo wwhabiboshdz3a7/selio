@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ITEM_CATEGORIES, TRACK_UNAVAILABLE_MESSAGE, itemCondition, quotasForPlan, type PriceEstimate } from "@selio/contracts";
 import { repos } from "@selio/db";
-import { AppError, connections, extensionAuto, items, messaging, pricing, requireAction, withOrg } from "@selio/core";
+import { AppError, connections, extensionAuto, items, messaging, pricing, requireAction, stockSync, withOrg } from "@selio/core";
 import { checkPrice, suggestFloorPrice } from "@selio/domain";
 
 /**
@@ -86,6 +86,19 @@ export default async function extRoutes(app: FastifyInstance) {
     });
     reply.status(201);
     return created;
+  });
+
+  /**
+   * Synchronisation du stock (D67) : l'extension a vu une annonce Vinted « vendue » (référence de l'annonce).
+   * L'article passe « vendu » et ses annonces sur les autres plateformes « à retirer ». Idempotent.
+   */
+  app.post("/api/ext/sold", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req) => {
+    const ctx = app.requireCtx(req);
+    requireScope(req, "capture:items");
+    const body = z.object({ externalRef: z.string().trim().regex(/^\d{1,20}$/, "Référence d'annonce Vinted invalide") }).safeParse(req.body ?? {});
+    if (!body.success) throw new AppError("validation", "Signalement de vente invalide", 400, body.error.flatten());
+    const r = await stockSync.reportSoldByExternalRef(ctx, body.data);
+    return { known: r.itemId !== null, itemId: r.itemId, removals: r.sync?.removals ?? null, alreadySynced: r.sync ? r.sync.event === null : null };
   });
 
   app.post("/api/ext/rules", async (req) => {

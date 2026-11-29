@@ -97,6 +97,10 @@ describe("PlaywrightRunner — arrêts avant tout navigateur", () => {
     expect(runner.resolveTarget(reply("https://evil.example/inbox/1"))).toBeNull();
     expect(runner.resolveTarget(reply("https://www.vinted.fr/items/1"))).toBeNull();
     expect(runner.resolveTarget({ kind: "republish", itemUrl: "https://www.vinted.fr/items/123-veste" })).not.toBeNull();
+    // Masquer une annonce vendue ailleurs (synchronisation du stock) : page d'article Vinted seulement.
+    expect(runner.resolveTarget({ kind: "hide_listing", itemUrl: "https://www.vinted.fr/items/123-veste" })).not.toBeNull();
+    expect(runner.resolveTarget({ kind: "hide_listing", itemUrl: "https://www.vinted.fr/inbox/123" })).toBeNull();
+    expect(runner.resolveTarget({ kind: "hide_listing", itemUrl: "https://www.leboncoin.fr/items/123" })).toBeNull();
     const local = new PlaywrightRunner({ chromiumPath: "/x", baseUrl: "http://127.0.0.1:4000" });
     expect(local.resolveTarget(reply("http://127.0.0.1:4000/inbox/987"))).not.toBeNull();
     expect(local.resolveTarget(reply("http://127.0.0.1:4001/inbox/987"))).toBeNull();

@@ -15,6 +15,7 @@ import { ActivityLine } from "../components/activity";
 import { can, REVIEW_THRESHOLD } from "@selio/domain";
 import type { ShortcutId } from "@selio/contracts";
 import { useNavCounts } from "../layout";
+import { StockSyncBanner } from "../components/channels";
 
 type WidgetId = "sales" | "cumulative" | "goal" | "categoryMix" | "weekday" | "hours" | "stockAging" | "daysToSell" | "brandMargin" | "priceBands" | "buyVsSell" | "sellThrough" | "stockValue" | "marginRate" | "basket" | "dressing" | "orderStatus" | "stale";
 
@@ -132,6 +133,7 @@ export default function Overview() {
       />
 
       <FinanceMaskedNote />
+      <StockSyncBanner />
       <ShortcutTiles ids={shortcuts.ids} hints={shortcutHints} onEdit={() => setEditShortcuts(true)} />
 
       <QueryBoundary query={q}>

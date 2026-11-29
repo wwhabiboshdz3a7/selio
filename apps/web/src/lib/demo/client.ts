@@ -11,10 +11,12 @@ import {
 import { getConnector, describeConnectors } from "@selio/connectors";
 import { AIService, MockAIProvider, counterOfferWording } from "@selio/ai";
 import { buildDemoState } from "@selio/demo-data";
+import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, SalesChannel, StockSyncOverview } from "@selio/contracts";
+import { demoAddListing, demoDeleteListing, demoItemChannels, demoListingCounts, demoListings, demoStockSync, demoSyncAfterSale, demoUpdateListing, parseSoldOn, type DemoChannelsHolder } from "./channels";
 import { DEAL_ENTRIES, LocalDemoStorage, buildMarketObservations, type DemoState, type DemoStorage } from "@selio/demo-data";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { DataError, type AdminOrgUsage, type AdminOverview, type AdminUsageReport, type AnalyticsData, type AnalyticsFilters, type AutoBuyRunResult, type AutomationState, type CheckoutOutcome, type DressingData, type DressingQuery, type MarketData, type MarketQuery, type ConversationDetail, type CustomerTimeline, type DataClient, type OverviewData, type ServiceStatus, type Session, type SuggestionResult, type UsageSummary } from "../data/types";
-import type { AiHealthData, StudioDraftInput } from "../data/types";
+import type { AiHealthData, MarkSoldOnResult, StudioDraftInput } from "../data/types";
 import { effectiveAiQuota, summarizeAiRequests } from "@selio/domain";
 import { PLANS, PLAN_LABELS, TRIAL_DAYS, buildUsageCounter, quotasForPlan, type PaidPlan, type PlanQuotas, type TrialDays, type UsageCounter } from "@selio/contracts";
 import { CARD_VERIFICATION_AMOUNT_CENTS, DATA_RETENTION_DAYS_AFTER_END, DEFAULT_VAT_RATE, PAID_PLANS, invoiceAmounts, type BillingCycle, type Invoice, type InvoiceView } from "@selio/contracts";
@@ -634,9 +636,15 @@ export class DemoClient implements DataClient {
     if (patch.status === "listed" && !before.listedAt) after.listedAt = after.updatedAt;
     if (patch.status === "archived") after.archivedAt = after.updatedAt;
     if (patch.status && patch.status !== "archived") after.archivedAt = null;
+    if (patch.status === "sold" && !before.soldAt) after.soldAt = after.updatedAt;
     const changes = diffItem(before, after);
     const idx = this.s.items.findIndex((i) => i.id === id);
     this.s.items[idx] = after;
+    // Vendu : les autres annonces de l'article passent « à retirer » (synchronisation du stock, D67).
+    if (after.status === "sold" && before.status !== "sold") {
+      const ev = demoSyncAfterSale(this.s as DemoChannelsHolder, after, this.pendingSale ?? { source: "item_status", connectionId: after.connectionId }, this.now());
+      if (ev) this.audit("stock.synced", "inventory_item", id, { eventId: ev.id, soldChannel: ev.soldChannel, removals: ev.removals });
+    }
     if (Object.keys(changes).length > 0) {
       const kind: InventoryEvent["kind"] = changes.status ? "status_changed" : changes.listedPriceCents || changes.floorPriceCents ? "price_changed" : "updated";
       this.logEvent(id, kind, changes);
@@ -2492,6 +2500,64 @@ export class DemoClient implements DataClient {
   }
 
   // ---------- connexions ----------
+  // ---------- multi-canal et synchronisation du stock (D67) ----------
+  private pendingSale: { source: "manual"; listingId?: string; connectionId?: string; channel?: SalesChannel } | null = null;
+  async listItemListings(itemId: string): Promise<ItemListing[]> {
+    this.itemById(itemId);
+    return demoListings(this.s as DemoChannelsHolder).filter((l) => l.itemId === itemId);
+  }
+  async addItemListing(itemId: string, input: ItemListingCreate): Promise<ItemListing> {
+    const item = this.itemById(itemId);
+    const l = demoAddListing(this.s as DemoChannelsHolder, item, input, this.now());
+    this.audit("listing.linked", "item_listing", l.id, { itemId, channel: l.channel });
+    if (item.status === "in_stock") await this.updateItem(itemId, { status: "listed" });
+    this.persist();
+    return l;
+  }
+  async updateItemListing(id: string, input: ItemListingUpdate): Promise<ItemListing> {
+    const l = demoUpdateListing(this.s as DemoChannelsHolder, id, input, (itemId) => this.itemById(itemId).status, this.now());
+    this.audit("listing.updated", "item_listing", id, { status: l.status });
+    this.persist();
+    return l;
+  }
+  async deleteItemListing(id: string): Promise<void> {
+    demoDeleteListing(this.s as DemoChannelsHolder, id);
+    this.persist();
+  }
+  async markSoldOn(itemId: string, input: MarkSoldOnInput): Promise<MarkSoldOnResult> {
+    const where = parseSoldOn(input);
+    const before = this.itemById(itemId);
+    const holder = this.s as DemoChannelsHolder;
+    const count = (holder.stockEvents ?? []).length;
+    if (before.status === "sold") {
+      const ev = demoSyncAfterSale(holder, before, { source: "manual", ...where }, this.now());
+      this.persist();
+      return { item: before, sync: { event: ev ? { id: ev.id } : null, removals: ev?.removals ?? { cloud: 0, api: 0, manual: 0 }, doubleSale: false } };
+    }
+    this.pendingSale = { source: "manual", ...where };
+    try {
+      const item = await this.updateItem(itemId, { status: "sold" });
+      const ev = (holder.stockEvents ?? []).length > count ? holder.stockEvents![0]! : null;
+      return { item, sync: { event: ev ? { id: ev.id } : null, removals: ev?.removals ?? { cloud: 0, api: 0, manual: 0 }, doubleSale: false } };
+    } finally {
+      this.pendingSale = null;
+    }
+  }
+  async getItemChannels(itemIds: string[]): Promise<ItemChannelsMap> {
+    return demoItemChannels(this.s as DemoChannelsHolder, itemIds);
+  }
+  async getListingCounts(): Promise<ConnectionListingCount[]> {
+    return demoListingCounts(this.s as DemoChannelsHolder);
+  }
+  async getStockSync(): Promise<StockSyncOverview> {
+    return demoStockSync(this.s as DemoChannelsHolder);
+  }
+  async dispatchStockSync() {
+    return { examined: 0, queuedCloud: 0, apiDone: 0, apiFailed: 0, manual: 0 };
+  }
+  async etsyAuthorize(): Promise<{ url: string }> {
+    throw new DataError("connector_unavailable", "Démonstration : la liaison d'une boutique Etsy n'est possible qu'avec un vrai compte Selio.", 409);
+  }
   async describeConnectors() {
     return describeConnectors();
   }
@@ -2502,12 +2568,14 @@ export class DemoClient implements DataClient {
     const parsed = connectionCreateSchema.safeParse(input);
     if (!parsed.success) throw new DataError("validation", "Connexion invalide", 400, parsed.error.flatten());
     const quota = this.s.subscription.quotas.connections;
-    if (parsed.data.provider !== "demo" && this.s.connections.filter(countsTowardQuota).length >= quota) throw new DataError("quota_exceeded", `Quota de comptes connectés atteint (${quota}).`, 402);
+    // Simulateur et canaux manuels (Leboncoin, Vestiaire Collective, eBay) hors quota ; autres plateformes : comptes de vente seulement.
+    if (!["vinted", "demo", "vinted_pro"].includes(parsed.data.provider) && parsed.data.usage && parsed.data.usage !== "sale") throw new DataError("validation", "Les comptes d'une autre plateforme que Vinted sont des comptes de vente.", 400);
+    if (countsTowardQuota({ provider: parsed.data.provider }) && this.s.connections.filter(countsTowardQuota).length >= quota) throw new DataError("quota_exceeded", `Quota de comptes connectés atteint (${quota}).`, 402);
     // Hors quota, le simulateur reste unique.
     if (parsed.data.provider === "demo" && this.s.connections.some((c) => c.provider === "demo")) throw new DataError("conflict", "Le simulateur de démonstration est déjà ajouté.", 409);
     const desc = getConnector(parsed.data.provider).describe();
     const now = this.now();
-    const c: MarketplaceConnection = { id: newId(), orgId: this.s.org.id, provider: parsed.data.provider, label: parsed.data.label, usage: parsed.data.usage ?? "sale", status: parsed.data.provider === "demo" ? "connected" : "ready", capabilities: desc.capabilities, config: parsed.data.config ?? {}, hasSecret: Boolean(parsed.data.secret), lastSyncAt: null, lastTestAt: null, lastError: null, transport: desc.transport, createdAt: now, updatedAt: now };
+    const c: MarketplaceConnection = { id: newId(), orgId: this.s.org.id, provider: parsed.data.provider, label: parsed.data.label, usage: parsed.data.usage ?? "sale", status: parsed.data.provider === "demo" ? "connected" : parsed.data.provider === "etsy" || parsed.data.provider === "vinted_pro" ? "not_configured" : "ready", capabilities: desc.capabilities, config: parsed.data.config ?? {}, hasSecret: Boolean(parsed.data.secret), lastSyncAt: null, lastTestAt: null, lastError: null, transport: desc.transport, createdAt: now, updatedAt: now };
     this.s.connections.push(c);
     this.audit("connection.created", "marketplace_connection", c.id, { provider: c.provider, usage: c.usage });
     this.persist();

@@ -64,6 +64,8 @@ export default function Items() {
     return Object.fromEntries(statuses.map((st, i) => [st || "all", res[i]!.total])) as Record<string, number>;
   } });
   const brands = useQuery({ queryKey: ["items", "brands"], queryFn: () => client.listItemBrands() });
+  const pageIds = (q.data?.items ?? []).map((i) => i.id);
+  const channels = useQuery({ queryKey: ["item-channels", pageIds], queryFn: () => client.getItemChannels(pageIds), enabled: pageIds.length > 0, staleTime: 30_000 });
   const accounts = useQuery({ queryKey: ["connections"], queryFn: () => client.listConnections(), enabled: can(session.role, "connections.read") });
   const accountNames = useMemo(() => Object.fromEntries((accounts.data ?? []).map((c) => [c.id, c.label])), [accounts.data]);
 
@@ -125,6 +127,7 @@ export default function Items() {
     onSelect: (v: boolean) => select(it.id, v),
     onStatus: (status: ItemStatus) => quick.mutate({ id: it.id, patch: { status } }),
     onPrice: (cents: number | null) => quick.mutate({ id: it.id, patch: { listedPriceCents: cents } }),
+    channels: channels.data?.[it.id],
   });
 
   return (

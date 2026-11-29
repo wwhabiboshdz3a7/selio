@@ -102,6 +102,11 @@ export function activitySummary(row: ActivityRow, opts: { finances: boolean }): 
       const label = BULK_LABELS[str(row.data.action) ?? ""] ?? "modification";
       return `a modifié ${n} article${n > 1 ? "s" : ""} d'un coup (${label})`;
     }
+    case "stock.synced": {
+      const n = num(row.data.removals) ?? 0;
+      const where = str(row.data.soldChannel);
+      return `a synchronisé le stock : ${t} vendu${where ? ` sur ${where}` : ""}, ${n} annonce${n > 1 ? "s" : ""} à retirer ailleurs`;
+    }
     case "studio.prepared": {
       const photos = num(row.data.photos) ?? 0;
       const label = row.data.labelRead === true;

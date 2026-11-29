@@ -318,6 +318,17 @@ Identifiants **publics**, à saisir dans Netlify (comme la section 1), **vides p
 
 Une valeur mal formée est ignorée (rien n'est chargé). **En même temps** que le premier identifiant : remplacer la ligne `Content-Security-Policy` de `netlify.toml` (et de `deploy/netlify/_headers`) par celle, prête, qui est en commentaire juste en dessous ; le build prévient si elle manque. Dans Google Analytics, désactiver « Pages vues selon l'historique du navigateur » (mesure améliorée) : la vitrine envoie elle-même ses pages vues, et l'application ne doit pas être mesurée.
 
+## 19. Etsy : retrait automatique des annonces vendues ailleurs (facultatif)
+
+Sans ces clés, aucun appel à Etsy : les retraits Etsy restent des tâches « À retirer manuellement » (CONNECTORS.md, « Multi-canal »). API et worker :
+
+| Variable | Exemple | Rôle |
+|---|---|---|
+| `ETSY_API_KEY` | keystring de l'application Etsy | Clé de l'application (et `client_id` OAuth) |
+| `ETSY_SHARED_SECRET` | secret partagé de l'application | Joint à la clé dans l'en-tête `x-api-key` |
+| `ETSY_REDIRECT_URI` | `https://api.selio.fr/api/channels/etsy/callback` | Adresse de retour déclarée dans l'application Etsy |
+| `CRON_STOCK_SYNC` (worker) | `* * * * *` | Passage de la synchronisation du stock |
+
 ## Réglages faits dans l'application (pas des clés)
 
 - **Extension navigateur** : Pas de variable : dans Selio › Comptes Vinted › « Avancé — relier l'extension Selio », créez un jeton d'extension, puis collez l'adresse de l'API et le jeton dans les options de l'extension.

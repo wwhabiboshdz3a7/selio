@@ -1,7 +1,7 @@
 import { repos, type Db } from "@selio/db";
 import { getConnector } from "@selio/connectors";
 import { quotasForPlan } from "@selio/contracts";
-import { admin, automation, billing, cloud, connections as connectionsService, migration, pricing, radar, supervision, track, type OrgContext, type Services, type SupervisionTarget } from "@selio/core";
+import { admin, automation, billing, cloud, connections as connectionsService, migration, pricing, radar, stockSync, supervision, track, type OrgContext, type Services, type SupervisionTarget } from "@selio/core";
 import { studioRetention } from "./studio";
 
 /** Contexte « système » : actions du worker, journalisées avec l'acteur `system`. */
@@ -85,6 +85,27 @@ export async function connectorSyncTick(services: Services, log: TaskLogger): Pr
  * Migration depuis un autre outil : texte collé et fichier RGPD effacés 7 jours après la conversion
  * (la correspondance reste ; les captures ne sont jamais stockées).
  */
+/**
+ * Synchronisation du stock multi-canal (D67), chaque minute : annonces « à retirer » réexaminées (une condition a
+ * pu se lever : actions lourdes ouvertes, Cloud repris), appels de l'API Etsy, email des retraits manuels.
+ */
+export async function stockSyncTick(services: Services, log: TaskLogger): Promise<{ orgs: number; queuedCloud: number; apiDone: number; apiFailed: number; emails: number }> {
+  const total = { orgs: 0, queuedCloud: 0, apiDone: 0, apiFailed: 0, emails: 0 };
+  for (const orgId of await allOrgIds(services.db)) {
+    try {
+      const r = await stockSync.dispatchRemovals(services, orgId);
+      total.queuedCloud += r.queuedCloud;
+      total.apiDone += r.apiDone;
+      total.apiFailed += r.apiFailed;
+      total.emails += await stockSync.notifyPendingManual(services, orgId);
+      total.orgs++;
+    } catch (err) {
+      log.error({ error: err instanceof Error ? err.name : "erreur", orgId }, "stock : synchronisation en échec pour une organisation");
+    }
+  }
+  return total;
+}
+
 export async function retentionTick(services: Services, log?: TaskLogger) {
   const base = await admin.retentionCleanup(services);
   const cloudResult = await cloud.cloudMaintenance(services);

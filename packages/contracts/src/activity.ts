@@ -44,6 +44,8 @@ export const ACTIVITY_ACTOR_NAMES: Record<Exclude<ActivityActorKind, "member">, 
 export const ACTIVITY_VERBS = [
   "item.created", "item.imported", "item.captured", "item.studio_draft", "item.radar_bought", "item.status_changed", "item.price_changed",
   "item.updated", "item.photos_added", "item.republished", "item.deleted", "item.bulk",
+  // Synchronisation du stock multi-canal (D67) : vente sur une plateforme → annonces des autres à retirer.
+  "stock.synced",
   "studio.prepared", "studio.listing_written",
   "message.sent",
   "negotiation.accepted", "negotiation.countered", "negotiation.refused",
@@ -60,7 +62,7 @@ export type ActivityVerb = z.infer<typeof activityVerb>;
 export const ACTIVITY_VERB_CATEGORY: Record<ActivityVerb, ActivityCategory> = {
   "item.created": "stock", "item.imported": "stock", "item.captured": "stock", "item.studio_draft": "studio", "item.radar_bought": "purchases",
   "item.status_changed": "stock", "item.price_changed": "pricing", "item.updated": "stock", "item.photos_added": "photos", "item.republished": "stock",
-  "item.deleted": "stock", "item.bulk": "stock",
+  "item.deleted": "stock", "item.bulk": "stock", "stock.synced": "stock",
   "studio.prepared": "studio", "studio.listing_written": "studio",
   "message.sent": "messages",
   "negotiation.accepted": "negotiation", "negotiation.countered": "negotiation", "negotiation.refused": "negotiation",

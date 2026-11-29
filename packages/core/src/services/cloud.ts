@@ -10,10 +10,11 @@ import {
   type CloudLoginTicket, type CloudRunCode, type CloudSkipReason, type CloudStorageState, type Job, type Page, type PlanQuotas, type Schedule,
 } from "@selio/contracts";
 import { hashSecret, newSecret, repos, type Tx } from "@selio/db";
-import { PERSONAL_ACCOUNT_SKIP, checkMessageDelay, followUpModeFor, isAutomatable, isWithinSchedule, recheckFollowUp, renderTemplate, toCsv } from "@selio/domain";
+import { PERSONAL_ACCOUNT_SKIP, vintedItemUrl, checkMessageDelay, followUpModeFor, isAutomatable, isWithinSchedule, recheckFollowUp, renderTemplate, toCsv } from "@selio/domain";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { deliveredMessages, itemAvailableTx } from "./automation";
 import { processInboxSnapshot } from "./cloud-inbox";
+import { releaseListingAfterSkipTx, settleListingAfterCloudTx } from "./stock-sync";
 import { ensureFullAutoTx } from "./full-auto";
 import { effectiveLimitsTx, limitsContextFor } from "./negotiation";
 import { alertEmail } from "@selio/email";
@@ -844,6 +845,8 @@ interface PreparedRun {
   connectionLabel: string;
   /** Date d'enregistrement de la session au début de l'action : seule cette session peut être remplacée. */
   sessionSavedAt: string | null;
+  /** Masquage d'une annonce vendue ailleurs (synchronisation du stock) : annonce à mettre à jour selon le résultat. */
+  listingId?: string;
 }
 
 const UNCERTAIN = "Résultat incertain : vérifiez dans Vinted avant de relancer.";
@@ -894,6 +897,8 @@ async function followUpBackToDraftTx(tx: Tx, job: Job, account: CloudAccount, no
 
 async function skipJobTx(tx: Tx, job: Job, account: CloudAccount | null, reason: CloudSkipReason, nowIso: string): Promise<void> {
   await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), cloud: true, reason }, finishedAt: nowIso });
+  // Synchronisation du stock : l'annonce à masquer repasse « en attente » avec la raison (jamais perdue).
+  if (typeof job.payload.itemListingId === "string") await releaseListingAfterSkipTx(tx, job.payload.itemListingId, reason);
   if (account) {
     const kind = cloudKindOf(job);
     await repos.cloudActions.add(tx, { accountId: account.id, kind, level: CLOUD_ACTION_LEVEL_BY_KIND[kind], status: "skipped", jobId: job.id, detail: { reason }, createdAt: nowIso });
@@ -1190,6 +1195,7 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
     return refuse("no_session");
   }
   if (kind === "sync_inbox") return prepareSyncTx(tx, job, account, level, locked.sessionSavedAt, session, nowIso, refuse, services);
+  if (kind === "hide_listing") return prepareHideListingTx(tx, job, account, level, locked.sessionSavedAt, session, nowIso, refuse);
   // Délai minimal entre deux messages dans la conversation (limites de Vinted, prudentes tant que non
   // mesurées) : la tâche reste en file, reprise au prochain passage.
   const preConvId = typeof job.payload.conversationId === "string" ? job.payload.conversationId : null;
@@ -1277,6 +1283,38 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
 }
 
 /**
+ * Synchronisation du stock (D67) : masquer une annonce Vinted vendue sur une autre plateforme (action lourde).
+ * Relu au moment d'agir : l'annonce doit être encore « à retirer », du même compte Vinted, avec une adresse
+ * d'annonce Vinted valide ; sinon la tâche est écartée (le vendeur l'a retirée ou remise en ligne entre-temps).
+ */
+async function prepareHideListingTx(tx: Tx, job: Job, account: CloudAccount, level: CloudActionLevel, sessionSavedAt: string | null, session: CloudStorageState | null, nowIso: string, refuse: (reason: string) => Promise<PrepareResult>): Promise<PrepareResult> {
+  const claimed = await repos.jobs.claimCloud(tx, job.id, nowIso);
+  if (!claimed) return refuse("already_claimed");
+  const listingId = typeof job.payload.itemListingId === "string" ? job.payload.itemListingId : null;
+  const listing = listingId ? await repos.itemListings.byId(tx, listingId).catch(() => null) : null;
+  const connection = await repos.connections.byId(tx, account.connectionId).catch(() => null);
+  if (!connection || !isAutomatable(connection)) {
+    await skipJobTx(tx, claimed, account, "personal_account", nowIso);
+    return refuse("personal_account");
+  }
+  const itemUrl = listing ? vintedItemUrl(listing.url) : null;
+  if (!listing || listing.status !== "pending_removal" || listing.connectionId !== account.connectionId || !itemUrl) {
+    await skipJobTx(tx, claimed, account, "listing_obsolete", nowIso);
+    return refuse("listing_obsolete");
+  }
+  const detail: CloudActionDetail = { itemListingId: listing.id, itemId: listing.itemId };
+  const action = await repos.cloudActions.add(tx, { accountId: account.id, kind: "hide_listing", level, status: "running", jobId: job.id, detail, startedAt: nowIso, createdAt: nowIso });
+  await repos.jobs.update(tx, job.id, { result: { cloud: true, cloudActionId: action.id, itemListingId: listing.id } });
+  return {
+    ok: true,
+    run: {
+      job: claimed, account, actionId: action.id, messageId: null, detail, connectionLabel: connection.label, sessionSavedAt, listingId: listing.id,
+      input: { accountId: account.id, session, action: { id: job.id, kind: "hide_listing", level, itemUrl } },
+    },
+  };
+}
+
+/**
  * Enregistre le résultat : journal, compteur « cloud.action », tâche, message, session rechiffrée.
  * `now` est l'instant réel de FIN de l'action (lastActionAt, finishedAt). Le compte est relu sous
  * verrou de ligne : un arrêt ou une suppression de session en cours est attendu puis respecté.
@@ -1358,6 +1396,8 @@ async function recordOutcomeTx(services: Services, tx: Tx, run: PreparedRun, out
     await repos.cloudActions.update(tx, run.actionId, { status: "failed", finishedAt: nowIso, detail, ...(launched ? {} : { startedAt: null }) });
     if (!stopped && launched) await repos.cloudAccounts.update(tx, account.id, { lastActionAt: nowIso });
   }
+  // Synchronisation du stock : annonce masquée (fait), remise en file (rien n'a touché Vinted), ou échec à vérifier.
+  if (run.listingId) await settleListingAfterCloudTx(tx, run.listingId, code === "ok" ? "done" : (!launched && code === "unavailable") || ((PAUSE_CODES.includes(code) || code === "not_logged_in") && nothingSent) ? "requeued" : "failed", nowIso);
   await repos.cloudAccounts.unlock(tx, account.id);
 }
 

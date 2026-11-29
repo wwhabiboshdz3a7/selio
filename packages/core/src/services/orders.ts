@@ -41,7 +41,7 @@ export function createOrder(ctx: OrgContext, raw: unknown): Promise<{ order: Ord
       purchasePriceCents: item.purchasePriceCents, purchaseFeesCents: item.purchaseFeesCents, statusHistory: [{ status, at: now, note: null }], simulated: provider === "demo",
     });
     const target = itemStatusForOrder(status);
-    if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target });
+    if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target }, { sale: { source: "order", connectionId: item.connectionId } });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "order.created", targetType: "order", targetId: order.id, meta: { status }, ip: ctx.ip });
     return { order, created: true };
   });
@@ -75,7 +75,7 @@ export function transition(ctx: OrgContext, id: string, raw: unknown): Promise<O
     const item = await repos.items.byId(tx, o.itemId).catch(() => null);
     if (item) {
       const target = itemStatusForOrder(saved.status);
-      if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target });
+      if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target }, { sale: { source: "order", connectionId: o.connectionId ?? item.connectionId } });
     }
     if (saved.status === "shipped" && !(await repos.shipments.forOrder(tx, id))) await repos.shipments.upsert(tx, id, { status: "in_transit" });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "order.transition", targetType: "order", targetId: id, meta: { status: saved.status }, ip: ctx.ip });

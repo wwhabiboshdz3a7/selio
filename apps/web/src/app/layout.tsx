@@ -16,6 +16,7 @@ import { Logo } from "../components/Logo";
 import { ROLE_LABELS } from "@selio/contracts";
 import { HandCoins, History } from "lucide-react";
 import { LifeBuoy } from "lucide-react";
+import { Repeat } from "lucide-react";
 import { HUB_PATH, SPACE_GROUPS, featureById, featureForPath, readLastSpace, spaceForPath, writeLastSpace, type FeatureId, type SpaceArea } from "./spaces/spaces";
 import { SpacePill, SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { PHOTOS_HOME, hasReducedView, reducedViewTarget, seesFinances } from "../lib/roles";
@@ -97,7 +98,8 @@ const GROUPS: NavGroup[] = [
     { to: "/app/automatisation/stock", label: "Stock", icon: <RefreshCw />, hint: "Remise en ligne automatique après une vente" },
   ] },
   { title: "Piloter", items: [
-    { to: "/app/accounts", label: "Comptes Vinted", icon: <CircleUser />, hint: "Comptes vente, achat et perso" },
+    { to: "/app/accounts", label: "Comptes", icon: <CircleUser />, hint: "Vos comptes par plateforme : Vinted, Leboncoin, Etsy…" },
+    { to: "/app/stock-sync", label: "Synchronisation du stock", icon: <Repeat />, hint: "Vendu sur une plateforme : annonces à retirer ailleurs" },
     { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
     { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
     { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },

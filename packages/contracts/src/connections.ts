@@ -63,8 +63,8 @@ export const marketplaceConnection = z.object({
   lastSyncAt: isoDate.nullable().default(null),
   lastTestAt: isoDate.nullable().default(null),
   lastError: z.string().max(500).nullable().default(null),
-  /** Transport : extension navigateur (session de l'utilisateur) ou serveur. */
-  transport: z.enum(["extension", "server", "simulator"]).default("extension"),
+  /** Transport : extension navigateur (session de l'utilisateur), serveur (API officielle), simulateur, ou manuel (aucun appel). */
+  transport: z.enum(["extension", "server", "simulator", "manual"]).default("extension"),
   createdAt: isoDate,
   updatedAt: isoDate,
 });

@@ -129,6 +129,7 @@ export const router = createBrowserRouter([
       { path: "radar/achats/:id", lazy: lazy(() => import("./app/pages/AutoBuy")) },
       { path: "purchase", lazy: lazy(() => import("./app/pages/Purchase")) },
       { path: "accounts", lazy: lazy(() => import("./app/pages/Accounts")) },
+      { path: "stock-sync", lazy: lazy(() => import("./app/pages/StockSync")) },
       { path: "help", lazy: lazy(() => import("./app/pages/Help")) },
       // Alerte « Radar en pause » : le compte Achat se reprend dans l'espace Cloud.
       { path: "cloud", element: <Navigate to="/cloud/comptes" replace /> },

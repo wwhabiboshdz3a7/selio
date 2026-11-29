@@ -106,6 +106,8 @@ export const JOB_KINDS = [
   "purchase.simulate",
   "retention.cleanup",
   "export.csv",
+  /** Synchronisation du stock (D67) : masquer une annonce Vinted vendue ailleurs (Selio Cloud, action lourde). */
+  "stock.remove_listing",
 ] as const;
 export const jobKind = z.enum(JOB_KINDS);
 export type JobKind = z.infer<typeof jobKind>;

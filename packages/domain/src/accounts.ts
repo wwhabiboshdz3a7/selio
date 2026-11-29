@@ -6,6 +6,10 @@ import type { ConnectionUsage, MarketplaceConnection } from "@selio/contracts";
  */
 type AccountLike = Pick<MarketplaceConnection, "id" | "usage" | "status" | "provider">;
 
+/** Comptes Vinted (extension, simulateur, API Pro) : seuls utilisés par l'achat, le générateur et les automatisations. */
+const VINTED_PROVIDERS: ReadonlySet<MarketplaceConnection["provider"]> = new Set(["vinted", "demo", "vinted_pro"]);
+export const isVintedAccount = (a: Pick<MarketplaceConnection, "provider">): boolean => VINTED_PROVIDERS.has(a.provider);
+
 const INACTIVE: ReadonlySet<MarketplaceConnection["status"]> = new Set(["disconnected", "unsupported"]);
 
 /** Raison affichée quand une automatisation ignore un compte Perso. */
@@ -26,7 +30,7 @@ export function isActiveAccount(account: Pick<MarketplaceConnection, "status">):
  * Jamais un compte Vente ou Perso.
  */
 export function resolvePurchaseAccount<T extends AccountLike>(accounts: readonly T[], preferredId: string | null | undefined): T | null {
-  const candidates = accounts.filter((a) => a.usage === "purchase" && isActiveAccount(a));
+  const candidates = accounts.filter((a) => a.usage === "purchase" && isActiveAccount(a) && isVintedAccount(a));
   return candidates.find((a) => a.id === preferredId) ?? candidates[0] ?? null;
 }
 
@@ -36,7 +40,7 @@ export function resolvePurchaseAccount<T extends AccountLike>(accounts: readonly
  */
 export function listingAccounts<T extends AccountLike>(accounts: readonly T[]): T[] {
   const rank = (a: T) => (a.usage === "sale" ? (a.provider === "vinted" ? 0 : 1) : 2);
-  return accounts.filter((a) => a.usage !== "purchase" && isActiveAccount(a)).sort((a, b) => rank(a) - rank(b));
+  return accounts.filter((a) => a.usage !== "purchase" && isActiveAccount(a) && isVintedAccount(a)).sort((a, b) => rank(a) - rank(b));
 }
 
 export function countByUsage(accounts: readonly Pick<MarketplaceConnection, "usage">[]): Record<ConnectionUsage | "all", number> {
@@ -45,9 +49,12 @@ export function countByUsage(accounts: readonly Pick<MarketplaceConnection, "usa
   return out;
 }
 
-/** Le simulateur de démonstration n'est pas un vrai compte : il ne compte pas dans le quota. */
+/**
+ * Le simulateur de démonstration n'est pas un vrai compte : il ne compte pas dans le quota ; les canaux manuels
+ * (Leboncoin, Vestiaire Collective, eBay : simples étiquettes, aucune connexion) non plus.
+ */
 export function countsTowardQuota(account: Pick<MarketplaceConnection, "provider">): boolean {
-  return account.provider !== "demo";
+  return account.provider !== "demo" && account.provider !== "leboncoin" && account.provider !== "vestiaire" && account.provider !== "ebay";
 }
 
 /** Chiffres utiles d'un compte (page Comptes Vinted). « Ce mois-ci » = depuis le 1er du mois (UTC), comme les analyses. */

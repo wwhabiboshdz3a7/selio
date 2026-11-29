@@ -4,7 +4,7 @@ import IORedis from "ioredis";
 import pino from "pino";
 import { BrowserSlots, PlaywrightRunner, PurchaseRunner, RadarReader, probeChromium, sweepStaleProfiles, type CloudLogger } from "@selio/cloud";
 import { createAIService } from "@selio/ai";
-import { createPaymentProvider, loadPaymentConfig, paymentStartupNotices, resolvePaymentMode } from "@selio/connectors";
+import { EtsyClient, createPaymentProvider, etsyConfigFromEnv, loadPaymentConfig, paymentStartupNotices, resolvePaymentMode } from "@selio/connectors";
 import { Db, SecretBox, createPool } from "@selio/db";
 import { pricing, referralConfigFromEnv, supervision, wornPhotos, type Services, type WornRunSummary } from "@selio/core";
 import { createEmailProvider, emailStartupWarnings, loadEmailConfig } from "@selio/email";
@@ -13,7 +13,7 @@ import { cloudDrainMs, cloudLoginConcurrency, cloudProfileMaxAgeMs, cloudRunnabl
 import { CLOUD_LOGIN_JOB, CLOUD_LOGIN_QUEUE, CloudTickRunner, RunnerCloudExecutor, cloudLoginTask, cloudTick, createRedisLoginBus } from "./cloud";
 import { WebPushSender, loadVapidConfig } from "./push";
 import { CloudOffRadarReader, CloudPurchaseAdapter, CloudRadarReader, PageRateLimiter, RADAR_QUEUE, RADAR_RESUME_JOB, SingleFlight, alertsTick, radarAutoTick, radarResumeTask, radarTick, type AlertsTickSummary, type RadarAutoTickSummary, type RadarTickSummary } from "./radar";
-import { automationTick, connectorSyncTick, processJobs, renewSubscriptions, retentionTick, supervisionTickTask, type SupervisionTaskSummary } from "./tasks";
+import { automationTick, connectorSyncTick, processJobs, stockSyncTick, renewSubscriptions, retentionTick, supervisionTickTask, type SupervisionTaskSummary } from "./tasks";
 import { createPricingServices } from "./pricing";
 import { CloudTrackReader, TRACK_TICK_BUDGET_MINUTES, pricingReferencesTick, pricingTrainTask, trackTick, type PricingTrainSummary, type TrackTickSummary } from "./track";
 import { studioWornTick } from "./studio";
@@ -34,6 +34,7 @@ async function main() {
   const paymentMode = resolvePaymentMode(env, paymentConfig);
   for (const n of paymentStartupNotices(paymentConfig, env.NODE_ENV, paymentMode)) log[n.level](n.message);
   for (const m of emailStartupWarnings(emailConfig, env.NODE_ENV)) log.warn(m);
+  const etsyConfig = etsyConfigFromEnv(process.env);
   const services: Services = {
     db: new Db(createPool(env.DATABASE_URL, { max: 5 })),
     ai: createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK }),
@@ -51,6 +52,8 @@ async function main() {
     wornPhotos: wornPhotos.createWornPhotoProvider(env.WORN_PHOTO_PROVIDER, { production: env.NODE_ENV === "production" }),
     // Supervision : destinataires (OPERATOR_EMAILS), seuil de 3 échecs, rappel toutes les 60 min (réglables).
     supervision: supervisionServicesConfig(env),
+    // Multi-canal (D67) : API officielle Etsy seulement si l'application Etsy est configurée (ETSY_API_KEY).
+    channels: { etsy: etsyConfig ? new EtsyClient(etsyConfig) : null },
   };
   log.info(
     { provider: services.wornPhotos!.name, nightWindow: `${env.WORN_NIGHT_WINDOW.startHour}-${env.WORN_NIGHT_WINDOW.endHour}`, timezone: env.WORN_NIGHT_TIMEZONE, overage: env.WORN_OVERAGE_ENABLED, overageCents: wornOverageCents(env), ocr: env.OLLAMA_OCR_MODEL ?? null },
@@ -218,6 +221,7 @@ async function main() {
         case "alerts.send": result = alertTicks.trigger(); break;
         case "radar.auto": result = env.RADAR_AUTO_ENABLED ? autoTicks.trigger() : { started: false }; break;
         case "retention.cleanup": result = await retentionTick(services, log); break;
+        case "stock.sync": result = await stockSyncTick(services, log); break;
         case "billing.renew": result = await renewSubscriptions(services, log); break;
         // Passage du Cloud lancé sans retenir la file (un seul à la fois ; il journalise son bilan).
         case "cloud.tick": result = cloudTicks.trigger(); break;

@@ -105,7 +105,7 @@ describe("adaptateur DOM Vinted v1 (fixtures)", () => {
 
 describe("registre", () => {
   it("expose les connecteurs et leurs capacités", () => {
-    expect(describeConnectors().map((d) => d.provider).sort()).toEqual(["demo", "vinted", "vinted_pro"]);
+    expect(describeConnectors().map((d) => d.provider).sort()).toEqual(["demo", "ebay", "etsy", "leboncoin", "vestiaire", "vinted", "vinted_pro"]);
     expect(getConnector("vinted_pro")).toBeInstanceOf(VintedProConnector);
     expect(getConnector("demo")).toBe(getConnector("demo"));
   });

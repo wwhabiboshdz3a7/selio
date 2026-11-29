@@ -80,8 +80,12 @@ export type Role = z.infer<typeof role>;
  * Fournisseurs de connexion : « vinted » (extension navigateur), « demo » (simulateur) et « vinted_pro »
  * (API officielle Vinted Pro Integrations, réservée aux comptes Pro admis par Vinted ; squelette tant que
  * l'accès et la documentation n'ont pas été obtenus, voir packages/connectors/src/vinted-pro/README.md).
+ * Autres canaux de vente (D67, docs/CONNECTORS.md « Multi-canal ») : « etsy » (API officielle Etsy Open API v3,
+ * seulement quand l'application et le jeton OAuth sont configurés) et les canaux MANUELS « leboncoin »,
+ * « vestiaire » (Vestiaire Collective) et « ebay » : aucun appel, Selio prépare une tâche « À retirer
+ * manuellement » avec le lien de l'annonce.
  */
-export const PROVIDERS = ["vinted", "demo", "vinted_pro"] as const;
+export const PROVIDERS = ["vinted", "demo", "vinted_pro", "etsy", "leboncoin", "vestiaire", "ebay"] as const;
 export const provider = z.enum(PROVIDERS);
 export type Provider = z.infer<typeof provider>;
 

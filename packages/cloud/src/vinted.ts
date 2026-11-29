@@ -49,6 +49,12 @@ export const VINTED_SESSION_COOKIE_NAMES = ["access_token_web", "refresh_token_w
 /** Bouton de republication (action lourde, non vérifiée, désactivée par défaut). */
 export const REPUBLISH_BUTTON_SELECTORS = ['[data-testid="item-relist-button"]', '[data-testid="item-repost-button"]'];
 export const REPUBLISH_BUTTON_NAME = /^\s*republier\s*$/i;
+/**
+ * Masquer une annonce (synchronisation du stock multi-canal) — sélecteurs NON VÉRIFIÉS sur une page réelle,
+ * construits sur les conventions des autres sélecteurs (data-testid d'abord, nom du bouton ensuite).
+ */
+export const HIDE_BUTTON_SELECTORS = ['[data-testid="item-hide-button"]', '[data-testid="item-status--hide"]'];
+export const HIDE_BUTTON_NAME = /^\s*masquer(\s+l['’]annonce)?\s*$/i;
 
 /** Pages de connexion et d'inscription : y atterrir pendant une action veut dire « session expirée ». */
 export const LOGIN_PATH_RE = /^\/(?:member\/(?:login|signup)|login|signup|session|auth)(?:[/?#]|$)/i;

@@ -138,7 +138,7 @@ export const CLOUD_ACTION_LEVEL_LABELS: Record<CloudActionLevel, string> = {
 };
 
 /** Sortes d'actions (mêmes noms que l'exécuteur de navigateur, paquet @selio/cloud). */
-export const CLOUD_ACTION_KINDS = ["reply", "follow_up", "republish", "bulk_edit", "sync_inbox"] as const;
+export const CLOUD_ACTION_KINDS = ["reply", "follow_up", "republish", "bulk_edit", "sync_inbox", "hide_listing"] as const;
 export const cloudActionKind = z.enum(CLOUD_ACTION_KINDS);
 export type CloudActionKind = z.infer<typeof cloudActionKind>;
 
@@ -149,6 +149,8 @@ export const CLOUD_ACTION_LEVEL_BY_KIND: Record<CloudActionKind, CloudActionLeve
   bulk_edit: "heavy",
   /** Lecture seule de la messagerie (aucun clic, aucune saisie). */
   sync_inbox: "light",
+  /** Masquer une annonce vendue sur une autre plateforme (synchronisation du stock, D67) : action lourde. */
+  hide_listing: "heavy",
 };
 
 export const CLOUD_ACTION_KIND_LABELS: Record<CloudActionKind, string> = {
@@ -157,6 +159,7 @@ export const CLOUD_ACTION_KIND_LABELS: Record<CloudActionKind, string> = {
   republish: "Republication",
   bulk_edit: "Modification en masse",
   sync_inbox: "Lecture de la messagerie",
+  hide_listing: "Masquage d'une annonce vendue ailleurs",
 };
 
 /**
@@ -275,6 +278,9 @@ export const cloudActionDetail = z
     /** « unknown » : le clic a pu avoir lieu sans confirmation ; rien n'est renvoyé automatiquement. */
     sideEffects: z.enum(["none", "unknown"]).optional(),
     ruleName: z.string().max(120).optional(),
+    /** Masquage d'une annonce vendue ailleurs (synchronisation du stock) : annonce et article visés. */
+    itemListingId: id.optional(),
+    itemId: id.optional(),
     /** Lecture de la messagerie : comptes seulement (jamais un texte, jamais un pseudo). */
     listSource: z.enum(["api", "dom", "none"]).optional(),
     conversationsListed: z.number().int().min(0).optional(),
@@ -473,6 +479,7 @@ export const CLOUD_SKIP_REASONS = [
   "item_unavailable",
   "conversation_archived",
   "follow_up_obsolete",
+  "listing_obsolete",
   "plan_changed",
   "nothing_to_send",
   "already_answered",
@@ -503,6 +510,7 @@ export const CLOUD_SKIP_REASON_LABELS: Record<CloudSkipReason, string> = {
   item_unavailable: "Article vendu, réservé ou retiré : relance abandonnée",
   conversation_archived: "Conversation archivée : rien envoyé",
   follow_up_obsolete: "Brouillon de relance supprimé ou déjà envoyé : rien envoyé",
+  listing_obsolete: "Annonce déjà retirée ou remise en ligne par le vendeur : masquage abandonné",
   plan_changed: "L'offre a changé : relance remise en brouillon à valider dans Messages",
   nothing_to_send: "Aucun texte préparé : situation transmise au vendeur, rien envoyé",
   already_answered: "Le dernier message de la conversation est déjà le vôtre : rien envoyé",

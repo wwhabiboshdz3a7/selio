@@ -1,4 +1,6 @@
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
+import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
+import type { MarkSoldOnResult } from "../data/types";
 import type {
   AiRequest, AiStatus, AuditLog, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
 } from "@selio/contracts";
@@ -416,6 +418,16 @@ export class ApiClient implements DataClient {
   syncConnection(id: string) { return this.post<{ conversations: number; items: number; orders: number; simulated: boolean }>(`/api/connections/${id}/sync`); }
   disconnectConnection(id: string) { return this.post<MarketplaceConnection>(`/api/connections/${id}/disconnect`); }
   deleteConnection(id: string) { return this.del<void>(`/api/connections/${id}`); }
+  listItemListings(itemId: string) { return this.get<ItemListing[]>(`/api/items/${itemId}/listings`); }
+  addItemListing(itemId: string, input: ItemListingCreate) { return this.post<ItemListing>(`/api/items/${itemId}/listings`, input); }
+  updateItemListing(id: string, input: ItemListingUpdate) { return this.patch<ItemListing>(`/api/item-listings/${id}`, input); }
+  deleteItemListing(id: string) { return this.del<void>(`/api/item-listings/${id}`); }
+  markSoldOn(itemId: string, input: MarkSoldOnInput) { return this.post<MarkSoldOnResult>(`/api/items/${itemId}/sold-on`, input); }
+  getItemChannels(itemIds: string[]) { return itemIds.length ? this.get<ItemChannelsMap>(`/api/item-listings/channels?ids=${encodeURIComponent(itemIds.slice(0, 200).join(","))}`) : Promise.resolve({}); }
+  getListingCounts() { return this.get<ConnectionListingCount[]>("/api/item-listings/counts"); }
+  getStockSync() { return this.get<StockSyncOverview>("/api/stock-sync"); }
+  dispatchStockSync() { return this.post<{ examined: number; queuedCloud: number; apiDone: number; apiFailed: number; manual: number }>("/api/stock-sync/dispatch"); }
+  etsyAuthorize(connectionId: string) { return this.post<{ url: string }>(`/api/connections/${connectionId}/etsy/authorize`); }
 
   listExtensionTokens() { return this.get<ExtensionToken[]>("/api/extension-tokens"); }
   createExtensionToken(input: { label: string }) { return this.post<{ token: ExtensionToken; secret: string }>("/api/extension-tokens", input); }

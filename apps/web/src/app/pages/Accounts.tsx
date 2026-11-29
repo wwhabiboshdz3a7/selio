@@ -2,15 +2,29 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Copy, Ellipsis, KeyRound, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
-import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, type Capability, type ConnectionUsage, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
+import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type Capability, type ConnectionListingCount, type ConnectionUsage, type ExtensionToken, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
 import { can, countByUsage, resolvePurchaseAccount, type AccountStats } from "@selio/domain";
-import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, StatusBadge, Table, TableWrap, Tabs, Tag, Td, Th, Tr, cn, formatCents, formatDateTime, formatRelative, useToast } from "@selio/ui";
+import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, StatusBadge, Table, TableWrap, Tabs, Tag, Td, Th, Tr, cn, formatCents, formatDateTime, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { ConnectorStatusBadge, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { ExtensionInstallGuide } from "../components/extension-setup";
 
 type Filter = ConnectionUsage | "all";
+type PlatformFilter = SalesChannel | "all";
+
+/** Fournisseur de connexion d'une plateforme (Vinted par l'extension ; Etsy par l'API officielle ; les autres en manuel). */
+const PROVIDER_OF: Record<SalesChannel, Provider> = { vinted: "vinted", leboncoin: "leboncoin", etsy: "etsy", vestiaire: "vestiaire", ebay: "ebay" };
+const platformOf = (c: Pick<MarketplaceConnection, "provider">): SalesChannel => channelOfProvider(c.provider);
+const fromPlatformSlug = (s: string | null): PlatformFilter => (SALES_CHANNELS as readonly string[]).includes(s ?? "") ? (s as SalesChannel) : "all";
+/** Comment le compte est relié, en clair. */
+function accountTransportLabel(c: MarketplaceConnection): string {
+  if (c.provider === "demo") return "Simulateur, aucune action réelle";
+  if (c.provider === "etsy") return "Etsy, API officielle";
+  if (c.transport === "manual") return `${SALES_CHANNEL_LABELS[platformOf(c)]}, canal manuel`;
+  if (c.provider === "vinted_pro") return "Vinted Pro, API officielle";
+  return "Vinted, via l'extension";
+}
 
 /** Catégorie dans l'adresse (?categorie=vente) : un onglet se partage et survit au rechargement. */
 const SLUGS: Record<ConnectionUsage, string> = { sale: "vente", purchase: "achat", personal: "perso" };
@@ -33,6 +47,18 @@ export default function Accounts() {
   const session = useRequiredSession();
   const [params, setParams] = useSearchParams();
   const filter = fromSlug(params.get("categorie"));
+  const platform = fromPlatformSlug(params.get("plateforme"));
+  const listingCounts = useQuery({ queryKey: ["listing-counts"], queryFn: () => client.getListingCounts() });
+  const { toast } = useToast();
+  // Retour de la liaison Etsy (OAuth) : message clair, puis l'adresse est nettoyée.
+  useEffect(() => {
+    const etsy = params.get("etsy");
+    if (!etsy) return;
+    toast(etsy === "ok" ? { tone: "success", title: "Boutique Etsy reliée", description: "Selio pourra désactiver une annonce Etsy quand l'article est vendu ailleurs." } : { tone: "danger", title: "Liaison Etsy non faite", description: etsy === "refuse" ? "Vous avez refusé l'accès sur Etsy." : "Etsy n'a pas confirmé la liaison : recommencez depuis le compte Etsy." });
+    const next = new URLSearchParams(params);
+    next.delete("etsy");
+    setParams(next, { replace: true });
+  }, [params, setParams, toast]);
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => client.listConnections() });
   const stats = useQuery({ queryKey: ["connection-stats"], queryFn: () => client.getConnectionStats() });
   const usage = useQuery({ queryKey: ["usage"], queryFn: () => client.getUsage() });
@@ -55,17 +81,25 @@ export default function Accounts() {
     setParams(next, { replace: true });
   };
 
-  const list = connections.data ?? [];
+  const allAccounts = connections.data ?? [];
+  const list = platform === "all" ? allAccounts : allAccounts.filter((c) => platformOf(c) === platform);
   const counts = countByUsage(list);
+  const setPlatform = (p: PlatformFilter) => {
+    const next = new URLSearchParams(params);
+    if (p === "all") next.delete("plateforme");
+    else next.set("plateforme", p);
+    setParams(next, { replace: true });
+  };
+  const listingsOf = (id: string) => listingCounts.data?.find((x) => x.connectionId === id) ?? null;
   const statOf = (id: string) => stats.data?.find((s) => s.connectionId === id) ?? null;
-  const autoBuyAccount = resolvePurchaseAccount(list, session.org.settings.autoBuy.connectionId);
+  const autoBuyAccount = resolvePurchaseAccount(allAccounts, session.org.settings.autoBuy.connectionId);
   const quota = usage.data ? { used: usage.data.connectionsCount, max: usage.data.quotas.connections } : null;
 
   return (
     <>
       <PageHeader
-        title="Comptes Vinted"
-        description="Connectez plusieurs comptes et dites à Selio à quoi sert chacun : vendre, acheter ou usage perso. Chaque compte n'est utilisé que pour sa catégorie."
+        title="Comptes"
+        description="Vos comptes par plateforme (Vinted, Leboncoin, Etsy…) : Selio centralise vos annonces et, quand un article est vendu quelque part, le retire des autres. Sur Vinted, dites aussi à quoi sert chaque compte : vendre, acheter ou usage perso."
         actions={manage ? <Button icon={<Plus />} onClick={() => setAdding(filter === "all" ? "sale" : filter)}>Ajouter un compte</Button> : null}
       />
       <p className="-mt-2 mb-5 flex items-start gap-2 text-sm text-text-muted">
@@ -74,6 +108,18 @@ export default function Accounts() {
       </p>
 
       {connections.data ? <InstallGuideSection firstTime={!connections.data.some((c) => c.provider === "vinted" && c.status === "connected")} /> : null}
+
+      <Tabs
+        ariaLabel="Plateformes"
+        value={platform}
+        onChange={setPlatform}
+        className="mb-3"
+        items={[
+          { value: "all", label: "Toutes les plateformes", count: allAccounts.length },
+          ...SALES_CHANNELS.map((p) => ({ value: p, label: SALES_CHANNEL_LABELS[p], count: allAccounts.filter((c) => platformOf(c) === p).length })),
+        ]}
+      />
+      {platform !== "all" ? <p className="mb-4 text-sm text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platform]} <Link to="/app/stock-sync" className="font-medium text-accent underline-offset-2 hover:underline">Synchronisation du stock</Link></p> : null}
 
       <Tabs
         ariaLabel="Catégories de comptes"
@@ -87,7 +133,7 @@ export default function Accounts() {
       />
 
       <QueryBoundary query={connections}>
-        {(all) => filter === "all" ? (
+        {(fetched) => { const all = platform === "all" ? fetched : fetched.filter((c) => platformOf(c) === platform); return filter === "all" ? (
           <div className="flex flex-col gap-8">
             {CONNECTION_USAGES.map((u) => {
               const group = all.filter((c) => c.usage === u);
@@ -103,7 +149,7 @@ export default function Accounts() {
                       {manage ? <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => setAdding(u)}>Ajouter un compte {CONNECTION_USAGE_LABELS[u]}</Button> : null}
                     </div>
                   ) : (
-                    <AccountGrid accounts={group} statOf={statOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
+                    <AccountGrid accounts={group} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
                   )}
                 </section>
               );
@@ -115,33 +161,33 @@ export default function Accounts() {
             {all.filter((c) => c.usage === filter).length === 0 ? (
               <EmptyState icon={USAGE_ICON[filter]} title={`Aucun compte ${CONNECTION_USAGE_LABELS[filter]}`} description={EMPTY_HINT[filter]} action={manage ? <Button icon={<Plus />} onClick={() => setAdding(filter)}>Ajouter un compte {CONNECTION_USAGE_LABELS[filter]}</Button> : undefined} />
             ) : (
-              <AccountGrid accounts={all.filter((c) => c.usage === filter)} statOf={statOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
+              <AccountGrid accounts={all.filter((c) => c.usage === filter)} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
             )}
           </>
-        )}
+        ); }}
       </QueryBoundary>
 
-      {quota ? <p className="num mt-6 text-xs text-text-muted">{quota.used} compte{quota.used > 1 ? "s" : ""} Vinted sur {quota.max} inclus dans votre abonnement · <Link to="/app/settings/billing" className="underline-offset-2 hover:text-text hover:underline">voir l'abonnement</Link>.{mode === "demo" ? " Le simulateur de démonstration n'est pas compté." : ""}</p> : null}
+      {quota ? <p className="num mt-6 text-xs text-text-muted">{quota.used} compte{quota.used > 1 ? "s" : ""} connecté{quota.used > 1 ? "s" : ""} sur {quota.max} inclus dans votre abonnement (les canaux manuels Leboncoin, Vestiaire Collective et eBay ne comptent pas) · <Link to="/app/settings/billing" className="underline-offset-2 hover:text-text hover:underline">voir l'abonnement</Link>.{mode === "demo" ? " Le simulateur de démonstration n'est pas compté." : ""}</p> : null}
       {manage && connections.data && !connections.data.some((c) => c.provider === "demo") ? <SimulatorShortcut /> : null}
 
       <ExtensionLink />
 
-      {adding ? <AddAccountDialog initialUsage={adding} quota={quota} onClose={() => setAdding(null)} /> : null}
+      {adding ? <AddAccountDialog initialUsage={adding} initialPlatform={platform === "all" ? "vinted" : platform} quota={quota} onClose={() => setAdding(null)} /> : null}
     </>
   );
 }
 
-function AccountGrid({ accounts, statOf, manage, autoBuyAccountId }: { accounts: MarketplaceConnection[]; statOf: (id: string) => AccountStats | null; manage: boolean; autoBuyAccountId: string | null }) {
+function AccountGrid({ accounts, statOf, listingsOf, manage, autoBuyAccountId }: { accounts: MarketplaceConnection[]; statOf: (id: string) => AccountStats | null; listingsOf: (id: string) => ConnectionListingCount | null; manage: boolean; autoBuyAccountId: string | null }) {
   // Les vrais comptes d'abord, le simulateur ensuite ; ordre d'ajout conservé à l'intérieur.
   const sorted = [...accounts].sort((a, b) => Number(a.provider === "demo") - Number(b.provider === "demo"));
   return (
     <ul className="grid gap-4 lg:grid-cols-2">
-      {sorted.map((c) => <li key={c.id} className="min-w-0"><AccountCard account={c} stats={statOf(c.id)} manage={manage} usedByAutoBuy={c.id === autoBuyAccountId} /></li>)}
+      {sorted.map((c) => <li key={c.id} className="min-w-0"><AccountCard account={c} stats={statOf(c.id)} listings={listingsOf(c.id)} manage={manage} usedByAutoBuy={c.id === autoBuyAccountId} /></li>)}
     </ul>
   );
 }
 
-function AccountCard({ account: c, stats, manage, usedByAutoBuy }: { account: MarketplaceConnection; stats: AccountStats | null; manage: boolean; usedByAutoBuy: boolean }) {
+function AccountCard({ account: c, stats, listings, manage, usedByAutoBuy }: { account: MarketplaceConnection; stats: AccountStats | null; listings: ConnectionListingCount | null; manage: boolean; usedByAutoBuy: boolean }) {
   const client = useClient();
   const { toast } = useToast();
   const [testResult, setTestResult] = useState<{ message: string; ok: boolean; simulated: boolean } | null>(null);
@@ -159,6 +205,8 @@ function AccountCard({ account: c, stats, manage, usedByAutoBuy }: { account: Ma
   const disconnect = useAppMutation(() => client.disconnectConnection(c.id), { invalidate: INV, success: "Accès révoqué", onSuccess: () => setRevoking(false) });
   const remove = useAppMutation(() => client.deleteConnection(c.id), { invalidate: [...INV, "items"], success: "Compte supprimé", onSuccess: () => setRemoving(false) });
   const usable = c.status === "connected" || c.status === "degraded";
+  const vinted = platformOf(c) === "vinted";
+  const etsyLink = useAppMutation(() => client.etsyAuthorize(c.id), { onSuccess: (r) => { window.location.assign(r.url); } });
   const onSync = () => {
     // Un compte relié par l'extension se synchronise depuis le navigateur, pas depuis le serveur.
     if (extension) toast({ tone: "info", title: "Synchronisation par l'extension", description: "Ouvrez Vinted dans votre navigateur avec l'extension Selio active : les annonces et conversations visibles sont relevées automatiquement." });
@@ -171,24 +219,30 @@ function AccountCard({ account: c, stats, manage, usedByAutoBuy }: { account: Ma
         <Avatar name={handle ?? c.label} size={40} className="max-sm:hidden" />
         <div className="min-w-0 flex-1">
           <h3 className="text-md leading-snug font-semibold [overflow-wrap:anywhere] text-text">{handle ? `@${handle}` : c.label}</h3>
-          <p className="text-xs text-text-muted">{[handle ? c.label : null, c.provider === "demo" ? "Simulateur, aucune action réelle" : "Vinted, via l'extension"].filter(Boolean).join(" · ")}</p>
+          <p className="text-xs text-text-muted">{[handle ? c.label : null, accountTransportLabel(c)].filter(Boolean).join(" · ")}</p>
         </div>
         <ConnectorStatusBadge status={c.status} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {manage ? (
+        <Tag>{SALES_CHANNEL_LABELS[platformOf(c)]}</Tag>
+        {!vinted ? <Tag accent>{CONNECTION_USAGE_LABELS.sale}</Tag> : manage ? (
           <Segmented ariaLabel={`Catégorie du compte ${c.label}`} size="sm" value={c.usage} onChange={(u) => { if (u !== c.usage) setUsage.mutate(u); }} items={CONNECTION_USAGES.map((u) => ({ value: u, label: CONNECTION_USAGE_LABELS[u] }))} />
         ) : <Tag accent>{CONNECTION_USAGE_LABELS[c.usage]}</Tag>}
         {usedByAutoBuy ? <Tag accent>Utilisé par l'achat auto</Tag> : null}
       </div>
 
-      <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} />
-      <CapabilitySummary account={c} />
+      {vinted ? <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} /> : null}
+      <p className="num text-xs text-text-muted" data-testid="listing-count">
+        Annonces liées : <span className="font-medium text-text">{listings ? listings.total : 0}</span>
+        {listings && listings.active ? ` · ${listings.active} en ligne` : ""}
+        {listings && listings.pendingRemoval ? <> · <Link to="/app/stock-sync" className="font-medium text-warning underline-offset-2 hover:underline">{listings.pendingRemoval} à retirer</Link></> : null}
+      </p>
+      {vinted ? <CapabilitySummary account={c} /> : <p className="text-xs leading-relaxed text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platformOf(c)]}</p>}
 
       <div className="flex flex-col gap-1 text-xs text-text-muted">
         <p className="num">Dernière synchro : {c.lastSyncAt ? formatRelative(c.lastSyncAt) : "jamais"} · dernier test : {c.lastTestAt ? formatRelative(c.lastTestAt) : "jamais"}</p>
-        {c.status === "ready" ? <p>En attente de l'extension : ouvrez Vinted dans le navigateur où l'extension Selio est reliée (voir « Installer l'extension Selio, pas à pas » plus haut).</p> : null}
+        {c.status === "ready" && vinted ? <p>En attente de l'extension : ouvrez Vinted dans le navigateur où l'extension Selio est reliée (voir « Installer l'extension Selio, pas à pas » plus haut).</p> : null}
         {c.status === "disconnected" ? <p>Accès révoqué : supprimez ce compte ou ajoutez-le à nouveau pour le reconnecter.</p> : null}
         {c.lastError ? <p className="text-danger">{c.lastError}</p> : null}
       </div>
@@ -197,7 +251,8 @@ function AccountCard({ account: c, stats, manage, usedByAutoBuy }: { account: Ma
       {manage ? (
         <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
           <Button size="sm" variant="secondary" onClick={() => test.mutate(undefined)} loading={test.isPending}>Tester</Button>
-          <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={onSync} loading={sync.isPending} disabled={!usable}>Synchroniser</Button>
+          {vinted ? <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={onSync} loading={sync.isPending} disabled={!usable}>Synchroniser</Button> : null}
+          {c.provider === "etsy" ? <Button size="sm" variant={c.status === "connected" ? "secondary" : "primary"} onClick={() => etsyLink.mutate(undefined)} loading={etsyLink.isPending}>{c.status === "connected" ? "Relier à nouveau" : "Relier à Etsy"}</Button> : null}
           <div className="ml-auto">
             <Menu
               trigger={({ toggle, open, id }) => <IconButton label={`Plus d'actions pour ${c.label}`} size="sm" onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-controls={id}><Ellipsis /></IconButton>}
@@ -304,7 +359,47 @@ function UsageChoice({ value, onChange }: { value: ConnectionUsage; onChange: (u
 const normalizeHandle = (v: string) => v.trim().replace(/^@+/, "");
 const HANDLE_RE = /^[^\s<>"'`]{1,60}$/;
 
-function AddAccountDialog({ initialUsage, quota, onClose }: { initialUsage: ConnectionUsage; quota: { used: number; max: number } | null; onClose: () => void }) {
+function AddAccountDialog({ initialUsage, initialPlatform, quota, onClose }: { initialUsage: ConnectionUsage; initialPlatform: SalesChannel; quota: { used: number; max: number } | null; onClose: () => void }) {
+  const [platform, setPlatform] = useState<SalesChannel>(initialPlatform);
+  if (platform !== "vinted") return <AddChannelAccountDialog platform={platform} onPlatform={setPlatform} quota={quota} onClose={onClose} />;
+  return <AddVintedAccountDialog initialUsage={initialUsage} quota={quota} onClose={onClose} onPlatform={setPlatform} />;
+}
+
+function PlatformChoice({ value, onChange }: { value: SalesChannel; onChange: (p: SalesChannel) => void }) {
+  return (
+    <Field label="Plateforme">
+      {(p) => <Select id={p.id} value={value} onChange={(e) => onChange(e.target.value as SalesChannel)}>{SALES_CHANNELS.map((c) => <option key={c} value={c}>{SALES_CHANNEL_LABELS[c]}</option>)}</Select>}
+    </Field>
+  );
+}
+
+/** Compte d'une autre plateforme : Etsy (API officielle, à relier ensuite) ou canal manuel (simple étiquette). */
+function AddChannelAccountDialog({ platform, onPlatform, quota, onClose }: { platform: SalesChannel; onPlatform: (p: SalesChannel) => void; quota: { used: number; max: number } | null; onClose: () => void }) {
+  const client = useClient();
+  const [label, setLabel] = useState("");
+  const etsy = platform === "etsy";
+  const full = etsy && quota !== null && quota.used >= quota.max;
+  const create = useAppMutation(() => client.createConnection({ provider: PROVIDER_OF[platform], label: label.trim() || SALES_CHANNEL_LABELS[platform], usage: "sale" }), {
+    invalidate: INV,
+    success: etsy ? "Compte Etsy ajouté : reliez votre boutique avec « Relier à Etsy »" : `Compte ${SALES_CHANNEL_LABELS[platform]} ajouté`,
+    onSuccess: onClose,
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Ajouter un compte ${SALES_CHANNEL_LABELS[platform]}`} description={SALES_CHANNEL_SYNC_NOTES[platform]} size="md"
+      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => create.mutate(undefined)} loading={create.isPending} disabled={full}>Ajouter le compte</Button></>}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!full) create.mutate(undefined); }}>
+        <PlatformChoice value={platform} onChange={onPlatform} />
+        <Field label="Nom interne" hint="Visible seulement dans Selio, pour vous et votre équipe.">
+          {(p) => <Input id={p.id} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={`ex. Boutique ${SALES_CHANNEL_LABELS[platform]}`} maxLength={80} autoFocus />}
+        </Field>
+        <p className="text-xs text-text-muted">{etsy ? "Aucun mot de passe : vous autoriserez Selio sur Etsy (OAuth), qui ne pourra que lire et désactiver vos annonces." : "Aucune connexion ni mot de passe : ce compte sert à ranger vos annonces et à préparer les retraits à faire vous-même."}</p>
+        {full ? <Alert tone="warning" title="Quota de comptes atteint">Votre abonnement inclut {quota?.max} compte(s) connecté(s).</Alert> : null}
+      </form>
+    </Dialog>
+  );
+}
+
+function AddVintedAccountDialog({ initialUsage, quota, onClose, onPlatform }: { initialUsage: ConnectionUsage; quota: { used: number; max: number } | null; onClose: () => void; onPlatform: (p: SalesChannel) => void }) {
   const client = useClient();
   const [handle, setHandle] = useState("");
   const [label, setLabel] = useState("");
@@ -333,6 +428,7 @@ function AddAccountDialog({ initialUsage, quota, onClose }: { initialUsage: Conn
     >
       {/* Entrée dans un champ valide la fenêtre (le bouton est dans le pied de la fenêtre, hors du formulaire). */}
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type !== "radio") { e.preventDefault(); submit(); } }}>
+        <PlatformChoice value="vinted" onChange={onPlatform} />
         <Field label="Pseudo Vinted" required hint="Tel qu'il apparaît sur votre profil Vinted. Sert uniquement à reconnaître le compte." error={handleError}>
           {(p) => <Input id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={handle} onChange={(e) => setHandle(e.target.value)} onBlur={() => setTouched(true)} placeholder="ex. atelier.secondemain" prefix={<span className="text-sm">@</span>} autoComplete="off" autoFocus maxLength={61} />}
         </Field>

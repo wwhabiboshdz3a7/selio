@@ -13,6 +13,7 @@ import type { TrackReader } from "./services/track";
 import type { StudioServices } from "./services/studio";
 import type { WornPhotoProvider } from "./services/worn-photos";
 import type { SupervisionServices } from "./services/supervision";
+import type { EtsyApi } from "./services/stock-sync";
 
 export class AppError extends Error {
   constructor(public readonly code: string, message: string, public readonly status = 400, public readonly details?: unknown) {
@@ -101,6 +102,11 @@ export interface Services {
    * rappel. Absent : fetch global, aucun destinataire (les pannes sont enregistrées et journalisées seulement).
    */
   supervision?: SupervisionServices;
+  /**
+   * Multi-canal (D67) : API officielle Etsy (ETSY_API_KEY…, côté serveur seulement). Absent ou null : aucun appel
+   * à Etsy, les retraits d'annonces Etsy restent des tâches manuelles.
+   */
+  channels?: { etsy?: EtsyApi | null };
   /** Réglages serveur lus dans l'environnement (`cloudConfigFromEnv`, `radarConfigFromEnv`, `trackConfigFromEnv`). Valeurs prudentes par défaut. */
   config?: ServicesConfig;
   /**

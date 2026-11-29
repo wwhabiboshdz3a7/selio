@@ -13,6 +13,7 @@ import { Finance } from "../components/finance";
 import { PriceEstimateView } from "../components/pricing";
 import { itemPriceFeatures } from "../../lib/track";
 import { ListingChecks, useBlurScores } from "../components/selling";
+import { ItemListingsCard } from "../components/channels";
 
 export default function ItemDetail() {
   const { id = "" } = useParams();
@@ -80,6 +81,7 @@ export default function ItemDetail() {
                     </div>
                   </div>
                 </Card>
+                <ItemListingsCard item={it} canWrite={canWrite} />
                 {it.status !== "sold" && it.status !== "archived" ? <ItemChecksCard item={it} /> : null}
                 <Card>
                   <h2 className="mb-3 text-md font-semibold">Conversations liées</h2>

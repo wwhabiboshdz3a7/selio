@@ -85,8 +85,8 @@ export interface ConnectorTestResult extends ConnectionTestResult {
   accessStatus?: ConnectorAccessStatus;
 }
 
-/** Transports d'un connecteur : extension navigateur (session de l'utilisateur), serveur (API officielle), simulateur. */
-export const CONNECTOR_TRANSPORTS = ["extension", "server", "simulator"] as const;
+/** Transports d'un connecteur : extension navigateur (session de l'utilisateur), serveur (API officielle), simulateur, manuel (aucun appel). */
+export const CONNECTOR_TRANSPORTS = ["extension", "server", "simulator", "manual"] as const;
 export type ConnectorTransport = (typeof CONNECTOR_TRANSPORTS)[number];
 
 export interface ConnectorDescriptor {

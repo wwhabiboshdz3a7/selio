@@ -34,7 +34,7 @@ describe("Selio Cloud : contrats", () => {
 
   it("niveaux : répondre, relancer et lire la messagerie sont légers, republier et modifier en masse sont lourds", () => {
     expect(CLOUD_ACTION_KINDS.filter((k) => CLOUD_ACTION_LEVEL_BY_KIND[k] === "light")).toEqual(["reply", "follow_up", "sync_inbox"]);
-    expect(CLOUD_ACTION_KINDS.filter((k) => CLOUD_ACTION_LEVEL_BY_KIND[k] === "heavy")).toEqual(["republish", "bulk_edit"]);
+    expect(CLOUD_ACTION_KINDS.filter((k) => CLOUD_ACTION_LEVEL_BY_KIND[k] === "heavy")).toEqual(["republish", "bulk_edit", "hide_listing"]);
     // Les règles confiées au Cloud au lancement ne produisent que des actions légères.
     for (const kind of Object.values(CLOUD_RULE_ACTIONS)) expect(CLOUD_ACTION_LEVEL_BY_KIND[kind!]).toBe("light");
     // Négociation et situations par mots-clés répondent par message (action « reply »).

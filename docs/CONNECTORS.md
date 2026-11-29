@@ -6,7 +6,7 @@ Un connecteur expose des **capacités** : `read_items`, `read_conversations`, `s
 
 Statuts d'une connexion : `not_configured`, `ready`, `connected`, `degraded`, `expired`, `disconnected`, `unsupported`.
 
-L'écran **Comptes Vinted** (`/app/accounts`, menu « Comptes ») permet : ajout d'un compte (pseudo, nom interne, catégorie), test, synchronisation, révocation, suppression, dernière synchronisation, capacités résumées, chiffres du compte, erreurs lisibles. L'ancienne adresse `/app/settings/connections` redirige vers cette page. Les jetons d'extension sont dans la section repliée « Avancé — relier l'extension Selio ».
+L'écran **Comptes** (`/app/accounts`, menu « Comptes », rangé par plateforme : voir « Multi-canal » plus bas) permet : ajout d'un compte (pseudo, nom interne, catégorie), test, synchronisation, révocation, suppression, dernière synchronisation, capacités résumées, chiffres du compte, erreurs lisibles. L'ancienne adresse `/app/settings/connections` redirige vers cette page. Les jetons d'extension sont dans la section repliée « Avancé — relier l'extension Selio ».
 
 ### Catégories de comptes (`usage`)
 
@@ -109,6 +109,42 @@ C'est la **seule voie officielle** de Vinted pour un outil tiers : une API rése
 **Limites connues du branchement actuel** (hors du connecteur) : `needs_access` n'existe pas encore dans les statuts des contrats (la connexion est stockée `not_configured`) ; `createConnection` met « prêt » par défaut pour un fournisseur autre que `demo` jusqu'au premier test, et `testConnection` ne transmet pas le secret déchiffré au connecteur. À corriger en branchant l'API.
 
 **Pour brancher, une fois l'accès obtenu** : lire la documentation avec l'accès (version, authentification, signature des requêtes et des webhooks) ; écrire les appels sur le `fetch` injecté avec des réponses du bac à sable en fixtures ; recevoir les webhooks par une route dédiée, signature vérifiée et traitement idempotent (même modèle que Revolut) ; passer chaque capacité de `unavailable` à `experimental` puis `available` après essai sur le bac à sable ; mettre à jour la vitrine (« accès à demander » sur l'accueil et la page Extension) et ce document.
+
+## Multi-canal et synchronisation du stock (D67)
+
+Selio Manager range les comptes **par plateforme** (`/app/accounts`, filtre « Plateformes » : Vinted, Leboncoin, Etsy, Vestiaire Collective, eBay). Chaque carte de compte affiche la plateforme (en texte, aucun logo recopié), son statut et le **nombre d'annonces liées** (`GET /api/item-listings/counts`). Un article peut être lié à une annonce sur chaque plateforme (`item_listings`, migration 0029) : fiche article › « En vente sur », liste du stock (« Vinted · Etsy · à retirer »). **Selio ne publie rien sur ces plateformes** : on lie une annonce existante (compte ou plateforme, lien https, référence).
+
+### Ce qui est automatique, ce qui est manuel (honnêtement)
+
+| Plateforme | Fournisseur | Retrait quand l'article est vendu ailleurs | État réel |
+|---|---|---|---|
+| Vinted | `vinted` (extension) + Selio Cloud | Tâche Cloud « masquer l'annonce » (`hide_listing`, **action lourde**) si le compte Cloud est actif, que `CLOUD_HEAVY_ACTIONS=true` et que le compte autorise les actions lourdes. Sinon la demande **attend** avec sa raison (« actions lourdes non ouvertes », « Cloud en pause »…) et le vendeur peut la faire lui-même ; sans Cloud : tâche manuelle | **Non vérifié en réel** (sélecteurs `HIDE_BUTTON_*` de `packages/cloud/src/vinted.ts` écrits sans page réelle). Fermé par défaut (actions lourdes fermées) |
+| Etsy | `etsy` (API officielle Open API v3) | `PATCH /v3/application/shops/{shop}/listings/{id}` avec `state=inactive` (désactivée, jamais supprimée), jeton rafraîchi si besoin | Écrit d'après la documentation publique, **non vérifié** sur un vrai compte ; **aucun appel sans `ETSY_API_KEY`** et sans boutique reliée → tâche manuelle |
+| Leboncoin | `leboncoin` (manuel) | Tâche « À retirer manuellement » avec le lien | Pas d'API publique pour les particuliers : aucun appel, aucune automatisation |
+| Vestiaire Collective | `vestiaire` (manuel) | Tâche manuelle avec le lien | Pas d'API publique pour les particuliers |
+| eBay | `ebay` (manuel) | Tâche manuelle avec le lien | L'API officielle d'eBay existe mais n'est pas branchée dans Selio |
+| Simulateur | `demo` | Retrait marqué « simulé », jamais présenté comme réel | — |
+
+Une tâche qui ne peut pas aboutir (Cloud : bouton introuvable, résultat incertain ; Etsy : refus de l'API) passe « **Échec : à retirer à la main** » : jamais « retirée » sans confirmation. Le vendeur confirme un retrait manuel par « C'est fait ».
+
+### Déroulé
+
+1. **Signal de vente** : commande créée ou passée « payée » (`orders`), extension (`POST /api/ext/sold`, portée `capture:items`, référence numérique de l'annonce Vinted), « Vendu sur … » (`POST /api/items/:id/sold-on`), ou statut « vendu » posé à la main. Tous passent par `updateItemTx` → `syncAfterSaleTx` (`packages/core/src/services/stock-sync.ts`).
+2. **Décision pure** (`packages/domain/src/stock-sync.ts`) : `planSaleSync` désigne l'annonce vendue et les annonces **en ligne** à retirer (jamais une annonce déjà retirée, vendue ou à retirer ; rien n'est remis en ligne) ; `planRemoval` choisit le mode selon le canal et l'état réel (Cloud, actions lourdes, Etsy, simulateur).
+3. **Même transaction** : annonces « à retirer », événement `stock_sync_events` (clé d'idempotence `sale:<article>:<date de vente>`), audit `stock.synced`, journal d'activité « Synchronisation du stock ». Vente en double (annonce déjà à retirer) signalée au journal.
+4. **Worker** (`stock.sync`, chaque minute, `CRON_STOCK_SYNC`) : réexamine les annonces en attente (une condition a pu se lever), crée la tâche Cloud quand c'est permis, appelle l'API Etsy, envoie **un** email par vente aux titulaires pour les retraits manuels (réglage « notifications.stockSync », activé par défaut). Une tâche Cloud écartée (actions lourdes refermées) remet l'annonce « en attente », jamais perdue.
+5. **Jamais de remise en vente automatique** : `PATCH /api/item-listings/:id { status: "active" }` seulement par le vendeur, refusé si l'article est vendu ou si l'annonce attend son retrait.
+
+### Points d'accès
+
+`GET/POST /api/items/:id/listings`, `PATCH/DELETE /api/item-listings/:id`, `POST /api/items/:id/sold-on`, `GET /api/item-listings/channels?ids=…`, `GET /api/item-listings/counts`, `GET /api/stock-sync`, `POST /api/stock-sync/dispatch`, `POST /api/connections/:id/etsy/authorize`, `GET /api/channels/etsy/callback`, `POST /api/ext/sold`.
+
+### Etsy : ce qu'il faut créer (rien n'est créé par Selio)
+
+1. Un compte développeur Etsy et une **application** sur developers.etsy.com (accès « personnel » puis « commercial » selon le volume, à demander par Ibrahim).
+2. Variables du serveur (API et worker), **jamais dans le navigateur** : `ETSY_API_KEY` (keystring, sert aussi de `client_id`), `ETSY_SHARED_SECRET` (envoyé avec la clé dans `x-api-key: keystring:secret`, format à confirmer sur la documentation en vigueur), `ETSY_REDIRECT_URI` = `https://<api>/api/channels/etsy/callback`, à déclarer à l'identique dans l'application Etsy.
+3. Droits demandés au vendeur : `listings_r listings_w` seulement. Jetons (accès 1 h, rafraîchissement) chiffrés par `SecretBox` dans `marketplace_connections.secret_ciphertext` ; le vérificateur PKCE aussi, le `state` expire en 15 minutes et ne sert qu'une fois.
+4. À vérifier en réel avec une boutique de test : en-tête `x-api-key`, réponse de `users/me` (`shop_id`), `PATCH … state=inactive` sur une annonce active.
 
 ## Paiement (Revolut Merchant API)
 
