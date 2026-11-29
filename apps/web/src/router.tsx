@@ -131,6 +131,8 @@ export const router = createBrowserRouter([
       { path: "purchase", lazy: lazy(() => import("./app/pages/Purchase")) },
       { path: "accounts", lazy: lazy(() => import("./app/pages/Accounts")) },
       { path: "help", lazy: lazy(() => import("./app/pages/Help")) },
+      // Aide écrite : toutes les réponses par filiale, recherche et ancre par question (la page Aide reste telle quelle).
+      { path: "aide-ecrite", lazy: lazy(() => import("./app/pages/HelpWritten")) },
       // Alerte « Radar en pause » : le compte Achat se reprend dans l'espace Cloud.
       { path: "cloud", element: <Navigate to="/cloud/comptes" replace /> },
       { path: "settings", lazy: lazy(() => import("./app/pages/Settings")), children: [

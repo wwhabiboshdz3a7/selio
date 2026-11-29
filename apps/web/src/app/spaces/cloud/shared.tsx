@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Mail } from "lucide-react";
+import { ArrowRight, Check, Mail } from "lucide-react";
 import { CLOUD_ACCOUNT_STATUS_LABELS, CLOUD_ACTION_STATUS_LABELS, CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, CLOUD_SKIP_REASON_LABELS, isVintedPauseReason, type CloudAccount, type CloudAction, type CloudActionStatus, type CloudAvailability, type CloudSkipReason, type MarketplaceConnection } from "@selio/contracts";
 import { can } from "@selio/domain";
-import { Alert, Button, StatusBadge, buttonClass, formatDateTime, type StatusTone } from "@selio/ui";
+import { Alert, Button, Card, StatusBadge, buttonClass, cn, formatDate, formatDateTime, type StatusTone } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import { cloudOfferKind } from "../../../lib/cloud/availability";
 import type { CloudAccountView } from "../../../lib/data/types";
@@ -49,10 +49,59 @@ export function linkStateOf(account: Pick<CloudAccount, "status"> | null | undef
   return account ? account.status : "unlinked";
 }
 
-export function CloudStatusBadge({ account }: { account: Pick<CloudAccount, "status" | "pausedReason"> | null | undefined }) {
+/**
+ * Libellé d'état d'un compte, en clair : « Actif », « En pause », « À connecter » (jamais connecté) ou
+ * « Connexion à refaire » (le compte a déjà agi, la session a été effacée ou refusée par Vinted).
+ */
+export function statusLabelOf(account: Pick<CloudAccount, "status" | "lastActionAt" | "warningsCount"> | null | undefined): string {
+  const state = linkStateOf(account);
+  if (state === "needs_login" && account && (account.lastActionAt || account.warningsCount > 0)) return "Connexion à refaire";
+  return CLOUD_LINK_LABELS[state];
+}
+
+export function CloudStatusBadge({ account }: { account: Pick<CloudAccount, "status" | "pausedReason" | "lastActionAt" | "warningsCount"> | null | undefined }) {
   const state = linkStateOf(account);
   const tone: StatusTone = state === "paused" && isVintedPauseReason(account?.pausedReason) ? "danger" : LINK_TONE[state];
-  return <StatusBadge tone={tone}>{CLOUD_LINK_LABELS[state]}</StatusBadge>;
+  return <StatusBadge tone={tone}>{statusLabelOf(account)}</StatusBadge>;
+}
+
+/** Ligne « rythme ajusté » d'un compte (D66), ou rien quand le compte va au rythme normal. */
+export function PacingLine({ account, className }: { account: Pick<CloudAccountView, "pacing">; className?: string }) {
+  const p = account.pacing;
+  if (!p?.adjusted || !p.until) return null;
+  return <p className={cn("text-xs text-text-muted", className)} data-testid="cloud-pacing">Rythme ajusté automatiquement après un avertissement de Vinted (jusqu'au {formatDate(p.until, "long")}).</p>;
+}
+
+/**
+ * « Comment ça marche », en trois étapes, avec l'étape où en est l'organisation : 1. accepter l'accord ;
+ * 2. connecter un compte Vinted ; 3. Selio répond et négocie tout seul.
+ */
+export function CloudHowItWorks({ consentOk, connected, running, className = "mb-6" }: { consentOk: boolean; connected: boolean; running: boolean; className?: string }) {
+  const steps = [
+    { title: "Accepter l'accord", text: "Vous lisez les risques et vous acceptez, une seule fois.", done: consentOk, to: "/cloud/accord", action: "Lire l'accord" },
+    { title: "Connecter le compte Vinted", text: "Vous vous connectez vous-même à Vinted. Selio ne voit jamais votre mot de passe.", done: connected, to: "/cloud/comptes", action: "Connecter un compte" },
+    { title: "Selio répond et négocie tout seul", text: "Votre ordinateur peut rester éteint. Selio lit les messages, répond et négocie, de 8 h à 23 h.", done: running, to: "/cloud/journal", action: "Voir le journal" },
+  ];
+  const current = steps.findIndex((s) => !s.done);
+  return (
+    <Card className={className}>
+      <h2 className="text-md font-semibold text-text">Comment ça marche</h2>
+      <ol className="mt-3 grid gap-3 md:grid-cols-3" aria-label="Comment ça marche">
+        {steps.map((s, i) => (
+          <li key={s.title} className={cn("flex gap-3 rounded-lg border p-3", i === current ? "border-accent" : "border-border")} aria-current={i === current ? "step" : undefined}>
+            <span className={cn("num flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold", s.done ? "border border-success bg-success text-white" : i === current ? "border border-transparent bg-accent text-accent-on" : "border border-border-strong bg-surface text-text")} aria-hidden>
+              {s.done ? <Check className="size-4" /> : i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-text">{i + 1}. {s.title}{s.done ? <span className="sr-only"> (fait)</span> : null}</span>
+              <span className="block text-sm text-text-muted">{s.text}</span>
+              {i === current ? <Link to={s.to} className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">{s.action} <ArrowRight className="size-3.5" aria-hidden /></Link> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
 }
 
 /** Raison lisible d'une pause, avec sa date. */
@@ -138,7 +187,7 @@ export function ConsentRequired({ hadPrevious, className = "mb-6" }: { hadPrevio
 export function ServerOffNotice({ className = "mb-4" }: { className?: string }) {
   return (
     <Alert tone="info" className={className} title="Selio Cloud est en cours d'activation">
-      Bientôt, vos réponses et relances continueront quand votre ordinateur est éteint, compte par compte et avec votre accord. Dès maintenant, vous pouvez lire et donner l'accord et préparer vos réglages : rien n'est lancé tant que le Cloud n'est pas ouvert.
+      Bientôt, Selio répondra et relancera pour vous même quand votre ordinateur est éteint. Vous pouvez déjà lire et accepter l'accord. Rien ne part tant que le Cloud n'est pas ouvert.
     </Alert>
   );
 }

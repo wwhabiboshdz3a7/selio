@@ -318,10 +318,10 @@ function LoginSession({ account, onClose }: { account: CloudAccountView; onClose
   return (
     <div className="flex flex-col gap-3">
       <PrivacyNotice />
-      {phase.kind === "starting" ? <StateLine icon={<Loader2 className="size-4 animate-spin" />}>Ouverture d'un navigateur isolé pour ce compte…</StateLine> : null}
+      {phase.kind === "starting" ? <StateLine icon={<Loader2 className="size-4 animate-spin" />}>Ouverture de la page de connexion Vinted…</StateLine> : null}
       {phase.kind === "saved" ? (
         <StateLine tone="success" icon={<CheckCircle2 className="size-4 text-success" />}>
-          <span className="font-medium text-text">Connexion détectée — session enregistrée.</span> Elle est chiffrée sur notre machine, réservée à ce compte, et supprimable en un clic. La fenêtre se ferme.
+          <span className="font-medium text-text">Connecté.</span> Selio garde la connexion de ce compte, chiffrée, supprimable en un clic. La fenêtre se ferme.
         </StateLine>
       ) : null}
       {phase.kind === "expired" ? (
@@ -340,7 +340,7 @@ function LoginSession({ account, onClose }: { account: CloudAccountView; onClose
             <span aria-live="polite">
               {phase.kind === "detected" ? (
                 <span className="inline-flex items-center gap-1.5 font-medium text-text"><CheckCircle2 className="size-3.5 text-success" aria-hidden />Connexion détectée : enregistrement de la session…</span>
-              ) : phase.kind === "connecting" ? "Connexion au navigateur isolé…" : "Cliquez dans la page, puis tapez. Échap ferme la fenêtre."}
+              ) : phase.kind === "connecting" ? "Connexion à la page Vinted…" : "Cliquez dans la page, puis tapez. Échap ferme la fenêtre."}
             </span>
             {remaining !== null ? <span className="num inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />Expire dans {formatRemaining(remaining)}</span> : null}
           </div>
@@ -351,7 +351,7 @@ function LoginSession({ account, onClose }: { account: CloudAccountView; onClose
               height={remote.height}
               data-testid="cloud-login-canvas"
               role="img"
-              aria-label="Page de connexion Vinted affichée depuis le navigateur isolé"
+              aria-label="Page de connexion Vinted affichée depuis notre machine"
               className="block h-auto w-full touch-none select-none"
               style={{ aspectRatio: `${remote.width} / ${remote.height}` }}
             />
@@ -415,11 +415,11 @@ function SimulatedLogin({ start, onCancel }: { start: CloudLoginStart; onCancel:
       <div className="overflow-hidden rounded-md border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border bg-surface-muted px-3 py-2 text-xs text-text-muted">
           <MonitorSmartphone className="size-3.5" aria-hidden />
-          <span>Navigateur isolé — simulation</span>
+          <span>Page de connexion Vinted — simulation</span>
         </div>
         <div className="flex flex-col gap-3 px-4 py-6 text-sm text-text-muted md:px-6">
           <p className="text-base font-semibold text-text">Démonstration : rien n'est saisi, rien ne touche Vinted.</p>
-          <p>Sur votre compte, la page de connexion de Vinted s'affiche ici, en direct depuis un navigateur isolé sur notre machine. Vous y tapez vous-même votre identifiant et votre mot de passe : Selio relaie vos clics et vos frappes sans les enregistrer, puis garde seulement la session de ce compte, chiffrée et supprimable en un clic.</p>
+          <p>En vrai, la page de connexion de Vinted s'affiche ici. Vous tapez vous-même votre identifiant et votre mot de passe. Selio ne les enregistre pas : il garde seulement la connexion de ce compte, chiffrée, que vous pouvez supprimer en un clic.</p>
           <ProgressBar value={elapsed} max={DEMO_LOGIN_DELAY_MS} label="Connexion simulée" />
           <p className="num text-xs" aria-live="polite">{left > 0 ? `Connexion simulée dans ${left} s…` : "Connexion détectée (simulée)…"}</p>
         </div>

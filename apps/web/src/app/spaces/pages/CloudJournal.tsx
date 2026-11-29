@@ -51,7 +51,7 @@ export default function CloudJournal() {
       <PageHeader
         eyebrow="Selio Cloud"
         title="Journal des actions"
-        description="Chaque action qui ouvre un navigateur, ou qui est écartée, est inscrite ici : sans texte de message ni donnée de session."
+        description="Tout ce que Selio a fait sur vos comptes, ou a choisi de ne pas faire, avec la raison. Le texte de vos messages n'y est jamais copié."
         actions={<Button variant="secondary" icon={<Download />} onClick={() => void exportCsv()} loading={exporting}>Exporter CSV</Button>}
       />
       <p className="mb-4 text-sm text-text-muted" data-testid="cloud-journal-retention">Conservé {CLOUD_JOURNAL_RETENTION_DAYS} jours, puis effacé automatiquement.</p>

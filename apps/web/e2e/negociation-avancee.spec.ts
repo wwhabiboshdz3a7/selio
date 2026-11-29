@@ -14,7 +14,7 @@ async function noHorizontalOverflow(page: Page) {
 }
 
 test.describe("négociation avancée, migration et fonctions « que Bleam n'a pas »", () => {
-  test("négociation : lots, relance selon l'offre, situations testées dans le navigateur, limites Vinted à mesurer", async ({ page }) => {
+  test("négociation : lots, relance selon l'offre, situations testées dans le navigateur, limites Vinted montrées simplement", async ({ page }) => {
     await page.clock.setFixedTime(DAYTIME);
     await openDemo(page);
     await gotoApp(page, "/app/automatisation/negociation");
@@ -45,16 +45,16 @@ test.describe("négociation avancée, migration et fonctions « que Bleam n'a pa
     await page.reload();
     await expect(page.getByRole("list", { name: "Situations par mots-clés" }).getByRole("listitem")).toHaveCount(1);
 
-    // Limites de Vinted : « à mesurer », aucune valeur présentée comme vérifiée ; la mesure exige la confirmation.
-    await expect(page.getByText("À mesurer", { exact: true })).toBeVisible();
-    await expect(page.getByText("valeur prudente, à mesurer")).toHaveCount(3);
+    // Limites de Vinted : les valeurs appliquées, sans message d'inquiétude (D66) ; la mesure exige la confirmation.
+    await expect(page.getByTestId("vinted-limits-status")).toContainText("Valeurs par défaut de Selio");
+    await expect(page.getByText("valeur prudente, à mesurer")).toHaveCount(0);
+    await page.getByText("Vous avez mesuré d'autres valeurs ? (administrateurs)").click();
     const form = page.getByRole("form", { name: "Enregistrer une mesure des limites de Vinted" });
     await expect(form.getByRole("button", { name: "Valider cette mesure" })).toBeDisabled();
     await form.getByRole("checkbox").check();
     await form.getByRole("button", { name: "Valider cette mesure" }).click();
-    await expect(page.getByText("Mesurées", { exact: true })).toBeVisible();
     // L'écran montre les limites appliquées et leur origine, avec l'historique des mesures.
-    await expect(page.getByTestId("vinted-limits-status")).toContainText("mesure de votre organisation");
+    await expect(page.getByTestId("vinted-limits-status")).toContainText("mesurées par votre organisation");
     await expect(page.getByText("Mesures enregistrées (1)")).toBeVisible();
     await noHorizontalOverflow(page);
   });

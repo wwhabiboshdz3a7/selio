@@ -10,12 +10,13 @@ import {
   type CloudLoginTicket, type CloudRunCode, type CloudSkipReason, type CloudStorageState, type Job, type Page, type PlanQuotas, type Schedule,
 } from "@selio/contracts";
 import { hashSecret, newSecret, repos, type Tx } from "@selio/db";
-import { PERSONAL_ACCOUNT_SKIP, checkMessageDelay, followUpModeFor, isAutomatable, isWithinSchedule, recheckFollowUp, renderTemplate, toCsv } from "@selio/domain";
+import { PERSONAL_ACCOUNT_SKIP, checkMessageDelay, followUpModeFor, isAutomatable, isWithinSchedule, pacedDelay, recheckFollowUp, renderTemplate, toCsv, type PacingState } from "@selio/domain";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { deliveredMessages, itemAvailableTx } from "./automation";
 import { processInboxSnapshot } from "./cloud-inbox";
 import { ensureFullAutoTx } from "./full-auto";
 import { effectiveLimitsTx, limitsContextFor } from "./negotiation";
+import { pacingByConnectionTx, pacingForConnectionTx } from "./pacing";
 import { alertEmail } from "@selio/email";
 import { AppError, requireAction, sendEmail, webLink, withOrg, type OrgContext, type Services, type ServicesConfig } from "../context";
 
@@ -271,6 +272,8 @@ export interface CloudAccountView extends CloudAccount {
   actionsToday: number;
   /** Dernière lecture réussie de la messagerie de ce compte par le Cloud. */
   lastInboxSyncAt: string | null;
+  /** Rythme du compte : délais multipliés après un avertissement de Vinted (D66), ×1 sinon. */
+  pacing: Pick<PacingState, "factor" | "adjusted" | "until">;
 }
 
 export interface CloudOverview {
@@ -295,6 +298,7 @@ export function cloudDayStart(now: Date): string {
 
 async function accountViews(tx: Tx, now: Date): Promise<CloudAccountView[]> {
   const connections = new Map((await repos.connections.list(tx)).map((c) => [c.id, c]));
+  const pacing = await pacingByConnectionTx(tx, now);
   const out: CloudAccountView[] = [];
   for (const a of await repos.cloudAccounts.list(tx)) {
     const c = connections.get(a.connectionId);
@@ -303,9 +307,14 @@ async function accountViews(tx: Tx, now: Date): Promise<CloudAccountView[]> {
       ...a, connectionLabel: c?.label ?? "Compte supprimé", displayHandle: handle,
       actionsToday: await repos.cloudActions.countSince(tx, cloudDayStart(now), a.id, { excludeKinds: NOT_IN_DAILY_QUOTA }),
       lastInboxSyncAt: await repos.cloudActions.lastDoneAt(tx, a.id, "sync_inbox"),
+      pacing: paceView(pacing.get(a.connectionId)),
     });
   }
   return out;
+}
+
+function paceView(p: PacingState | undefined): CloudAccountView["pacing"] {
+  return p ? { factor: p.factor, adjusted: p.adjusted, until: p.until } : { factor: 1, adjusted: false, until: null };
 }
 
 /** Vue d'ensemble de l'espace Cloud : offre, accord, comptes et compteur du jour. */
@@ -688,6 +697,8 @@ export interface PlanAccountRunInput {
   activeHours: Schedule;
   /** Aléa ajouté au délai minimal entre deux actions (rythme humain), en minutes. */
   jitterMinutes?: number;
+  /** Rythme du compte (D66) : ×2 ou ×4 après un avertissement de Vinted ; 1 par défaut. */
+  pacingFactor?: number;
 }
 
 export type PlanAccountRunResult = { act: true; reason: "ok" } | { act: false; reason: CloudSkipReason };
@@ -711,7 +722,7 @@ export function planAccountRun(input: PlanAccountRunInput): PlanAccountRunResult
   if (input.lastActionAt) {
     const last = typeof input.lastActionAt === "string" ? new Date(input.lastActionAt) : input.lastActionAt;
     const elapsedMin = (input.now.getTime() - last.getTime()) / 60_000;
-    if (elapsedMin < CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + Math.max(0, input.jitterMinutes ?? 0)) return no("too_soon");
+    if (elapsedMin < pacedDelay(CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + Math.max(0, input.jitterMinutes ?? 0), { factor: input.pacingFactor ?? 1 })) return no("too_soon");
   }
   return { act: true, reason: "ok" };
 }
@@ -937,7 +948,7 @@ const isSyncJob = (job: Job): boolean => job.payload.cloudKind === "sync_inbox";
 async function scheduleInboxSyncs(
   services: Services,
   orgId: string,
-  ctx: { timezone: string; availability: CloudAvailability; consentOk: boolean; globalPaused: boolean; accounts: Map<string, CloudAccount>; withinLimit: Set<string> },
+  ctx: { timezone: string; availability: CloudAvailability; consentOk: boolean; globalPaused: boolean; accounts: Map<string, CloudAccount>; withinLimit: Set<string>; pacing: Map<string, PacingState> },
   now: Date,
 ): Promise<number> {
   const minutes = cloudSettings(services).inboxSyncMinutes;
@@ -952,7 +963,8 @@ async function scheduleInboxSyncs(
       if (!connection || connection.provider !== "vinted" || !isAutomatable(connection)) return;
       const state = await repos.jobs.cloudSyncState(tx, account.id);
       if (state.pending) return;
-      if (state.lastAt && now.getTime() - new Date(state.lastAt).getTime() < minutes * 60_000) return;
+      // Au rythme du compte : intervalle doublé après un avertissement de Vinted (D66).
+      if (state.lastAt && now.getTime() - new Date(state.lastAt).getTime() < pacedDelay(minutes, ctx.pacing.get(account.connectionId)) * 60_000) return;
       const nowIso = now.toISOString();
       await repos.jobs.create(tx, {
         kind: "connector.sync", status: "queued", dedupeKey: `cloud.sync_inbox:${account.id}:${nowIso}`, ruleId: null, runsIn: "cloud", maxAttempts: 1,
@@ -983,6 +995,7 @@ export async function runDueCloudJobs(services: Services, orgId: string, executo
 
   summary.recovered = await services.db.withOrg(orgId, (tx) => recoverStaleTx(tx, clock()));
   const startedAt = clock();
+  // `startedAt` sert aussi au calcul du rythme de chaque compte (signaux de Vinted, D66).
   const ctxData = await services.db.withOrg(orgId, async (tx) => {
     const org = await repos.orgs.byId(tx, orgId);
     const accounts = await repos.cloudAccounts.list(tx);
@@ -994,6 +1007,7 @@ export async function runDueCloudJobs(services: Services, orgId: string, executo
       globalPaused: (await repos.automationState.get(tx)).globalPaused,
       accounts: new Map(accounts.map((a) => [a.id, a])),
       withinLimit: accountsWithinLimit(accounts, availability.maxAccounts),
+      pacing: await pacingByConnectionTx(tx, startedAt),
     };
   });
   // Lecture de la messagerie : une tâche par compte actif quand la précédente est assez ancienne.
@@ -1049,6 +1063,7 @@ export async function runDueCloudJobs(services: Services, orgId: string, executo
       available: ctxData.availability.available, withinAccountLimit: ctxData.withinLimit.has(accountId), heavyActionsEnabled: settings.heavyActions,
       quotas: { automationActionsPerDay: ctxData.availability.actionsPerDay }, actionsToday: counts.actionsToday, actionsLastHour: counts.actionsLastHour,
       lastActionAt: account.lastActionAt, now, activeHours: cloudActiveHours(ctxData.timezone, services.config?.cloudActiveHours), jitterMinutes: rng() * CLOUD_JITTER_MAX_MINUTES,
+      pacingFactor: ctxData.pacing.get(account.connectionId)?.factor ?? 1,
     });
     if (!decision.act) {
       skip(decision.reason);
@@ -1174,7 +1189,7 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
   if (!av.available) return refuse("plan_unavailable");
   if (!accountsWithinLimit(await repos.cloudAccounts.list(tx), av.maxAccounts).has(account.id)) return refuse("over_account_limit");
   // Un passage concurrent a pu agir entre-temps (délai humain à respecter).
-  if (locked.lastActionAt && now.getTime() - new Date(locked.lastActionAt).getTime() < CLOUD_MIN_MINUTES_BETWEEN_ACTIONS * 60_000) return refuse("too_soon");
+  if (locked.lastActionAt && now.getTime() - new Date(locked.lastActionAt).getTime() < pacedDelay(CLOUD_MIN_MINUTES_BETWEEN_ACTIONS, await pacingForConnectionTx(tx, account.connectionId, now)) * 60_000) return refuse("too_soon");
   const blob = await repos.cloudAccounts.session(tx, account.id);
   let session: CloudStorageState | null = null;
   try {
@@ -1190,12 +1205,12 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
     return refuse("no_session");
   }
   if (kind === "sync_inbox") return prepareSyncTx(tx, job, account, level, locked.sessionSavedAt, session, nowIso, refuse, services);
-  // Délai minimal entre deux messages dans la conversation (limites de Vinted, prudentes tant que non
-  // mesurées) : la tâche reste en file, reprise au prochain passage.
+  // Délai minimal entre deux messages dans la conversation (limites de Vinted, au rythme du compte après un
+  // avertissement de Vinted, D66) : la tâche reste en file, reprise au prochain passage.
   const preConvId = typeof job.payload.conversationId === "string" ? job.payload.conversationId : null;
   if (preConvId) {
     const org = await repos.orgs.byId(tx, account.orgId);
-    const limits = (await effectiveLimitsTx(tx, org)).limits;
+    const limits = (await effectiveLimitsTx(tx, org, { connectionId: account.connectionId, now })).limits;
     if (!checkMessageDelay(limitsContextFor(await repos.messages.forConversation(tx, preConvId), limits, now)).allowed) return refuse("too_soon");
   }
   const claimed = await repos.jobs.claimCloud(tx, job.id, nowIso);

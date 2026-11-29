@@ -8,6 +8,7 @@ import * as automation from "./automation";
 import * as cloud from "./cloud";
 import * as connections from "./connections";
 import * as items from "./items";
+import * as negotiation from "./negotiation";
 
 /**
  * Selio Cloud de bout en bout sur PostgreSQL (base dédiée selio_test_core, créée si besoin) avec un
@@ -210,6 +211,14 @@ describe("Selio Cloud : planification (fonction pure)", () => {
     expect(cloud.planAccountRun({ ...base, lastActionAt: new Date(T0.getTime() - 2 * 60_000) })).toEqual({ act: false, reason: "too_soon" });
     expect(cloud.planAccountRun({ ...base, lastActionAt: new Date(T0.getTime() - 4 * 60_000) }).act).toBe(true);
     expect(cloud.planAccountRun({ ...base, lastActionAt: new Date(T0.getTime() - 4 * 60_000).toISOString(), jitterMinutes: 3 })).toEqual({ act: false, reason: "too_soon" });
+  });
+
+  it("rythme ajusté après un avertissement de Vinted (D66) : délai minimal multiplié par le facteur du compte", () => {
+    const fourMinutesAgo = new Date(T0.getTime() - 4 * 60_000);
+    expect(cloud.planAccountRun({ ...base, lastActionAt: fourMinutesAgo, pacingFactor: 1 }).act).toBe(true);
+    expect(cloud.planAccountRun({ ...base, lastActionAt: fourMinutesAgo, pacingFactor: 2 })).toEqual({ act: false, reason: "too_soon" });
+    expect(cloud.planAccountRun({ ...base, lastActionAt: new Date(T0.getTime() - 6 * 60_000), pacingFactor: 2 }).act).toBe(true);
+    expect(cloud.planAccountRun({ ...base, lastActionAt: new Date(T0.getTime() - 6 * 60_000), pacingFactor: 4 })).toEqual({ act: false, reason: "too_soon" });
   });
 
   it("disponibilité selon l'offre : Agence compris, Pro en option (prix à décider), Starter et accès de base indisponibles", () => {
@@ -543,6 +552,36 @@ describe("Selio Cloud : exécution des tâches (exécuteur factice, horloge inje
     await expect(cloud.resume(ctx, account.id, { acknowledge: false })).rejects.toMatchObject({ code: "acknowledge_required" });
     expect(await cloud.resume(ctx, account.id, { acknowledge: true })).toMatchObject({ status: "active", pausedReason: null });
     expect((await auditOf(ctx)).find((a) => a.action === "cloud.account.resumed")?.meta).toMatchObject({ previousReason: "captcha", acknowledged: true });
+  });
+
+  it("rythme ajusté (D66) : le signal est enregistré, délais doublés 7 jours après la reprise, puis retour au rythme normal", async () => {
+    if (!available) return;
+    const ctx = await setupOrg();
+    const account = await activeAccount(ctx);
+    const conv = await addConversation(ctx, account.connectionId);
+    await addCloudJob(ctx, account, conv);
+    const exec = new cloud.FakeCloudExecutor().enqueue({ ok: false, code: "warning", message: "avertissement", sideEffects: "none" });
+    await run(ctx.orgId, exec);
+    const signals = await services.db.withOrg(ctx.orgId, (tx) => repos.pacingSignals.since(tx, "2000-01-01T00:00:00.000Z"));
+    expect(signals).toEqual([{ connectionId: account.connectionId, reason: "warning", source: "cloud", signaledAt: T0.toISOString() }]);
+    // Toujours en pause : rien ne reprend seul. Reprise par le client, puis rythme doublé.
+    await cloud.resume(ctx, account.id, { acknowledge: true });
+    const view = (await cloud.listAccounts(ctx)).find((a) => a.id === account.id)!;
+    expect(view.pacing).toEqual({ factor: 2, adjusted: true, until: new Date(T0.getTime() + 7 * 86_400_000).toISOString() });
+    expect((await negotiation.getLimits(ctx)).pacing).toEqual([expect.objectContaining({ connectionId: account.connectionId, factor: 2 })]);
+    // 3 min suffisent d'habitude ; à ×2, il en faut 6.
+    advance(4);
+    const ok = new cloud.FakeCloudExecutor();
+    expect((await run(ctx.orgId, ok)).skipped).toEqual([{ reason: "too_soon", count: 1 }]);
+    expect(ok.calls).toHaveLength(0);
+    advance(3);
+    expect((await run(ctx.orgId, ok)).executed).toBe(1);
+    // Une raison qui ne vient pas de Vinted (pause du client) n'est jamais enregistrée.
+    await cloud.pause(ctx, account.id);
+    expect(await services.db.withOrg(ctx.orgId, (tx) => repos.pacingSignals.since(tx, "2000-01-01T00:00:00.000Z"))).toHaveLength(1);
+    // 7 jours sans signal : retour au rythme normal.
+    advance(7 * 24 * 60);
+    expect((await cloud.listAccounts(ctx)).find((a) => a.id === account.id)!.pacing).toEqual({ factor: 1, adjusted: false, until: null });
   });
 
   it("CAPTCHA après le clic (effet incertain) : tâche en échec, jamais renvoyée", async () => {

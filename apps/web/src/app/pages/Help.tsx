@@ -6,6 +6,7 @@ import { useClient, useData } from "../../lib/data/provider";
 import { FaqBrowser, HelpAskPanel } from "../../components/help";
 
 const SHORTCUTS: { to: string; label: string; hint: string }[] = [
+  { to: "/app/aide-ecrite", label: "Aide écrite", hint: "Toutes les réponses, par filiale" },
   { to: "/app/onboarding", label: "Démarrage", hint: "Les étapes de configuration" },
   { to: "/app/accounts", label: "Comptes Vinted", hint: "Catégories et extension" },
   { to: "/app/settings/ai", label: "État de l'IA", hint: "Disponibilité et réglages" },

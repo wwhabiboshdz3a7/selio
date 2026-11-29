@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { currency, email, id, isoDate, nameText, nonNegCents, rate, role, slug } from "./common";
 import { RADAR_ALERT_MIN_SCORE_DEFAULT, RADAR_DEFAULT_MAX_PAGES_PER_MINUTE } from "./radar";
+import { FAVORITES_CADENCE_MINUTES_DEFAULT, FAVORITES_CADENCE_MINUTES_MAX, FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_VALIDITY_HOURS } from "./vinted-rules";
 
 /**
  * Rôles d'opérateur Selio (Selio Admin), tirés de la configuration du serveur à chaque requête :
@@ -222,7 +223,7 @@ export const negotiationAutomation = z.object({
     activeTo: z.number().int().min(1).max(24).default(22),
     /** Envoyer la contre-offre comme offre Vinted (bouton « Acheter à ce prix »), pas seulement en message. */
     sendOffers: z.boolean().default(true),
-    offerValidityHours: z.number().int().min(1).max(72).default(24),
+    offerValidityHours: z.number().int().min(1).max(72).default(VINTED_OFFER_VALIDITY_HOURS),
   }).default({}),
 });
 export type NegotiationAutomation = z.infer<typeof negotiationAutomation>;
@@ -267,10 +268,11 @@ export type KeywordSituationInput = z.input<typeof keywordSituation>;
 
 /**
  * Limites de Vinted sur la messagerie (contre-offres par conversation, durée d'une offre, délai entre
- * deux messages). **INCONNUES tant qu'elles n'ont pas été mesurées sur un vrai compte** : les valeurs
- * par défaut sont prudentes (`source: "default_conservative"`), jamais présentées comme vérifiées. Le
- * protocole de mesure est dans `packages/domain/src/negotiation-limits.ts` et docs/NEGOCIATION.md ; les
- * valeurs mesurées s'enregistrent avec leur date (`source: "measured"`, `measuredAt`).
+ * deux messages). Vinted ne publie aucune de ces trois valeurs (D66) : les valeurs par défaut sont
+ * choisies par Selio (`source: "default_conservative"`, nom technique gardé) : 3 contre-offres, une offre
+ * de 24 h (repère de sites tiers), 60 s entre deux messages ; origines dans `VINTED_RULE_SOURCES`
+ * (vinted-rules.ts). Une mesure sur un vrai compte s'enregistre avec sa date (`source: "measured"`,
+ * `measuredAt`) et passe avant ; protocole : `packages/domain/src/negotiation-limits.ts`, docs/NEGOCIATION.md.
  */
 export const VINTED_LIMIT_SOURCES = ["default_conservative", "measured"] as const;
 export const vintedLimitSource = z.enum(VINTED_LIMIT_SOURCES);
@@ -287,18 +289,18 @@ const vintedLimitValues = {
 };
 
 export const vintedLimits = z.object({
-  /** Valeur prudente : 3 contre-offres. */
+  /** Choisie par Selio : 3 contre-offres (aucun nombre officiel). */
   maxCounterOffersPerConversation: vintedLimitValues.maxCounterOffersPerConversation.default(3),
-  /** Valeur prudente : 48 h. */
-  offerDurationHours: vintedLimitValues.offerDurationHours.default(48),
-  /** Valeur prudente : 60 s. */
+  /** 24 h : aucune durée officielle, repère de sites tiers (`VINTED_OFFER_VALIDITY_HOURS`). */
+  offerDurationHours: vintedLimitValues.offerDurationHours.default(VINTED_OFFER_VALIDITY_HOURS),
+  /** Choisi par Selio : 60 s (aucun délai officiel). */
   minDelayBetweenMessagesSeconds: vintedLimitValues.minDelayBetweenMessagesSeconds.default(60),
   /** Date de la dernière mesure sur un vrai compte (null : jamais mesuré). */
   measuredAt: isoDate.nullable().default(null),
   source: vintedLimitSource.default("default_conservative"),
 });
 export type VintedLimits = z.infer<typeof vintedLimits>;
-/** Valeurs prudentes par défaut, marquées « à mesurer ». */
+/** Valeurs par défaut de Selio, tant qu'aucune mesure n'est enregistrée. */
 export const VINTED_LIMITS_DEFAULTS: VintedLimits = vintedLimits.parse({});
 
 /** Enregistrement d'une mesure (écran « Limites Vinted ») : les trois valeurs, obligatoires ; la source et la date sont fixées par le serveur. */
@@ -307,13 +309,24 @@ export type VintedLimitsMeasurementInput = z.infer<typeof vintedLimitsMeasuremen
 
 /** Onglet Automatisation : messages, négociation, après-vente et stock automatique. */
 export const automationSettings = z.object({
+  /**
+   * Messages aux favoris. Selio regarde les nouveaux favoris toutes les `cadenceMinutes` (5 par défaut,
+   * 3 au moins), écrit `delayMinutes` après les avoir vus (0 : tout de suite), au plus
+   * `maxMessagesPerBuyerPer24h` messages par acheteur sur 24 h (2 au plus), jamais quand une conversation
+   * existe déjà sur cet article avec cet acheteur. L'offre ne descend jamais à plus de 40 % sous le prix
+   * affiché (règle de Vinted) ni sous le plancher de l'article (`decideFavoriteMessage`, @selio/domain).
+   * Valeurs et sources : vinted-rules.ts.
+   */
   favorites: z.object({
     enabled: z.boolean().default(true),
-    delayMinutes: z.number().int().min(0).max(1440).default(30),
-    /** Remise proposée avec le message (0 = message seul). */
+    cadenceMinutes: z.number().int().min(FAVORITES_CADENCE_MINUTES_MIN).max(FAVORITES_CADENCE_MINUTES_MAX).default(FAVORITES_CADENCE_MINUTES_DEFAULT),
+    delayMinutes: z.number().int().min(0).max(1440).default(0),
+    /** Remise proposée avec le message (0 = message seul) ; jamais plus de 40 % à l'envoi. */
     offerRate: rate.default(0.1),
     message: message("Bonjour {prenom} ! J'ai vu que « {article} » vous plaît : je peux vous le laisser à {prix}, livraison rapide."),
-    onlyOncePerBuyer: z.boolean().default(true),
+    /** Un seul message par acheteur, quel que soit le nombre d'articles mis en favori. */
+    onlyOncePerBuyer: z.boolean().default(false),
+    maxMessagesPerBuyerPer24h: z.number().int().min(1).max(FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H).default(FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H),
   }).default({}),
   autoReply: z.object({
     enabled: z.boolean().default(true),
@@ -332,7 +345,7 @@ export const automationSettings = z.object({
     situations: z.array(keywordSituation).max(50).default([]),
   }).default({}),
   negotiation: negotiationAutomation.default({}),
-  /** Limites de Vinted : valeurs prudentes « à mesurer » tant qu'aucune mesure n'est enregistrée. */
+  /** Limites de Vinted : valeurs par défaut de Selio tant qu'aucune mesure n'est enregistrée. */
   vintedLimits: vintedLimits.default({}),
   afterSale: z.object({
     autoLabels: z.boolean().default(true),

@@ -7,7 +7,7 @@ import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader,
 import { useClient } from "../../../lib/data/provider";
 import { errorMessage } from "../../../lib/errors";
 import { useAppMutation } from "../../components/hooks";
-import { CloudActionStatusBadge, CloudFootnote, CloudOfferNotice, CloudStatusBadge, ConsentRequired, ServerOffNotice, accountName, actionResult, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
+import { CloudActionStatusBadge, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, actionResult, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
 
 /** Selio Cloud — tableau de bord : état du Cloud, comptes, dernières actions et pause globale. */
 export default function CloudDashboard() {
@@ -33,7 +33,7 @@ export default function CloudDashboard() {
       <PageHeader
         eyebrow="Selio Cloud"
         title="Tableau de bord"
-        description="Intégré à Selio Manager. Quand votre ordinateur est éteint, Selio lit votre messagerie Vinted, répond, négocie et relance : un navigateur isolé par compte, ouvert seulement pour agir, au rythme humain."
+        description="Selio répond à vos acheteurs à votre place, même quand votre ordinateur est éteint. Il lit vos messages Vinted, répond, négocie dans vos marges et relance."
         actions={automation.data ? (paused
           ? <Button variant="secondary" icon={<Play />} onClick={() => pause.mutate(false)} loading={pause.isPending} disabled={!canManage}>Reprendre le Cloud</Button>
           : <Button variant="danger" icon={<Pause />} onClick={() => setConfirmPause(true)} disabled={!canManage}>Tout mettre en pause</Button>) : null}
@@ -41,18 +41,19 @@ export default function CloudDashboard() {
 
       {paused ? (
         <Alert tone="warning" className="mb-4" title="Selio Cloud en pause">
-          Arrêt global actif{automation.data?.pausedAt ? <> depuis le <span className="num">{formatDateTime(automation.data.pausedAt)}</span></> : null} : aucune action n'est lancée, sur aucun compte. Les autres automatisations de Selio sont aussi arrêtées.
+          Tout est arrêté{automation.data?.pausedAt ? <> depuis le <span className="num">{formatDateTime(automation.data.pausedAt)}</span></> : null}. Selio n'agit sur aucun compte, et les autres automatisations de Selio sont aussi arrêtées.
         </Alert>
       ) : null}
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
       {av?.serverEnabled === false ? <ServerOffNotice /> : null}
       {consent.data && !consent.data.current ? <ConsentRequired hadPrevious={consent.data.accepted !== null} className="mb-4" /> : null}
+      <CloudHowItWorks consentOk={consent.data?.current === true} connected={list.some((a) => a.status === "active")} running={list.some((a) => a.status === "active") && !paused && av?.available === true} />
       {vintedPaused.length > 0 ? (
         <Alert tone="danger" className="mb-4" title={vintedPaused.length > 1 ? `${vintedPaused.length} comptes en pause après un signal de Vinted` : "Un compte en pause après un signal de Vinted"} action={<Link to="/cloud/comptes" className={buttonClass({ variant: "secondary", size: "sm" })}>Voir les comptes</Link>}>
           <ul className="flex flex-col gap-0.5">
             {vintedPaused.map((a) => <li key={a.id}><span className="font-medium text-text">{accountName(a)}</span> : {pauseReasonText(a)}.</li>)}
           </ul>
-          <p className="mt-1">Rien n'est retenté automatiquement : vérifiez le compte dans Vinted, puis reprenez en confirmant en avoir pris connaissance.</p>
+          <p className="mt-1">Selio s'est arrêté et ne réessaie pas tout seul. Ouvrez Vinted pour vérifier le compte, puis cliquez sur « Reprendre » dans Comptes.</p>
         </Alert>
       ) : null}
 
@@ -61,8 +62,8 @@ export default function CloudDashboard() {
         items={[
           { label: "Comptes Cloud", value: <>{formatNumber(live.length)}<span className="text-base font-medium text-text-muted"> / {av?.available ? av.maxAccounts : CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT}</span></>, sub: "10 comptes maximum par organisation" },
           { label: "Actions aujourd'hui", value: formatNumber(actionsToday), sub: av ? `plafond de l'offre : ${formatNumber(av.actionsPerDay)} par jour` : undefined },
-          { label: "En pause", value: formatNumber(list.filter((a) => a.status === "paused").length), sub: "pause au premier avertissement de Vinted" },
-          { label: "Sessions enregistrées", value: formatNumber(list.filter((a) => a.hasSession).length), sub: "chiffrées, supprimables en un clic" },
+          { label: "En pause", value: formatNumber(list.filter((a) => a.status === "paused").length), sub: "Selio s'arrête dès que Vinted avertit" },
+          { label: "Comptes connectés", value: formatNumber(list.filter((a) => a.hasSession).length), sub: "connexion chiffrée, supprimable en un clic" },
         ]}
       />
 
@@ -77,7 +78,7 @@ export default function CloudDashboard() {
               className="border-0 py-8"
               icon={<Plug />}
               title="Aucun compte relié au Cloud"
-              description="Reliez un compte Vinted, puis connectez-vous vous-même dans la fenêtre sécurisée : Selio ne vous demande jamais votre mot de passe."
+              description="Reliez un compte Vinted, puis connectez-vous vous-même à Vinted. Selio ne voit jamais votre mot de passe."
               action={<Link to="/cloud/comptes" className={buttonClass({ variant: "primary", size: "sm" })}>Relier un compte</Link>}
             />
           ) : (
@@ -92,6 +93,7 @@ export default function CloudDashboard() {
                     {a.status === "active" ? (
                       <p className="text-xs text-text-muted" data-testid="cloud-inbox-sync">{a.lastInboxSyncAt ? <>Messagerie lue {formatRelative(a.lastInboxSyncAt)}</> : "Messagerie pas encore lue"}</p>
                     ) : null}
+                    <PacingLine account={a} />
                   </div>
                   <span className="shrink-0"><CloudStatusBadge account={a} /></span>
                 </li>
@@ -106,7 +108,7 @@ export default function CloudDashboard() {
             <Link to="/cloud/journal" className="tap-target inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">Tout le journal <ArrowRight className="size-4" aria-hidden /></Link>
           </div>
           {journal.isPending ? <SkeletonRows rows={3} className="border-0" /> : journal.isError ? <ErrorState description={errorMessage(journal.error)} onRetry={() => void journal.refetch()} className="border-0" /> : journal.data.items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-text-muted">Aucune action pour l'instant. Chaque action ouvrant le navigateur sera inscrite ici (gardée 90 jours).</p>
+            <p className="py-6 text-center text-sm text-text-muted">Aucune action pour l'instant. Tout ce que Selio fera sera noté ici, pendant 90 jours.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-border">
               {journal.data.items.map((x) => {
@@ -127,12 +129,12 @@ export default function CloudDashboard() {
       </div>
 
       <Card className="mt-4">
-        <h2 className="text-md font-semibold text-text">Ce que fait Selio Cloud au lancement</h2>
+        <h2 className="text-md font-semibold text-text">Ce que fait Selio Cloud</h2>
         <ul className="mt-3 grid gap-3 text-sm text-text-muted md:grid-cols-2">
-          <li><span className="block font-medium text-text">Lecture et réponses automatiques</span>Selio lit votre messagerie Vinted à intervalles réguliers, sans rien y cliquer. Les réponses (rédigées par l'IA ou vos gabarits) et la négociation dans vos marges partent automatiquement, sans validation : l'activation crée les règles « Réponse automatique (IA) » et « Négociation automatique » et coupe la validation avant envoi. Vous pouvez la remettre règle par règle.</li>
-          <li><span className="block font-medium text-text">Actions légères seulement</span>Lire, répondre à un message, négocier par message, relancer un acheteur après 24 h. Republier et modifier en masse restent fermés : à décider, l'adresse étant partagée.</li>
-          <li><span className="block font-medium text-text">Au rythme humain</span>Un navigateur ouvert seulement pour agir puis refermé, quelques minutes entre deux actions, jamais la nuit, dans les plafonds de votre offre.</li>
-          <li><span className="block font-medium text-text">Arrêt au premier signal</span>CAPTCHA, avertissement, blocage ou « trop de requêtes » : le compte passe en pause, vous êtes prévenu, rien n'est retenté.</li>
+          <li><span className="block font-medium text-text">Lecture et réponses automatiques</span>Selio lit votre messagerie Vinted toutes les quelques minutes, sans rien y cliquer. Les réponses (écrites par l'IA ou par vos modèles) et la négociation dans vos marges partent automatiquement, sans validation : l'activation crée les règles « Réponse automatique (IA) » et « Négociation automatique ». Vous pouvez remettre une validation règle par règle.</li>
+          <li><span className="block font-medium text-text">Ce qu'il fait, ce qu'il ne fait pas encore</span>Il lit les messages, répond, négocie et relance un acheteur après 24 h. Il ne republie pas encore vos annonces et ne les modifie pas en masse : tous les comptes passent par la même adresse internet, on préfère attendre.</li>
+          <li><span className="block font-medium text-text">Lentement, comme une personne</span>Quelques minutes entre deux actions, jamais la nuit (de 8 h à 23 h), dans les limites de votre offre. Après un avertissement de Vinted, Selio ralentit encore ce compte pendant 7 jours.</li>
+          <li><span className="block font-medium text-text">Arrêt au premier signal</span>Si Vinted affiche un CAPTCHA, un avertissement, un blocage ou « trop de requêtes », le compte se met en pause et vous recevez un email. Selio ne réessaie pas tout seul.</li>
         </ul>
       </Card>
 

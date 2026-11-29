@@ -2836,10 +2836,10 @@ describe("Négociation avancée, migration et fonctions « que Bleam n'a pas » 
     expect((await as("pro", "GET", `/api/conversations/${conv.id}`)).json.situation).toMatchObject({ id: "defaut", escalate: true });
   });
 
-  it("limites de Vinted : « à mesurer » par défaut ; mesure par l'administrateur ou l'opérateur (globale : opérateur seulement), datée par le serveur", async () => {
+  it("limites de Vinted : valeurs par défaut de Selio (offre de 24 h, D66) ; mesure par l'administrateur ou l'opérateur (globale : opérateur seulement), datée par le serveur", async () => {
     if (!available) return;
     const before = await as("starter", "GET", "/api/negotiation/limits");
-    expect(before.json).toMatchObject({ origin: "settings", limits: { maxCounterOffersPerConversation: 3, offerDurationHours: 48, minDelayBetweenMessagesSeconds: 60, source: "default_conservative", measuredAt: null }, status: { measured: false } });
+    expect(before.json).toMatchObject({ origin: "settings", limits: { maxCounterOffersPerConversation: 3, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 60, source: "default_conservative", measuredAt: null }, status: { measured: false, label: "Valeurs par défaut de Selio" }, pacing: [] });
     expect(before.json.protocol.length).toBe(5);
     expect((await as("starter", "POST", "/api/negotiation/limits", { scope: "global", maxCounterOffersPerConversation: 2, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 90 })).status).toBe(403);
     expect((await as("starter", "POST", "/api/negotiation/limits", { maxCounterOffersPerConversation: 99, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 90 })).status).toBe(400);

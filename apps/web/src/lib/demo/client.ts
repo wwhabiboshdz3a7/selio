@@ -3461,7 +3461,7 @@ export class DemoClient implements DataClient {
   }
   async getVintedLimits(): Promise<VintedLimitsView> {
     const eff = this.effectiveVintedLimits();
-    return { ...eff, status: vintedLimitsStatus(eff.limits), history: [...((this.s as DemoLimitsHolder).vintedLimitsHistory ?? [])], canRecord: { org: can(this.session().role, "org.update"), global: false } };
+    return { ...eff, status: vintedLimitsStatus(eff.limits), pacing: [], history: [...((this.s as DemoLimitsHolder).vintedLimitsHistory ?? [])], canRecord: { org: can(this.session().role, "org.update"), global: false } };
   }
   async recordVintedLimits(input: VintedLimitsMeasurementInput): Promise<VintedLimits> {
     if (!can(this.session().role, "org.update")) throw new DataError("forbidden", "Seuls le propriétaire et les administrateurs enregistrent une mesure.", 403);

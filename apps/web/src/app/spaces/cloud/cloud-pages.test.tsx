@@ -71,9 +71,9 @@ describe("Selio Cloud selon l'offre", () => {
     expect(await screen.findByText("Cloud compris")).toBeTruthy();
     expect(screen.queryByText("Disponible à partir de Pro")).toBeNull();
     expect(screen.queryByText("En option avec Pro, prix à décider")).toBeNull();
-    // Capacité : hypothèse à mesurer, jamais présentée comme mesurée.
-    expect(screen.getByText("Hypothèse à mesurer")).toBeTruthy();
-    expect(screen.getByTestId("cloud-capacity-note").textContent).toMatch(/aucun chiffre n'est mesuré/);
+    // Machine : une phrase simple, sans « hypothèse à mesurer » (D66).
+    expect(screen.queryByText("Hypothèse à mesurer")).toBeNull();
+    expect(screen.getByTestId("cloud-capacity-note").textContent).toMatch(/rien ne reste ouvert/);
     // Heures actives alignées partout (contrats, API, worker, pacing) : 8 h – 23 h.
     expect(screen.getByText("8 h – 23 h")).toBeTruthy();
   });
@@ -134,10 +134,12 @@ describe("comptes Cloud", () => {
     expect(within(main).getByText("Actif")).toBeTruthy();
     expect(within(main).getByRole("button", { name: "Pause" })).toBeTruthy();
     expect(within(main).getByRole("button", { name: "Supprimer la session" })).toBeTruthy();
-    const light = within(main).getByRole("checkbox", { name: /Actions légères/ }) as HTMLInputElement;
-    const heavy = within(main).getByRole("checkbox", { name: /Actions lourdes/ }) as HTMLInputElement;
+    const light = within(main).getByRole("checkbox", { name: /Répondre aux acheteurs/ }) as HTMLInputElement;
+    const heavy = within(main).getByRole("checkbox", { name: /Republier les annonces/ }) as HTMLInputElement;
     expect([light.checked, light.disabled, heavy.checked, heavy.disabled]).toEqual([true, true, false, true]);
-    expect(within(main).getByText("À décider : adresse partagée")).toBeTruthy();
+    expect(within(main).getByText("Pas encore ouvert")).toBeTruthy();
+    // Une seule action principale par compte : « Reprendre » pour un compte en pause.
+    expect(within(row(/^Boutique vintage/)).getByRole("button", { name: "Reprendre" }).className).toMatch(/bg-primary|primary/);
     expect(within(row(/^Compte perso/)).getByText(/Compte Perso : jamais utilisé/)).toBeTruthy();
     expect(within(row(/^Compte perso/)).queryByRole("button", { name: "Relier" })).toBeNull();
     expect(screen.getByText(/10 comptes Cloud maximum par organisation/)).toBeTruthy();
@@ -161,7 +163,7 @@ describe("comptes Cloud", () => {
     fireEvent.click(within(row(/^Boutique principale/)).getByRole("button", { name: "Supprimer la session" }));
     const dialog = await screen.findByRole("dialog", { name: "Supprimer la session de ce compte ?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Supprimer la session" }));
-    await waitFor(() => expect(within(row(/^Boutique principale/)).getByText("À connecter")).toBeTruthy());
+    await waitFor(() => expect(within(row(/^Boutique principale/)).getByText("Connexion à refaire")).toBeTruthy());
     expect((await client.cloudAccounts()).find((a) => a.connectionLabel === "Boutique principale")).toMatchObject({ hasSession: false });
   });
 });
@@ -200,6 +202,10 @@ describe("journal des actions", () => {
     cleanup();
     mount("/cloud", <CloudDashboard />);
     expect(await screen.findByText("Lecture et réponses automatiques")).toBeTruthy();
+    // « Comment ça marche » en trois étapes, en tête du tableau de bord.
+    expect(within(screen.getByRole("list", { name: "Comment ça marche" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("1. Accepter l'accord"), expect.stringContaining("2. Connecter le compte Vinted"), expect.stringContaining("3. Selio répond et négocie tout seul"),
+    ]);
     expect(screen.getByText(/partent automatiquement, sans validation : l'activation crée les règles/)).toBeTruthy();
   });
 });

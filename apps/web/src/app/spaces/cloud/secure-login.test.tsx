@@ -146,7 +146,7 @@ describe("fenêtre de connexion sécurisée (mode connecté)", () => {
     act(() => sock.receive({ type: "status", status: "logged_in" }));
     expect(await screen.findByText(/Connexion détectée : enregistrement de la session/)).toBeTruthy();
     act(() => sock.receive({ type: "done" }));
-    expect(await screen.findByText(/Connexion détectée — session enregistrée/)).toBeTruthy();
+    expect(await screen.findByText(/Selio garde la connexion de ce compte/)).toBeTruthy();
     // Le serveur ferme ensuite la WebSocket : ce n'est pas une erreur.
     act(() => sock.onclose?.());
     expect(screen.queryByText(/interrompue/)).toBeNull();
@@ -199,7 +199,7 @@ describe("fenêtre de connexion sécurisée (démonstration)", () => {
     expect(sim.querySelector("input, textarea")).toBeNull();
     expect(screen.getByTestId("cloud-login-notice").textContent).toBe(LOGIN_PRIVACY_NOTICE);
     expect(FakeSocket.instances).toHaveLength(0);
-    expect(await screen.findByText(/session enregistrée/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText(/Selio garde la connexion de ce compte/, {}, { timeout: 5000 })).toBeTruthy();
     expect((await client.cloudAccounts()).find((a) => a.id === account.id)).toMatchObject({ status: "active", hasSession: true });
   });
 });

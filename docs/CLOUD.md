@@ -102,7 +102,7 @@ Côté API : origine vérifiée avant la mise à niveau WebSocket, ticket consom
 | Passage interrompu | compte verrouillé depuis plus de 15 min : la tâche est marquée en échec, jamais renvoyée, et le compte passe **en pause « interrupted »** (Vinted a pu afficher un signal que personne n'a lu) | `CLOUD_LOCK_STALE_MINUTES` |
 | Coupe-circuit de la machine | 60 min sans aucune action Cloud après un « trop de requêtes » ou un blocage | `CLOUD_CIRCUIT_BREAKER_MINUTES` |
 
-Aucune de ces valeurs n'est mesurée : ce sont des valeurs prudentes, à revoir après observation. Un verrou par compte (`running_since`) et une prise conditionnelle de la tâche empêchent qu'une même tâche parte deux fois, même avec deux passages simultanés. Chaque passage **qui a ouvert le navigateur** compte une action `cloud.action` : faite, en échec, ou mise en pause par Vinted. Un refus avant lancement (navigateur jamais ouvert) ne compte pas. Il reste à décider avec Ibrahim si un CAPTCHA doit consommer le quota.
+Aucune de ces valeurs n'est mesurée : ce sont des valeurs prudentes, à revoir après observation. **Rythme ajusté (D66)** : après un signal de Vinted sur un compte, le délai entre deux actions et l'intervalle de lecture de la messagerie de CE compte sont doublés pendant 7 jours (×4 au plus), puis reviennent d'un cran tous les 7 jours sans signal (`pacing_signals`, `pacingCalibration` ; détail dans [NEGOCIATION.md](NEGOCIATION.md) §6). Un verrou par compte (`running_since`) et une prise conditionnelle de la tâche empêchent qu'une même tâche parte deux fois, même avec deux passages simultanés. Chaque passage **qui a ouvert le navigateur** compte une action `cloud.action` : faite, en échec, ou mise en pause par Vinted. Un refus avant lancement (navigateur jamais ouvert) ne compte pas. Il reste à décider avec Ibrahim si un CAPTCHA doit consommer le quota.
 
 `packages/cloud/src/pacing.ts` contient un second jeu de délais (45 à 180 s entre deux actions) que le planificateur n'utilise pas : le cœur applique 3 min + 0 à 4 min (voir §6).
 
@@ -167,6 +167,11 @@ Le même plein automatique marche **sans Selio Cloud**, par l'extension, **tant 
 - **Compte rendu** (`POST /api/ext/auto/report`) : même enregistrement que la lecture du Cloud (`processInboxSnapshot`, source « browser ») ; signal de Vinted → pause de l'automatisation du compte, email aux propriétaires, rien de retenté, reprise acquittée.
 - **Routage** (`decideRunsIn`) : Cloud actif → `cloud` ; sinon extension activée et vue depuis moins de 30 min (`EXTENSION_AUTO_SEEN_MINUTES`) → `browser` en file (`payload.extAuto`) ; sinon comportement habituel.
 - **Journal** : mêmes lignes `cloud_actions`, `source = 'browser'`, compte Vinted (`connection_id`) à la place du compte Cloud ; affichées « Navigateur » dans `/cloud/journal`.
+- **Rythme ajusté (D66)** : un signal de Vinted vu par l'extension est enregistré comme pour le Cloud ; le délai humain (`nextActionAt`) et l'intervalle de lecture du compte sont doublés pendant 7 jours.
+
+### 1.10 Écrans de l'espace Cloud (D66)
+
+Phrases courtes, sans jargon. En tête du tableau de bord et des comptes : « Comment ça marche » en trois étapes (1. Accepter l'accord, 2. Connecter le compte Vinted, 3. Selio répond et négocie tout seul), avec l'étape en cours. Chaque compte affiche un état clair (« Actif », « En pause » avec la raison, « À connecter » ou « Connexion à refaire ») et **une seule action principale** (Relier, Se connecter ou Reprendre). « Niveaux d'action légers / lourds » devient « Répondre aux acheteurs » et « Republier et modifier en masse (pas encore ouvert) ». Comportement inchangé.
 
 ## 2. Ce qui est interdit, et pourquoi
 

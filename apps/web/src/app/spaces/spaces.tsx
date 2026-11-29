@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BellRing, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
+import { BellRing, BookOpen, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -200,6 +200,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
   ] },
   { items: [
     { to: "/app/help", label: "Aide", icon: <LifeBuoy />, hint: "FAQ et assistant" },
+    { to: "/app/aide-ecrite", label: "Aide écrite", icon: <BookOpen />, hint: "Toutes les réponses, par filiale" },
     { to: "/app/settings", label: "Paramètres", icon: <Settings /> },
   ] },
 ];

@@ -11,11 +11,11 @@ const rules = marginRules.parse({});
 const item = { purchasePriceCents: 1500, purchaseFeesCents: 0, listedPriceCents: 4000, floorPriceCents: 3000 };
 const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
 
-describe("limites de Vinted (à mesurer)", () => {
-  it("défauts prudents, jamais présentés comme vérifiés", () => {
-    expect(VINTED_LIMITS_DEFAULTS).toEqual({ maxCounterOffersPerConversation: 3, offerDurationHours: 48, minDelayBetweenMessagesSeconds: 60, measuredAt: null, source: "default_conservative" });
+describe("limites de Vinted (valeurs par défaut de Selio, D66)", () => {
+  it("défauts de Selio : 3 contre-offres, offre de 24 h, 60 s ; jamais présentés comme mesurés", () => {
+    expect(VINTED_LIMITS_DEFAULTS).toEqual({ maxCounterOffersPerConversation: 3, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 60, measuredAt: null, source: "default_conservative" });
     expect(isMeasuredLimits(VINTED_LIMITS_DEFAULTS)).toBe(false);
-    expect(vintedLimitsStatus(VINTED_LIMITS_DEFAULTS)).toEqual({ measured: false, label: "Valeurs prudentes par défaut, à mesurer sur un vrai compte" });
+    expect(vintedLimitsStatus(VINTED_LIMITS_DEFAULTS)).toEqual({ measured: false, label: "Valeurs par défaut de Selio" });
     // « measured » sans date n'est pas une mesure.
     expect(isMeasuredLimits({ source: "measured", measuredAt: null })).toBe(false);
   });
@@ -27,13 +27,13 @@ describe("limites de Vinted (à mesurer)", () => {
     expect(() => recordMeasuredLimits(VINTED_LIMITS_DEFAULTS, { maxCounterOffersPerConversation: 0, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 30 }, now)).toThrow(RangeError);
     expect(() => recordMeasuredLimits(VINTED_LIMITS_DEFAULTS, { maxCounterOffersPerConversation: 3, offerDurationHours: 1000, minDelayBetweenMessagesSeconds: 30 }, now)).toThrow(RangeError);
     expect(offerExpiresAt(now, measured).toISOString()).toBe("2026-11-08T10:00:00.000Z");
-    expect(offerExpiresAt(now, VINTED_LIMITS_DEFAULTS).toISOString()).toBe("2026-11-09T10:00:00.000Z");
+    expect(offerExpiresAt(now, VINTED_LIMITS_DEFAULTS).toISOString()).toBe("2026-11-08T10:00:00.000Z");
   });
 
   it("refuse une contre-offre au-delà du nombre permis et respecte le délai entre deux messages", () => {
     const base = { limits: VINTED_LIMITS_DEFAULTS, now };
     expect(applyLimits({ ...base, counterOffersSent: 3, lastOutboundAt: null })).toMatchObject({ allowed: false, reason: "max_counter_offers" });
-    expect(applyLimits({ ...base, counterOffersSent: 7, lastOutboundAt: null })).toMatchObject({ allowed: false, reason: "max_counter_offers", detail: expect.stringContaining("valeur prudente, à mesurer") });
+    expect(applyLimits({ ...base, counterOffersSent: 7, lastOutboundAt: null })).toMatchObject({ allowed: false, reason: "max_counter_offers", detail: expect.stringContaining("valeur par défaut de Selio") });
     expect(applyLimits({ ...base, counterOffersSent: 2, lastOutboundAt: new Date(now.getTime() - 10_000) })).toEqual({ allowed: false, reason: "too_soon", waitSeconds: 50, detail: expect.stringContaining("60 s") });
     expect(applyLimits({ ...base, counterOffersSent: 2, lastOutboundAt: new Date(now.getTime() - 120_000) })).toEqual({ allowed: true, waitSeconds: 0 });
     expect(applyLimits({ ...base, counterOffersSent: 0, lastOutboundAt: null })).toEqual({ allowed: true, waitSeconds: 0 });

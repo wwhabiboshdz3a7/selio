@@ -10,7 +10,8 @@ import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../co
 import type { AutomationState } from "../types-data";
 import { sendMessageTx } from "./messaging";
 import { updateItemTx } from "./items";
-import { effectiveLimitsTx, escalationFor, evaluateConversationBundleTx, limitsContextFor, situationFor } from "./negotiation";
+import { effectiveLimitsTx, escalationFor, evaluateConversationBundleTx, limitsContextFor, pacedLimits, situationFor } from "./negotiation";
+import { pacingForConnectionTx } from "./pacing";
 
 export const listRules = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.rules.list(tx));
 
@@ -231,7 +232,7 @@ async function preSendCheckTx(ctx: OrgContext, tx: Tx, job: Job, rule: Automatio
     throw new AppError("conflict", "Rien à envoyer automatiquement : cette conversation vous est transmise. Répondez dans Messages (vous pouvez demander une suggestion à mon IA perso) ; la tâche se ferme dès votre réponse.", 409);
   }
   const org = await repos.orgs.byId(tx, ctx.orgId);
-  const limits = (await effectiveLimitsTx(tx, org)).limits;
+  const limits = (await effectiveLimitsTx(tx, org, { connectionId: conv.connectionId, now })).limits;
   const limitsCtx = limitsContextFor(msgs, limits, now);
   // Une tâche validée à la main par le vendeur part comme un envoi depuis Messages (sans attente) ; le nombre
   // de contre-offres, lui, vaut pour toutes les tâches, validées ou automatiques.
@@ -418,11 +419,11 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
           const item = await repos.items.byId(tx, conv.itemId);
           ev = evaluateOffer({ item, offerCents: last.offerCents, rules: org.settings.margin, roundsSoFar: conv.negotiationRounds, now });
         }
-        // Situation « transmettre au vendeur » (défaut, remboursement…) puis limites de Vinted (prudentes tant que non mesurées).
+        // Situation « transmettre au vendeur » (défaut, remboursement…) puis limites de Vinted (au rythme du compte, D66).
         // Toute situation de transmission qui correspond compte, même masquée par une situation plus spécifique.
         ev = applySituationOverride(ev, escalationFor(org, last.body));
         // Contre-offres déjà envoyées ET encore en file ou à valider : jamais au-delà de la limite.
-        ev = applyLimitsToDecision(ev, limitsContextFor(msgs, limits!, now, await repos.jobs.pendingCounterOffers(tx, conv.id)));
+        ev = applyLimitsToDecision(ev, limitsContextFor(msgs, pacedLimits(limits!, await pacingForConnectionTx(tx, conv.connectionId, now)), now, await repos.jobs.pendingCounterOffers(tx, conv.id)));
         if (ev.decision === "hold" || ev.decision === "escalate") { skip(`Politique : ${ev.decision}`); continue; }
         const offerCents = bundle ? bundle.signal.offerCents : last.offerCents;
         const body = bundle

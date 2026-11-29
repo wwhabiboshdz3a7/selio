@@ -1,4 +1,4 @@
-import type { MarginRules, Schedule } from "@selio/contracts";
+import { VINTED_OFFER_MAX_DISCOUNT_RATE, type MarginRules, type Schedule } from "@selio/contracts";
 import { applyRate, type Cents } from "./money";
 import { checkPrice, type ItemPricing } from "./pricing";
 import { isWithinSchedule } from "./time";
@@ -78,10 +78,13 @@ export function evaluateOffer(ctx: NegotiationContext): NegotiationResult {
   }
 
   const discountRate = (listed - offerCents) / listed;
-  const maxDiscountCents = listed - applyRate(listed, rules.maxDiscountRate);
+  // Règle de Vinted (vinted.fr/help/258) : une offre ne descend jamais à plus de 40 % sous le prix
+  // affiché. Plafond dur, quels que soient les réglages (une remise maximale de 50 % vaut 40 %).
+  const maxDiscountRate = Math.min(rules.maxDiscountRate, VINTED_OFFER_MAX_DISCOUNT_RATE);
+  const maxDiscountCents = listed - applyRate(listed, maxDiscountRate);
 
-  if (check.ok && discountRate <= rules.maxDiscountRate) {
-    reasons.push(`Offre au-dessus du plancher (${eur(floorCents)}) et remise de ${(discountRate * 100).toFixed(0)} % dans la limite autorisée (${(rules.maxDiscountRate * 100).toFixed(0)} %).`);
+  if (check.ok && discountRate <= maxDiscountRate) {
+    reasons.push(`Offre au-dessus du plancher (${eur(floorCents)}) et remise de ${(discountRate * 100).toFixed(0)} % dans la limite autorisée (${(maxDiscountRate * 100).toFixed(0)} %).`);
     reasons.push(`Marge conservée : ${eur(check.marginCents)} (${(check.marginRate * 100).toFixed(0)} %).`);
     return { ...base, decision: "accept", counterCents: null, requiresApproval: false, reasons };
   }
@@ -97,7 +100,7 @@ export function evaluateOffer(ctx: NegotiationContext): NegotiationResult {
             : "Aucun prix.";
     reasons.push(label);
   } else {
-    reasons.push(`Remise demandée de ${(discountRate * 100).toFixed(0)} %, au-delà des ${(rules.maxDiscountRate * 100).toFixed(0)} % autorisés.`);
+    reasons.push(`Remise demandée de ${(discountRate * 100).toFixed(0)} %, au-delà des ${(maxDiscountRate * 100).toFixed(0)} % autorisés.`);
   }
 
   if (ctx.roundsSoFar >= rules.maxRoundsPerCustomer) {

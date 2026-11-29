@@ -1459,7 +1459,7 @@ export const cloudAccounts = {
    * dans tous les cas. Rend le compte à jour.
    */
   async pauseForSignal(tx: Tx, id: string, reason: NonNullable<CloudAccount["pausedReason"]>, at: string): Promise<CloudAccount> {
-    return parse(
+    const account = parse(
       cloudAccountSchema,
       await tx.one(
         `update cloud_accounts set status = case when status = 'stopped' then status else 'paused' end, paused_reason = case when status = 'stopped' then paused_reason else $3 end, paused_at = case when status = 'stopped' then paused_at else $4::timestamptz end, warnings_count = warnings_count + 1, last_action_at = $4::timestamptz, updated_at = now() where org_id = $1 and id = $2 returning ${CLOUD_ACCOUNT_COLUMNS}`,
@@ -1467,6 +1467,9 @@ export const cloudAccounts = {
         "Compte Cloud",
       ),
     );
+    // Rythme ajusté (D66) : le signal est enregistré dans la même transaction que la pause.
+    await pacingSignals.record(tx, { connectionId: account.connectionId, reason, source: "cloud", signaledAt: at });
+    return account;
   },
   /** Comptes Cloud qui comptent dans la limite par organisation : tous sauf les arrêtés. */
   async countActive(tx: Tx): Promise<number> {
@@ -1597,7 +1600,43 @@ export const extensionAutos = {
   },
   /** Pause au premier signal de Vinted : raison, date, compteur ; jamais levée automatiquement. */
   async pauseForSignal(tx: Tx, connectionId: string, reason: NonNullable<ExtensionAuto["pausedReason"]>, at: string): Promise<ExtensionAuto> {
-    return parse(extensionAutoSchema, await tx.one("update extension_autos set paused_reason = $3, paused_at = $4, warnings_count = warnings_count + case when $3 in ('captcha','warning','blocked','rate_limited') then 1 else 0 end, updated_at = now() where org_id = $1 and connection_id = $2 returning *", [tx.orgId, connectionId, reason, at], "Automatisation de l'extension"));
+    const auto = parse(extensionAutoSchema, await tx.one("update extension_autos set paused_reason = $3, paused_at = $4, warnings_count = warnings_count + case when $3 in ('captcha','warning','blocked','rate_limited') then 1 else 0 end, updated_at = now() where org_id = $1 and connection_id = $2 returning *", [tx.orgId, connectionId, reason, at], "Automatisation de l'extension"));
+    // Rythme ajusté (D66) : le signal est enregistré dans la même transaction que la pause.
+    await pacingSignals.record(tx, { connectionId, reason, source: "browser", signaledAt: at });
+    return auto;
+  },
+};
+
+/** Raisons de pause qui viennent d'un signal de Vinted (les seules qui ajustent le rythme). */
+export const PACING_SIGNAL_REASONS = ["captcha", "warning", "blocked", "rate_limited"] as const;
+export type PacingSignalReason = (typeof PACING_SIGNAL_REASONS)[number];
+
+export interface PacingSignalRecord {
+  connectionId: string;
+  reason: PacingSignalReason;
+  source: "cloud" | "browser";
+  signaledAt: string;
+}
+
+const isoOf = (v: unknown): string => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
+
+/**
+ * Signaux de Vinted par compte Vinted (D66, migration 0027), sous RLS : historique en ajout seul, relu pour
+ * calculer le rythme ajusté (`pacingCalibration`, @selio/domain). Une raison qui ne vient pas de Vinted
+ * (client, passage interrompu, restauration) n'est jamais enregistrée.
+ */
+export const pacingSignals = {
+  async record(tx: Tx, input: { connectionId: string; reason: string; source: "cloud" | "browser"; signaledAt: string }): Promise<boolean> {
+    if (!(PACING_SIGNAL_REASONS as readonly string[]).includes(input.reason)) return false;
+    await tx.query("insert into pacing_signals (org_id, connection_id, reason, source, signaled_at) values ($1, $2, $3, $4, $5::timestamptz)", [tx.orgId, input.connectionId, input.reason, input.source, input.signaledAt]);
+    return true;
+  },
+  /** Signaux depuis `since` (tous les comptes de l'organisation, ou un seul), du plus ancien au plus récent. */
+  async since(tx: Tx, since: string, connectionId?: string): Promise<PacingSignalRecord[]> {
+    const rows = connectionId
+      ? await tx.query<Record<string, unknown>>("select connection_id, reason, source, signaled_at from pacing_signals where org_id = $1 and connection_id = $2 and signaled_at >= $3 order by signaled_at, id", [tx.orgId, connectionId, since])
+      : await tx.query<Record<string, unknown>>("select connection_id, reason, source, signaled_at from pacing_signals where org_id = $1 and signaled_at >= $2 order by signaled_at, id", [tx.orgId, since]);
+    return rows.map((r) => ({ connectionId: String(r.connectionId), reason: r.reason as PacingSignalReason, source: r.source === "browser" ? "browser" : "cloud", signaledAt: isoOf(r.signaledAt) }));
   },
 };
 

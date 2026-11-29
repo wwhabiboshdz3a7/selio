@@ -330,7 +330,8 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     await expect(negotiation.recordLimits(ctx, { maxCounterOffersPerConversation: 0, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 30 })).rejects.toMatchObject({ status: 400 });
     const before = await negotiation.getLimits(ctx);
     expect(before).toMatchObject({ origin: "settings", limits: { source: "default_conservative", measuredAt: null }, status: { measured: false } });
-    expect(before.status.label).toMatch(/à mesurer/);
+    expect(before.status.label).toMatch(/Valeurs par défaut de Selio/);
+    expect(before.pacing).toEqual([]);
     const view = await negotiation.recordLimits(ctx, { maxCounterOffersPerConversation: 1, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 30, measuredAt: "2020-01-01T00:00:00.000Z", note: "Compte équipe" });
     expect(view).toMatchObject({ origin: "org_measured", limits: { maxCounterOffersPerConversation: 1, source: "measured", measuredAt: clock.toISOString() }, status: { measured: true } });
     clock = new Date(T0.getTime() + 3_600_000);
