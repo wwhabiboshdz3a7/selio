@@ -29,7 +29,8 @@ import type { AdminAccountDetail, AdminAccountRow, AdminAccountsQuery, AdminGran
 import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PromoCheckResult, PublicOffer } from "@selio/contracts";
 import type { BetaStatus, SignupCodeCheck } from "@selio/contracts";
 import type { OfferDeleteResult, PromoApplyResult } from "../data/types";
-import type { BundleSuggestionView, DeclarationThresholdsView, EndToEndMarginsView, MigrationApplyView, MigrationConversion, VintedLimitsView } from "../data/types";
+import type { BundleSuggestionView, DeclarationThresholdsView, EndToEndMarginsView, MigrationApplyView, MigrationConversion, MigrationZipView, VintedLimitsView } from "../data/types";
+import type { FiltersBulkInput, FiltersBulkResult, FiltersExportFormat, FiltersExportScope, FiltersImportInput, FiltersImportPreview, FiltersImportResult, MigrationZipInput } from "@selio/contracts";
 
 /** Parrainage fermé : rien à afficher (aucun code, aucun lien). */
 const REFERRAL_DISABLED: ReferralOverview = { enabled: false, code: null, shareUrl: null, referred: { pending: 0, qualified: 0, credited: 0, refused: 0 }, creditsAvailable: 0, creditsConsumed: 0, referredBy: null };
@@ -520,6 +521,17 @@ export class ApiClient implements DataClient {
   convertMigration(input: MigrationConvertInput) { return this.post<MigrationConversion>("/api/migration/convert", input); }
   importMigrationFile(input: MigrationFileInput) { return this.post<MigrationConversion>("/api/migration/file", input); }
   applyMigration(input: MigrationApplyInput) { return this.post<MigrationApplyView>("/api/migration/apply", input); }
+  // Archive ZIP : décompressée par le serveur, en mémoire, dans des limites strictes.
+  importMigrationZip(input: MigrationZipInput) { return this.post<MigrationZipView>("/api/migration/zip", input); }
+  async exportFilters(scope: FiltersExportScope, format: FiltersExportFormat) {
+    const content = await this.request<string>("GET", "/api/filters/export" + qs({ scope, format }), undefined, { raw: true });
+    const name = scope === "bot" ? "selio-bot-recherches" : scope === "track" ? "selio-track-filtres" : "selio-filtres";
+    return { fileName: `${name}-${new Date().toISOString().slice(0, 10)}.${format}`, content, contentType: format === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8" };
+  }
+  previewFiltersImport(input: FiltersImportInput) { return this.post<FiltersImportPreview>("/api/filters/import/preview", input); }
+  importFilters(input: FiltersImportInput) { return this.post<FiltersImportResult>("/api/filters/import", input); }
+  bulkSearches(input: FiltersBulkInput) { return this.post<FiltersBulkResult>("/api/radar/searches/bulk", input); }
+  bulkTrackFilters(input: FiltersBulkInput) { return this.post<FiltersBulkResult>("/api/track/filters/bulk", input); }
   // Fonctions « que Bleam n'a pas » (§5.14)
   suggestBundles() { return this.get<BundleSuggestionView[]>("/api/items/bundles"); }
   getEndToEndMargins(period: PeriodPreset) { return this.get<EndToEndMarginsView>("/api/analytics/margins", { period }); }

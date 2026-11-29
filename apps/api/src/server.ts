@@ -39,6 +39,7 @@ import cloudRoutes from "./routes/cloud";
 import botRoutes from "./routes/bot";
 import pushRoutes from "./routes/push";
 import trackRoutes from "./routes/track";
+import filtersRoutes from "./routes/filters";
 import pricingRoutes from "./routes/pricing";
 import adminRoutes from "./routes/admin";
 import negotiationRoutes from "./routes/negotiation";
@@ -198,6 +199,8 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(pushRoutes, { publicKey: vapid?.publicKey ?? null });
   // Selio Track (statistiques seulement ; aucune page lue ici) et estimation des prix.
   await app.register(trackRoutes, { liveEnabled: services.config?.trackLiveEnabled === true });
+  // Export / import des filtres (Selio Bot, Selio Track) et actions groupées.
+  await app.register(filtersRoutes);
   await app.register(pricingRoutes, { maintenanceQueue: queues.queues.get(MAINTENANCE_QUEUE) ?? null, minReferences: env.PRICING_MIN_REFERENCES });
   // Administration de la base des références de tailles (Studio) : import CSV / JSON par un opérateur, sans donnée personnelle.
   await app.register(adminRoutes);

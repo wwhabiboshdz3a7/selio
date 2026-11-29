@@ -3,8 +3,8 @@ import {
   ITEM_CATEGORY_LABELS, TRACK_BRAND_SHARES_MAX, TRACK_DEMO_NOTICE, TRACK_GONE_NOTICE, TRACK_INSUFFICIENT_DATA, TRACK_LEGAL_NOTICE, TRACK_MAX_CONSECUTIVE_ANOMALIES, TRACK_MAX_SLOWDOWN_FACTOR,
   TRACK_PHOTO_UNAVAILABLE, TRACK_READ_INTERVAL_HOURS, TRACK_READ_JITTER_MINUTES, TRACK_SALES_FEED_AGENCY_ONLY, TRACK_SALES_FEED_DAYS, TRACK_SCAN_INSUFFICIENT_PER_DAY, TRACK_SCAN_MIN_REFERENCES, TRACK_SCAN_MIN_SOLD,
   TRACK_SCAN_WEIGHTS, TRACK_SCAN_WINDOW_DAYS, TRACK_SELLER_ANALYSIS_NOTICE, TRACK_SIGNAL_PAUSE_MINUTES, TRACK_TRENDS_DAYS, TRACK_TRENDS_DEFAULT_DAYS, TRACK_UNAVAILABLE_MESSAGE,
-  quotasForPlan, trackCriteria, trackFilterCreate, trackFilterUpdate, trackPhotoSearchInput, trackScanInput,
-  type ItemCategory, type ItemCondition, type PlanQuotas, type RadarCatalogItem, type RadarCatalogItemInput, type RadarReadOutcome, type TrackBrandShare, type TrackCriteria, type TrackFilter,
+  filtersBulkInput, quotasForPlan, trackCriteria, trackFilterCreate, trackFilterUpdate, trackPhotoSearchInput, trackScanInput,
+  type FiltersBulkResult, type ItemCategory, type ItemCondition, type PlanQuotas, type RadarCatalogItem, type RadarCatalogItemInput, type RadarReadOutcome, type TrackBrandShare, type TrackCriteria, type TrackFilter,
   type TrackPhotoSearch, type TrackSalesFeed, type TrackScan, type TrackScanComponents, type TrackSnapshot, type TrackSource, type TrackTrendPoint, type TrackTrends,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
@@ -604,16 +604,87 @@ export function createFilter(ctx: OrgContext, raw: unknown): Promise<TrackFilter
   return withOrg(ctx, async (tx) => {
     await lockFilters(tx);
     const quota = (await quotasTx(tx)).trackFiltersFollowed;
-    if (quota <= 0) throw unavailable();
-    if ((await repos.trackFilters.count(tx)) >= quota) throw new AppError("quota_exceeded", `Quota de filtres suivis atteint (${quota}) : retirez un filtre pour en suivre un autre.`, 402);
-    const fingerprint = fingerprintOf(parsed.data.criteria);
-    if (await repos.trackFilters.byFingerprint(tx, fingerprint)) throw new AppError("conflict", "Un filtre avec les mêmes critères est déjà suivi.", 409);
-    const created = await repos.trackFilters.create(tx, { name: parsed.data.name, criteria: parsed.data.criteria, fingerprint, enabled: parsed.data.enabled });
-    // Ligne partagée de l'empreinte : créée si aucun autre client ne la suit (lue au prochain passage, ou dans 2 h).
-    const first = await firstReadOf(tx, ctx, quota);
-    await repos.trackReads.follow(tx, fingerprint, normalizeTrackCriteria(parsed.data.criteria), first.at, first.deferred);
-    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "track.filter_created", targetType: "track_filter", targetId: created.id, meta: { deferred: first.deferred }, ip: ctx.ip });
-    return withState(created, await repos.trackReads.state(tx, [fingerprint]));
+    const created = await createFilterTx(tx, ctx, parsed.data, quota);
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "track.filter_created", targetType: "track_filter", targetId: created.filter.id, meta: { deferred: created.deferred }, ip: ctx.ip });
+    return withState(created.filter, await repos.trackReads.state(tx, [created.filter.fingerprint]));
+  });
+}
+
+/** Quota de filtres suivis du plan (dans la transaction). */
+export async function trackQuotaTx(tx: Tx): Promise<number> {
+  return (await quotasTx(tx)).trackFiltersFollowed;
+}
+
+/**
+ * Création d'un filtre dans une transaction qui a déjà pris le verrou des filtres (`lockTrackFilters`) :
+ * quota du plan, doublon d'empreinte, ligne partagée de l'empreinte. Sert à la création unitaire et à l'import.
+ */
+export async function createFilterTx(tx: Tx, ctx: OrgContext, data: { name: string; criteria: TrackCriteria; enabled: boolean }, quota: number): Promise<{ filter: TrackFilter; deferred: boolean }> {
+  if (quota <= 0) throw unavailable();
+  if ((await repos.trackFilters.count(tx)) >= quota) throw new AppError("quota_exceeded", `Quota de filtres suivis atteint (${quota}) : retirez un filtre pour en suivre un autre.`, 402);
+  const fingerprint = fingerprintOf(data.criteria);
+  if (await repos.trackFilters.byFingerprint(tx, fingerprint)) throw new AppError("conflict", "Un filtre avec les mêmes critères est déjà suivi.", 409);
+  const created = await repos.trackFilters.create(tx, { name: data.name, criteria: data.criteria, fingerprint, enabled: data.enabled });
+  // Ligne partagée de l'empreinte : créée si aucun autre client ne la suit (lue au prochain passage, ou dans 2 h).
+  const first = await firstReadOf(tx, ctx, quota);
+  await repos.trackReads.follow(tx, fingerprint, normalizeTrackCriteria(data.criteria), first.at, first.deferred);
+  return { filter: created, deferred: first.deferred };
+}
+
+export const lockTrackFilters = (tx: Tx) => lockFilters(tx);
+
+/**
+ * Action groupée sur les filtres Track (300 filtres et plus) : reprendre, mettre en pause ou retirer, sous le
+ * verrou des filtres, en une transaction. Reprendre respecte le quota de filtres actifs : au-delà, les filtres
+ * restants sont refusés avec la raison. « Dupliquer » n'existe pas pour Track : deux filtres aux mêmes critères
+ * seraient la même lecture (refus 400, comme la création d'un doublon).
+ */
+export function bulkFilters(ctx: OrgContext, raw: unknown): Promise<FiltersBulkResult> {
+  requireAction(ctx, "radar.write");
+  const parsed = filtersBulkInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Action invalide", 400, parsed.error.flatten());
+  const { action } = parsed.data;
+  if (action === "duplicate") throw new AppError("validation", "Un filtre Track ne se duplique pas : deux filtres aux mêmes critères sont la même lecture. Créez un filtre avec d'autres critères.", 400);
+  const ids = [...new Set(parsed.data.ids)];
+  return withOrg(ctx, async (tx) => {
+    await lockFilters(tx);
+    const quota = (await quotasTx(tx)).trackFiltersFollowed;
+    if (action === "enable" && quota <= 0) throw unavailable();
+    const byId = new Map((await repos.trackFilters.list(tx)).map((f) => [f.id, f]));
+    const done: string[] = [];
+    const refused: FiltersBulkResult["refused"] = [];
+    let active = action === "enable" ? await repos.trackFilters.countEnabled(tx) : 0;
+    for (const id of ids) {
+      const f = byId.get(id);
+      if (!f) {
+        refused.push({ id, reason: "Filtre introuvable." });
+        continue;
+      }
+      if (action === "delete") {
+        await repos.trackFilters.delete(tx, id);
+        // L'empreinte retirée garde sa place 2 h (voir `firstReadOf`).
+        await repos.usage.record(tx, "track.filter_change", { reason: "deleted" }, 1, nowIso(ctx));
+        done.push(id);
+        continue;
+      }
+      const enabled = action === "enable";
+      if (f.enabled === enabled) {
+        done.push(id);
+        continue;
+      }
+      if (enabled && active >= quota) {
+        refused.push({ id, reason: `Quota de filtres suivis atteint (${quota}) : coupez un filtre pour en réactiver un autre.` });
+        continue;
+      }
+      await repos.trackFilters.update(tx, id, { enabled });
+      if (enabled) {
+        active++;
+        await repos.trackReads.follow(tx, f.fingerprint, normalizeTrackCriteria(f.criteria), nowIso(ctx));
+      }
+      done.push(id);
+    }
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "track.filters_bulk", targetType: "track_filter", targetId: null, meta: { action, done: done.length, refused: refused.length }, ip: ctx.ip });
+    return { action, done: done.length, ids: done, refused };
   });
 }
 

@@ -3,8 +3,8 @@ import {
   RADAR_DEMO_INTERVAL_SECONDS, RADAR_DUE_TOLERANCE_SECONDS, RADAR_INITIAL_STOCK_GRACE_MINUTES,
   RADAR_LIVE_REQUIRES_CLOUD, RADAR_MAX_CONSECUTIVE_ANOMALIES, RADAR_MAX_PRIORITY_SEARCHES, RADAR_MAX_SLOWDOWN_FACTOR, RADAR_OPPORTUNITY_PERSONAL_DATA_DAYS, RADAR_PRIORITY_INTERVAL_SECONDS, RADAR_READ_INTERVAL_SECONDS,
   RADAR_READS_RETENTION_DAYS, RADAR_SLOWDOWN_RECOVERY_HOURS, RADAR_SLOWDOWN_WINDOW_READS, RADAR_TICK_SECONDS,
-  filterVintedStorageState, isStorageStateEmpty, radarAlertPayload, radarSearchCreate, radarSettingsUpdate,
-  type AutoBuySettings, type CloudStorageState, type MarketplaceConnection, type Opportunity, type Organization, type PurchaseRequest, type RadarCatalogItem, type RadarMetrics, type RadarReadOutcome, type RadarSearch, type RadarSettings, type RadarSourceKind,
+  filterVintedStorageState, filtersBulkInput, isStorageStateEmpty, radarAlertPayload, radarSearchCreate, radarSettingsUpdate,
+  type AutoBuySettings, type FiltersBulkResult, type CloudStorageState, type MarketplaceConnection, type Opportunity, type Organization, type PurchaseRequest, type RadarCatalogItem, type RadarMetrics, type RadarReadOutcome, type RadarSearch, type RadarSettings, type RadarSourceKind,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
@@ -272,6 +272,48 @@ export function deleteSearch(ctx: OrgContext, id: string): Promise<void> {
   return withOrg(ctx, async (tx) => {
     await repos.searches.delete(tx, id);
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "radar.search_deleted", targetType: "radar_search", targetId: id, ip: ctx.ip });
+  });
+}
+
+/**
+ * Action groupée sur les recherches (300 recherches et plus) : activer, mettre en pause, supprimer ou
+ * dupliquer, en une transaction. Une recherche réactivée après un arrêt décidé par Selio repart de zéro
+ * (comme `updateSearch`). Une copie n'est jamais prioritaire (3 au plus) et garde le compte Achat lu.
+ */
+export function bulkSearches(ctx: OrgContext, raw: unknown): Promise<FiltersBulkResult> {
+  requireAction(ctx, "radar.write");
+  const parsed = filtersBulkInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Action invalide", 400, parsed.error.flatten());
+  const { action } = parsed.data;
+  const ids = [...new Set(parsed.data.ids)];
+  return withOrg(ctx, async (tx) => {
+    const byId = new Map((await repos.searches.list(tx)).map((s) => [s.id, s]));
+    const done: string[] = [];
+    const refused: FiltersBulkResult["refused"] = [];
+    for (const id of ids) {
+      const s = byId.get(id);
+      if (!s) {
+        refused.push({ id, reason: "Recherche introuvable." });
+        continue;
+      }
+      if (action === "delete") {
+        await repos.searches.delete(tx, id);
+        done.push(id);
+      } else if (action === "duplicate") {
+        const copy = radarSearchCreate.parse({ ...s, name: `${s.name.slice(0, 110)} (copie)`, priority: false });
+        const created = await repos.searches.create(tx, { ...copy, provider: copy.source === "cloud" ? "vinted" : "demo" });
+        done.push(created.id);
+      } else {
+        const enabled = action === "enable";
+        if (s.enabled !== enabled) {
+          const resumed = enabled && s.suspendedReason ? { suspendedReason: null, consecutiveFailures: 0 } : {};
+          await repos.searches.update(tx, id, { enabled, ...resumed });
+        }
+        done.push(id);
+      }
+    }
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "radar.searches_bulk", targetType: "radar_search", targetId: null, meta: { action, done: done.length, refused: refused.length }, ip: ctx.ip });
+    return { action, done: done.length, ids: done, refused };
   });
 }
 

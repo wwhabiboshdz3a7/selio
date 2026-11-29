@@ -185,3 +185,52 @@ export const migrationFileInput = z.object({
   declaredSource: migrationSource.nullable().default(null),
 });
 export type MigrationFileInput = z.input<typeof migrationFileInput>;
+
+// ---------------------------------------------------------------- archive ZIP d'un autre outil
+
+/**
+ * Archive ZIP remise par un autre outil (un dossier de fichiers JSON, CSV, TXT, parfois des images). Lue
+ * SUR LE SERVEUR, en mémoire, sans rien écrire sur le disque ni rien exécuter, avec des limites strictes
+ * contre les archives piégées (« bombes ») : taille de l'archive, nombre d'entrées, taille décompressée par
+ * fichier et au total, taux de compression. Entrées ignorées : chemins avec « .. », chemins absolus, liens
+ * symboliques, fichiers chiffrés, dossiers système (__MACOSX). Les images sont listées, jamais lues.
+ */
+export const MIGRATION_ZIP_MAX_BYTES = 8 * 1024 * 1024;
+export const MIGRATION_ZIP_MAX_ENTRIES = 500;
+/** Fichiers texte lus (JSON, CSV, TXT, TSV) : 50 au plus ; les suivants sont listés sans être lus. */
+export const MIGRATION_ZIP_MAX_READ_FILES = 50;
+export const MIGRATION_ZIP_MAX_FILE_BYTES = 2_000_000;
+export const MIGRATION_ZIP_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+/** Taux de compression maximal d'une entrée (taille décompressée / taille compressée), au-delà de 64 Ko. */
+export const MIGRATION_ZIP_MAX_RATIO = 100;
+
+export const migrationZipInput = z.object({
+  fileName: z.string().trim().max(200).default(""),
+  /** Archive encodée en base64 (8 Mo au plus une fois décodée). */
+  contentBase64: z.string().min(1).max(Math.ceil((MIGRATION_ZIP_MAX_BYTES * 4) / 3) + 16),
+  declaredSource: migrationSource.nullable().default(null),
+});
+export type MigrationZipInput = z.input<typeof migrationZipInput>;
+
+/** Ce qu'un fichier de l'archive contient, selon Selio. */
+export const MIGRATION_ZIP_FILE_KINDS = ["selio_export", "filters", "settings", "templates", "image", "ignored", "unknown"] as const;
+export type MigrationZipFileKind = (typeof MIGRATION_ZIP_FILE_KINDS)[number];
+export const MIGRATION_ZIP_FILE_KIND_LABELS: Record<MigrationZipFileKind, string> = {
+  selio_export: "Export Selio (filtres et paramètres)",
+  filters: "Recherches / filtres",
+  settings: "Réglages (négociation, messages…)",
+  templates: "Modèles de messages",
+  image: "Image (non lue)",
+  ignored: "Ignoré",
+  unknown: "Non reconnu",
+};
+
+export interface MigrationZipFileReport {
+  /** Chemin dans l'archive (nettoyé, 200 caractères au plus). */
+  path: string;
+  kind: MigrationZipFileKind;
+  /** Filtres ou réglages trouvés dans ce fichier. */
+  count: number;
+  /** Explication courte (pourquoi ignoré, non reconnu…). */
+  detail: string;
+}

@@ -15,6 +15,7 @@ export * as automation from "./services/automation";
 export * as bot from "./services/bot";
 export * as negotiation from "./services/negotiation";
 export * as migration from "./services/migration";
+export * as filtersIo from "./services/filters-io";
 export * as bundles from "./services/bundles";
 export * as radar from "./services/radar";
 export * as connections from "./services/connections";
