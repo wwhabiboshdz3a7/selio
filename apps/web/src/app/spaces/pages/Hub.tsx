@@ -193,7 +193,7 @@ export default function Hub() {
     selio: "Calculés depuis vos données, ce mois-ci.",
     studio: "Note du dressing des annonces en ligne.",
     bot: mode === "demo" ? "Démonstration : annonces du simulateur, aucun achat réel." : "Vous validez chaque achat ; l'achat automatique reste fermé.",
-    cloud: mode === "demo" ? <><Tag className="mr-1.5">Aperçu</Tag>Actions légères seulement (répondre, relancer).</> : "Actions légères seulement (répondre, relancer), avec votre accord.",
+    cloud: mode === "demo" ? <><Tag className="mr-1.5">Aperçu</Tag>Répond et relance pour vous, ordinateur éteint.</> : "Répond et relance pour vous, ordinateur éteint, avec votre accord.",
     agents: mode === "demo" ? <><Tag className="mr-1.5">Aperçu</Tag>Boutiques clientes fictives, rien n'est facturé.</> : "L'équipe et les rôles sont actifs ; les boutiques clientes arrivent.",
   };
 

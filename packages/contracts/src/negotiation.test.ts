@@ -38,8 +38,8 @@ describe("négociation avancée : réglages", () => {
     expect(keywordSituation.safeParse({ id: "x", name: "X", keywords: ["défaut"], matchMode: "regex" }).success).toBe(false);
   });
 
-  it("limites de Vinted : valeurs prudentes « à mesurer », source fermée, mesure sans source ni date", () => {
-    expect(VINTED_LIMITS_DEFAULTS).toEqual({ maxCounterOffersPerConversation: 3, offerDurationHours: 48, minDelayBetweenMessagesSeconds: 60, measuredAt: null, source: "default_conservative" });
+  it("limites de Vinted : valeurs par défaut de Selio (offre de 24 h), source fermée, mesure sans source ni date", () => {
+    expect(VINTED_LIMITS_DEFAULTS).toEqual({ maxCounterOffersPerConversation: 3, offerDurationHours: 24, minDelayBetweenMessagesSeconds: 60, measuredAt: null, source: "default_conservative" });
     expect(automationSettings.parse({}).vintedLimits).toEqual(VINTED_LIMITS_DEFAULTS);
     expect(vintedLimits.safeParse({ source: "verified" }).success).toBe(false);
     expect(vintedLimits.safeParse({ maxCounterOffersPerConversation: 0 }).success).toBe(false);

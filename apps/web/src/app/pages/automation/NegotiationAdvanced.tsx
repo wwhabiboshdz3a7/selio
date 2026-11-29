@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { FlaskConical, Plus, Trash2 } from "lucide-react";
-import { keywordSituation, quotasForPlan, type AutomationRule, type FollowUp24hMode, type KeywordSituation, type MarginRules, type NegotiationAutomation, type VintedLimits } from "@selio/contracts";
+import { VINTED_OFFER_MAX_DISCOUNT_RATE, keywordSituation, quotasForPlan, type AutomationRule, type FollowUp24hMode, type KeywordSituation, type MarginRules, type NegotiationAutomation, type VintedLimits } from "@selio/contracts";
 import {
   SUGGESTED_KEYWORD_SITUATIONS, VINTED_LIMITS_MEASUREMENT_PROTOCOL, bundleMessage, bundlePolicyFor, evaluateBundleOffer, matchSituation, roundOffer, situationPromptContext, situationTemplateReply, vintedLimitsStatus,
 } from "@selio/domain";
@@ -250,15 +250,21 @@ function SituationTester({ situations }: { situations: readonly KeywordSituation
 // ---------------------------------------------------------------- limites de Vinted
 
 const ORIGIN_LABELS: Record<VintedLimitsView["origin"], string> = {
-  org_measured: "mesure de votre organisation",
-  global_measured: "mesure de l'équipe Selio",
-  settings: "valeurs prudentes par défaut",
+  org_measured: "mesurées par votre organisation",
+  global_measured: "mesurées par l'équipe Selio",
+  settings: "valeurs par défaut de Selio",
 };
 
+/**
+ * Limites appliquées par le serveur, montrées simplement (D66) : la remise maximale d'une offre (règle de
+ * Vinted) et les trois limites de Selio. L'origine de chaque valeur est dans la documentation
+ * (`VINTED_RULE_SOURCES`), pas à l'écran. Les comptes au rythme ajusté après un avertissement de Vinted
+ * ont leur ligne.
+ */
 function VintedLimitsStep({ editable }: { editable: boolean }) {
   const client = useClient();
   const session = useRequiredSession();
-  // Limites RÉELLEMENT appliquées par le serveur (mesure de l'organisation, de l'équipe, ou valeurs prudentes), jamais les réglages de session.
+  // Limites RÉELLEMENT appliquées par le serveur (mesure de l'organisation, de l'équipe, ou valeurs par défaut), jamais les réglages de session.
   const view = useQuery({ queryKey: ["vinted-limits"], queryFn: () => client.getVintedLimits() });
   const limits: VintedLimits = view.data?.limits ?? session.org.settings.automation.vintedLimits;
   const status = view.data?.status ?? vintedLimitsStatus(limits);
@@ -266,35 +272,36 @@ function VintedLimitsStep({ editable }: { editable: boolean }) {
   const [confirmed, setConfirmed] = useState(false);
   const record = useAppMutation(() => client.recordVintedLimits(form), { invalidate: ["vinted-limits", "session"], success: "Mesure enregistrée et datée", onSuccess: () => setConfirmed(false) });
   const canRecord = editable && (view.data?.canRecord.org ?? true);
-  const suffix = status.measured ? "mesurée" : "valeur prudente, à mesurer";
   const rows = [
+    { label: "Remise maximale d'une offre", value: pct(VINTED_OFFER_MAX_DISCOUNT_RATE) },
     { label: "Contre-offres par conversation", value: `${limits.maxCounterOffersPerConversation}` },
     { label: "Durée d'une offre", value: `${limits.offerDurationHours} h` },
     { label: "Délai entre deux messages", value: `${limits.minDelayBetweenMessagesSeconds} s` },
   ];
+  const adjusted = view.data?.pacing ?? [];
   return (
     <JourneyStep
       n={14}
       level="Avancé"
       title="Limites de Vinted"
       last
-      done={status.measured}
-      intro={<>Combien de contre-offres Vinted laisse-t-il par conversation, combien de temps dure une offre, quel délai entre deux messages ? <strong className="text-text">Personne ne le sait avec certitude</strong> tant que ce n'est pas mesuré sur un vrai compte : Selio applique des valeurs prudentes, sans jamais les présenter comme vérifiées.</>}
+      done
+      intro={<>Les limites que Selio respecte dans chaque conversation. Une offre ne descend jamais à plus de <strong className="text-text">{pct(VINTED_OFFER_MAX_DISCOUNT_RATE)}</strong> sous le prix affiché, ni sous votre prix plancher.</>}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={status.measured ? "success" : "warning"}>{status.measured ? "Mesurées" : "À mesurer"}</StatusBadge>
-        <span className="text-sm text-text-muted" data-testid="vinted-limits-status">{status.measured && limits.measuredAt ? `Mesurées sur un vrai compte le ${formatDate(limits.measuredAt, "long")}` : status.label}{view.data ? ` (${ORIGIN_LABELS[view.data.origin]})` : ""}</span>
-      </div>
-      <dl className="grid gap-2 sm:grid-cols-3">
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {rows.map((r) => (
           <div key={r.label} className="rounded-lg border border-border px-3 py-2">
             <dt className="text-xs text-text-muted">{r.label}</dt>
             <dd className="num text-lg font-semibold text-text">{r.value}</dd>
-            <dd className="text-[11px] text-text-muted">{suffix}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-xs text-text-muted">La politique ne les dépasse jamais : au-delà du nombre de contre-offres, la conversation vous est transmise ; un message trop proche du précédent attend son tour.</p>
+      <p className="text-xs text-text-muted" data-testid="vinted-limits-status">{status.measured && limits.measuredAt ? `Mesurées le ${formatDate(limits.measuredAt, "long")}` : status.label}{view.data && view.data.origin !== "settings" ? ` (${ORIGIN_LABELS[view.data.origin]})` : ""}. Au-delà du nombre de contre-offres, la conversation vous est transmise ; un message trop proche du précédent attend son tour.</p>
+      {adjusted.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm text-text-muted" data-testid="pacing-notices">
+          {adjusted.map((p) => <li key={p.connectionId}><span className="font-medium text-text">{p.label}</span> : rythme ajusté automatiquement après un avertissement de Vinted (jusqu'au {formatDate(p.until, "long")}).</li>)}
+        </ul>
+      ) : null}
       {view.data && view.data.history.length > 0 ? (
         <details className="rounded-lg border border-border px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium text-text">Mesures enregistrées ({view.data.history.length})</summary>
@@ -305,22 +312,21 @@ function VintedLimitsStep({ editable }: { editable: boolean }) {
           </ul>
         </details>
       ) : null}
-      <details className="rounded-lg border border-border px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium text-text">Protocole de mesure (à la main, sur un compte de l'équipe)</summary>
-        <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-text-muted">
-          {VINTED_LIMITS_MEASUREMENT_PROTOCOL.map((s) => <li key={s.step}><span className="font-medium text-text">{s.title}.</span> {s.detail}</li>)}
-        </ol>
-      </details>
       {canRecord ? (
-        <form className={cn("flex flex-col gap-3 rounded-lg bg-surface-muted p-3")} aria-label="Enregistrer une mesure des limites de Vinted" onSubmit={(e) => { e.preventDefault(); if (confirmed) record.mutate(undefined); }}>
-          <p className="text-sm font-semibold text-text">Enregistrer une mesure (administrateurs)</p>
-          <Sentence>
-            J'ai mesuré <NumberInput label="Contre-offres mesurées par conversation" value={form.maxCounterOffersPerConversation} min={1} max={20} width="w-16" onChange={(v) => setForm((f) => ({ ...f, maxCounterOffersPerConversation: v }))} /> contre-offres, une offre valable <NumberInput label="Durée mesurée d'une offre (heures)" value={form.offerDurationHours} min={1} max={168} width="w-20" suffix="h" onChange={(v) => setForm((f) => ({ ...f, offerDurationHours: v }))} /> et <NumberInput label="Délai mesuré entre deux messages (secondes)" value={form.minDelayBetweenMessagesSeconds} min={0} max={3600} width="w-20" suffix="s" onChange={(v) => setForm((f) => ({ ...f, minDelayBetweenMessagesSeconds: v }))} /> entre deux messages.
-          </Sentence>
-          <Checkbox label="J'ai fait cette mesure moi-même, à la main, sur un compte de l'équipe (jamais celui d'un client), en m'arrêtant au premier avertissement." checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="text-sm" />
-          <div><Button type="submit" variant="secondary" disabled={!confirmed} loading={record.isPending}>Valider cette mesure</Button></div>
-          <p className="text-xs text-text-muted">La date est ajoutée par Selio. Une mesure reste une observation datée : refaites-la chaque trimestre et après un changement de Vinted.</p>
-        </form>
+        <details className="rounded-lg border border-border px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-text">Vous avez mesuré d'autres valeurs ? (administrateurs)</summary>
+          <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-text-muted">
+            {VINTED_LIMITS_MEASUREMENT_PROTOCOL.map((s) => <li key={s.step}><span className="font-medium text-text">{s.title}.</span> {s.detail}</li>)}
+          </ol>
+          <form className={cn("mt-3 flex flex-col gap-3 rounded-lg bg-surface-muted p-3")} aria-label="Enregistrer une mesure des limites de Vinted" onSubmit={(e) => { e.preventDefault(); if (confirmed) record.mutate(undefined); }}>
+            <Sentence>
+              J'ai mesuré <NumberInput label="Contre-offres mesurées par conversation" value={form.maxCounterOffersPerConversation} min={1} max={20} width="w-16" onChange={(v) => setForm((f) => ({ ...f, maxCounterOffersPerConversation: v }))} /> contre-offres, une offre valable <NumberInput label="Durée mesurée d'une offre (heures)" value={form.offerDurationHours} min={1} max={168} width="w-20" suffix="h" onChange={(v) => setForm((f) => ({ ...f, offerDurationHours: v }))} /> et <NumberInput label="Délai mesuré entre deux messages (secondes)" value={form.minDelayBetweenMessagesSeconds} min={0} max={3600} width="w-20" suffix="s" onChange={(v) => setForm((f) => ({ ...f, minDelayBetweenMessagesSeconds: v }))} /> entre deux messages.
+            </Sentence>
+            <Checkbox label="J'ai fait cette mesure moi-même, à la main, sur un compte de l'équipe (jamais celui d'un client), en m'arrêtant au premier avertissement." checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="text-sm" />
+            <div><Button type="submit" variant="secondary" disabled={!confirmed} loading={record.isPending}>Valider cette mesure</Button></div>
+            <p className="text-xs text-text-muted">La date est ajoutée par Selio.</p>
+          </form>
+        </details>
       ) : null}
     </JourneyStep>
   );

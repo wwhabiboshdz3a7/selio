@@ -1,10 +1,11 @@
 import { vintedLimitsMeasurementInput, type Conversation, type InventoryItem, type KeywordSituation, type Message, type Organization, type VintedLimits } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
-  VINTED_LIMITS_MEASUREMENT_PROTOCOL, bundlePolicyFor, can, escalatingSituation, evaluateBundleOffer, extractOfferCents, isAutomatable, keywordMatches, matchSituation, normalizeKeyword, recordMeasuredLimits, vintedLimitsStatus,
-  type BundleNegotiationResult, type LimitsContext, type MeasurementStep, type SituationMatch,
+  VINTED_LIMITS_MEASUREMENT_PROTOCOL, bundlePolicyFor, can, escalatingSituation, evaluateBundleOffer, extractOfferCents, isAutomatable, keywordMatches, matchSituation, normalizeKeyword, pacedDelay, recordMeasuredLimits, vintedLimitsStatus,
+  type BundleNegotiationResult, type LimitsContext, type MeasurementStep, type PacingState, type SituationMatch,
 } from "@selio/domain";
 import { AppError, isTechOperator, requireAction, withOrg, type OrgContext } from "../context";
+import { adjustedAccountsTx, pacingForConnectionTx, type AccountPacingView } from "./pacing";
 
 type NegotiationLimitsRecord = repos.NegotiationLimitsRecord;
 
@@ -13,10 +14,12 @@ type NegotiationLimitsRecord = repos.NegotiationLimitsRecord;
  * détection d'une offre de lot dans un message acheteur et évaluation du lot par la politique
  * déterministe (`evaluateBundleOffer`, @selio/domain). D07 : la politique décide, mon IA perso rédige.
  *
- * LIMITES DE VINTED : inconnues tant qu'elles ne sont pas mesurées sur un vrai compte. Ordre de priorité
- * des limites appliquées : dernière mesure de l'organisation, puis dernière mesure de l'équipe (globale),
- * puis les réglages (`automation.vintedLimits`, valeurs prudentes « à mesurer » par défaut). Une mesure
- * est datée par le serveur, jamais par le client ; rien n'est présenté comme vérifié sans mesure datée.
+ * LIMITES DE VINTED : Vinted ne publie ni le nombre de contre-offres par conversation, ni la durée d'une
+ * offre, ni le délai entre deux messages (D66). Ordre de priorité des limites appliquées : dernière mesure
+ * de l'organisation, puis dernière mesure de l'équipe (globale), puis les réglages (`automation.vintedLimits`,
+ * valeurs par défaut de Selio : 3, 24 h, 60 s). Une mesure est datée par le serveur, jamais par le client.
+ * Pour un compte Vinted au rythme ajusté après un avertissement de Vinted, le délai entre deux messages est
+ * multiplié (×2 ou ×4, `pacingCalibration`).
  */
 
 // ---------------------------------------------------------------- limites de Vinted
@@ -30,6 +33,8 @@ export interface EffectiveLimits {
 
 export interface LimitsView extends EffectiveLimits {
   status: { measured: boolean; label: string };
+  /** Comptes Vinted dont le rythme est ajusté en ce moment après un avertissement de Vinted (D66). */
+  pacing: AccountPacingView[];
   protocol: readonly MeasurementStep[];
   history: NegotiationLimitsRecord[];
   /** L'utilisateur peut enregistrer une mesure pour l'organisation (administrateur) / pour toute l'équipe (opérateur). */
@@ -46,13 +51,21 @@ function recordToLimits(r: NegotiationLimitsRecord): VintedLimits {
   };
 }
 
-/** Limites appliquées à l'organisation (voir l'en-tête du module). */
-export async function effectiveLimitsTx(tx: Tx, org: Pick<Organization, "settings">): Promise<EffectiveLimits> {
+/** Limites au rythme d'un compte : délai entre deux messages multiplié, le reste inchangé. */
+export function pacedLimits(limits: VintedLimits, pacing: Pick<PacingState, "factor"> | null | undefined): VintedLimits {
+  return { ...limits, minDelayBetweenMessagesSeconds: pacedDelay(limits.minDelayBetweenMessagesSeconds, pacing) };
+}
+
+/**
+ * Limites appliquées à l'organisation (voir l'en-tête du module). Avec `connectionId` (et `now`), au
+ * rythme de ce compte Vinted : délai entre deux messages doublé après un avertissement de Vinted.
+ */
+export async function effectiveLimitsTx(tx: Tx, org: Pick<Organization, "settings">, opts: { connectionId?: string | null; now?: Date } = {}): Promise<EffectiveLimits> {
   const own = await repos.negotiationLimits.latestForOrg(tx);
-  if (own) return { limits: recordToLimits(own), origin: "org_measured" };
-  const global = await repos.negotiationLimits.latestGlobal(tx);
-  if (global) return { limits: recordToLimits(global), origin: "global_measured" };
-  return { limits: org.settings.automation.vintedLimits, origin: "settings" };
+  const global = own ? null : await repos.negotiationLimits.latestGlobal(tx);
+  const base: EffectiveLimits = own ? { limits: recordToLimits(own), origin: "org_measured" } : global ? { limits: recordToLimits(global), origin: "global_measured" } : { limits: org.settings.automation.vintedLimits, origin: "settings" };
+  if (!opts.connectionId || !opts.now) return base;
+  return { ...base, limits: pacedLimits(base.limits, await pacingForConnectionTx(tx, opts.connectionId, opts.now)) };
 }
 
 function canRecordOrg(ctx: OrgContext): boolean {
@@ -64,7 +77,7 @@ export async function getLimits(ctx: OrgContext): Promise<LimitsView> {
   return withOrg(ctx, async (tx) => {
     const org = await repos.orgs.byId(tx, ctx.orgId);
     const eff = await effectiveLimitsTx(tx, org);
-    return { ...eff, status: vintedLimitsStatus(eff.limits), protocol: VINTED_LIMITS_MEASUREMENT_PROTOCOL, history: await repos.negotiationLimits.history(tx), canRecord: { org: canRecordOrg(ctx), global: isTechOperator(ctx) } };
+    return { ...eff, status: vintedLimitsStatus(eff.limits), pacing: await adjustedAccountsTx(tx, ctx.services.now()), protocol: VINTED_LIMITS_MEASUREMENT_PROTOCOL, history: await repos.negotiationLimits.history(tx), canRecord: { org: canRecordOrg(ctx), global: isTechOperator(ctx) } };
   });
 }
 

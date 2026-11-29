@@ -1,5 +1,5 @@
 import {
-  BOT_AUTO_BUY_LOCKED_TEXT, BOT_IDS, PLAN_LABELS, isPlan,
+  BOT_AUTO_BUY_LOCKED_TEXT, BOT_IDS, FAVORITES_CADENCE_MINUTES_DEFAULT, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, PLAN_LABELS, isPlan,
   type AutomationRule, type BotAction, type BotId, type BotLink, type BotPlace, type BotState, type BotSummary, type BotView, type JobStatus, type PlanQuotas, type RuleKind,
 } from "@selio/contracts";
 import { centsToDecimalString } from "./money";
@@ -46,7 +46,7 @@ export const BOT_DEFS: Record<BotId, BotDef> = {
   },
   favorites: {
     name: "Messages aux favoris",
-    description: "Écrira aux personnes qui mettent un article en favori, avec une petite remise.",
+    description: `Écrira aux personnes qui mettent un article en favori, avec une petite remise : nouveaux favoris regardés toutes les ${FAVORITES_CADENCE_MINUTES_DEFAULT} min, ${FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H} messages au plus par acheteur sur 24 h, jamais si une conversation existe déjà.`,
     ruleKinds: [],
     settings: [{ to: "/app/automatisation/favoris", label: "Message et remise" }],
   },

@@ -7,9 +7,10 @@ import { isWithinSchedule } from "./time";
  * Limites de Vinted et relance après 24 h (§5.12). Deux politiques pures, sans accès à la base :
  *
  * 1. **Limites de Vinted** : contre-offres par conversation, durée d'une offre, délai entre deux
- *    messages. Elles sont INCONNUES tant qu'elles n'ont pas été mesurées sur un vrai compte. Les valeurs
- *    par défaut (`VINTED_LIMITS_DEFAULTS` : 3 contre-offres, 48 h, 60 s) sont **prudentes et marquées
- *    « à mesurer »** (`source: "default_conservative"`). Rien ici n'est présenté comme vérifié.
+ *    messages. Vinted ne publie aucune de ces trois valeurs (D66). Les valeurs par défaut
+ *    (`VINTED_LIMITS_DEFAULTS` : 3 contre-offres, 24 h, 60 s) sont CHOISIES par Selio (24 h : repère de
+ *    sites tiers) ; origines dans `VINTED_RULE_SOURCES` (@selio/contracts). Les écrans montrent la valeur
+ *    appliquée, sans avertissement ; une mesure datée sur un vrai compte passe avant.
  *
  *    PROTOCOLE DE MESURE (à faire par Ibrahim, à la main, sur un compte de l'équipe, jamais sur le
  *    compte d'un client ; voir `VINTED_LIMITS_MEASUREMENT_PROTOCOL` et docs/NEGOCIATION.md) :
@@ -57,10 +58,10 @@ export function isMeasuredLimits(limits: Pick<VintedLimits, "source" | "measured
   return limits.source === "measured" && limits.measuredAt !== null;
 }
 
-/** Statut lisible des limites (jamais « vérifiées » sans mesure datée). */
+/** Statut lisible des limites : « mesurées le … » avec une mesure datée, sinon « valeurs par défaut de Selio ». */
 export function vintedLimitsStatus(limits: Pick<VintedLimits, "source" | "measuredAt">): { measured: boolean; label: string } {
   if (isMeasuredLimits(limits)) return { measured: true, label: `Mesurées sur un vrai compte le ${limits.measuredAt!.slice(0, 10)}` };
-  return { measured: false, label: "Valeurs prudentes par défaut, à mesurer sur un vrai compte" };
+  return { measured: false, label: "Valeurs par défaut de Selio" };
 }
 
 /**
@@ -73,7 +74,7 @@ export function recordMeasuredLimits(current: VintedLimits, measured: VintedLimi
   return parsed.data;
 }
 
-/** Date d'expiration d'une offre envoyée à `sentAt`, selon la durée (mesurée ou prudente). */
+/** Date d'expiration d'une offre envoyée à `sentAt`, selon la durée (mesurée, ou 24 h par défaut). */
 export function offerExpiresAt(sentAt: Date, limits: Pick<VintedLimits, "offerDurationHours">): Date {
   return new Date(sentAt.getTime() + limits.offerDurationHours * 3_600_000);
 }
@@ -98,7 +99,7 @@ function elapsedSeconds(from: Date | string | null, now: Date): number | null {
   return (now.getTime() - d.getTime()) / 1000;
 }
 
-const sourceLabel = (limits: Pick<VintedLimits, "source" | "measuredAt">) => (isMeasuredLimits(limits) ? "valeur mesurée" : "valeur prudente, à mesurer");
+const sourceLabel = (limits: Pick<VintedLimits, "source" | "measuredAt">) => (isMeasuredLimits(limits) ? "valeur mesurée" : "valeur par défaut de Selio");
 
 /** Un message sortant peut-il partir maintenant (délai minimal entre deux messages) ? */
 export function checkMessageDelay(ctx: LimitsContext): LimitsCheck {
@@ -280,5 +281,5 @@ export function recheckFollowUp(input: FollowUpRecheckInput): FollowUpRecheck {
   return { ok: true };
 }
 
-/** Défauts réexportés pour l'écran et les tests (toujours « à mesurer » tant que non mesurés). */
+/** Défauts réexportés pour l'écran et les tests (valeurs de Selio tant qu'aucune mesure n'est enregistrée). */
 export const VINTED_LIMITS_TO_MEASURE: VintedLimits = VINTED_LIMITS_DEFAULTS;

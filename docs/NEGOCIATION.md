@@ -27,7 +27,8 @@ Le message de l'acheteur est une **donnée non fiable** : comparé (prix, mots-c
 |---|---|---|
 | Lots : plancher de lot, paliers, répartition par article, gabarits de lot | `packages/domain/src/negotiation-lots.ts` | Construit, testé (propriétés `fast-check`) |
 | Situations par mots-clés : normalisation, spécificité, surcharge « transmettre au vendeur », exemples proposés | `packages/domain/src/negotiation-situations.ts` | Construit, testé |
-| Limites de Vinted (à mesurer), relance après 24 h, protocole de mesure | `packages/domain/src/negotiation-limits.ts` | Construit, testé |
+| Limites de Vinted (valeurs de Selio, mesure possible), relance après 24 h, protocole de mesure | `packages/domain/src/negotiation-limits.ts` | Construit, testé |
+| Règles de Vinted et valeurs par défaut (offre à 40 % au plus, favoris, rythme ajusté) | `packages/contracts/src/vinted-rules.ts`, `packages/domain/src/favorites.ts`, `pacing.ts` | Construit, testé (D66) |
 | Réglages : `automation.negotiation.bundle`, `messages.bundle*` et `followUp`, `automation.autoReply.situations`, `automation.vintedLimits` ; règles `follow_up_24h` et `keyword_situation` ; quota `followUp24h` par offre | `packages/contracts/src/org.ts`, `automation.ts`, `labels.ts`, `cloud.ts` | Construit, testé |
 | Prompts (lot et situation transmis comme DONNÉES, relance), validation, simulateur | `packages/ai/src/prompts.ts`, `policy/validate.ts`, `providers/mock.ts` | Construit, testé |
 | Cœur : limites effectives, détection d'une offre de lot, situations | `packages/core/src/services/negotiation.ts` | Construit, testé sur base dédiée (`selio_test_core_negotiation`) |
@@ -113,19 +114,23 @@ Réglage `automation.autoReply.situations[]` (50 au plus) : `{ id, name, keyword
 - **Consigne du vendeur** (`guidance`, 300 caractères) : transmise à mon IA perso dans un bloc cadré `RÉGLAGE_VENDEUR`, nettoyée ; le prompt système précise qu'elle règle le ton ou le contenu et **ne change jamais la décision ni le prix imposés**. La sortie est validée comme toute réponse.
 - **Tester un message** sans rien envoyer : écran, ou `POST /api/negotiation/situations/test` (comparaison seulement).
 
-## 6. Limites de Vinted : **inconnues tant qu'elles ne sont pas mesurées**
+## 6. Limites de Vinted : ce qui vient de Vinted, ce que Selio a choisi (D66)
 
-Personne ne sait aujourd'hui combien de contre-offres Vinted laisse par conversation, combien de temps une offre reste valable, ni quel délai il faut entre deux messages. Selio applique donc des **valeurs prudentes** et ne les présente **jamais** comme vérifiées.
+Recherche du 28 novembre 2026 ([DECISIONS.md](DECISIONS.md) D66). Valeurs dans `packages/contracts/src/vinted-rules.ts` (source unique, avec l'origine de chaque valeur dans `VINTED_RULE_SOURCES`) et `automation.vintedLimits` (`org.ts`). **Les écrans montrent la valeur appliquée, sans message d'inquiétude** ; la distinction « sourcé / choisi » est gardée ici et dans le code.
 
-| Limite | Valeur prudente par défaut | Effet dans Selio |
-|---|---|---|
-| Contre-offres par conversation (`maxCounterOffersPerConversation`) | 3 | Au-delà, la contre-offre est **transmise au vendeur** au lieu d'être envoyée |
-| Durée d'une offre (`offerDurationHours`) | 48 h | Enregistrée et affichée ; `offerExpiresAt` calcule l'expiration, mais le cœur ne s'en sert pas encore (§9) |
-| Délai entre deux messages (`minDelayBetweenMessagesSeconds`) | 60 s | Un message trop proche du précédent **attend** (`hold`, `deferUntil`) |
+| Limite | Valeur | Origine | Effet dans Selio |
+|---|---|---|---|
+| Remise maximale d'une offre (`VINTED_OFFER_MAX_DISCOUNT_RATE`) | 40 % sous le prix affiché | **Vinted** ([aide 258](https://www.vinted.fr/help/258)) | Plafond **dur** : `evaluateOffer` (donc aussi les lots) ne contre-propose ni n'accepte jamais sous 60 % du prix affiché, quelle que soit la remise maximale réglée ; messages aux favoris idem (`favoriteOfferCents`) |
+| Offres par jour | 25 pour un acheteur, aucune limite pour un vendeur | **Vinted** (aide 258) | Rien à appliquer côté vendeur (`VINTED_BUYER_OFFERS_PER_DAY`, documentaire) |
+| Contre-offres par conversation (`maxCounterOffersPerConversation`) | 3 | **Choix de Selio** (aucun nombre officiel) | Au-delà, la contre-offre est **transmise au vendeur** au lieu d'être envoyée |
+| Durée d'une offre (`offerDurationHours`, `timing.offerValidityHours`) | 24 h | **Choix de Selio** : aucune durée officielle ; des sites tiers indiquent environ 24 h | Enregistrée et affichée ; `offerExpiresAt` calcule l'expiration, mais le cœur ne s'en sert pas encore (§9) |
+| Délai entre deux messages (`minDelayBetweenMessagesSeconds`) | 60 s, ×2 ou ×4 pour un compte au rythme ajusté | **Choix de Selio** | Un message trop proche du précédent **attend** (`hold`, `deferUntil`) |
 
-Statut affiché : « Valeurs prudentes par défaut, à mesurer sur un vrai compte » (`source: "default_conservative"`, `measuredAt: null`) jusqu'à la première mesure.
+Les offres de Vinted **n'engagent pas** l'acheteur (aide 258). Statut affiché : « Valeurs par défaut de Selio » (`source: "default_conservative"`, nom technique gardé, `measuredAt: null`) jusqu'à la première mesure ; une mesure enregistrée affiche « Mesurées le … ». Le formulaire de mesure reste disponible, replié (« Vous avez mesuré d'autres valeurs ? »).
 
-**Limites appliquées** (`effectiveLimitsTx`), dans cet ordre : dernière mesure de l'organisation, puis dernière mesure de l'équipe (globale), puis les réglages (`automation.vintedLimits`, valeurs prudentes). Les réglages ne peuvent pas faire passer des valeurs pour « mesurées » : `updateOrg` ignore `automation.vintedLimits` (seule une mesure enregistrée change les limites). Le compte des contre-offres reprend les messages sortants envoyés portant un prix (approximation prudente : une acceptation compte aussi) **et les contre-offres encore en file ou à valider**.
+**Rythme ajusté automatiquement (« auto-calibrage », D66).** Quand Vinted montre un signal sur un compte (CAPTCHA, avertissement, blocage, « trop de requêtes »), la pause reste la même (rien n'est retenté, reprise par le client). En plus, le signal est **enregistré** (`pacing_signals`, migration 0027, écrit dans la même transaction que la pause par `cloudAccounts.pauseForSignal` et `extensionAutos.pauseForSignal`), et la fonction pure `pacingCalibration` (`packages/domain/src/pacing.ts`) calcule le facteur du compte : chaque signal **double** les délais (×4 au plus) pour **7 jours** ; après 7 jours sans signal, le facteur revient d'un cran (÷2), jusqu'à ×1. Délais concernés : délai entre deux actions d'un compte (Cloud, `planAccountRun` et la relecture sous verrou ; extension, `nextActionAt`), délai entre deux messages (`effectiveLimitsTx` avec `connectionId`), intervalle de lecture de la messagerie (Cloud et extension) et cadence des favoris (`favoritesCadenceMinutes`). Le facteur n'allonge que des délais : il n'ouvre jamais d'action. Écrans : « Rythme ajusté automatiquement après un avertissement de Vinted (jusqu'au …) » dans Comptes Cloud, le tableau de bord Cloud, Négociation › Limites de Vinted et Messages aux favoris (`GET /api/negotiation/limits` rend `pacing`, `GET /api/cloud/accounts` rend `pacing` par compte).
+
+**Limites appliquées** (`effectiveLimitsTx`), dans cet ordre : dernière mesure de l'organisation, puis dernière mesure de l'équipe (globale), puis les réglages (`automation.vintedLimits`, valeurs par défaut de Selio), puis le rythme du compte quand la conversation est connue. Les réglages ne peuvent pas faire passer des valeurs pour « mesurées » : `updateOrg` ignore `automation.vintedLimits` (seule une mesure enregistrée change les limites). Le compte des contre-offres reprend les messages sortants envoyés portant un prix (approximation prudente : une acceptation compte aussi) **et les contre-offres encore en file ou à valider**.
 
 Les limites s'appliquent à trois moments :
 
@@ -166,7 +171,7 @@ Aucune variable d'environnement propre à la négociation avancée ([CLES-ET-CON
 
 ## 9. Ce qui n'est pas fait, ou reste à vérifier
 
-- **Aucune limite de Vinted n'a été mesurée.** Les trois valeurs sont prudentes, jamais vérifiées. Tant que le protocole de [MESURES-VINTED.md](MESURES-VINTED.md) n'a pas été suivi, l'écran affiche « À mesurer ».
+- **Seule la remise maximale de 40 % vient de Vinted.** Contre-offres par conversation, durée d'une offre et délai entre deux messages sont des choix de Selio (D66), jamais mesurés sur un vrai compte ; le protocole de [MESURES-VINTED.md](MESURES-VINTED.md) reste disponible pour les remplacer par une mesure datée.
 - **Jamais exécuté contre Vinted** : relance Agence par le Cloud, envoi des réponses de situation par l'extension, contre-offres d'un lot. Tout est testé sur la base et avec le simulateur.
 - **Offre de lot** : reconnue seulement dans des tournures françaises courantes (« les deux pour… », « le lot à… ») ; le lot natif de Vinted (« acheter en lot ») n'est pas lu : Selio ne sait pas quels articles l'acheteur met réellement dans son lot Vinted. D'où les garde-fous du §3 (lot ambigu transmis, articles nommés). Un message sans mention de lot reste une offre sur l'article seul.
 - **Situation avec réponse par mon IA perso, dans une règle automatique** : la tâche signale la conversation au vendeur, sans brouillon préparé par l'IA ; la rédaction se fait dans Messages (suggestion avec le contexte de la situation). Préparer ce brouillon dans la tâche reste possible plus tard.

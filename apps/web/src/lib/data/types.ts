@@ -367,6 +367,17 @@ export interface CloudAccountView extends CloudAccount {
   actionsToday: number;
   /** Dernière lecture réussie de la messagerie Vinted de ce compte par le Cloud. */
   lastInboxSyncAt?: string | null;
+  /** Rythme du compte (D66) : délais doublés après un avertissement de Vinted ; absent : rythme normal. */
+  pacing?: { factor: number; adjusted: boolean; until: string | null };
+}
+
+/** Compte Vinted au rythme ajusté (miroir de `AccountPacingView`, packages/core/src/services/pacing.ts). */
+export interface AccountPacingView {
+  connectionId: string;
+  label: string;
+  factor: number;
+  until: string;
+  lastSignalAt: string | null;
 }
 
 /** Disponibilité du Cloud, plus ce que le serveur ajoute en mode connecté (apps/api/src/routes/cloud.ts). */
@@ -687,9 +698,11 @@ export interface VintedLimitsRecordView {
 /** Limites appliquées et leur origine (GET /api/negotiation/limits). */
 export interface VintedLimitsView {
   limits: VintedLimits;
-  /** Mesure de l'organisation, mesure de l'équipe Selio, ou réglages (valeurs prudentes « à mesurer »). */
+  /** Mesure de l'organisation, mesure de l'équipe Selio, ou réglages (valeurs par défaut de Selio). */
   origin: "org_measured" | "global_measured" | "settings";
   status: { measured: boolean; label: string };
+  /** Comptes Vinted au rythme ajusté après un avertissement de Vinted (D66) ; absent : aucun. */
+  pacing?: AccountPacingView[];
   history: VintedLimitsRecordView[];
   canRecord: { org: boolean; global: boolean };
 }

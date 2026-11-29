@@ -39,7 +39,7 @@ Le tableau d'état (ci-dessous « bots », nom technique gardé dans le code et 
 | Relance 24 h | règles `follow_up_24h`, `follow_up_no_reply`, quota `followUp24h` | Cloud en Agence, brouillons à valider en Pro | allumé, arrêté, en attente de Selio Cloud, indisponible sur ce forfait (Accès de base, Starter) |
 | Republication | règles `relist_stale`, `price_drop_stale`, dressing | extension (la republication par le Cloud est une action lourde, fermée) | allumé, arrêté |
 | Réponses aux messages | règles `reply_on_new_message`, `keyword_situation` | Cloud si prêt, sinon extension | allumé, arrêté |
-| Favoris | réglages `favorites` seulement | — | **bientôt** : Selio ne lit pas encore les mises en favori, aucun message n'est envoyé |
+| Favoris | réglages `favorites` et règles pures `decideFavoriteMessage` (D66 : favoris regardés toutes les 5 min, 3 au moins ; 2 messages au plus par acheteur sur 24 h ; jamais si une conversation existe déjà sur l'article ; offre jamais à plus de 40 % sous le prix affiché ni sous le plancher ; délais doublés après un avertissement de Vinted) | — | **bientôt** : Selio ne lit pas encore les mises en favori, aucun message n'est envoyé |
 | Achat automatique (Selio Bot) | achat automatique et achat rapide (`/bot/achat-auto`) | Cloud (compte Achat) | allumé, arrêté, verrouillé, en attente de Selio Cloud |
 | Après-vente | règle `post_sale_message` | extension | allumé, arrêté |
 
@@ -66,7 +66,7 @@ Contourner un CAPTCHA ou une protection anti-robot (arrêt au premier signal, ri
 
 ## Reste à faire
 
-- Messages aux favoris (Selio Manager) : lire les mises en favori (connecteur à construire et à valider).
+- Messages aux favoris (Selio Manager) : lire les mises en favori (connecteur à construire et à valider) et brancher `decideFavoriteMessage` (règles et valeurs prêtes, D66).
 - Exécution automatique des tâches « navigateur » par l'extension (aujourd'hui : brouillons et insertion à la main).
 - Ouverture de Selio Cloud et de l'achat automatique : avis de l'avocat favorable (26 novembre 2026) ; ouverture progressive sur le PC de production selon TUTORIELS.md §17 à §19.
 - Textes encore marqués « Radar Auto » côté serveur (notifications de `packages/core/src/services/alerts.ts`, messages d'erreur et verrous de `packages/core/src/services/radar.ts`) : à renommer « achat automatique » / « Selio Bot » avec leurs tests d'API.

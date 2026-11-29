@@ -10,7 +10,7 @@ import { errorMessage } from "../../../lib/errors";
 import type { CloudAccountView } from "../../../lib/data/types";
 import { useAppMutation } from "../../components/hooks";
 import { SecureLoginWindow } from "../cloud/SecureLoginWindow";
-import { CLOUD_KEYS, CloudFootnote, CloudOfferNotice, CloudStatusBadge, ConsentRequired, ServerOffNotice, accountName, handleOf, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
+import { CLOUD_KEYS, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, handleOf, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
 
 type Confirm = { kind: "stop" | "session"; account: CloudAccountView } | null;
 
@@ -32,7 +32,7 @@ export default function CloudAccounts() {
   const resume = useAppMutation(({ id, acknowledge }: { id: string; acknowledge: boolean }) => client.resumeCloudAccount(id, { acknowledge }), { invalidate: inv, success: "Compte repris", onSuccess: () => setAck(null) });
   const stop = useAppMutation((id: string) => client.stopCloudAccount(id), { invalidate: inv, success: "Cloud arrêté pour ce compte : session effacée", onSuccess: () => setConfirm(null) });
   const dropSession = useAppMutation((id: string) => client.deleteCloudSession(id), { invalidate: inv, success: "Session supprimée", onSuccess: () => setConfirm(null) });
-  const levels = useAppMutation(({ id, levels: next }: { id: string; levels: CloudActionLevel[] }) => client.updateCloudSettings(id, { levels: next }), { invalidate: inv, success: "Niveaux d'action enregistrés" });
+  const levels = useAppMutation(({ id, levels: next }: { id: string; levels: CloudActionLevel[] }) => client.updateCloudSettings(id, { levels: next }), { invalidate: inv, success: "Choix enregistré" });
 
   const av = availability.data;
   const consentOk = consent.data?.current === true;
@@ -50,12 +50,13 @@ export default function CloudAccounts() {
       <PageHeader
         eyebrow="Selio Cloud"
         title="Comptes Cloud"
-        description="Reliez un compte Vinted, puis connectez-vous vous-même dans la fenêtre sécurisée. Pause, reprise, arrêt et suppression de la session en un clic."
+        description="Pour chaque compte Vinted : reliez-le, puis connectez-vous vous-même à Vinted. Vous pouvez mettre en pause ou arrêter à tout moment."
         actions={<span className="num rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-muted" data-testid="cloud-accounts-limit"><span className="font-semibold text-text">{formatNumber(used)}</span> / {formatNumber(max)} comptes Cloud</span>}
       />
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
       {av?.serverEnabled === false ? <ServerOffNotice /> : null}
       {consent.data && !consentOk ? <ConsentRequired hadPrevious={consent.data.accepted !== null} className="mb-4" /> : null}
+      <CloudHowItWorks consentOk={consentOk} connected={(accounts.data ?? []).some((a) => a.status === "active")} running={(accounts.data ?? []).some((a) => a.status === "active") && av?.available === true} />
       {av?.available && full ? (
         <Alert tone="info" className="mb-4" title={`Limite de ${max} comptes Cloud atteinte`}>Arrêtez un compte avant d'en relier un autre. Au lancement, 10 comptes au plus par organisation.</Alert>
       ) : null}
@@ -148,14 +149,16 @@ function AccountRow({ connection: c, account: a, canAct, canLogin, canManage, fu
   const fromVinted = a?.status === "paused" && isVintedPauseReason(a.pausedReason);
   const heavy = a?.settings.levels.includes("heavy") === true;
 
+  // Une phrase d'état, et une seule action principale (les autres restent secondaires).
   let detail: string;
+  let primary: "link" | "login" | "resume" | null = null;
   if (personal) detail = "Compte Perso : jamais utilisé par les automatisations, donc pas par le Cloud.";
   else if (disconnected) detail = "Compte déconnecté dans Selio : reconnectez-le avant de le relier au Cloud.";
-  else if (!a) detail = "Pas encore relié au Cloud.";
-  else if (a.status === "stopped") detail = "Cloud arrêté pour ce compte : aucune session gardée.";
-  else if (a.status === "needs_login") detail = "Relié : connectez-vous vous-même pour enregistrer la session.";
-  else if (a.status === "paused") detail = pauseReasonText(a) ?? CLOUD_PAUSE_REASON_LABELS.client;
-  else detail = a.sessionSavedAt ? `Session enregistrée le ${formatDateTime(a.sessionSavedAt)}.` : "Actif.";
+  else if (!a) { detail = "Pas encore relié au Cloud."; primary = "link"; }
+  else if (a.status === "stopped") { detail = "Cloud arrêté pour ce compte : aucune connexion gardée."; primary = "link"; }
+  else if (a.status === "needs_login") { detail = a.lastActionAt || a.warningsCount > 0 ? "Connexion à refaire : connectez-vous à Vinted pour que Selio reprenne." : "Relié : connectez-vous à Vinted pour que Selio commence."; primary = "login"; }
+  else if (a.status === "paused") { detail = fromVinted ? `En pause : ${pauseReasonText(a) ?? ""}. Vérifiez le compte dans Vinted, puis reprenez.` : `En pause : ${pauseReasonText(a) ?? CLOUD_PAUSE_REASON_LABELS.client}.`; primary = "resume"; }
+  else detail = a.sessionSavedAt ? `Actif : Selio répond pour ce compte (connecté le ${formatDateTime(a.sessionSavedAt)}).` : "Actif : Selio répond pour ce compte.";
 
   return (
     <li aria-label={name}>
@@ -169,8 +172,9 @@ function AccountRow({ connection: c, account: a, canAct, canLogin, canManage, fu
             {handle ? <p className="text-sm text-text-muted">@{handle}</p> : null}
             <p className={cn("mt-1 text-sm", fromVinted ? "text-danger" : "text-text-muted")} data-testid="cloud-account-detail">{detail}</p>
             {a && linked ? (
-              <p className="num mt-0.5 text-xs text-text-muted">{formatNumber(a.actionsToday)} action{a.actionsToday > 1 ? "s" : ""} aujourd'hui{a.warningsCount > 0 ? ` · ${a.warningsCount} signal${a.warningsCount > 1 ? "s" : ""} de Vinted depuis l'activation` : ""}</p>
+              <p className="num mt-0.5 text-xs text-text-muted">{formatNumber(a.actionsToday)} action{a.actionsToday > 1 ? "s" : ""} aujourd'hui{a.warningsCount > 0 ? ` · ${a.warningsCount} avertissement${a.warningsCount > 1 ? "s" : ""} de Vinted depuis le début` : ""}</p>
             ) : null}
+            {a && linked ? <PacingLine account={a} className="mt-0.5" /> : null}
           </div>
           <CloudStatusBadge account={a} />
         </div>
@@ -178,32 +182,33 @@ function AccountRow({ connection: c, account: a, canAct, canLogin, canManage, fu
         {!personal && !disconnected && canManage ? (
           <div className="flex flex-wrap items-center gap-2">
             {!linked ? (
-              <Button size="sm" icon={<Link2 />} onClick={onEnable} disabled={!canAct || full || busy} title={full ? "Limite de comptes Cloud atteinte" : undefined}>{a?.status === "stopped" ? "Relier à nouveau" : "Relier"}</Button>
+              <Button size="sm" variant={primary === "link" ? "primary" : "secondary"} icon={<Link2 />} onClick={onEnable} disabled={!canAct || full || busy} title={full ? "Limite de comptes Cloud atteinte" : undefined}>{a?.status === "stopped" ? "Relier à nouveau" : "Relier"}</Button>
             ) : null}
             {a && linked && a.status !== "paused" ? (
-              <Button size="sm" variant={a.status === "needs_login" ? "primary" : "secondary"} icon={<LogIn />} onClick={() => onLogin(a)} disabled={!canLogin}>{a.hasSession ? "Se reconnecter" : "Se connecter"}</Button>
+              <Button size="sm" variant={primary === "login" ? "primary" : "ghost"} icon={<LogIn />} onClick={() => onLogin(a)} disabled={!canLogin}>{a.hasSession ? "Se reconnecter" : "Se connecter"}</Button>
             ) : null}
             {a && linked && a.status !== "paused" ? <Button size="sm" variant="secondary" icon={<Pause />} onClick={() => onPause(a)} disabled={busy}>Pause</Button> : null}
-            {a && a.status === "paused" ? <Button size="sm" variant="secondary" icon={<Play />} onClick={() => onResume(a)} disabled={!canAct || busy}>Reprendre</Button> : null}
+            {a && a.status === "paused" ? <Button size="sm" variant={primary === "resume" ? "primary" : "secondary"} icon={<Play />} onClick={() => onResume(a)} disabled={!canAct || busy}>Reprendre</Button> : null}
             {a && linked ? <Button size="sm" variant="ghost" icon={<CircleStop />} onClick={() => onStop(a)}>Arrêter</Button> : null}
-            {a?.hasSession ? <Button size="sm" variant="danger" icon={<Trash2 />} onClick={() => onDeleteSession(a)}>Supprimer la session</Button> : null}
+            {a?.hasSession ? <Button size="sm" variant="ghost" icon={<Trash2 />} onClick={() => onDeleteSession(a)}>Supprimer la session</Button> : null}
           </div>
         ) : null}
 
         {a && linked ? (
           <fieldset className="flex flex-col gap-2 border-t border-border pt-3">
-            <legend className="sr-only">Niveaux d'action pour {name}</legend>
-            <p className="text-xs font-medium tracking-wide text-text-muted uppercase">Niveaux d'action</p>
-            <Checkbox checked readOnly disabled label={<span className="text-sm">Actions légères : lire la messagerie, répondre à un message, négocier par message, relancer après 24 h</span>} />
+            <legend className="sr-only">Ce que Selio fait sur {name}</legend>
+            <p className="text-xs font-medium tracking-wide text-text-muted uppercase">Ce que Selio fait sur ce compte</p>
+            <Checkbox checked readOnly disabled label={<span className="text-sm">Répondre aux acheteurs : lire les messages, répondre, négocier, relancer après 24 h</span>} />
             <div className="flex flex-wrap items-center gap-2">
               <Checkbox
                 checked={heavy}
                 disabled={!heavyEnabled || !canManage}
                 onChange={(e) => onLevels(a, e.target.checked ? ["light", "heavy"] : ["light"])}
-                label={<span className={cn("text-sm", !heavyEnabled && "text-text-muted")}>Actions lourdes : republier, modifier en masse</span>}
+                label={<span className={cn("text-sm", !heavyEnabled && "text-text-muted")}>Republier les annonces et les modifier en masse</span>}
               />
-              {heavyEnabled ? null : <Tag>À décider : adresse partagée</Tag>}
+              {heavyEnabled ? null : <Tag>Pas encore ouvert</Tag>}
             </div>
+            {heavyEnabled ? null : <p className="text-xs text-text-muted">Tous les comptes passent par la même adresse internet : on attend avant d'ouvrir ces actions plus lourdes.</p>}
           </fieldset>
         ) : null}
       </Card>

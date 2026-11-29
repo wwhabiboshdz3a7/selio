@@ -14,7 +14,7 @@ import { unsubscribeOnLogout } from "../lib/push";
 import { announceSession } from "../lib/session-sync";
 import { Logo } from "../components/Logo";
 import { ROLE_LABELS } from "@selio/contracts";
-import { HandCoins, History } from "lucide-react";
+import { BookOpen, HandCoins, History } from "lucide-react";
 import { LifeBuoy } from "lucide-react";
 import { HUB_PATH, SPACE_GROUPS, featureById, featureForPath, readLastSpace, spaceForPath, writeLastSpace, type FeatureId, type SpaceArea } from "./spaces/spaces";
 import { SpacePill, SpaceSwitcher } from "./spaces/SpaceSwitcher";
@@ -112,6 +112,7 @@ const GROUPS: NavGroup[] = [
   ] },
   { items: [
     { to: "/app/help", label: "Aide", icon: <LifeBuoy />, hint: "FAQ et assistant" },
+    { to: "/app/aide-ecrite", label: "Aide écrite", icon: <BookOpen />, hint: "Toutes les réponses, par filiale" },
     { to: "/app/settings", label: "Paramètres", icon: <Settings /> },
   ] },
 ];

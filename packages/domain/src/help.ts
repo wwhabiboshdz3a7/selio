@@ -1,4 +1,4 @@
-import { CONNECTION_USAGE_LABELS, PLAN_LABELS, PLAN_QUOTAS, RULE_KIND_LABELS, TRIAL_DAYS, autoBuySettings, buyerFees, orgSettings, ruleLimits, schedule } from "@selio/contracts";
+import { BETA_DAYS, CONNECTION_USAGE_LABELS, PACING_ADJUST_DAYS, PLAN_LABELS, PLAN_QUOTAS, RULE_KIND_LABELS, TRIAL_DAYS, VINTED_OFFER_MAX_DISCOUNT_RATE, autoBuySettings, buyerFees, orgSettings, ruleLimits, schedule } from "@selio/contracts";
 import { REVIEW_THRESHOLD, SCORE_BANDS } from "./buying";
 import { helpTokens, normalizeHelpText } from "./help-text";
 import { DEFAULT_REPUBLISH_AFTER_DAYS } from "./online";
@@ -89,6 +89,52 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
   { id: "filiales", title: "Les filiales Selio", summary: "Les cinq filiales : Selio Manager (avec Selio Cloud et Selio Agent), Selio Studio, Selio Track, Selio Bot et Selio Compte." },
 ];
 
+/**
+ * Aide écrite (page « Aide écrite », séparée de la page Aide avec ses questions) : les mêmes questions,
+ * regroupées par filiale. Le regroupement est une vue : il ne change ni les catégories, ni la recherche.
+ */
+export type HelpFilialeId = "manager" | "studio" | "track" | "bot" | "cloud" | "compte" | "extension" | "beta-paiement";
+
+export interface HelpFiliale {
+  id: HelpFilialeId;
+  title: string;
+  summary: string;
+}
+
+export const HELP_FILIALES: readonly HelpFiliale[] = [
+  { id: "manager", title: "Selio Manager", summary: "Gérer et automatiser votre activité Vinted : stock, messages, négociation, relances, commandes, marges." },
+  { id: "studio", title: "Selio Studio", summary: "Créer vos annonces à partir de vos photos, avec l'IA." },
+  { id: "track", title: "Selio Track", summary: "Analyser le marché avant d'acheter ou de vendre." },
+  { id: "bot", title: "Selio Bot", summary: "Trouver les bonnes affaires et les acheter, dans vos limites." },
+  { id: "cloud", title: "Selio Cloud", summary: "Répondre aux acheteurs même quand votre ordinateur est éteint." },
+  { id: "compte", title: "Compte, équipe et données", summary: "Vos comptes Vinted, votre équipe, vos données et Selio Compte." },
+  { id: "extension", title: "Extension", summary: "Relier Vinted à Selio depuis votre navigateur." },
+  { id: "beta-paiement", title: "Bêta et paiement", summary: "L'essai, la bêta, les offres et le paiement." },
+];
+
+const FILIALE_BY_ENTRY: Record<string, HelpFilialeId> = {
+  "tuto-annonce-studio": "studio", "studio-ou-generateur": "studio",
+  "tuto-filtre-track": "track", "selio-track": "track", "track-ou-bot": "track", "analyse-revendeurs": "track",
+  "tuto-regler-bot": "bot", "selio-bot": "bot", "manager-ou-bot": "bot",
+  "selio-cloud": "cloud", "cloud-et-agent": "cloud", "cloud-comment-ca-marche": "cloud", "rythme-ajuste": "cloud",
+  "generateur-compte": "compte", "tuto-inviter-agent": "compte", "agence-marque-blanche": "compte", "plusieurs-comptes": "compte", "categories-comptes": "compte", "mot-de-passe-vinted": "compte",
+  "tuto-relier-vinted": "extension", "installer-extension": "extension", "role-extension": "extension", "statut-compte-extension": "extension", "revoquer-extension": "extension",
+  "tuto-code-promo-abonnement": "beta-paiement",
+};
+
+const FILIALE_BY_CATEGORY: Record<HelpCategoryId, HelpFilialeId> = {
+  demarrer: "manager", tutoriels: "manager", comptes: "compte", generateur: "studio", dressing: "manager", achats: "bot", messagerie: "manager",
+  automatisation: "manager", gestion: "manager", equipe: "compte", tarifs: "beta-paiement", donnees: "compte", filiales: "manager",
+};
+
+/** Filiale d'une question (aide écrite) : d'abord la question elle-même, sinon sa catégorie. */
+export function helpFilialeOf(entry: Pick<HelpEntry, "id" | "categoryId">): HelpFilialeId {
+  return FILIALE_BY_ENTRY[entry.id] ?? FILIALE_BY_CATEGORY[entry.categoryId];
+}
+
+/** Question d'ouverture de l'aide écrite : la vue d'ensemble des filiales. */
+export const HELP_OVERVIEW_ID = "comprendre-selio";
+
 let ENTRIES: readonly HelpEntry[] | null = null;
 
 /**
@@ -112,6 +158,14 @@ function buildHelpEntries(): HelpEntry[] {
   const NEGO = AUTOMATION.negotiation;
   return [
   // ---- Démarrer -----------------------------------------------------------
+  {
+    id: HELP_OVERVIEW_ID,
+    categoryId: "demarrer",
+    question: "Comment comprendre tout ça ?",
+    answer: "Selio, c'est plusieurs outils pour revendre sur Vinted, rangés en filiales. Chacune fait une chose.\n\nSelio Manager est le centre : votre stock, vos messages, la négociation, les relances, les commandes et vos marges. C'est là que vous passez le plus de temps. Selio Cloud fait partie du Manager : il répond à vos acheteurs même quand votre ordinateur est éteint.\n\nSelio Studio écrit vos annonces à partir de vos photos. Selio Track regarde le marché pour vous dire ce qui se vend et à quel prix. Selio Bot cherche les bonnes affaires et peut les acheter, dans vos limites. Selio Compte regroupe les services autour de vos comptes Vinted.\n\nL'extension relie Vinted à Selio depuis votre navigateur : sans elle, Selio ne voit pas vos conversations. Pour commencer : reliez votre compte Vinted avec l'extension, importez votre stock, puis réglez la négociation.",
+    keywords: ["comprendre", "vue d'ensemble", "résumé", "filiales", "par où", "commencer", "perdu", "tout ça", "explication"],
+    link: { label: "Par où commencer", href: "/app/onboarding" },
+  },
   {
     id: "selio-c-est-quoi",
     categoryId: "demarrer",
@@ -596,7 +650,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "messages-favoris",
     categoryId: "automatisation",
     question: "À quoi servent les messages aux favoris ?",
-    answer: `Quand un acheteur ajoute un de vos articles en favori, Selio peut lui écrire après un délai (par défaut ${AUTOMATION.favorites.delayMinutes} minutes), avec une petite remise s'il le faut (par défaut ${pct(AUTOMATION.favorites.offerRate)}), une seule fois par acheteur. La réponse automatique, elle, répond aux questions courantes (disponibilité, taille, état, envoi, lot) à partir de la fiche de l'article ; par défaut, ses réponses restent des brouillons à valider.`,
+    answer: `Quand un acheteur ajoute un de vos articles en favori, Vinted vous prévient, et vous pouvez lui écrire ou lui faire une offre. Selio regarde vos nouveaux favoris toutes les ${AUTOMATION.favorites.cadenceMinutes} minutes et écrit à l'acheteur, avec une petite remise si vous le voulez (par défaut ${pct(AUTOMATION.favorites.offerRate)}). Au plus ${AUTOMATION.favorites.maxMessagesPerBuyerPer24h} messages par acheteur sur 24 heures, et jamais si vous avez déjà une conversation avec lui sur cet article. L'offre ne descend jamais à plus de ${pct(VINTED_OFFER_MAX_DISCOUNT_RATE)} sous le prix affiché (règle de Vinted), ni sous votre prix plancher. Cette fonction attend encore la lecture des favoris sur Vinted : aucun message n'est envoyé pour l'instant. La réponse automatique, elle, répond aux questions courantes (disponibilité, taille, état, envoi, lot) à partir de la fiche de l'article.`,
     keywords: ["favori", "favoris", "like", "coeur", "relance", "réponse automatique", "question", "répondre"],
     link: { label: "Messages aux favoris", href: "/app/automatisation/favoris" },
   },
@@ -859,9 +913,33 @@ function buildHelpEntries(): HelpEntry[] {
     id: "selio-cloud",
     categoryId: "filiales",
     question: "Qu'est-ce que Selio Cloud ?",
-    answer: `Selio Cloud est une fonctionnalité de Selio Manager, en développement, pas une filiale : l'infrastructure qui fera tourner certaines automatisations de Selio Manager (réponses aux messages, relance après 24 h) sur notre machine, à distance, sans laisser votre ordinateur allumé avec l'extension. Il est inclus dans l'offre ${P.agence} et proposé en option avec ${P.starter} et ${P.pro}. Aujourd'hui, les actions sur Vinted passent encore par l'extension, navigateur ouvert.`,
+    answer: `Selio Cloud fait partie de Selio Manager. Il répond à vos acheteurs à votre place, même quand votre ordinateur est éteint : il lit vos messages Vinted, répond, négocie dans vos marges et relance, de 8 h à 23 h. Il est inclus dans l'offre ${P.agence} et proposé en option avec ${P.pro}. Il est encore en développement : son ouverture se fait progressivement. Sans Cloud, la même chose marche par l'extension, tant que votre navigateur est ouvert.`,
     keywords: ["cloud", "serveur", "ordinateur éteint", "24h/24", "en continu", "sans extension", "à distance"],
     status: "planned",
+  },
+  {
+    id: "cloud-comment-ca-marche",
+    categoryId: "filiales",
+    question: "Comment démarrer avec Selio Cloud ?",
+    answer: "Trois étapes. 1. Accepter l'accord : vous lisez les risques et vous acceptez, une seule fois. 2. Connecter le compte Vinted : vous vous connectez vous-même à Vinted dans une fenêtre sécurisée ; Selio ne voit jamais votre mot de passe. 3. Selio répond et négocie tout seul : votre ordinateur peut rester éteint.\n\nChaque compte affiche son état : « Actif » (Selio répond), « En pause » avec la raison (par vous, ou après un avertissement de Vinted : vérifiez le compte puis reprenez), ou « Connexion à refaire » (reconnectez-vous). Vous pouvez tout arrêter à tout moment.",
+    keywords: ["cloud", "démarrer", "étapes", "accord", "connecter", "actif", "en pause", "connexion à refaire", "comment ça marche"],
+    link: { label: "Selio Cloud", href: "/cloud" },
+  },
+  {
+    id: "rythme-ajuste",
+    categoryId: "automatisation",
+    question: "Pourquoi Selio ralentit-il un compte après un avertissement de Vinted ?",
+    answer: `Si Vinted affiche un CAPTCHA, un avertissement, un blocage ou « trop de requêtes », Selio met le compte en pause et vous prévient. Il ne réessaie jamais tout seul. Quand vous reprenez, Selio ralentit ce compte : les délais entre deux messages, entre deux actions et entre deux lectures des favoris sont doublés pendant ${PACING_ADJUST_DAYS} jours. Un nouvel avertissement les double encore. Après ${PACING_ADJUST_DAYS} jours sans avertissement, le rythme revient peu à peu à la normale. La ligne « Rythme ajusté automatiquement après un avertissement de Vinted » vous dit jusqu'à quand.`,
+    keywords: ["rythme", "ralentir", "ralenti", "avertissement", "captcha", "trop de requêtes", "délai", "doublé", "pause"],
+    link: { label: "Comptes Cloud", href: "/cloud/comptes" },
+  },
+  {
+    id: "beta-selio",
+    categoryId: "tarifs",
+    question: "Comment fonctionne la bêta de Selio ?",
+    answer: `Avec le code bêta saisi à l'inscription, vous avez ${BETA_DAYS === 30 ? "un mois" : `${BETA_DAYS} jours`} d'accès à l'offre ${P.pro}, sans carte bancaire. Une facture à 0 € est créée. Vous êtes prévenu une semaine avant la fin, puis la veille. À la fin du mois, si aucun moyen de paiement n'est ajouté, l'application se bloque (sauf l'abonnement, les factures et l'export de vos données) ; vos données sont conservées et tout se débloque dès que vous ajoutez un moyen de paiement.`,
+    keywords: ["bêta", "beta", "code", "gratuit", "un mois", "carte bancaire", "bloqué", "fin de la bêta"],
+    link: { label: "Abonnement", href: "/app/settings/billing" },
   },
   {
     id: "generateur-compte",

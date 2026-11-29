@@ -4,7 +4,7 @@ import {
   type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type Job,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
-import { checkMessageDelay, isAutomatable, isWithinSchedule, renderTemplate } from "@selio/domain";
+import { checkMessageDelay, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, requireAction, withOrg, type OrgContext } from "../context";
 import { deliveredMessages } from "./automation";
@@ -12,6 +12,7 @@ import { NOT_IN_DAILY_QUOTA, cloudActiveHours, cloudDayStart, cloudSettings, has
 import { processInboxSnapshot, type InboxProcessResult } from "./cloud-inbox";
 import { ensureFullAutoTx } from "./full-auto";
 import { effectiveLimitsTx, limitsContextFor } from "./negotiation";
+import { pacingForConnectionTx } from "./pacing";
 
 /**
  * Automatisation complète par l'extension (D64) : tant que le Chrome du vendeur est ouvert, l'extension
@@ -190,8 +191,10 @@ export async function nextAction(ctx: OrgContext): Promise<ExtensionAutoNext> {
     if (dailyLimited) return wait("daily_limit", 60);
 
     // 2. Lecture de la messagerie si la précédente est assez ancienne.
-    const interval = cloudSettings(services).inboxSyncMinutes;
-    if (interval === 0) return wait("sync_disabled", 30);
+    const baseInterval = cloudSettings(services).inboxSyncMinutes;
+    if (baseInterval === 0) return wait("sync_disabled", 30);
+    // Au rythme du compte : intervalle doublé après un avertissement de Vinted (D66).
+    const interval = pacedDelay(baseInterval, await pacingForConnectionTx(tx, auto.connectionId, now));
     const last = await repos.jobs.lastBrowserSyncAt(tx, auto.connectionId);
     const dueIn = last ? interval - (now.getTime() - new Date(last).getTime()) / 60_000 : 0;
     if (dueIn > 0) return wait("idle", Math.min(dueIn, 5));
@@ -229,7 +232,7 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   const delivered = deliveredMessages(msgs.filter((m) => m.id !== prepared?.id));
   if (delivered[delivered.length - 1]?.direction === "outbound") return skipJob("already_answered");
   const org = await repos.orgs.byId(tx, ctx.orgId);
-  const limits = (await effectiveLimitsTx(tx, org)).limits;
+  const limits = (await effectiveLimitsTx(tx, org, { connectionId, now })).limits;
   if (!checkMessageDelay(limitsContextFor(msgs, limits, now)).allowed) return "skip";
   const rule = job.ruleId ? await repos.rules.byId(tx, job.ruleId).catch(() => null) : null;
   const hasBody = typeof job.payload.body === "string" && job.payload.body.trim().length > 0;
@@ -300,7 +303,9 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
       else if (nothingSent) await repos.messages.delete(tx, messageId);
       else await repos.messages.update(tx, messageId, { status: "failed", error: `${error} ${UNCERTAIN}`.slice(0, 500) });
     };
-    const pace = { lastActionAt: nowIso, nextActionAt: new Date(now.getTime() + (CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + rng() * CLOUD_JITTER_MAX_MINUTES) * 60_000).toISOString() };
+    // Délai humain au rythme du compte : doublé après un avertissement de Vinted (D66).
+    const pacing = await pacingForConnectionTx(tx, ref.connectionId, now);
+    const pace = { lastActionAt: nowIso, nextActionAt: new Date(now.getTime() + pacedDelay(CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + rng() * CLOUD_JITTER_MAX_MINUTES, pacing) * 60_000).toISOString() };
     if (!launched) {
       // Aucun onglet n'a pu s'ouvrir : rien n'a touché Vinted.
       await settleMessage(CLOUD_RUN_CODE_LABELS[code]);

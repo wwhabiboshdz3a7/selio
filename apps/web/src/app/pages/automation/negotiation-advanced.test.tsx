@@ -79,7 +79,7 @@ describe("situations par mots-clés : testées dans le navigateur", () => {
 });
 
 describe("Automatisation › Négociation : étapes avancées", () => {
-  it("lots, relance selon l'offre (Pro : brouillon), situations et limites de Vinted « à mesurer »", async () => {
+  it("lots, relance selon l'offre (Pro : brouillon), situations et limites de Vinted montrées simplement (D66)", async () => {
     await renderNegotiation();
     // Les dix étapes historiques restent, les quatre étapes avancées s'ajoutent dans leur propre liste.
     expect(within(screen.getByRole("list", { name: "Étapes de la négociation automatique" })).getAllByRole("heading", { level: 2 })).toHaveLength(10);
@@ -90,9 +90,11 @@ describe("Automatisation › Négociation : étapes avancées", () => {
     // Démo en offre Pro : relance proposée (brouillon), jamais présentée comme automatique.
     expect(await screen.findByText("Relance proposée")).toBeTruthy();
     expect(screen.queryByText("via Selio Cloud")).toBeNull();
-    // Limites : à mesurer, aucune valeur présentée comme vérifiée.
-    expect(screen.getByText("À mesurer")).toBeTruthy();
-    expect(screen.getAllByText("valeur prudente, à mesurer")).toHaveLength(3);
+    // Limites : les valeurs appliquées, sans message d'inquiétude (D66) ; 40 % au plus par offre, offre de 24 h.
+    expect(screen.queryByText(/À mesurer|valeur prudente|Personne ne le sait/)).toBeNull();
+    expect(screen.getByText("Remise maximale d'une offre")).toBeTruthy();
+    expect(screen.getByText("24 h")).toBeTruthy();
+    expect(screen.getByTestId("vinted-limits-status").textContent).toMatch(/Valeurs par défaut de Selio/);
     const form = screen.getByRole("form", { name: "Enregistrer une mesure des limites de Vinted" });
     expect((within(form).getByRole("button", { name: "Valider cette mesure" }) as HTMLButtonElement).disabled).toBe(true);
     // Un gabarit de lot qui dit « meilleur prix » bloque l'enregistrement.
@@ -107,13 +109,13 @@ describe("Automatisation › Négociation : étapes avancées", () => {
     fireEvent.change(within(form).getByLabelText("Contre-offres mesurées par conversation"), { target: { value: "2" } });
     fireEvent.click(within(form).getByRole("checkbox"));
     fireEvent.click(within(form).getByRole("button", { name: "Valider cette mesure" }));
-    expect(await screen.findByText("Mesurées")).toBeTruthy();
+    expect(await screen.findByText(/^Mesurées le /)).toBeTruthy();
     // L'écran montre les limites RÉELLEMENT appliquées (mesure enregistrée, avec son origine et l'historique) ;
     // les réglages de session ne changent pas (une mesure ne passe jamais par les réglages).
     const view = await client.getVintedLimits();
     expect(view).toMatchObject({ origin: "org_measured", limits: { source: "measured", maxCounterOffersPerConversation: 2 } });
     expect(view.history).toHaveLength(1);
-    expect((await screen.findByTestId("vinted-limits-status")).textContent).toMatch(/mesure de votre organisation/);
+    expect((await screen.findByTestId("vinted-limits-status")).textContent).toMatch(/mesurées par votre organisation/);
     expect(screen.getByText(/Mesures enregistrées \(1\)/)).toBeTruthy();
     expect((await client.getSession())!.org.settings.automation.vintedLimits).toMatchObject({ source: "default_conservative", measuredAt: null });
   });
