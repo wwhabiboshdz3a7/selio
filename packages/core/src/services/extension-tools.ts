@@ -3,7 +3,7 @@ import {
   type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos } from "@selio/db";
-import { can, daysInStock, daysOnline, endToEndMargin, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
+import { can, daysInStock, daysOnline, endToEndMargin, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { createConnection } from "./connections";
 
@@ -101,8 +101,20 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     const offer = listed !== null ? Math.max(floor, Math.round((listed * (1 - fav.offerRate)) / 10) * 10) : null;
     const text = fillTemplate(fav.message, { prenom: r.buyerHandle, article: item?.title ?? r.itemTitle ?? "cet article", prix: offer !== null ? euros(offer) : "un petit prix" }).slice(0, 2000);
 
-    const dedupeKey = `ext.favorites:${connection.id}:${norm(r.buyerHandle)}:${r.itemExternalRef ?? "-"}`;
-    if (fav.onlyOncePerBuyer && (await repos.jobs.byDedupe(tx, dedupeKey))) return { status: "already_sent" as const, message: "Ce membre a déjà été relancé pour cet article (réglage « une seule fois par membre »).", text: null, scheduledFor: null };
+    // Règles des messages aux favoris (D66) : 2 messages au plus par acheteur sur 24 h, ou un seul si
+    // « une seule fois par acheteur » est réglé. Chaque relance a sa propre clé (préfixe commun + rang).
+    const keyPrefix = `ext.favorites:${connection.id}:${norm(r.buyerHandle)}:${r.itemExternalRef ?? "-"}`;
+    const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
+    const counts = await tx.maybeOne<{ ever: string | number; last24h: string | number }>(
+      "select count(*) as ever, count(*) filter (where created_at >= $3) as last24h from jobs where org_id = $1 and (dedupe_key = $2 or dedupe_key like $2 || ':%')",
+      [tx.orgId, keyPrefix, since],
+    );
+    const ever = Number(counts?.ever ?? 0);
+    const last24h = Number(counts?.last24h ?? 0);
+    if (fav.onlyOncePerBuyer && ever >= 1) return { status: "already_sent" as const, message: "Ce membre a déjà été relancé pour cet article (réglage « une seule fois par acheteur »).", text: null, scheduledFor: null };
+    const max = favoritesMaxPerBuyer(fav);
+    if (last24h >= max) return { status: "already_sent" as const, message: `Ce membre a déjà reçu ${last24h} relance(s) sur 24 h pour cet article : ${max} au plus.`, text: null, scheduledFor: null };
+    const dedupeKey = ever === 0 ? keyPrefix : `${keyPrefix}:${ever + 1}`;
 
     const customer = await repos.customers.byHandle(tx, "vinted", r.buyerHandle);
     const conv = customer ? await repos.conversations.latestVintedFor(tx, customer.id, connection.id) : null;

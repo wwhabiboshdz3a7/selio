@@ -181,6 +181,8 @@ describe("outils sur Vinted", () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({ runsIn: "browser", status: "queued" });
     expect(jobs[0]!.payload).toMatchObject({ extAuto: true, connectionId, cloudKind: "reply", ruleName: "Messages aux favoris" });
+    // 2 relances au plus par acheteur sur 24 h (règles des favoris, D66) : la deuxième part, la troisième non.
+    expect((await call("POST", "/api/ext/favorites/relance", { bearer: token, body })).json.status).toBe("queued");
     expect((await call("POST", "/api/ext/favorites/relance", { bearer: token, body })).json.status).toBe("already_sent");
   });
 
