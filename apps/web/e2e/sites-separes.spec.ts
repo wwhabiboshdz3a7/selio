@@ -23,30 +23,28 @@ test.describe("site public sans Selio Admin", () => {
 });
 
 test.describe("installation guidée de l'extension", () => {
-  test("Démarrage : télécharger, installer (schémas), relier avec un jeton, ajouter ses comptes Vinted", async ({ page }) => {
+  test("Démarrage : télécharger, installer (schémas), puis ajouter ses comptes Vinted (sans jeton)", async ({ page }) => {
     await openDemo(page, "/app/onboarding");
     await page.getByRole("button", { name: /Extension et comptes Vinted/ }).click();
     const guide = page.getByTestId("extension-guide");
     await expect(guide).toBeVisible();
-    for (const step of ["Télécharger l'extension", "L'installer dans le navigateur", "Relier l'extension à votre compte Selio", "Ajouter vos comptes Vinted"]) {
+    for (const step of ["Télécharger l'extension", "L'installer dans le navigateur", "Ajouter vos comptes Vinted"]) {
       await expect(guide.getByRole("heading", { name: step })).toBeVisible();
     }
+    await expect(guide.getByRole("heading", { name: "Relier l'extension à votre compte Selio" })).toHaveCount(0);
     // Ce build de test n'a pas l'archive (construite au build Netlify) : le dire clairement plutôt qu'un lien cassé.
     await expect(page.getByTestId("extension-unavailable").or(page.getByTestId("extension-download"))).toBeVisible();
     await expect(guide.getByRole("button", { name: "Copier l'adresse chrome://extensions" })).toBeVisible();
     await expect(page.getByTestId("schema-page-extensions")).toBeVisible();
     await expect(page.getByTestId("schema-epingler")).toBeVisible();
-    // L'adresse de Selio, pré-remplie dans l'extension, est rappelée.
-    await expect(page.getByTestId("extension-api-address")).toHaveText(/^https?:\/\//);
-    // Jeton créé ici, affiché une fois, à copier.
-    await guide.getByLabel("Nom de ce navigateur").fill("Chrome — PC de test");
-    await guide.getByRole("button", { name: "Créer un jeton" }).click();
-    await expect(page.getByTestId("extension-token")).toContainText("Chrome — PC de test");
-    await expect(guide.getByRole("button", { name: "Copier le jeton" })).toBeVisible();
+    await expect(page.getByTestId("schema-dossier")).toContainText("manifest.json");
+    // Plus de jeton à créer ni à copier : l'extension se relie seule.
+    await expect(guide.getByRole("button", { name: "Créer un jeton" })).toHaveCount(0);
+    await expect(page.getByTestId("extension-status")).toBeVisible();
     // Jamais de mot de passe Vinted demandé.
     await expect(guide).toContainText("ne vous demande jamais votre mot de passe Vinted");
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
-    await guide.getByRole("link", { name: "Ajouter un compte Vinted" }).click();
+    await guide.getByRole("link", { name: "Ajouter un compte à la main" }).click();
     await expect(page.getByRole("dialog", { name: "Ajouter un compte Vinted" })).toBeVisible();
   });
 

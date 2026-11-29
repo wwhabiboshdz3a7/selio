@@ -168,6 +168,7 @@ Le même plein automatique marche **sans Selio Cloud**, par l'extension, **tant 
 - **Routage** (`decideRunsIn`) : Cloud actif → `cloud` ; sinon extension activée et vue depuis moins de 30 min (`EXTENSION_AUTO_SEEN_MINUTES`) → `browser` en file (`payload.extAuto`) ; sinon comportement habituel.
 - **Journal** : mêmes lignes `cloud_actions`, `source = 'browser'`, compte Vinted (`connection_id`) à la place du compte Cloud ; affichées « Navigateur » dans `/cloud/journal`.
 - **Rythme ajusté (D66)** : un signal de Vinted vu par l'extension est enregistré comme pour le Cloud ; le délai humain (`nextActionAt`) et l'intervalle de lecture du compte sont doublés pendant 7 jours.
+- **Extension 0.3.0** : « Relancer » un membre qui a mis un article en favori (panneau Selio sur Vinted, `POST /api/ext/favorites/relance`) crée une tâche `payload.extAuto` de la même file (texte du bot « Messages aux favoris », délai du réglage) : même décision serveur, mêmes barrières, aucun rythme choisi par l'extension ; possible seulement dans une conversation Vinted déjà connue et avec l'automatisation complète activée (sinon texte à envoyer à la main). Les actions manuelles d'annonce (republier, hausse, baisse, planifier ; `POST /api/ext/listing-actions`) sont des actions **lourdes** : tâches enregistrées « en attente d'activation » tant que `CLOUD_HEAVY_ACTIONS` est faux, jamais prises par `/api/ext/auto/next` (aucun exécuteur lourd dans l'extension). Voir [EXTENSION-INSTALL.md](EXTENSION-INSTALL.md).
 
 ### 1.10 Écrans de l'espace Cloud (D66)
 

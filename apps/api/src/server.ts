@@ -31,6 +31,7 @@ import aiRoutes from "./routes/ai";
 import billingRoutes from "./routes/billing";
 import miscRoutes from "./routes/misc";
 import extRoutes from "./routes/ext";
+import extToolsRoutes from "./routes/ext-tools";
 import studioRoutes from "./routes/studio";
 import helpRoutes from "./routes/help";
 import uploadsRoutes from "./routes/uploads";
@@ -183,6 +184,7 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(billingRoutes);
   await app.register(miscRoutes, { queues: queues.stats, redisPing: queues.ping, version: API_VERSION });
   await app.register(extRoutes);
+  await app.register(extToolsRoutes);
   await app.register(studioRoutes);
   await app.register(helpRoutes);
   await app.register(uploadsRoutes, { storage });

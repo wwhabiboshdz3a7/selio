@@ -2,10 +2,18 @@
 export interface StoredConfig {
   apiBaseUrl: string | null;
   token: string | null;
+  /** Organisation du jeton (association automatique : réassocier si la personne change d'organisation). */
+  orgId: string | null;
   orgName: string | null;
+  /** Site Selio qui a remis le jeton (association automatique) : liens « Ouvrir dans Selio ». */
+  siteUrl: string | null;
+  /** « site » : association automatique ; « manual » : jeton collé dans les options (section « Avancé »). */
+  pairedVia: "site" | "manual" | null;
   scopes: string[];
   lastPingAt: string | null;
   lastError: string | null;
+  /** Le dernier appel a été refusé (401) : le jeton est révoqué ou expiré. */
+  tokenRejected: boolean;
   diagnostics: { url: string; pageKind: string; adapterVersion: string; ok: boolean; missing: string[]; warnings: string[]; at: string }[];
   /**
    * Automatisation complète (D64), désactivée par défaut. Miroir local de l'interrupteur enregistré sur le
@@ -15,7 +23,7 @@ export interface StoredConfig {
 }
 
 const AUTO_DEFAULTS: StoredConfig["auto"] = { enabled: false, connectionId: null, lastTickAt: null, lastOutcome: null, pausedLabel: null };
-const DEFAULTS: StoredConfig = { apiBaseUrl: null, token: null, orgName: null, scopes: [], lastPingAt: null, lastError: null, diagnostics: [], auto: AUTO_DEFAULTS };
+const DEFAULTS: StoredConfig = { apiBaseUrl: null, token: null, orgId: null, orgName: null, siteUrl: null, pairedVia: null, scopes: [], lastPingAt: null, lastError: null, tokenRejected: false, diagnostics: [], auto: AUTO_DEFAULTS };
 
 export async function readConfig(): Promise<StoredConfig> {
   const raw = await chrome.storage.local.get("selio");
@@ -32,4 +40,29 @@ export async function writeConfig(patch: Partial<StoredConfig>): Promise<StoredC
 
 export async function clearConfig(): Promise<void> {
   await chrome.storage.local.remove("selio");
+}
+
+/**
+ * Association en attente de l'autorisation du navigateur (adresse d'API non déclarée au build). Gardée dans
+ * `chrome.storage.session` : en mémoire seulement (jamais sur le disque), inaccessible aux scripts de page
+ * (niveau d'accès par défaut), effacée à la fermeture du navigateur, et valable 10 minutes.
+ */
+export interface PendingPair {
+  apiBaseUrl: string;
+  token: string;
+  siteUrl: string;
+  expiresAt: number;
+}
+const PENDING_KEY = "selioPendingPair";
+export const PENDING_PAIR_TTL_MS = 10 * 60_000;
+
+export async function readPendingPair(now = Date.now()): Promise<PendingPair | null> {
+  const raw = (await chrome.storage.session.get(PENDING_KEY))[PENDING_KEY] as PendingPair | undefined;
+  if (!raw || raw.expiresAt < now) return null;
+  return raw;
+}
+
+export async function writePendingPair(p: PendingPair | null): Promise<void> {
+  if (p) await chrome.storage.session.set({ [PENDING_KEY]: p });
+  else await chrome.storage.session.remove(PENDING_KEY);
 }

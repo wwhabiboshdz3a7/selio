@@ -3,7 +3,7 @@ import {
   type ItemCategory, type PriceModelMetrics, type PriceModelRecord, type PriceReference, type PriceReferenceInput, type PriceReferenceSource, type TrackAlertEvent, type TrackAlertRule, type TrackAlertRules, type TrackCriteria, type TrackFilter, type TrackPhotoSearch, type TrackScan, type TrackSnapshot, type TrackSource,
   referral as referralSchema, subscriptionCredit as subscriptionCreditSchema, type Referral, type ReferralStatus, type SubscriptionCredit,
   commercialOfferRow as commercialOfferSchema, offerRedemptionRow as offerRedemptionSchema, type CommercialOffer, type OfferInput, type OfferRedemption, type PublicOffer, offerBannerText,
-  aiRequest, auditLog, cloudAccount as cloudAccountSchema, cloudAction as cloudActionSchema, cloudConsent as cloudConsentSchema, cloudLoginSession as cloudLoginSessionSchema, extensionAuto as extensionAutoSchema, type ExtensionAuto, automationRule, conversation as conversationSchema, customer as customerSchema, extensionToken, inventoryEvent, inventoryItem, invoice as invoiceSchema, job as jobSchema, marketplaceConnection, membership as membershipSchema, message as messageSchema, opportunity as opportunitySchema, order as orderSchema, organization as organizationSchema, paymentOrder as paymentOrderSchema, purchaseRequest as purchaseSchema, radarSearch as radarSchema, radarRead as radarReadSchema, radarAlert as radarAlertSchema, pushSubscription as pushSubscriptionSchema, RADAR_BLOCK_OUTCOMES, shipment as shipmentSchema, subscription as subscriptionSchema, usageEvent, user as userSchema, quotasForPlan, isLegacyQuotas, resolveQuotas,
+  aiRequest, auditLog, cloudAccount as cloudAccountSchema, cloudAction as cloudActionSchema, cloudConsent as cloudConsentSchema, cloudLoginSession as cloudLoginSessionSchema, extensionAuto as extensionAutoSchema, type ExtensionAuto, extensionTransfer as extensionTransferSchema, type ExtensionTransfer, automationRule, conversation as conversationSchema, customer as customerSchema, extensionToken, inventoryEvent, inventoryItem, invoice as invoiceSchema, job as jobSchema, marketplaceConnection, membership as membershipSchema, message as messageSchema, opportunity as opportunitySchema, order as orderSchema, organization as organizationSchema, paymentOrder as paymentOrderSchema, purchaseRequest as purchaseSchema, radarSearch as radarSchema, radarRead as radarReadSchema, radarAlert as radarAlertSchema, pushSubscription as pushSubscriptionSchema, RADAR_BLOCK_OUTCOMES, shipment as shipmentSchema, subscription as subscriptionSchema, usageEvent, user as userSchema, quotasForPlan, isLegacyQuotas, resolveQuotas,
   type AiRequest, type AuditLog, type AutomationRule, type CloudAccount, type CloudAction, type CloudActionDetail, type CloudConsent, type CloudJournalQuery, type CloudLoginSession, type Conversation, type ConversationQuery, type Customer, type CustomerQuery, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryQuery, type Invoice, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderQuery, type Organization, type Page, type PaymentOrder, type PurchaseRequest, type RadarSearch, type RadarRead, type RadarReadOutcome, type RadarSourceKind, type RadarAlert, type RadarAlertKind, type RadarAlertPayload, type PushSubscription, type Shipment, type Subscription, type UsageEvent, type User,
 } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
@@ -660,6 +660,11 @@ export const conversations = {
   },
   async recent(tx: Tx, limit = 5): Promise<Conversation[]> {
     return (await tx.query("select * from conversations where org_id = $1 and status = 'open' order by last_message_at desc nulls last limit $2", [tx.orgId, limit])).map((r) => parse(conversationSchema, r));
+  },
+  /** Conversation Vinted (référence numérique) la plus récente avec un client sur un compte, hors archivées. */
+  async latestVintedFor(tx: Tx, customerId: string, connectionId: string): Promise<Conversation | null> {
+    const r = await tx.maybeOne("select * from conversations where org_id = $1 and customer_id = $2 and connection_id = $3 and status <> 'archived' and external_ref ~ '^[0-9]{1,20}$' order by last_message_at desc nulls last, created_at desc limit 1", [tx.orgId, customerId, connectionId]);
+    return r ? parse(conversationSchema, r) : null;
   },
   async counts(tx: Tx): Promise<{ open: number; unread: number }> {
     const r = await tx.one<{ open: number; unread: number }>("select count(*) as open, coalesce(sum(unread_count),0) as unread from conversations where org_id = $1 and status = 'open'", [tx.orgId]);
@@ -1637,6 +1642,29 @@ export const pacingSignals = {
       ? await tx.query<Record<string, unknown>>("select connection_id, reason, source, signaled_at from pacing_signals where org_id = $1 and connection_id = $2 and signaled_at >= $3 order by signaled_at, id", [tx.orgId, connectionId, since])
       : await tx.query<Record<string, unknown>>("select connection_id, reason, source, signaled_at from pacing_signals where org_id = $1 and signaled_at >= $2 order by signaled_at, id", [tx.orgId, since]);
     return rows.map((r) => ({ connectionId: String(r.connectionId), reason: r.reason as PacingSignalReason, source: r.source === "browser" ? "browser" : "cloud", signaledAt: isoOf(r.signaledAt) }));
+  },
+};
+
+/** Transferts d'article entre deux comptes Vinted (extension 0.3.0, migration 0028). */
+export const extensionTransfers = {
+  async create(tx: Tx, input: Omit<ExtensionTransfer, "id" | "orgId" | "status" | "doneAt" | "targetMemberId" | "createdAt" | "updatedAt">): Promise<ExtensionTransfer> {
+    return parse(extensionTransferSchema, await tx.insert("extension_transfers", { ...input, orgId: tx.orgId }));
+  },
+  async byId(tx: Tx, id: string): Promise<ExtensionTransfer | null> {
+    const r = await tx.maybeOne("select * from extension_transfers where org_id = $1 and id = $2", [tx.orgId, id]);
+    return r ? parse(extensionTransferSchema, r) : null;
+  },
+  async pending(tx: Tx, limit = 20): Promise<ExtensionTransfer[]> {
+    return (await tx.query("select * from extension_transfers where org_id = $1 and status = 'pending' order by created_at desc limit $2", [tx.orgId, limit])).map((r) => parse(extensionTransferSchema, r));
+  },
+  /** Transfert encore ouvert pour la même annonce (pas de doublon). */
+  async pendingByRef(tx: Tx, externalRef: string): Promise<ExtensionTransfer | null> {
+    const r = await tx.maybeOne("select * from extension_transfers where org_id = $1 and status = 'pending' and external_ref = $2 order by created_at desc limit 1", [tx.orgId, externalRef]);
+    return r ? parse(extensionTransferSchema, r) : null;
+  },
+  async close(tx: Tx, id: string, patch: { status: "done" | "cancelled"; targetMemberId: string | null; doneAt: string }): Promise<ExtensionTransfer | null> {
+    const r = await tx.maybeOne("update extension_transfers set status = $3, target_member_id = $4, done_at = $5, updated_at = now() where org_id = $1 and id = $2 and status = 'pending' returning *", [tx.orgId, id, patch.status, patch.targetMemberId, patch.doneAt]);
+    return r ? parse(extensionTransferSchema, r) : null;
   },
 };
 

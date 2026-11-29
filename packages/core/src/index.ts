@@ -64,3 +64,5 @@ export * as supervision from "./services/supervision";
 export type { CheckResult, HealthReport, SupervisionCheckRow, SupervisionEvent, SupervisionFetch, SupervisionServices, SupervisionTarget, SupervisionTickSummary, TargetState } from "./services/supervision";
 export { SUPERVISION_FAILURES_BEFORE_ALERT, SUPERVISION_REMINDER_MINUTES } from "./services/supervision";
 export * as adminAccounts from "./services/admin-accounts";
+export * as extensionTools from "./services/extension-tools";
+export * as extensionListing from "./services/extension-listing";

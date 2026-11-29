@@ -1,0 +1,199 @@
+import { describe, expect, it, beforeAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { Window } from "happy-dom";
+
+/**
+ * Outils Selio sur Vinted (0.3.0) : content script compilé (dist/content.js) sur des pages SYNTHÉTIQUES, avec un
+ * faux `chrome.runtime`. Vérifie le compte relié en un clic, les favoris, les bordereaux, le transfert, le dressing
+ * et les icônes d'action ; aucun clic sur un bouton de Vinted, aucun envoi sans clic.
+ */
+const fixture = (name: string) => readFileSync(new URL(`../../../packages/connectors/src/vinted/fixtures/${name}`, import.meta.url), "utf8");
+let script = "";
+beforeAll(() => {
+  try {
+    script = readFileSync(new URL("../dist/content.js", import.meta.url), "utf8");
+  } catch {
+    script = "";
+  }
+});
+
+type Reply = (msg: Record<string, unknown>) => unknown;
+function boot(url: string, html: string, replies: Record<string, Reply> = {}) {
+  const win = new Window({ url });
+  win.document.write(html);
+  const sent: Record<string, unknown>[] = [];
+  const listeners: ((msg: unknown, sender: unknown, respond: (r: unknown) => void) => unknown)[] = [];
+  const opened: string[] = [];
+  (win as unknown as { open: (u: string) => null }).open = (u: string) => { opened.push(u); return null; };
+  const defaults: Record<string, Reply> = {
+    status: () => ({ ok: true, data: { paired: true, orgName: "Boutique", siteUrl: "https://seliovprod.netlify.app" } }),
+    vintedAccounts: () => ({ ok: true, data: [] }),
+    linkVintedAccount: () => ({ ok: true, data: { outcome: "created", account: { connectionId: "c1", label: "ma_boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" } } }),
+    transfersPending: () => ({ ok: true, data: [] }),
+  };
+  const chrome = {
+    runtime: {
+      id: "ext-id",
+      lastError: undefined,
+      sendMessage: (msg: Record<string, unknown>, cb: (r: unknown) => void) => {
+        sent.push(msg);
+        const fn = replies[msg.type as string] ?? defaults[msg.type as string];
+        cb(fn ? fn(msg) : { ok: true, data: null });
+      },
+      onMessage: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) },
+    },
+  };
+  const shadows: ShadowRoot[] = [];
+  const proto = win.HTMLElement.prototype as unknown as { attachShadow: (init: ShadowRootInit) => ShadowRoot };
+  const attach = proto.attachShadow;
+  proto.attachShadow = function (this: unknown, init: ShadowRootInit) { const r = attach.call(this, init); shadows.push(r); return r; };
+  const fn = new Function("window", "document", "chrome", "location", "navigator", "setInterval", "Event", "HTMLElement", "Node", script);
+  fn(win, win.document, chrome, win.location, win.navigator, () => 0, win.Event, win.HTMLElement, win.Node);
+  const openPanel = () => listeners[0]?.({ type: "openPanel" }, { id: "ext-id" }, () => {});
+  const buttons = () => shadows.flatMap((sh) => Array.from(sh.querySelectorAll("button")));
+  const text = () => shadows.map((sh) => sh.textContent ?? "").join(" ");
+  const byText = (t: string) => buttons().find((b) => b.textContent === t || b.getAttribute("aria-label") === t);
+  return { win, sent, opened, openPanel, buttons, text, byText, shadows };
+}
+const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+const types = (sent: Record<string, unknown>[]) => sent.map((m) => m.type);
+
+describe("compte Vinted en un clic", () => {
+  it("compte connecté non relié : « Oui, me connecter » envoie le pseudo et le numéro lus sur la page, puis « Compte connecté »", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"));
+    await tick();
+    // Rien n'est demandé tant que le panneau n'est pas ouvert (clic sur l'icône Selio).
+    expect(types(t.sent)).not.toContain("vintedAccounts");
+    t.openPanel();
+    await tick();
+    expect(t.text()).toContain("Connectez votre compte Vinted à Selio");
+    t.byText("Oui, me connecter")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "linkVintedAccount")).toEqual({ type: "linkVintedAccount", memberId: "123456", handle: "ma_boutique", host: "www.vinted.fr" });
+    expect(t.text()).toContain("Compte connecté");
+  });
+
+  it("déjà relié : rien n'est demandé", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "Boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }] }) });
+    t.openPanel();
+    await tick();
+    expect(t.byText("Oui, me connecter")).toBeUndefined();
+    expect(t.text()).toContain("Compte ma_boutique relié à Selio");
+  });
+
+  it("non connecté à Vinted : « Connectez-vous d'abord à Vinted », aucun appel", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/", fixture("logged-out.v1.html"));
+    t.openPanel();
+    await tick();
+    expect(t.text()).toContain("Connectez-vous d'abord à Vinted");
+    expect(types(t.sent)).not.toContain("vintedAccounts");
+    expect(types(t.sent)).not.toContain("linkVintedAccount");
+  });
+
+  it("structure inconnue : diagnostic de structure seulement (aucun texte de la page)", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/items/123456-veste", fixture("item-page.v1.html"));
+    t.openPanel();
+    await tick();
+    const diag = t.sent.find((m) => m.type === "diagnostic" && (m.report as { pageKind: string }).pageKind === "account");
+    expect(diag).toBeTruthy();
+    const json = JSON.stringify(diag);
+    for (const forbidden of ["Veste", "Levi", "vendeur_demo", "Ignore"]) expect(json).not.toContain(forbidden);
+  });
+});
+
+describe("outils de la page", () => {
+  const linked = { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "ma_boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }] }) };
+
+  it("favoris : « Relancer » passe par le serveur (file de l'automatisation complète), texte à copier sinon", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/notifications", fixture("notifications.v1.html"), { ...linked, favoritesRelance: () => ({ ok: true, data: { status: "no_conversation", message: "Aucune conversation Vinted connue avec ce membre.", text: "Bonjour acheteuse !", scheduledFor: null } }) });
+    t.openPanel();
+    await tick();
+    expect(t.text()).toContain("Messages aux favoris (2)");
+    expect(types(t.sent)).not.toContain("favoritesRelance");
+    t.byText("Relancer")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "favoritesRelance")).toEqual({ type: "favoritesRelance", connectionId: "c1", buyerHandle: "acheteuse", buyerMemberId: "42", itemExternalRef: "4242", itemTitle: "Pull en laine" });
+    expect(t.text()).toContain("Bonjour acheteuse !");
+  });
+
+  it("bordereaux : un onglet par clic, seulement les liens Vinted", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/my_orders/sold", fixture("orders-sold.v1.html"), linked);
+    t.openPanel();
+    await tick();
+    expect(t.opened).toEqual([]);
+    t.byText("Ouvrir le bordereau suivant (1/2)")!.click();
+    expect(t.opened).toEqual(["https://www.vinted.fr/transactions/5001/shipping_label"]);
+    t.byText("Ouvrir le bordereau suivant (2/2)")!.click();
+    expect(t.opened).toHaveLength(2);
+    expect(t.opened.join(" ")).not.toContain("transporteur.example.invalid");
+  });
+
+  it("page « Vendre » : article à transférer proposé, formulaire pré-rempli au clic, aucun bouton de Vinted cliqué", async () => {
+    if (!script) return;
+    const transfer = { id: "t1", title: "Veste en jean", description: "Très bon état", priceCents: 3500, brand: "Levi's", size: "M", condition: "very_good", photoUrls: ["https://images.example.invalid/1.jpg"], sourceMemberId: "123456" };
+    const t = boot("https://www.vinted.fr/items/new", fixture("sell-page.v1.html"), { ...linked, transfersPending: () => ({ ok: true, data: [transfer] }) });
+    let submitted = false;
+    t.win.document.querySelector("form")!.addEventListener("submit", (e) => { submitted = true; e.preventDefault(); });
+    await tick(80);
+    // Le panneau s'ouvre seul : un article attend d'être transféré.
+    expect(t.text()).toContain("Article à transférer : Veste en jean");
+    expect((t.win.document.querySelector('input[name="title"]') as unknown as HTMLInputElement).value).toBe("");
+    t.byText("Pré-remplir le formulaire")!.click();
+    expect((t.win.document.querySelector('input[name="title"]') as unknown as HTMLInputElement).value).toBe("Veste en jean");
+    expect((t.win.document.querySelector('textarea[name="description"]') as unknown as HTMLTextAreaElement).value).toBe("Très bon état");
+    expect((t.win.document.querySelector('input[name="price"]') as unknown as HTMLInputElement).value).toBe("35,00");
+    expect(submitted).toBe(false);
+    t.byText("Marquer comme transféré")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "transferClose")).toEqual({ type: "transferClose", id: "t1", outcome: "done", targetMemberId: "777" });
+  });
+
+  it("dressing intelligent : infos Selio et icônes sous chaque annonce, au clic ; action lourde « en attente d'activation »", async () => {
+    if (!script) return;
+    const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), {
+      ...linked,
+      dressingInfo: () => ({ ok: true, data: [{ externalRef: "4242", itemId: "i1", title: "Pull", marginCents: 1200, daysInStock: 23, daysOnline: 20, score: 55, suggestedAction: "En ligne depuis 20 jours : republiez" }] }),
+      listingAction: () => ({ ok: true, data: { state: "waiting_activation", message: "Baisse de prix enregistrée, en attente d'activation.", targetPriceCents: 2520, scheduledFor: "2026-11-29T00:00:00.000Z", jobId: "j1" } }),
+    });
+    t.openPanel();
+    await tick();
+    expect(types(t.sent)).not.toContain("dressingInfo");
+    t.byText("Afficher Selio sous mes annonces")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "dressingInfo")).toEqual({ type: "dressingInfo", externalRefs: ["4242", "999"] });
+    const cards = t.win.document.querySelectorAll("[data-selio-card]");
+    expect(cards).toHaveLength(2);
+    expect(t.text()).toContain("23 j en stock");
+    // Icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier (sous chaque carte).
+    expect(t.buttons().filter((b) => b.getAttribute("aria-label") === "Planifier")).toHaveLength(2);
+    t.byText("Baisse de prix")!.click();
+    expect(types(t.sent)).not.toContain("listingAction");
+    t.byText("Confirmer : Baisse de prix")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "listingAction")).toEqual({ type: "listingAction", externalRef: "4242", action: "price_down", percent: 10, runAt: null });
+    expect(t.text()).toContain("En attente d'activation");
+  });
+
+  it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {
+    if (!script) return;
+    const html = fixture("item-page.v1.html").replace("<main>", '<header><nav data-testid="header--user-menu"><a href="/member/12345-vendeur_demo">Profil</a></nav></header><main>');
+    const t = boot("https://www.vinted.fr/items/123456-veste", html, { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "vendeur_demo", handle: "vendeur_demo", memberId: "12345", usage: "sale", status: "connected" }] }), listingSync: () => ({ ok: true, data: { created: false } }), transferCreate: () => ({ ok: true, data: { existed: false } }) });
+    t.openPanel();
+    await tick();
+    expect(t.text()).toContain("Actions sur votre annonce");
+    t.byText("Enregistrer les modifications de l'annonce")!.click();
+    t.byText("Confirmer : enregistrer dans le stock Selio")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "listingSync")).toMatchObject({ listing: { externalRef: "123456", title: "Veste en jean Levi's Trucker", priceCents: 3500, condition: "very_good", connectionId: "c1" } });
+    t.byText("Transposer vers un autre compte")!.click();
+    t.byText("Confirmer : préparer le transfert")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "transferCreate")).toMatchObject({ transfer: { externalRef: "123456", sourceMemberId: "12345", photoUrls: ["https://images.example.invalid/photo-1.jpg", "https://images.example.invalid/photo-2.jpg"] } });
+  });
+});

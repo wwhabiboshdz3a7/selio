@@ -1,13 +1,14 @@
 {
   "name": "@selio/extension",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "rm -rf dist && vite build && vite build --config vite.content.config.ts && node scripts/finalize.mjs",
+    "build": "rm -rf dist && vite build && vite build --config vite.content.config.ts && vite build --config vite.content.config.ts --mode site && node scripts/finalize.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "zip": "node scripts/zip.mjs",
+    "check:pairing": "node scripts/check-pairing.mjs",
     "store:pack": "pnpm build && node scripts/pack.mjs"
   },
   "dependencies": {

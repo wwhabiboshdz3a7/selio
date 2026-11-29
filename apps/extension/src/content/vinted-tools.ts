@@ -1,0 +1,413 @@
+import {
+  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
+  TOOLS_ADAPTER_VERSION, type CurrentMember, type MinimalDocument,
+} from "@selio/connectors/vinted-adapter";
+import { PANEL_CSS } from "./panel-css";
+import { el, eur, fillField, icon, send } from "./dom-helpers";
+import type { ListingFields, TransferItem } from "../shared/messages";
+
+/**
+ * Outils Selio sur les pages Vinted (extension 0.3.0) — EXPÉRIMENTAL : construits sur des pages synthétiques, la
+ * structure réelle de Vinted n'a pas été observée. Règles :
+ * - lecture de la page affichée seulement (aucune requête vers Vinted, aucun cookie) ;
+ * - aucun clic sur un bouton de Vinted : pré-remplir un formulaire, ouvrir un lien de bordereau, rien de plus, et
+ *   toujours au clic de la personne ;
+ * - tout envoi (relance d'un favori) passe par la file décidée par le serveur ; republier ou changer un prix sur
+ *   Vinted est une action lourde, enregistrée dans Selio et « en attente d'activation » tant que le serveur ne
+ *   l'autorise pas ;
+ * - structure non reconnue : diagnostic de structure seulement (compteurs), jamais de texte de la page.
+ */
+
+export interface VintedAccount { connectionId: string; label: string; handle: string | null; memberId: string | null; usage: string; status: string }
+export interface ToolsContext { member: CurrentMember; account: VintedAccount | null }
+
+const doc = () => document as unknown as MinimalDocument;
+const HOSTS = ["www.vinted.fr", "www.vinted.be", "www.vinted.com"] as const;
+
+function msg(text: string, tone: "" | "ok" | "err" | "warn" = ""): HTMLParagraphElement {
+  return el("p", { className: tone ? `msg ${tone}` : "msg", text });
+}
+function setMsg(p: HTMLElement, text: string, tone: "" | "ok" | "err" | "warn" = "") {
+  p.className = tone ? `msg ${tone}` : "msg";
+  p.textContent = text;
+}
+function button(text: string, cls = "btn"): HTMLButtonElement {
+  const b = el("button", { className: cls, text });
+  b.type = "button";
+  return b;
+}
+
+/** Diagnostic de structure (aucun texte de la page) envoyé à l'historique des options. */
+function reportStructure(pageKind: string, missing: string[]) {
+  const d = toolsPageDiagnostic(doc());
+  const warnings = Object.entries(d).map(([k, v]) => `${k}=${v}`.slice(0, 200)).slice(0, 10);
+  void send({ type: "diagnostic", report: { url: location.origin + location.pathname, pageKind, adapterVersion: TOOLS_ADAPTER_VERSION, ok: false, missing, warnings, at: new Date().toISOString() } });
+}
+
+export function matchAccount(list: VintedAccount[], member: CurrentMember): VintedAccount | null {
+  if (member.state !== "logged_in") return null;
+  const h = member.handle.toLowerCase();
+  return list.find((a) => member.memberId && a.memberId === member.memberId) ?? list.find((a) => (!member.memberId || !a.memberId) && ((a.handle ?? "").toLowerCase() === h || a.label.toLowerCase() === h)) ?? null;
+}
+
+// ---------------------------------------------------------------- compte Vinted en un clic
+
+/** Section « Compte Vinted » : rien n'est demandé si le compte est déjà relié. */
+export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
+  const box = el("section", { className: "sec" });
+  body.append(box);
+  const member = parseCurrentMember(doc());
+  if (member.state === "logged_out") {
+    box.append(msg("Connectez-vous d'abord à Vinted : Selio relie le compte connecté dans ce navigateur.", "warn"));
+    return { member, account: null };
+  }
+  if (member.state === "unknown") {
+    box.append(msg("Compte Vinted non reconnu sur cette page (structure inattendue). Ouvrez la page d'accueil de Vinted puis réessayez.", "warn"));
+    reportStructure("account", ["member"]);
+    return { member, account: null };
+  }
+  const res = await send({ type: "vintedAccounts" });
+  if (!res.ok) {
+    box.append(msg(res.message, "err"));
+    return { member, account: null };
+  }
+  const found = matchAccount(res.data as VintedAccount[], member);
+  if (found && found.status !== "disconnected") {
+    box.append(msg(`Compte ${member.handle} relié à Selio.`, "ok"));
+    return { member, account: found };
+  }
+  const host = HOSTS.find((h) => h === location.hostname);
+  box.append(el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }), msg(`Compte connecté dans ce navigateur : ${member.handle}. Aucun mot de passe n'est demandé.`));
+  const yes = button("Oui, me connecter", "btn primary");
+  const out = msg("");
+  const ctx: ToolsContext = { member, account: null };
+  yes.addEventListener("click", async () => {
+    if (!host) return setMsg(out, "Domaine Vinted non pris en charge.", "err");
+    yes.disabled = true;
+    setMsg(out, "Connexion du compte…");
+    const r = await send({ type: "linkVintedAccount", memberId: member.memberId, handle: member.handle, host });
+    if (!r.ok) {
+      yes.disabled = false;
+      return setMsg(out, r.message, "err");
+    }
+    ctx.account = (r.data as { account: VintedAccount }).account;
+    yes.remove();
+    setMsg(out, "Compte connecté. Catégorie « Vente » par défaut, modifiable dans Selio › Comptes Vinted.", "ok");
+  });
+  box.append(el("div", { className: "actions" }, [yes]), out);
+  return ctx;
+}
+
+// ---------------------------------------------------------------- messages aux favoris
+
+export function renderFavorites(body: HTMLElement, ctx: ToolsContext): void {
+  const list = parseFavoriteNotifications(doc());
+  if (list.length === 0) return;
+  const box = el("section", { className: "sec" }, [el("p", { className: "title", text: `Messages aux favoris (${list.length})` })]);
+  if (!ctx.account) box.append(msg("Reliez d'abord ce compte Vinted à Selio pour relancer.", "warn"));
+  for (const n of list) {
+    const out = msg("");
+    const relance = button("Relancer");
+    relance.disabled = !ctx.account;
+    relance.addEventListener("click", async () => {
+      if (!ctx.account) return;
+      relance.disabled = true;
+      setMsg(out, "Demande à Selio…");
+      const r = await send({ type: "favoritesRelance", connectionId: ctx.account.connectionId, buyerHandle: n.buyerHandle, buyerMemberId: n.buyerMemberId, itemExternalRef: n.itemExternalRef, itemTitle: n.itemTitle });
+      if (!r.ok) {
+        relance.disabled = false;
+        return setMsg(out, r.message, "err");
+      }
+      const d = r.data as { status: string; message: string; text: string | null };
+      setMsg(out, d.message, d.status === "queued" ? "ok" : "warn");
+      if (d.text) {
+        const copy = button("Copier le message");
+        copy.addEventListener("click", () => void navigator.clipboard?.writeText(d.text!));
+        out.after(el("div", { className: "draft", text: d.text }), copy);
+      }
+    });
+    box.append(el("div", { className: "row" }, [el("span", { text: `${n.buyerHandle} · ${n.itemTitle ?? "article"}` }), relance]), out);
+  }
+  box.append(msg("Le texte vient de vos réglages (Automatisation › Favoris). L'envoi passe par l'automatisation complète, au rythme décidé par Selio."));
+  body.append(box);
+}
+
+// ---------------------------------------------------------------- bordereaux
+
+export function renderLabels(body: HTMLElement): void {
+  const links = findShippingLabelLinks(doc(), location.href);
+  if (links.length === 0) return;
+  let i = 0;
+  const out = msg(`${links.length} bordereau(x) trouvé(s) sur cette page.`);
+  const next = button(`Ouvrir le bordereau suivant (1/${links.length})`, "btn primary");
+  next.addEventListener("click", () => {
+    const link = links[i];
+    if (!link) return;
+    // Un onglet par clic (aucune ouverture en rafale, aucune impression lancée à votre place).
+    window.open(link.url, "_blank", "noopener");
+    i++;
+    if (i >= links.length) {
+      next.disabled = true;
+      next.textContent = "Tous les bordereaux sont ouverts";
+    } else next.textContent = `Ouvrir le bordereau suivant (${i + 1}/${links.length})`;
+    setMsg(out, `Bordereau ${i}/${links.length} ouvert : imprimez-le depuis son onglet (Ctrl + P).`, "ok");
+  });
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Générer les bordereaux" }), el("div", { className: "actions" }, [next]), out]));
+}
+
+// ---------------------------------------------------------------- transfert vers un autre compte
+
+function capturedTransfer(ctx: ToolsContext): TransferItem | null {
+  const r = parseItemPage(doc(), location.href);
+  if (!r.ok || !r.data) return null;
+  const d = r.data;
+  return { sourceConnectionId: ctx.account?.connectionId ?? null, sourceMemberId: ctx.member.state === "logged_in" ? ctx.member.memberId : null, externalRef: d.externalRef, url: d.url, title: d.title, description: d.description, priceCents: d.priceCents, brand: d.brand, size: d.size, condition: d.condition, photoUrls: d.photoUrls.filter((u) => u.startsWith("https://")).slice(0, 20) };
+}
+
+function capturedListing(ctx: ToolsContext): ListingFields | null {
+  const t = capturedTransfer(ctx);
+  if (!t || !t.externalRef) return null;
+  return { externalRef: t.externalRef, url: t.url, title: t.title, description: t.description, priceCents: t.priceCents, brand: t.brand, size: t.size, condition: t.condition, connectionId: ctx.account?.connectionId ?? null };
+}
+
+/** Annonce affichée : la sienne (vendeur = membre connecté), une autre, ou inconnu. */
+export function ownItem(ctx: ToolsContext): boolean | null {
+  if (ctx.member.state !== "logged_in" || !ctx.member.memberId) return null;
+  const seller = itemSellerMemberId(doc());
+  return seller === null ? null : seller === ctx.member.memberId;
+}
+
+/** Page « Vendre » : article à transférer proposé, formulaire pré-rempli au clic (la personne publie elle-même). */
+export async function renderSellPrefill(body: HTMLElement, ctx: ToolsContext): Promise<boolean> {
+  if (!isSellPage(location.href)) return false;
+  const res = await send({ type: "transfersPending" });
+  if (!res.ok) return false;
+  const list = res.data as { id: string; title: string; description: string; priceCents: number | null; brand: string | null; size: string | null; condition: string | null; photoUrls: string[]; sourceMemberId: string | null }[];
+  const t = list[0];
+  if (!t) return false;
+  const box = el("section", { className: "sec" }, [el("p", { className: "title", text: `Article à transférer : ${t.title}` })]);
+  const memberId = ctx.member.state === "logged_in" ? ctx.member.memberId : null;
+  if (memberId && t.sourceMemberId === memberId) box.append(msg("Vous êtes connecté au même compte que l'annonce d'origine : connectez-vous à l'autre compte Vinted.", "warn"));
+  const out = msg("");
+  const fill = button("Pré-remplir le formulaire", "btn primary");
+  fill.addEventListener("click", () => {
+    const values: Record<keyof typeof SELL_FORM_SELECTORS, string> = { title: t.title, description: t.description, price: t.priceCents !== null ? (t.priceCents / 100).toFixed(2).replace(".", ",") : "" };
+    const done: string[] = [];
+    for (const key of Object.keys(SELL_FORM_SELECTORS) as (keyof typeof SELL_FORM_SELECTORS)[]) {
+      const field = SELL_FORM_SELECTORS[key].map((s) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(s)).find((f) => f && (f.tagName === "INPUT" || f.tagName === "TEXTAREA"));
+      if (field && values[key]) {
+        fillField(field, values[key]);
+        done.push(key === "title" ? "titre" : key === "description" ? "description" : "prix");
+      }
+    }
+    if (done.length === 0) {
+      reportStructure("sell", ["title", "description", "price"]);
+      return setMsg(out, "Formulaire non reconnu : copiez les champs à la main.", "err");
+    }
+    setMsg(out, `Rempli : ${done.join(", ")}. Complétez marque${t.brand ? ` (${t.brand})` : ""}, taille${t.size ? ` (${t.size})` : ""}, état et photos, puis publiez vous-même.`, "ok");
+  });
+  const doneBtn = button("Marquer comme transféré");
+  doneBtn.addEventListener("click", async () => {
+    const r = await send({ type: "transferClose", id: t.id, outcome: "done", targetMemberId: memberId });
+    setMsg(out, r.ok ? "Transfert terminé dans Selio." : r.message, r.ok ? "ok" : "err");
+    if (r.ok) doneBtn.disabled = true;
+  });
+  box.append(el("div", { className: "actions" }, [fill, doneBtn]), out);
+  if (t.photoUrls.length) {
+    box.append(msg(`Photos : elles ne sont pas copiées automatiquement (le navigateur interdit de remplir un champ de fichier). Ouvrez-les, enregistrez-les, puis ajoutez-les (${t.photoUrls.length}).`));
+    const photos = el("div", { className: "actions" });
+    t.photoUrls.slice(0, 20).forEach((u, i) => {
+      const b = button(`Photo ${i + 1}`);
+      b.addEventListener("click", () => window.open(u, "_blank", "noopener"));
+      photos.append(b);
+    });
+    box.append(photos);
+  }
+  body.prepend(box);
+  return true;
+}
+
+// ---------------------------------------------------------------- actions manuelles d'annonce (dressing intelligent)
+
+type ListingAction = "republish" | "price_up" | "price_down";
+const ACTION_LABELS: Record<ListingAction, string> = { republish: "Republier", price_up: "Hausse de prix", price_down: "Baisse de prix" };
+
+/** Barre d'icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */
+export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) | null; onTransfer: (() => Promise<string>) | null; itemUrl: string }): HTMLElement {
+  const wrap = el("div", { className: "tools" });
+  const bar = el("div", { className: "iconbar" });
+  const panel = el("div", { className: "confirm" });
+  const out = msg("");
+  const iconBtn = (name: Parameters<typeof icon>[0], label: string, onClick: () => void) => {
+    const b = el("button", { className: "ibtn", title: label });
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.append(icon(name));
+    b.addEventListener("click", onClick);
+    bar.append(b);
+  };
+  const run = async (action: ListingAction, percent: number, runAt: string | null) => {
+    setMsg(out, "Enregistrement dans Selio…");
+    const r = await send({ type: "listingAction", externalRef: ref, action, percent, runAt });
+    panel.replaceChildren();
+    if (!r.ok) return setMsg(out, r.message, "err");
+    const d = r.data as { state: string; message: string; targetPriceCents: number | null };
+    setMsg(out, `${d.state === "waiting_activation" ? "En attente d'activation. " : ""}${d.message}${d.targetPriceCents !== null ? ` Prix visé : ${eur(d.targetPriceCents)}.` : ""}`, d.state === "waiting_activation" ? "warn" : "ok");
+  };
+  const confirmAction = (action: ListingAction) => {
+    panel.replaceChildren();
+    const pct = el("input");
+    pct.type = "number";
+    pct.min = "1";
+    pct.max = "50";
+    pct.value = "10";
+    pct.setAttribute("aria-label", "Pourcentage");
+    const ok = button(`Confirmer : ${ACTION_LABELS[action]}`, "btn primary");
+    ok.addEventListener("click", () => void run(action, Math.min(50, Math.max(1, Math.round(Number(pct.value) || 10))), null));
+    panel.append(...(action === "republish" ? [] : [el("label", {}, ["Variation (%) :", pct])]), el("div", { className: "actions" }, [ok]));
+  };
+  iconBtn("republish", "Republier", () => confirmAction("republish"));
+  iconBtn("price_up", "Hausse de prix", () => confirmAction("price_up"));
+  iconBtn("price_down", "Baisse de prix", () => confirmAction("price_down"));
+  iconBtn("save", "Enregistrer les modifications de l'annonce", () => {
+    if (!opts.onSave) {
+      window.location.assign(`${opts.itemUrl}#selio-enregistrer`);
+      return;
+    }
+    panel.replaceChildren();
+    const ok = button("Confirmer : enregistrer dans le stock Selio", "btn primary");
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      setMsg(out, await opts.onSave!(), "ok");
+      panel.replaceChildren();
+    });
+    panel.append(el("div", { className: "actions" }, [ok]));
+  });
+  iconBtn("transfer", "Transposer vers un autre compte", () => {
+    if (!opts.onTransfer) {
+      window.location.assign(`${opts.itemUrl}#selio-transposer`);
+      return;
+    }
+    panel.replaceChildren();
+    const ok = button("Confirmer : préparer le transfert", "btn primary");
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      setMsg(out, await opts.onTransfer!(), "ok");
+      panel.replaceChildren();
+    });
+    panel.append(el("div", { className: "actions" }, [ok]));
+  });
+  iconBtn("schedule", "Planifier", () => {
+    panel.replaceChildren();
+    const kind = el("select");
+    kind.setAttribute("aria-label", "Action");
+    for (const a of Object.keys(ACTION_LABELS) as ListingAction[]) {
+      const o = el("option", { text: ACTION_LABELS[a] });
+      o.value = a;
+      kind.append(o);
+    }
+    const when = el("input");
+    when.type = "datetime-local";
+    when.setAttribute("aria-label", "Date");
+    const ok = button("Planifier", "btn primary");
+    ok.addEventListener("click", () => {
+      const t = Date.parse(when.value);
+      if (Number.isNaN(t)) return setMsg(out, "Choisissez une date.", "err");
+      void run(kind.value as ListingAction, 10, new Date(t).toISOString());
+    });
+    panel.append(el("div", { className: "actions" }, [kind, when, ok]));
+  });
+  wrap.append(bar, panel, out);
+  return wrap;
+}
+
+async function saveListing(ctx: ToolsContext): Promise<string> {
+  const listing = capturedListing(ctx);
+  if (!listing) return "Annonce non reconnue sur la page : rien n'est enregistré.";
+  const r = await send({ type: "listingSync", listing });
+  return r.ok ? ((r.data as { created: boolean }).created ? "Annonce ajoutée au stock Selio." : "Modifications de l'annonce enregistrées dans Selio.") : r.message;
+}
+
+async function transferListing(ctx: ToolsContext): Promise<string> {
+  const transfer = capturedTransfer(ctx);
+  if (!transfer) return "Annonce non reconnue sur la page : rien n'est préparé.";
+  const r = await send({ type: "transferCreate", transfer });
+  return r.ok ? "Article prêt à transférer : connectez-vous à l'autre compte Vinted et ouvrez « Vendre », Selio proposera de pré-remplir le formulaire. Les photos ne sont pas copiées." : r.message;
+}
+
+/** Sa propre annonce : barre d'actions dans le panneau (enregistrer et transposer directement). */
+export function renderOwnItemTools(body: HTMLElement, ctx: ToolsContext): void {
+  const own = ownItem(ctx);
+  const ref = /\/items\/(\d{1,20})/.exec(location.pathname)?.[1];
+  if (own === false || !ref) return;
+  const box = el("section", { className: "sec" }, [el("p", { className: "title", text: "Actions sur votre annonce" })]);
+  if (own === null) box.append(msg("Impossible de vérifier que l'annonce est la vôtre : n'utilisez ces actions que sur vos annonces.", "warn"));
+  box.append(actionBar(ref, { onSave: () => saveListing(ctx), onTransfer: () => transferListing(ctx), itemUrl: location.origin + location.pathname }));
+  body.append(box);
+}
+
+/** Son propre dressing : bouton qui affiche, sous chaque annonce, les infos Selio et les icônes d'action. */
+export function renderWardrobe(body: HTMLElement, ctx: ToolsContext): void {
+  const wardrobe = wardrobeMemberId(location.href);
+  if (!wardrobe || ctx.member.state !== "logged_in" || ctx.member.memberId !== wardrobe) return;
+  const out = msg("");
+  const show = button("Afficher Selio sous mes annonces", "btn primary");
+  show.addEventListener("click", async () => {
+    show.disabled = true;
+    setMsg(out, await overlayWardrobe(), "ok");
+  });
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), el("div", { className: "actions" }, [show]), out]));
+}
+
+const CARD_ATTR = "data-selio-card";
+
+/** Cartes d'annonce de la page : lien → conteneur de la carte (ou le lien lui-même). */
+function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> {
+  const map = new Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>();
+  for (const sel of WARDROBE_ITEM_LINK_SELECTORS) {
+    let list: HTMLAnchorElement[] = [];
+    try {
+      list = Array.from(document.querySelectorAll<HTMLAnchorElement>(sel));
+    } catch {
+      continue;
+    }
+    for (const a of list) {
+      const ref = /\/items\/(\d{1,20})/.exec(a.getAttribute("href") ?? "")?.[1];
+      if (!ref || map.has(ref)) continue;
+      const card = (a.closest('[data-testid*="grid-item"], [data-testid*="item-box"], li, article') as HTMLElement | null) ?? (a.parentElement as HTMLElement | null) ?? a;
+      map.set(ref, { anchor: a, card });
+      if (map.size >= 60) break;
+    }
+    if (map.size > 0) break;
+  }
+  return map;
+}
+
+/** Infos Selio et icônes sous chaque carte, dans un hôte isolé (shadow DOM fermé) ; le DOM de Vinted n'est pas modifié ailleurs. */
+export async function overlayWardrobe(): Promise<string> {
+  const found = cards();
+  if (found.size === 0) {
+    reportStructure("wardrobe", ["items"]);
+    return "Aucune annonce reconnue sur cette page.";
+  }
+  const r = await send({ type: "dressingInfo", externalRefs: [...found.keys()] });
+  if (!r.ok) return r.message;
+  const info = new Map((r.data as { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }[]).map((e) => [e.externalRef, e]));
+  for (const [ref, { anchor, card }] of found) {
+    card.querySelector(`[${CARD_ATTR}]`)?.remove();
+    const host = document.createElement("div");
+    host.setAttribute(CARD_ATTR, ref);
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = document.createElement("style");
+    style.textContent = PANEL_CSS;
+    shadow.append(style);
+    const e = info.get(ref);
+    const line = e ? [e.marginCents !== null ? `Marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j en stock`, e.score !== null ? `note ${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : "Inconnue de Selio : enregistrez-la depuis l'annonce.";
+    const itemUrl = new URL(anchor.getAttribute("href") ?? "", location.href);
+    itemUrl.hash = "";
+    itemUrl.search = "";
+    shadow.append(el("div", { className: "card-info" }, [el("span", { className: "badge accent", text: "Selio" }), el("span", { text: line })]), actionBar(ref, { onSave: null, onTransfer: null, itemUrl: itemUrl.toString() }));
+    card.append(host);
+  }
+  return `Selio affiché sous ${found.size} annonce(s) (${info.size} connue(s) de Selio).`;
+}

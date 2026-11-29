@@ -6,3 +6,4 @@ export * from "./v1-catalog";
 export * from "./v1-checkout";
 export * from "./v2-catalog";
 export * from "./v1-inbox";
+export * from "./v1-tools";

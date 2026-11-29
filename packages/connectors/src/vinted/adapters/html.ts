@@ -353,7 +353,8 @@ function compileSelector(selector: string): Complex[] {
   return list;
 }
 
-const IDENT = /^-?[_a-zA-Z -￿][-_a-zA-Z0-9 -￿]*/;
+// Échappement \uFFFF obligatoire : écrit tel quel, ce non-caractère faisait refuser content.js par Chrome.
+const IDENT = /^-?[_a-zA-Z -\uFFFF][-_a-zA-Z0-9 -\uFFFF]*/;
 
 function parseSelectorList(selector: string): Complex[] {
   const s = selector.trim();

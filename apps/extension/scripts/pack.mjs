@@ -4,7 +4,8 @@
 // (compte développeur à 5 $ à valider par Ibrahim, voir docs/WEB-STORE.md).
 //
 // Variables facultatives :
-//   EXTENSION_API_ORIGIN=https://api.exemple.fr  restreint l'autorisation facultative à cette origine
+//   EXTENSION_API_ORIGIN=https://api.exemple.fr  accès déclaré à cette seule origine (host_permissions) et autorisation facultative restreinte
+//   EXTENSION_SITE_ORIGIN=https://selio.exemple.fr  script d'association automatique sur cette origine du site Selio
 //   EXTENSION_ALLOW_LOCAL_API=true               garde les origines http:// de développement (jamais pour la publication)
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -34,7 +35,7 @@ const skipped = walk(dist).filter((f) => !isPackable(f));
 const built = JSON.parse(readFileSync(join(dist, "manifest.json"), "utf8"));
 let manifest;
 try {
-  manifest = storeManifest(built, { apiOrigin: process.env.EXTENSION_API_ORIGIN ?? "", allowLocalApi: process.env.EXTENSION_ALLOW_LOCAL_API === "true" });
+  manifest = storeManifest(built, { apiOrigin: process.env.EXTENSION_API_ORIGIN ?? "", siteOrigin: process.env.EXTENSION_SITE_ORIGIN ?? "", allowLocalApi: process.env.EXTENSION_ALLOW_LOCAL_API === "true" });
 } catch (e) {
   fail(e.message);
 }

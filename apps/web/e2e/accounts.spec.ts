@@ -74,7 +74,7 @@ test.describe("comptes Vinted", () => {
 
     // Jetons d'extension : repliés par défaut, accessibles dans « Avancé ».
     await expect(page.getByRole("button", { name: "Créer un jeton" })).toBeHidden();
-    await page.getByText("Avancé — relier l'extension Selio").click();
+    await page.getByText("Avancé — jetons de l'extension Selio").click();
     await expect(page.getByRole("button", { name: "Créer un jeton" })).toBeVisible();
   });
 

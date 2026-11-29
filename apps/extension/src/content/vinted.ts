@@ -5,6 +5,8 @@ import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, c
 import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
 import { readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { isSellPage } from "@selio/connectors/vinted-adapter";
+import { renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
 /**
  * Content script Selio (monde isolé). Lit la page visible via les adaptateurs
@@ -85,17 +87,33 @@ async function render() {
   const status = await send({ type: "status" });
   const paired = status.ok && (status.data as { paired: boolean }).paired;
   if (!paired) {
-    body.append(el("p", { text: "Extension non associée. Ouvrez les options de l'extension et collez un jeton créé dans Selio › Comptes Vinted (section « Avancé »)." }));
+    body.append(el("p", { text: "Extension non reliée à Selio. Ouvrez Selio dans ce navigateur, connecté à votre compte : elle se relie toute seule, sans jeton." }));
+    const siteUrl = status.ok ? (status.data as { siteUrl: string | null }).siteUrl : null;
+    if (siteUrl && /^https?:\/\//.test(siteUrl)) {
+      const go = el("button", { className: "btn primary", text: "Ouvrir Selio" });
+      go.addEventListener("click", () => window.open(`${siteUrl}/app/onboarding`, "_blank", "noopener"));
+      body.append(el("div", { className: "actions" }, [go]));
+    }
     body.append(el("p", { className: "msg", text: status.ok ? "" : (status as { message: string }).message }));
     // Page article : la section des comparables dit pourquoi elle est vide (rien n'est envoyé).
     if (kind === "item") body.append(renderComparables(document, { state: "unpaired", message: COMPARABLES_MESSAGES.unpaired }));
     return;
   }
-  body.append(el("p", { className: "msg", text: `Compte : ${(status.data as { orgName: string | null }).orgName ?? "?"}` }));
+  body.append(el("p", { className: "msg", text: `Organisation Selio : ${(status.data as { orgName: string | null }).orgName ?? "?"}` }));
 
-  if (kind === "item") renderItem(body, url);
-  else if (kind === "conversation") renderConversation(body, url);
-  else body.append(el("p", { text: "Page non prise en charge. Ouvrez une page article ou une conversation." }));
+  // Compte Vinted relié en un clic (rien n'est demandé s'il l'est déjà), puis les outils de la page.
+  const ctx = await renderAccount(body);
+  if (location.href !== url) return;
+  const before = body.childElementCount;
+  await renderSellPrefill(body, ctx);
+  if (kind === "item") {
+    renderItem(body, url);
+    renderOwnItemTools(body, ctx);
+  } else if (kind === "conversation") renderConversation(body, url);
+  else if (kind === "wardrobe") renderWardrobe(body, ctx);
+  renderFavorites(body, ctx);
+  renderLabels(body);
+  if (body.childElementCount === before) body.append(el("p", { className: "msg", text: "Outils Selio : page article, conversation, votre dressing, vos notifications (favoris), vos commandes à expédier (bordereaux) ou la page « Vendre »." }));
 }
 
 function renderItem(body: HTMLElement, url: string) {
@@ -248,6 +266,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     return true;
   }
   if (parsed.data.type === "togglePanel") { open = !open; void render(); sendResponse({ ok: true }); return; }
+  if (parsed.data.type === "openPanel") { if (!open) { open = true; void render(); } sendResponse({ ok: true }); return; }
   if (parsed.data.type === "runDiagnostic") {
     const url = location.href;
     const kind = detectPage(url);
@@ -263,6 +282,14 @@ let lastUrl = location.href;
 setInterval(() => {
   if (location.href !== lastUrl) { lastUrl = location.href; void render(); }
 }, 1500);
+// Le panneau s'ouvre seul seulement quand la personne l'a demandé (icône « Enregistrer » ou « Transposer » d'une
+// carte du dressing) ou qu'un article attend d'être transféré sur la page « Vendre ».
+if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
+if (isSellPage(location.href)) {
+  void send({ type: "transfersPending" }).then((r) => {
+    if (r.ok && Array.isArray(r.data) && r.data.length > 0 && !open) { open = true; void render(); }
+  });
+}
 void render();
 // Sécurité : le texte affiché passe toujours par textContent ; escapeHtml reste disponible pour un éventuel rendu HTML futur.
 void escapeHtml;

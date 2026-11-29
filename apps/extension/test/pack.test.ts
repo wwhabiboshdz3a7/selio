@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
-import { ALLOWED_PERMISSIONS, CWS_LIMITS, createZip, crc32, inspectBundle, isPackable, storeManifest, validateManifest, type ChromeManifest } from "../scripts/pack-lib.mjs";
+import { ALLOWED_CONTENT_HOSTS, ALLOWED_PERMISSIONS, CWS_LIMITS, buildManifest, createZip, crc32, escapeNoncharacters, hasNoncharacters, inspectBundle, installReadme, isPackable, storeManifest, validateManifest, type ChromeManifest } from "../scripts/pack-lib.mjs";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const manifest = (): ChromeManifest => ({ ...JSON.parse(read("../manifest.json")), version: JSON.parse(read("../package.json")).version });
@@ -45,19 +45,70 @@ describe("extension — paquet Chrome Web Store", () => {
 
   it("la version publiée ne garde que des origines HTTPS, et une seule avec EXTENSION_API_ORIGIN", () => {
     const base = manifest();
-    expect(base.optional_host_permissions).toContain("http://127.0.0.1/*");
+    expect(base.host_permissions).toContain("http://127.0.0.1/*");
     const store = storeManifest(base);
     expect(store.optional_host_permissions).toEqual(["https://*/*"]);
+    expect(store.host_permissions).toEqual([]);
+    // Sans origine du site : le script d'association automatique (localhost seulement) est retiré.
+    expect(store.content_scripts?.map((cs) => cs.js)).toEqual([["content.js"]]);
     expect(validateManifest(store).warnings.join(" ")).toMatch(/EXTENSION_API_ORIGIN/);
-    const pinned = storeManifest(base, { apiOrigin: "https://api.exemple.fr" });
+    expect(validateManifest(store).warnings.join(" ")).toMatch(/EXTENSION_SITE_ORIGIN/);
+    const pinned = storeManifest(base, { apiOrigin: "https://api.exemple.fr", siteOrigin: "https://selio.exemple.fr" });
     expect(pinned.optional_host_permissions).toEqual(["https://api.exemple.fr/*"]);
-    expect(validateManifest(pinned).warnings).toEqual([]);
+    expect(pinned.host_permissions).toEqual(["https://api.exemple.fr/*"]);
+    expect(pinned.content_scripts?.[1]).toMatchObject({ js: ["selio-site.js"], matches: ["https://selio.exemple.fr/*"] });
+    expect(validateManifest(pinned)).toEqual({ errors: [], warnings: [] });
     expect(() => storeManifest(base, { apiOrigin: "http://api.exemple.fr" })).toThrow(/HTTPS/);
     expect(() => storeManifest(base, { apiOrigin: "https://api.exemple.fr/v1" })).toThrow(/sans chemin/);
+    expect(() => storeManifest(base, { siteOrigin: "http://selio.exemple.fr" })).toThrow(/HTTPS/);
     // Le manifeste d'origine n'est pas modifié.
-    expect(base.optional_host_permissions).toContain("http://localhost/*");
+    expect(base.host_permissions).toContain("http://localhost/*");
     // Paquet de test seulement : les origines locales restent, et le contrôle les refuse.
     expect(validateManifest(storeManifest(base, { allowLocalApi: true })).errors.join(" ")).toMatch(/non chiffrée/);
+  });
+
+  it("manifeste construit : origines HTTPS de l'API (accès déclaré) et du site (script d'association), rien d'autre", () => {
+    const built = buildManifest(manifest(), { apiBaseUrl: "https://seliovprod.netlify.app", siteUrl: "https://seliovprod.netlify.app/app" });
+    expect(built.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "https://seliovprod.netlify.app/*"]);
+    expect(built.content_scripts?.[1]?.matches).toEqual(["http://localhost/*", "http://127.0.0.1/*", "https://seliovprod.netlify.app/*"]);
+    expect(built.content_scripts?.[0]?.matches).toEqual(ALLOWED_CONTENT_HOSTS);
+    // Adresse http:// (développement) : rien d'ajouté.
+    expect(buildManifest(manifest(), { apiBaseUrl: "http://127.0.0.1:8787", siteUrl: "http://localhost:5173" })).toEqual(manifest());
+    const zipped = storeManifest(built, { apiOrigin: "https://seliovprod.netlify.app", siteOrigin: "https://seliovprod.netlify.app" });
+    expect(zipped.host_permissions).toEqual(["https://seliovprod.netlify.app/*"]);
+    expect(zipped.content_scripts?.[1]?.matches).toEqual(["https://seliovprod.netlify.app/*"]);
+    expect(validateManifest(zipped).errors).toEqual([]);
+    // Le script du site n'a jamais le droit de tourner ailleurs que sur une origine précise.
+    expect(validateManifest({ ...zipped, content_scripts: [{ matches: ["https://*/*"], js: ["selio-site.js"] }] }).errors.join(" ")).toMatch(/origine HTTPS précise/);
+    expect(validateManifest({ ...zipped, content_scripts: [{ matches: ["https://selio.exemple.fr/*"], js: ["selio-site.js", "content.js"] }] }).errors.join(" ")).toMatch(/seul/);
+  });
+
+  it("non-caractères Unicode réécrits (sinon Chrome refuse content.js : « It isn't UTF-8 encoded »)", () => {
+    const raw = "const r=/^[a-z -￿]/;const s='﷐';";
+    expect(hasNoncharacters(raw)).toBe(true);
+    const fixed = escapeNoncharacters(raw);
+    expect(fixed).toBe("const r=/^[a-z -\\uffff]/;const s='\\ufdd0';");
+    expect(hasNoncharacters(fixed)).toBe(false);
+    // Même expression régulière après réécriture.
+    expect(new Function(`${fixed}return r.source`)()).toBe(new Function(`${raw}return r.source`)().replace("￿", "\\uffff"));
+    expect(inspectBundle([["content.js", raw]]).errors.join(" ")).toMatch(/non-caractère/);
+    let built = "";
+    try {
+      built = readFileSync(new URL("../dist/content.js", import.meta.url), "utf8");
+    } catch {
+      built = "";
+    }
+    if (built) expect(hasNoncharacters(built)).toBe(false);
+  });
+
+  it("LISEZ-MOI.txt : choisir le dossier qui contient manifest.json (Windows « Extraire tout », Mac)", () => {
+    const text = installReadme("0.3.0");
+    expect(text).toContain("Choisissez le dossier qui contient manifest.json.");
+    expect(text).toMatch(/Extraire tout/);
+    expect(text).toMatch(/Mac/);
+    expect(text).toMatch(/selio-extension\/ +<- choisissez ce dossier/);
+    expect(text).toContain("version 0.3.0");
+    expect(text).not.toMatch(/jeton à coller/i);
   });
 
   it("refuse les permissions non justifiées, l'accès permanent aux sites et un texte trop long", () => {
