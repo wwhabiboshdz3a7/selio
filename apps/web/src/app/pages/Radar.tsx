@@ -15,7 +15,10 @@ import { useAppMutation } from "../components/hooks";
 import { OpportunityCard, SCORE_CRITERIA, ScoreLegend } from "../components/deals";
 import { LiveReadinessNote, RADAR_KEYS, RadarMetricsPanel, SearchRhythm, SourceTag, useAutoBuyStatus, useLiveReadiness } from "../components/radar";
 
-type StatusFilter = "good" | "new" | "watching" | "dismissed" | "purchased" | "all";
+const ASIDE_PAGE = 30;
+const foldText = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+type StatusFilter ="good" | "new" | "watching" | "dismissed" | "purchased" | "all";
 
 /** Message d'une analyse : affaires trouvées, ou lecture reportée avec son explication. */
 function runMessage(r: RadarRunResult): string {
@@ -35,6 +38,13 @@ export default function Radar() {
   const auto = useAutoBuyStatus();
   const readiness = useLiveReadiness();
   const [selected, setSelected] = useState<string | null>(null);
+  // Liste latérale : recherche et affichage par tranches de 30 (300 recherches et plus restent lisibles).
+  const [asideQuery, setAsideQuery] = useState("");
+  const [asideLimit, setAsideLimit] = useState(ASIDE_PAGE);
+  const asideFilter = (all: RadarSearch[]) => {
+    const q = foldText(asideQuery.trim());
+    return q ? all.filter((s) => foldText(`${s.name} ${[...s.criteria.brands, ...s.criteria.keywords, ...s.criteria.sizes].join(" ")}`).includes(q)) : all;
+  };
   const [status, setStatus] = useState<StatusFilter>("good");
   // Mode connecté sans lecture en direct (Selio Cloud pas encore ouvert) : jamais d'affaire du simulateur à l'écran.
   const radarLive = useFeature("radarLive");
@@ -101,8 +111,10 @@ export default function Radar() {
           <QueryBoundary query={searches} empty={(d) => d.length === 0 ? <EmptyState title="Aucune recherche" description="Créez une recherche avec marques, tailles, prix maximal et marge cible." /> : null}>
             {(list) => (
               <>
+                <Input aria-label="Rechercher une recherche" placeholder={`Rechercher parmi ${list.length} recherche(s)`} value={asideQuery} onChange={(e) => { setAsideQuery(e.target.value); setAsideLimit(ASIDE_PAGE); }} />
                 <button type="button" onClick={() => setSelected(null)} aria-pressed={selected === null} className={cn("rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors", selected === null ? "bg-accent-soft text-accent" : "text-text-muted hover:bg-surface-muted hover:text-text")}>Toutes les recherches</button>
-                {list.map((s) => (
+                {asideFilter(list).length === 0 ? <p className="px-1 text-xs text-text-muted">Aucune recherche ne correspond.</p> : null}
+                {asideFilter(list).slice(0, asideLimit).map((s) => (
                   <div key={s.id} className={cn("card p-3 text-sm transition-colors", selected === s.id && "border-accent ring-1 ring-accent")} aria-label={`Recherche ${s.name}`} role="group">
                     <button type="button" className="w-full text-left" onClick={() => setSelected(s.id)}>
                       <span className="flex flex-wrap items-center gap-1.5">
@@ -131,6 +143,8 @@ export default function Radar() {
                     {s.source === "cloud" && mode !== "demo" ? <p className="mt-1.5 text-xs text-text-muted">Lue automatiquement par Selio Cloud (worker), jamais depuis votre navigateur.</p> : null}
                   </div>
                 ))}
+                {asideFilter(list).length > asideLimit ? <Button variant="ghost" size="sm" onClick={() => setAsideLimit((n) => n + ASIDE_PAGE)}>Afficher {Math.min(ASIDE_PAGE, asideFilter(list).length - asideLimit)} de plus ({asideFilter(list).length - asideLimit} restantes)</Button> : null}
+                <Link to="/bot/recherches" className="px-1 text-sm font-medium text-text-muted hover:text-text">Gérer les {list.length} recherches (actions groupées, export, import) →</Link>
               </>
             )}
           </QueryBoundary>
@@ -174,7 +188,7 @@ export default function Radar() {
 
 type SearchForm = RadarSearchCreate & { brandsText: string; sizesText: string; keywordsText: string };
 
-function SearchDialog({ search, all, prefill, auto, readiness, onClose }: {
+export function SearchDialog({ search, all, prefill, auto, readiness, onClose }: {
   search: RadarSearch | null;
   all: RadarSearch[];
   prefill: { brand: string; category: ItemCategory } | null;

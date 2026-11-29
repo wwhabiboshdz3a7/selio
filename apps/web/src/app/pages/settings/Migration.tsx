@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { FileUp, ImagePlus, ShieldCheck, Trash2, Wand2 } from "lucide-react";
+import { FileUp, FolderArchive, ImagePlus, ShieldCheck, Trash2, Wand2 } from "lucide-react";
+import { MIGRATION_ZIP_FILE_KIND_LABELS, MIGRATION_ZIP_MAX_BYTES, type FilterTarget, type MigrationZipFileKind } from "@selio/contracts";
 import { MIGRATION_MAX_SCREENSHOTS, MIGRATION_MAX_TEXT_CHARS, MIGRATION_SOURCES, MIGRATION_SOURCE_LABELS, type MigrationField, type MigrationSource, type MigrationTarget } from "@selio/contracts";
 import { MIGRATION_FORBIDDEN_NOTE, can, catalogEntry, coerceTargetValue, isMigrationTarget } from "@selio/domain";
 import { Alert, Button, Card, Checkbox, IconButton, Segmented, Select, StatusBadge, Table, TableWrap, Td, Textarea, Th, Tr, formatCents } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
-import type { MigrationApplyView, MigrationConversion } from "../../../lib/data/types";
+import type { MigrationApplyView, MigrationConversion, MigrationZipView } from "../../../lib/data/types";
+import { ImportPreviewTable, importMessage } from "../../components/filters-io";
 import { reducePhoto } from "../../../lib/track";
 import { useAppMutation } from "../../components/hooks";
 
-type InputKind = "text" | "screenshot" | "rgpd_file";
+type InputKind = "text" | "screenshot" | "rgpd_file" | "zip";
 
 /** Confiance affichée : en pourcentage et en toutes lettres (la couleur n'est jamais le seul signal). */
 export function confidenceLabel(c: number): { label: string; tone: "success" | "warning" | "danger" } {
@@ -57,8 +59,14 @@ export default function Migration() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [result, setResult] = useState<MigrationConversion | null>(null);
   const [applied, setApplied] = useState<MigrationApplyView | null>(null);
+  const [zip, setZip] = useState<{ name: string; base64: string } | null>(null);
+  const [zipResult, setZipResult] = useState<MigrationZipView | null>(null);
   const declaredSource = source === "" ? null : source;
 
+  const zipImport = useAppMutation(async () => {
+    if (!zip) throw new Error("Choisissez l'archive .zip remise par l'autre outil.");
+    return client.importMigrationZip({ fileName: zip.name, contentBase64: zip.base64, declaredSource });
+  }, { onSuccess: (r) => { setZipResult(r); setResult(r.settings); setApplied(null); } });
   const convert = useAppMutation(async () => {
     if (kind === "rgpd_file") {
       if (!file) throw new Error("Choisissez le fichier obtenu de l'autre outil.");
@@ -86,7 +94,15 @@ export default function Migration() {
     if (f.size > 2_000_000) return setLocalError("Fichier trop lourd (2 Mo au plus).");
     setFile({ name: f.name, content: await f.text() });
   };
-  const ready = kind === "text" ? text.trim().length > 0 : kind === "screenshot" ? shots.length > 0 : file !== null;
+  const readZip = async (files: FileList | null) => {
+    setLocalError(null);
+    const f = files?.[0];
+    if (!f) return;
+    if (!/\.zip$/i.test(f.name)) return setLocalError("Archive .zip attendue (un dossier compressé). Pour un fichier seul, choisissez « Fichier RGPD ».");
+    if (f.size > MIGRATION_ZIP_MAX_BYTES) return setLocalError("Archive trop lourde (8 Mo au plus).");
+    setZip({ name: f.name, base64: await toBase64(f) });
+  };
+  const ready = kind === "text" ? text.trim().length > 0 : kind === "screenshot" ? shots.length > 0 : kind === "zip" ? zip !== null : file !== null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -109,7 +125,7 @@ export default function Migration() {
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-end">
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-semibold text-text">Ce que vous avez</span>
-                <Segmented ariaLabel="Type d'import" value={kind} onChange={(v) => { setKind(v); setLocalError(null); }} items={[{ value: "text", label: "Texte collé" }, { value: "screenshot", label: "Captures d'écran" }, { value: "rgpd_file", label: "Fichier RGPD" }]} />
+                <Segmented ariaLabel="Type d'import" value={kind} onChange={(v) => { setKind(v); setLocalError(null); }} items={[{ value: "text", label: "Texte collé" }, { value: "screenshot", label: "Captures d'écran" }, { value: "rgpd_file", label: "Fichier RGPD" }, { value: "zip", label: "Dossier ZIP" }]} />
               </div>
               <label className="flex flex-col gap-1.5 text-sm font-semibold text-text">
                 Outil d'origine (facultatif)
@@ -158,13 +174,26 @@ export default function Migration() {
               </div>
             ) : null}
 
+            {kind === "zip" ? (
+              <div className="flex flex-col gap-2">
+                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
+                  <FolderArchive className="size-4 text-text-muted" aria-hidden />{zip ? zip.name : "Choisir l'archive .zip"}
+                  <input type="file" accept=".zip,application/zip,application/x-zip-compressed" className="sr-only" aria-label="Archive ZIP exportée par l'autre outil" onChange={(e) => { void readZip(e.target.files); e.target.value = ""; }} />
+                </label>
+                <p className="text-xs text-text-muted">L'export d'un autre outil (Bleam, V-Tools…) : un dossier compressé de fichiers JSON, CSV ou TXT, parfois des images. Selio l'ouvre sur son serveur, sans rien exécuter, et vous montre ce qu'il a reconnu fichier par fichier : recherches et filtres, modèles de messages, réglages de négociation. 8 Mo et 500 fichiers au plus ; les images ne sont pas lues.</p>
+              </div>
+            ) : null}
+
             {localError ? <p role="alert" className="text-sm text-danger">{localError}</p> : null}
-            <div><Button icon={<Wand2 />} onClick={() => convert.mutate(undefined)} loading={convert.isPending} disabled={!ready}>Convertir mes réglages</Button></div>
+            <div>{kind === "zip"
+              ? <Button icon={<Wand2 />} onClick={() => zipImport.mutate(undefined)} loading={zipImport.isPending} disabled={!ready}>Analyser l'archive</Button>
+              : <Button icon={<Wand2 />} onClick={() => convert.mutate(undefined)} loading={convert.isPending} disabled={!ready}>Convertir mes réglages</Button>}</div>
           </div>
         </Card>
       )}
 
-      {result ? <MappingReview conversion={result} disabled={!editable} onApplied={setApplied} /> : null}
+      {zipResult && kind === "zip" ? <ZipReport result={zipResult} disabled={!editable} /> : null}
+      {result ? <MappingReview key={result.id} conversion={result} disabled={!editable} onApplied={setApplied} /> : null}
       {applied ? <AppliedSummary result={applied} /> : null}
     </div>
   );
@@ -237,6 +266,61 @@ export function MappingReview({ conversion, disabled = false, onApplied }: { con
         <p className="text-sm text-text-muted"><span className="num font-semibold text-text">{accepted.size}</span> réglage(s) coché(s) sur {mapping.fields.length}.</p>
         <Button onClick={() => apply.mutate(undefined)} loading={apply.isPending} disabled={disabled || accepted.size === 0}>Appliquer {accepted.size} réglage(s)</Button>
       </div>
+    </Card>
+  );
+}
+
+/** Lit un fichier en base64 (sans le préfixe data:). */
+async function toBase64(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const KIND_TONE: Record<MigrationZipFileKind, "success" | "muted" | "warning"> = { selio_export: "success", filters: "success", settings: "success", templates: "success", image: "muted", ignored: "muted", unknown: "warning" };
+
+/** Ce que Selio a trouvé dans l'archive, fichier par fichier, et l'import des recherches à confirmer. */
+export function ZipReport({ result, disabled }: { result: MigrationZipView; disabled: boolean }) {
+  const client = useClient();
+  const [target, setTarget] = useState<FilterTarget>("bot");
+  const [done, setDone] = useState<string | null>(null);
+  const confirm = useAppMutation(() => client.importFilters({ fileName: "archive.zip", content: result.filters!.payload, target }), { invalidate: ["searches", "track-filters", "track-usage"], success: importMessage, onSuccess: (r) => setDone(importMessage(r)) });
+  return (
+    <Card padding="none" role="region" aria-label="Contenu de l'archive">
+      <div className="px-4 pt-4 md:px-5">
+        <h3 className="text-md font-semibold text-text">Contenu de l'archive</h3>
+        <p className="text-sm text-text-muted">{result.files.length} fichier(s) : {result.files.filter((f) => !["image", "ignored", "unknown"].includes(f.kind)).length} reconnu(s), {result.files.filter((f) => f.kind === "unknown").length} non reconnu(s), {result.files.filter((f) => f.kind === "ignored" || f.kind === "image").length} ignoré(s).</p>
+      </div>
+      <TableWrap className="mt-3 rounded-none border-0 border-t">
+        <Table dense>
+          <thead><tr><Th>Fichier</Th><Th>Contenu</Th><Th>Trouvé</Th><Th>Détail</Th></tr></thead>
+          <tbody>
+            {result.files.map((f, i) => (
+              <Tr key={`${f.path}-${i}`}>
+                <Td><span className="block max-w-xs truncate font-medium text-text" title={f.path}>{f.path}</span></Td>
+                <Td><StatusBadge tone={KIND_TONE[f.kind]}>{MIGRATION_ZIP_FILE_KIND_LABELS[f.kind]}</StatusBadge></Td>
+                <Td className="num">{f.count || "—"}</Td>
+                <Td className="text-xs text-text-muted">{f.detail}</Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableWrap>
+      {result.warnings.length ? <ul className="flex flex-col gap-1 border-t border-border px-4 py-3 text-xs text-text-muted md:px-5">{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul> : null}
+      {result.filters ? (
+        <section className="flex flex-col gap-3 border-t border-border px-4 py-4 md:px-5" aria-label="Recherches trouvées">
+          <h4 className="text-sm font-semibold text-text">Recherches et filtres trouvés</h4>
+          <ImportPreviewTable preview={result.filters.preview} />
+          {done ? <Alert tone="success" title={done}>Retrouvez-les dans <Link to="/bot/recherches" className="font-medium text-accent hover:underline">Selio Bot › Recherches</Link>.</Alert> : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Segmented ariaLabel="Importer dans" size="sm" value={target} onChange={setTarget} items={[{ value: "bot", label: "Selio Bot (recherches)" }, { value: "track", label: "Selio Track (filtres suivis)" }]} />
+              <Button onClick={() => confirm.mutate(undefined)} loading={confirm.isPending} disabled={disabled || result.filters.preview.counts.ready === 0}>Importer {result.filters.preview.counts.ready} filtre(s)</Button>
+            </div>
+          )}
+        </section>
+      ) : null}
+      <p className="border-t border-border px-4 py-3 text-sm text-text-muted md:px-5">{result.settings ? "Réglages trouvés : vérifiez-les ci-dessous, champ par champ, avant de les appliquer." : "Aucun réglage de négociation ni modèle de message reconnu dans l'archive."}</p>
     </Card>
   );
 }

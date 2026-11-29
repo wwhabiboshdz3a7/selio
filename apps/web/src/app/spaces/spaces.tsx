@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bot, Calculator, CircleUser, Cloud, FileCheck, Filter, Gauge, LineChart, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
+import { Bot, Calculator, CircleUser, Cloud, FileCheck, Filter, Gauge, LineChart, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, ListFilter, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -195,6 +195,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
     { title: "Selio Bot", items: [
       { to: "/bot", label: "Vue d'ensemble", icon: <Bot />, end: true, hint: "Recherches, bonnes affaires, limites et achats" },
       { to: "/app/radar", label: "Recherches et affaires", icon: <Search />, hint: "Recherches surveillées, affaires notées sur 100" },
+      { to: "/bot/recherches", label: "Gérer les recherches", icon: <ListFilter />, hint: "Actions groupées, export et import" },
       { to: "/app/purchase", label: "À valider", icon: <ShoppingCart />, badgeKey: "toReview", hint: "Achat rapide : vous validez chaque achat en 1 clic" },
       { to: "/bot/achat-auto", label: "Achat automatique", icon: <Workflow />, hint: "Ouverture progressive, dans vos limites" },
     ] },
