@@ -3418,6 +3418,8 @@ export const stockSyncEvents = {
       [tx.orgId, Math.min(100, Math.max(1, limit))],
     );
     return rows.map(({ itemTitle, ...r }) => ({ ...parse(stockSyncEventSchema, r), itemTitle }));
+  },
+};
 
 // ---------------------------------------------------------------- gestion de stock intelligente
 
