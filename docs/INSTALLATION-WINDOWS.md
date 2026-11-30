@@ -13,7 +13,7 @@ Procédure écrite pour Ibrahim, à suivre dans l'ordre sur le PC. Si une étape
 
 Netlify relaie `https://seliovprod.netlify.app/api/*` vers le tunnel : le site et l'API ont ainsi la même adresse, et les cookies de connexion marchent.
 
-**Règle des secrets** : aucune clé ne passe par un message ni une conversation. Les clés internes sont générées sur le PC. Les clés externes (Revolut, email) sont collées par Ibrahim lui-même dans `.env`, quand les comptes existent.
+**Règle des secrets** : aucune clé ne passe par un message ni une conversation. Les clés internes sont générées sur le PC. Les clés externes (Stripe, email) sont collées par Ibrahim lui-même dans `.env`, quand les comptes existent.
 
 ---
 
@@ -111,17 +111,17 @@ CLOUD_ENABLED=false
 TRACK_LIVE_ENABLED=false
 REFERRAL_ENABLED=false
 
-# Pas encore de compte Revolut ni de service d'email : laisser vides
-REVOLUT_SECRET_KEY=
-REVOLUT_WEBHOOK_SECRET=
+# Clés Stripe (tutoriel 23) ; vides tant qu'elles ne sont pas prêtes
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
 EMAIL_PROVIDER=noop
-# Paiement simulé tant que Revolut n'est pas configuré (aucune carte, aucun débit)
+# Paiement simulé tant que Stripe n'est pas configuré (aucune carte, aucun débit)
 PAYMENT_MODE=auto
 ```
 
 `OPERATOR_EMAILS` donne le rôle **technique** de Selio Admin (`/admin` : tout, santé, supervision, IA, modèle de prix) ; `OPERATOR_BUSINESS_EMAILS` le rôle **business** (tableau de croissance, comptes, offres commerciales, usage de Track). Plusieurs adresses : séparées par des virgules. Ces listes sont relues à chaque requête : un compte **déjà créé** (comme celui d'Ibrahim, ou celui d'Elias) devient opérateur sans se réinscrire, il suffit de relancer `docker compose -f docker-compose.prod.yml up -d` après la modification de `.env`.
 
-Sans Revolut, le **paiement est simulé** (`PAYMENT_MODE=auto`, par défaut) : le client choisit son offre sans carte, l'essai de 14 jours court, rien n'est débité ; à la fin de l'essai, le compte passe « en attente du paiement » et vous pouvez prolonger l'essai ou offrir l'accès depuis `/admin`. Sans email, rien ne part : c'est signalé au démarrage, ce n'est pas une erreur. Pour inviter quelqu'un en attendant, Paramètres › Accès affiche un **lien d'invitation à copier** et à lui envoyer vous-même ; une personne qui a déjà un compte (comme Elias) s'ajoute aussi depuis Selio Admin › Comptes › sa fiche › « Ajouter à mon organisation ».
+Sans clé Stripe, le **paiement est simulé** (`PAYMENT_MODE=auto`, par défaut) : le client choisit son offre sans carte, l'essai de 14 jours court, rien n'est débité ; à la fin de l'essai, le compte passe « en attente du paiement » et vous pouvez prolonger l'essai ou offrir l'accès depuis `/admin`. Sans email, rien ne part : c'est signalé au démarrage, ce n'est pas une erreur. Pour inviter quelqu'un en attendant, Paramètres › Accès affiche un **lien d'invitation à copier** et à lui envoyer vous-même ; une personne qui a déjà un compte (comme Elias) s'ajoute aussi depuis Selio Admin › Comptes › sa fiche › « Ajouter à mon organisation ».
 
 ### Emails avec Gmail
 
@@ -210,7 +210,7 @@ Noter l'adresse affichée (`https://xxxx.trycloudflare.com`). Elle change à cha
 | Clés internes, IA, adresses, interrupteurs | `deploy/.env` sur le PC | maintenant |
 | `VITE_API_BASE_URL` | Netlify (Environment variables) | maintenant |
 | Adresse du tunnel | `netlify.toml` (règle `/api/*`) | à chaque nouvelle adresse |
-| Revolut (`REVOLUT_*`), email (`EMAIL_PROVIDER`, `SMTP_URL`, `EMAIL_FROM`) | `deploy/.env` sur le PC, collées par Ibrahim | quand les comptes existent |
+| Stripe (`STRIPE_*`), email (`EMAIL_PROVIDER`, `SMTP_URL`, `EMAIL_FROM`) | `deploy/.env` sur le PC, collées par Ibrahim | quand les comptes existent |
 | Mentions des factures (`VITE_INVOICE_ISSUER_*`) | Netlify | avant la première vraie facture |
 
 Après une modification de `deploy/.env` : `docker compose -f docker-compose.prod.yml up -d` (redémarre l'API et le worker). Après une modification sur Netlify : redéployer le site.

@@ -58,7 +58,7 @@ Les quotas lus sont ceux de l'abonnement (un devis sur mesure qui ouvre Studio �
 | Mode | Ce qu'il montre | Ce qu'il ne montre pas |
 |---|---|---|
 | **Démonstration** (`/demo`, développement local) | Le parcours complet et les règles métier, avec des données fictives gardées dans le navigateur et des simulateurs déterministes | Toute intégration réelle |
-| **Connecté** (production) | Vrais comptes, base PostgreSQL isolée par organisation, IA locale, paiement (simulé tant que Revolut n'est pas configuré) | Les connecteurs Vinted (expérimentaux) |
+| **Connecté** (production) | Vrais comptes, base PostgreSQL isolée par organisation, IA locale, paiement (simulé tant que Stripe n'est pas configuré) | Les connecteurs Vinted (expérimentaux) |
 
 En production, la vitrine ne propose plus la démonstration : `/demo` renvoie vers l'inscription, et l'application affiche « En cours d'activation » plutôt que des chiffres de simulateur (`GET /api/capabilities`).
 
@@ -90,7 +90,7 @@ flowchart LR
   end
 
   subgraph Externes["Services extérieurs"]
-    REVOLUT["Revolut Merchant<br/>(paiement, à configurer)"]
+    STRIPE["Stripe<br/>(paiement, clés à mettre)"]
     SMTP["Gmail SMTP<br/>(emails)"]
     PUSH["Services Web Push<br/>des navigateurs"]
     VINTED["Vinted"]
@@ -107,8 +107,8 @@ flowchart LR
   WORKER <--> REDIS
   API -- "HTTP local" --> OLLAMA
   WORKER -- "HTTP local" --> OLLAMA
-  API -- "webhooks signés" --- REVOLUT
-  WORKER -- "débits de renouvellement" --> REVOLUT
+  API -- "webhooks signés" --- STRIPE
+  WORKER -- "débits de renouvellement" --> STRIPE
   API --> SMTP
   WORKER --> SMTP
   WORKER --> PUSH
@@ -129,7 +129,7 @@ Le détail des flux (message, commande, automatisation, Cloud, Track, Bot, Studi
 | Dossier | Rôle |
 |---|---|
 | `apps/web` | Vitrine + application (React 19, Vite 7, react-router 7, TanStack Query, Tailwind v4, PWA). Une interface `DataClient` implémentée deux fois : `DemoClient` (navigateur) et `ApiClient` (serveur) |
-| `apps/api` | API Fastify 5 : sessions, rôles, RLS, jetons d'extension, webhooks Revolut, relais WebSocket de la fenêtre de connexion du Cloud |
+| `apps/api` | API Fastify 5 : sessions, rôles, RLS, jetons d'extension, webhooks Stripe, relais WebSocket de la fenêtre de connexion du Cloud |
 | `apps/worker` | Planificateur BullMQ : automatisations, file des tâches, échéances d'abonnement, Track, Bot, Cloud, alertes, supervision, entraînement du modèle de prix, rétention |
 | `apps/extension` | Extension Chrome MV3 : popup, options, service worker (seul détenteur du jeton), content script isolé sur Vinted |
 | `packages/contracts` | Schémas Zod partagés, libellés, offres et quotas |
@@ -141,7 +141,7 @@ Le détail des flux (message, commande, automatisation, Cloud, Track, Bot, Studi
 | `packages/pricing` | Modèle de prix maison (gradient boosting quantile en TypeScript, sur le processeur) |
 | `packages/storage` | Stockage S3 compatible (signature SigV4 maison, URLs signées) |
 | `packages/email` | Emails transactionnels (`noop` ou SMTP) |
-| `packages/connectors` | Simulateur, connecteur Vinted expérimental (adaptateurs versionnés), client Revolut |
+| `packages/connectors` | Simulateur, connecteur Vinted expérimental (adaptateurs versionnés), client Stripe |
 | `packages/ui` | Composants et jetons de la charte violet/or |
 | `packages/demo-data` | Jeu de données de démonstration, tarifs indicatifs (`PRICING`) |
 
@@ -161,7 +161,7 @@ Le détail des flux (message, commande, automatisation, Cloud, Track, Bot, Studi
 | **Tailscale Funnel** | Adresse HTTPS fixe et gratuite pour l'API du PC, qui ne change pas au redémarrage (fin des 502 du tunnel rapide), sans ouvrir de port sur la box | Tunnel rapide Cloudflare (adresse qui change), VPS loué |
 | **Netlify** | Site statique, CDN, en-têtes de sécurité (CSP stricte) et relais `/api/*` vers le PC : site et API à la même adresse | Héberger le site sur le PC (plus fragile, pas de CDN) |
 | **Bundles esbuild pour l'API et le worker** (D15) | Images Docker légères, démarrage rapide | Transpilation à l'exécution |
-| **Paiement par Revolut Merchant API, sans SDK** (D24) | Carte enregistrée « pour le marchand », débits de renouvellement depuis le worker, webhooks signés ; une interface `PaymentProvider` permet un fournisseur de secours | Stripe (retiré le 29 octobre 2026) |
+| **Paiement par Stripe, sans SDK** (D24, remplacé par D71 et D72) | Page de paiement hébergée par Stripe, moyen de paiement enregistré, débits de renouvellement depuis le worker, webhooks signés ; interface neutre `PaymentProvider` | Revolut (retiré le 30 novembre 2026) |
 
 Le journal complet des décisions (D01 à D61) est dans [DECISIONS.md](DECISIONS.md).
 
@@ -205,7 +205,7 @@ Toutes additives et idempotentes, appliquées dans l'ordre des noms par `pnpm db
 | `0006_admin_usage.sql` | Vue administrateur de l'utilisation par client |
 | `0007_tokens_email.sql` | Jetons à usage unique envoyés par email (mot de passe oublié, invitations) |
 | `0008_quotas_backfill_admin_ai.sql` | Rattrapage des quotas par filiale des anciens abonnements |
-| `0009_revolut.sql` | Paiement Revolut : commandes, factures, identifiants Revolut |
+| `0009_revolut.sql` | Paiement (à l'origine pour Revolut, retiré) : commandes, factures |
 | `0010_billing_hardening.sql` | Compteur de factures transactionnel, réservation des webhooks |
 | `0011_cloud.sql` | Selio Cloud : accord, comptes, session chiffrée, journal, coupe-circuit, `app_cloud_after_restore()` |
 | `0012_radar.sql` | Lecture en direct, achat automatique, mesures, notifications Web Push, cache d'embeddings |
@@ -220,7 +220,7 @@ Toutes additives et idempotentes, appliquées dans l'ordre des noms par `pnpm db
 | `0020_offres_commerciales.sql` | Offres commerciales, codes promo, bandeau |
 | `0021_track_suivi.sql` | Alertes de tendance de Track, pause manuelle, journal des lectures |
 | `0022_manager_journal.sql` | Journal d'activité (index) et raccourcis personnalisés |
-| `0023_paiement_simule.sql` | Paiement simulé en attendant Revolut (offre retenue, « en attente du paiement ») |
+| `0023_paiement_simule.sql` | Paiement simulé en attendant le paiement réel (offre retenue, « en attente du paiement ») |
 | `0030_gestion_stock_intelligente.sql` | Gestion de stock intelligente : journal des décisions (`stock_events`), e-mails de suivi envoyés (`org_email_log`) |
 | `0031_extension_navigateur.sql` | Automatisation complète par l'extension liée à UN navigateur (`extension_autos.device_id`) ; interrupteurs activés sans navigateur coupés |
 
@@ -237,7 +237,7 @@ Détail complet : [SECURITY.md](SECURITY.md).
 - **Cinq rôles d'équipe** : titulaire, administrateur, exécuteur (sans les finances, masquées par le serveur à toute profondeur), contributeur photos (liste blanche de routes), lecture seule (le comptable).
 - **Opérateurs Selio** : `OPERATOR_EMAILS` donne le rôle **technique** (tout), `OPERATOR_BUSINESS_EMAILS` le rôle **business** (croissance, comptes, offres, usage de Track), relus à chaque requête : un compte existant devient opérateur après la relance de l'API, sans requête SQL.
 - **Sessions** : mot de passe haché (scrypt), cookie `HttpOnly`, `SameSite=Lax`, `Secure` imposé en production (`COOKIE_SECURE=true`, sinon refus de démarrer), expiration glissante 30 jours ; jetons d'email (32 octets, empreinte SHA-256 seule, usage unique).
-- **En-têtes** : CSP stricte sur Netlify (`netlify.toml` et `deploy/netlify/_headers`, identiques ; seuls les hôtes du formulaire Revolut sont autorisés en plus), HSTS, Helmet côté API, CORS limité aux origines configurées.
+- **En-têtes** : CSP stricte sur Netlify (`netlify.toml` et `deploy/netlify/_headers`, identiques ; aucun script ni iframe tiers), HSTS, Helmet côté API, CORS limité aux origines configurées.
 - **Entrées non fiables** : messages d'acheteurs et pages lues nettoyés, balisés, jamais interprétés comme des consignes ; sortie de l'IA validée par schéma puis par politique.
 - **Interrupteurs fermés par défaut** (garde-fous en variables d'environnement) :
 
@@ -248,7 +248,7 @@ Détail complet : [SECURITY.md](SECURITY.md).
 | `TRACK_SELLER_ANALYSIS_ENABLED` | `false` | Analyse d'un vendeur concurrent (non construite) | RGPD |
 | `RADAR_AUTO_ENABLED` (+ `RADAR_AUTO_ORG_IDS`) | `false` | Achat automatique de Selio Bot | Décision d'Ibrahim, comptes de l'équipe seulement |
 | `RADAR_REAL_PURCHASE` | `false` | Clic sur « Payer » | Décision écrite d'Ibrahim, le temps d'un test |
-| `REVOLUT_LIVE_ALLOWED` | `false` | Argent réel (`REVOLUT_MODE=live`) | Parcours validé en bac à sable |
+| `STRIPE_LIVE_ALLOWED` | `false` | Argent réel (clé `sk_live_…`) | Parcours validé en mode test |
 | `REFERRAL_ENABLED` | `false` | Parrainage | Décision d'Ibrahim, conditions relues |
 | `WORN_OVERAGE_ENABLED` | `false` | Photos portées au-delà du quota | Prix fixé par Ibrahim |
 | `ALLOW_AI_FALLBACK` | `false` | Texte de secours présenté à la place de l'IA | Jamais en production |
@@ -279,9 +279,9 @@ Règles qui ne se négocient pas :
 
 Détail : [CLES-ET-CONFIGURATION.md](CLES-ET-CONFIGURATION.md) §5, procédure : [TUTORIELS.md](TUTORIELS.md) (tutoriels 2 à 4).
 
-- **Revolut Merchant API**, sans SDK, derrière l'interface `PaymentProvider`. Pendant l'essai de 14 jours, la carte est enregistrée par une autorisation de 1 € aussitôt annulée ; le worker débite ensuite les renouvellements avec la carte enregistrée « pour le marchand » ; les webhooks sont signés (HMAC-SHA256) et traités une seule fois ; relances J+1, J+3, J+7 puis accès de base avec données conservées 30 jours ; factures `SEL-AAAA-000001` continues ; résiliation en trois clics. Aucun numéro de carte ne transite par Selio.
-- **Paiement simulé** tant que Revolut n'est pas configuré (`PAYMENT_MODE=auto` sans clé) : le client choisit son offre sans carte (« Paiement pas encore activé : aucune carte demandée, rien ne sera débité »), l'essai court, et à la fin le compte passe « en attente du paiement » ; l'équipe peut prolonger l'essai ou offrir l'accès depuis Selio Admin. Ce n'est jamais un faux formulaire de carte.
-- **Garde-fous** : `REVOLUT_MODE=live` refusé au démarrage sans `REVOLUT_LIVE_ALLOWED=true` ; une période déjà payée n'est jamais écrasée.
+- **Stripe**, sans SDK, derrière l'interface `PaymentProvider` : page de paiement hébergée (redirection). Pendant l'essai de 14 jours, la carte est enregistrée en mode « setup » (rien de débité ni réservé) ; pendant la bêta, aucune carte n'est demandée et le premier mois se paie à la fin ; le worker débite ensuite les renouvellements hors session. Moyens de paiement réglables dans Selio Admin. Revolut a été retiré (migration 0033).
+- **Paiement simulé** tant que Stripe n'est pas configuré (`PAYMENT_MODE=auto` sans clé) : le client choisit son offre sans carte (« Paiement pas encore activé : aucune carte demandée, rien ne sera débité »), l'essai court, et à la fin le compte passe « en attente du paiement » ; l'équipe peut prolonger l'essai ou offrir l'accès depuis Selio Admin. Ce n'est jamais un faux formulaire de carte.
+- **Garde-fous** : une clé Stripe live refusée au démarrage sans `STRIPE_LIVE_ALLOWED=true` ; une clé publique `pk_…` refusée ; une période déjà payée n'est jamais écrasée.
 - **Offres commerciales** : remise en pourcentage ou montant fixe, code promo, bandeau, créées par l'équipe dans `/admin/offres` ; le parrainage passe avant (pas de cumul sur une échéance).
 
 ---
@@ -306,7 +306,7 @@ npx vitest run --project core
 pnpm test:integration
 ```
 
-Les tests Chromium de `packages/cloud` se sautent sans `CLOUD_CHROMIUM_PATH`. Aucun test n'appelle Vinted, Revolut ni un service payant : tout passe par des simulateurs, des fixtures et des serveurs HTTP locaux. Historique des passages : [TEST-REPORT.md](TEST-REPORT.md) et la fin de [BUILD_STATUS.md](BUILD_STATUS.md).
+Les tests Chromium de `packages/cloud` se sautent sans `CLOUD_CHROMIUM_PATH`. Aucun test n'appelle Vinted, Stripe ni un service payant : tout passe par des simulateurs, des fixtures et des serveurs HTTP locaux. Historique des passages : [TEST-REPORT.md](TEST-REPORT.md) et la fin de [BUILD_STATUS.md](BUILD_STATUS.md).
 
 ---
 
@@ -374,7 +374,7 @@ _Reconstitué à partir de l'historique du dépôt et de [BUILD_STATUS.md](BUILD
 Le détail vit dans [BUILD_STATUS.md](BUILD_STATUS.md) (« Prochaine tâche exacte ») et [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md). En résumé :
 
 - **Avis de l'avocat** : favorable pour Selio Cloud, la lecture en direct de Track et de Selio Bot et l'achat automatique (26 novembre 2026, ouverture progressive) ; toujours attendu pour les pages légales et les conditions du parrainage.
-- **Comptes à ouvrir** : Revolut Business (bac à sable puis réel), service d'email définitif, compte développeur Chrome Web Store, nom de domaine.
+- **Comptes à ouvrir** : Stripe (mode test puis réel), service d'email définitif, compte développeur Chrome Web Store, nom de domaine.
 - **Mesures sur la machine** : `pnpm ai:bench`, `pnpm studio:eval`, `pnpm prix:eval` sur une vraie base, `pnpm cloud:bench`, limites de Vinted (à la main, sur des comptes de l'équipe).
 - **Développement** : image Docker du worker avec Chromium, envoi des photos du navigateur vers MinIO pour les articles et avatars, purge des données 30 jours après l'accès de base, adaptateurs Vinted vérifiés sur de vraies pages.
 

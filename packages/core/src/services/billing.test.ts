@@ -35,7 +35,7 @@ describe("facturation : compteurs par filiale (fonctions pures)", () => {
 
 });
 
-describe("facturation Revolut : tarifs, périodes, relances (fonctions pures)", () => {
+describe("facturation : tarifs, périodes, relances (fonctions pures)", () => {
   it("montants depuis PRICING : mensuel, annuel = 10 mois", () => {
     expect(planPriceCents("starter", "monthly")).toBe(PRICING.monthlyCents.starter);
     expect(planPriceCents("pro", "monthly")).toBe(2499);

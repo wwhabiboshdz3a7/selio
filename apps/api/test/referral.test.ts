@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPool, runMigrations, MIGRATIONS_DIR, SecretBox, repos, type PgPool } from "@selio/db";
-import { RevolutClient, computeRevolutSignature } from "@selio/connectors";
+import { StripeClient } from "@selio/connectors";
+import { STRIPE_TEST_KEY, STRIPE_TEST_WEBHOOK_SECRET, createFakeStripe } from "./fake-stripe";
 import { REFERRAL_CODE_RE, REFERRAL_CREDIT_LINE_LABEL } from "@selio/contracts";
 import { billing } from "@selio/core";
 import { NoopEmailProvider } from "@selio/email";
@@ -9,16 +10,14 @@ import { buildServer, type BuiltServer } from "../src/server";
 
 /**
  * Parrainage « un mois offert aux deux » de bout en bout par l'API (REFERRAL_ENABLED=true), sur une base
- * dédiée selio_test_api_referral (créée si besoin). Revolut est simulé en HTTP (client Revolut réel, bac à
- * sable, aucun appel réseau, aucun débit réel) ; les webhooks sont signés comme Revolut le fait.
+ * dédiée selio_test_api_referral (créée si besoin). Stripe est simulé en HTTP (client Stripe réel, mode
+ * test, aucun appel réseau, aucun débit réel) ; les webhooks sont signés comme Stripe le fait.
  * Parcours : la marraine A partage son code ; la filleule B s'inscrit avec ; le premier paiement réellement
  * encaissé de B (webhook ORDER_COMPLETED) qualifie le lien et accorde un mois à chacune ; à l'échéance, chacune
  * reçoit une facture à 0 € « Mois offert — parrainage » sans aucun débit, et le parrainage passe « credited ».
  */
 const OWNER_URL = process.env.TEST_API_REFERRAL_DATABASE_URL ?? "postgres://selio:selio@127.0.0.1:5432/selio_test_api_referral";
 const APP_URL = process.env.TEST_API_REFERRAL_DATABASE_URL_APP ?? "postgres://selio_app:selio_app@127.0.0.1:5432/selio_test_api_referral";
-const REVOLUT_KEY = "sk_test_placeholder_referral_0123";
-const REVOLUT_WEBHOOK_SECRET = "wsk_test_secret_referral_0123";
 
 let available = true;
 let owner: PgPool;
@@ -26,57 +25,12 @@ let built: BuiltServer;
 const cookies: Record<string, string> = {};
 const orgs: Record<string, string> = {};
 
-/** Revolut simulé : commandes en mémoire, débits « completed » par défaut, chaque requête enregistrée. */
-interface FakeOrder { id: string; token: string; state: string; amount: number; currency: string; capture_mode: string; customer: { id: string }; merchant_order_ext_ref?: string; payments: { id: string; state: string; payment_method: { id: string; type: string } }[] }
-const revolut = (() => {
-  const orders = new Map<string, FakeOrder>();
-  const calls: { method: string; url: string; body: Record<string, unknown> | undefined }[] = [];
-  let n = 0;
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
-    calls.push({ method, url: url.pathname + url.search, body });
-    if (method === "POST" && url.pathname === "/api/1.0/customers") return json(201, { id: `cus_ref_${String(body?.email ?? "x").split("@")[0]}`, email: body?.email });
-    if (method === "POST" && url.pathname === "/api/orders") {
-      n++;
-      const customer = body?.customer as { id?: string } | undefined;
-      const o: FakeOrder = { id: `ord_ref_${n}`, token: `tok_ref_${n}`, state: "pending", amount: Number(body?.amount), currency: "EUR", capture_mode: String(body?.capture_mode), customer: { id: customer?.id ?? "cus_ref_x" }, merchant_order_ext_ref: body?.merchant_order_ext_ref as string | undefined, payments: [] };
-      orders.set(o.id, o);
-      return json(201, o);
-    }
-    const m = url.pathname.match(/^\/api\/orders\/([^/]+)(?:\/(payments|cancel))?$/);
-    if (m) {
-      const o = orders.get(m[1]!);
-      if (!o) return json(404, { code: "not_found", message: "order" });
-      if (method === "POST" && m[2] === "payments") {
-        const saved = body?.saved_payment_method as { id?: string } | undefined;
-        o.payments.push({ id: `pay_${o.id}`, state: "COMPLETED", payment_method: { id: saved?.id ?? "pm_?", type: "CARD" } });
-        o.state = "completed";
-        return json(201, { id: `pay_${o.id}`, order_id: o.id, state: "COMPLETED" });
-      }
-      if (method === "POST" && m[2] === "cancel") { o.state = "cancelled"; return json(200, o); }
-      if (method === "GET" && !m[2]) return json(200, o);
-    }
-    if (method === "GET" && /^\/api\/1\.0\/customers\/[^/]+\/payment-methods$/.test(url.pathname)) {
-      return json(200, [{ id: "pm_ref_1", type: "CARD", created_at: "2026-10-01T10:00:00Z", method_details: { brand: "visa", last4: "4242", expiry_month: 12, expiry_year: 2030 } }]);
-    }
-    return json(404, { code: "not_found", message: url.pathname });
-  };
-  /** Ce que le formulaire Revolut aurait fait : un paiement sur la commande avec la carte. */
-  const pay = (orderId: string, state: "AUTHORISED" | "COMPLETED") => {
-    const o = orders.get(orderId)!;
-    o.payments.push({ id: `pay_${orderId}_${o.payments.length + 1}`, state, payment_method: { id: "pm_ref_1", type: "CARD" } });
-    o.state = state.toLowerCase();
-  };
-  return { orders, calls, fetchImpl, pay };
-})();
-
-function webhook(event: string, orderId: string, orgId: string) {
-  const payload = JSON.stringify({ event, order_id: orderId, merchant_order_ext_ref: orgId });
-  const ts = Date.now();
-  return built.app.inject({ method: "POST", url: "/api/billing/webhook/revolut", payload, headers: { "content-type": "application/json", "revolut-request-timestamp": String(ts), "revolut-signature": `v1=${computeRevolutSignature(REVOLUT_WEBHOOK_SECRET, ts, payload)}` } });
+/** Stripe simulé (HTTP, client Stripe réel de Selio, aucun appel réseau) : voir fake-stripe.ts. */
+const stripe = createFakeStripe({ customerPrefix: "ref", paymentMethodId: "pm_ref_1" });
+/** Montants demandés à Stripe (pages de paiement et débits hors session), dans l'ordre. */
+const moneyCalls = () => stripe.calls.filter((c) => c.method === "POST" && ((c.url === "/v1/checkout/sessions" && c.body.mode === "payment") || c.url === "/v1/payment_intents")).map((c) => ({ ...c, body: { amount: Number(c.body.amount ?? c.body["line_items[0][price_data][unit_amount]"]) } }));
+function webhook(event: "ORDER_AUTHORISED" | "ORDER_COMPLETED" | "ORDER_PAYMENT_FAILED" | "ORDER_CANCELLED", orderId: string, orgId: string) {
+  return stripe.webhook(built.app, event, orderId, { orgId });
 }
 
 async function ensureDatabase(): Promise<void> {
@@ -116,7 +70,7 @@ async function register(who: string, referralCode?: string) {
 }
 
 const past = () => new Date(Date.now() - 3_600_000).toISOString();
-const ordersCreated = () => revolut.calls.filter((c) => c.method === "POST" && c.url === "/api/orders").length;
+const ordersCreated = () => moneyCalls().length;
 
 beforeAll(async () => {
   try {
@@ -128,8 +82,8 @@ beforeAll(async () => {
     available = false;
     return;
   }
-  const env = loadEnv({ DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: SecretBox.generateKey(), NODE_ENV: "test", LOG_LEVEL: "error", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", OPERATOR_EMAILS: "", REVOLUT_SECRET_KEY: REVOLUT_KEY, REVOLUT_WEBHOOK_SECRET, REVOLUT_MODE: "sandbox", PUBLIC_WEB_URL: "https://app.selio.test", REFERRAL_ENABLED: "true" });
-  built = await buildServer(env, { email: new NoopEmailProvider(), payments: new RevolutClient({ secretKey: REVOLUT_KEY, webhookSecret: REVOLUT_WEBHOOK_SECRET, mode: "sandbox", fetchImpl: revolut.fetchImpl }) }, { priceModelRefreshMs: 0 });
+  const env = loadEnv({ DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: SecretBox.generateKey(), NODE_ENV: "test", LOG_LEVEL: "error", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", OPERATOR_EMAILS: "", STRIPE_SECRET_KEY: STRIPE_TEST_KEY, STRIPE_WEBHOOK_SECRET: STRIPE_TEST_WEBHOOK_SECRET, PUBLIC_WEB_URL: "https://app.selio.test", REFERRAL_ENABLED: "true" });
+  built = await buildServer(env, { email: new NoopEmailProvider(), payments: new StripeClient({ secretKey: STRIPE_TEST_KEY, webhookSecret: STRIPE_TEST_WEBHOOK_SECRET, returnUrl: "https://app.selio.test/app/settings/billing", fetchImpl: stripe.fetchImpl }) }, { priceModelRefreshMs: 0 });
   await built.app.ready();
 });
 
@@ -173,19 +127,19 @@ describe("parrainage de bout en bout (API, REFERRAL_ENABLED=true)", () => {
 
   it("la vérification de carte pendant l'essai ne qualifie pas le parrainage", async () => {
     if (!available) return;
-    // Emma s'inscrit avec le code et enregistre sa carte pendant l'essai (1 € autorisé puis annulé).
+    // Emma s'inscrit avec le code et enregistre sa carte pendant l'essai (rien n'est débité ni réservé).
     const emma = await register("emma", code);
     expect(emma.referral.applied).toBe(true);
     const checkout = await call("POST", "/api/billing/checkout", { plan: "pro" }, "emma");
-    expect(checkout.json).toMatchObject({ captureMode: "manual", amountCents: 100 });
-    revolut.pay(checkout.json.orderId, "AUTHORISED");
+    expect(checkout.json).toMatchObject({ captureMode: "manual", amountCents: 0 });
+    stripe.simulateFormPayment(checkout.json.orderId, "pm_ref_1", "AUTHORISED");
     expect(JSON.parse((await webhook("ORDER_AUTHORISED", checkout.json.orderId, orgs.emma!)).body)).toMatchObject({ handled: true });
     expect((await call("GET", "/api/billing/subscription", undefined, "emma")).json).toMatchObject({ status: "trialing", cardOnFile: true });
     expect((await call("GET", "/api/referral", undefined, "emma")).json).toMatchObject({ referredBy: { status: "pending" }, creditsAvailable: 0 });
     expect((await call("GET", "/api/referral", undefined, "alice")).json.referred).toEqual({ pending: 2, qualified: 0, credited: 0, refused: 0 });
   });
 
-  it("premier paiement encaissé de la filleule (webhook Revolut) : un mois offert à chacune, une seule fois", async () => {
+  it("premier paiement encaissé de la filleule (webhook Stripe) : un mois offert à chacune, une seule fois", async () => {
     if (!available) return;
     // Bob termine son essai sans carte (accès de base), puis paie Pro : paiement réel, capture automatique.
     await built.services.db.withOrg(orgs.bob!, (tx) => repos.subscriptions.upsert(tx, { currentPeriodEnd: past() }));
@@ -193,7 +147,7 @@ describe("parrainage de bout en bout (API, REFERRAL_ENABLED=true)", () => {
     const checkout = await call("POST", "/api/billing/checkout", { plan: "pro" }, "bob");
     expect(checkout.status).toBe(200);
     expect(checkout.json).toMatchObject({ captureMode: "automatic", amountCents: 2499 });
-    revolut.pay(checkout.json.orderId, "COMPLETED");
+    stripe.simulateFormPayment(checkout.json.orderId, "pm_ref_1", "COMPLETED");
     const done = await webhook("ORDER_COMPLETED", checkout.json.orderId, orgs.bob!);
     expect(JSON.parse(done.body)).toMatchObject({ handled: true, duplicate: false });
     const invoices = (await call("GET", "/api/billing/invoices", undefined, "bob")).json;
@@ -215,7 +169,7 @@ describe("parrainage de bout en bout (API, REFERRAL_ENABLED=true)", () => {
 
   it("renouvellement à 0 € : mois offert consommé à la place du débit, période prolongée d'un mois, parrainage « credited »", async () => {
     if (!available) return;
-    // Bob : échéance passée → mois offert, aucune commande Revolut, facture à 0 € avec la ligne du parrainage.
+    // Bob : échéance passée → mois offert, aucune commande Stripe, facture à 0 € avec la ligne du parrainage.
     const subBob = (await call("GET", "/api/billing/subscription", undefined, "bob")).json;
     const due = past();
     await built.services.db.withOrg(orgs.bob!, (tx) => repos.subscriptions.upsert(tx, { currentPeriodEnd: due }));
@@ -236,7 +190,7 @@ describe("parrainage de bout en bout (API, REFERRAL_ENABLED=true)", () => {
     expect((await call("GET", "/api/referral", undefined, "bob")).json).toMatchObject({ creditsAvailable: 0, creditsConsumed: 1, referredBy: { status: "qualified" } });
 
     // Alice : fin d'essai avec carte enregistrée → le mois offert remplace le premier débit.
-    await built.services.db.withOrg(orgs.alice!, (tx) => repos.subscriptions.upsert(tx, { provider: "revolut", cardOnFile: true, paymentMethodId: "pm_ref_1", revolutCustomerId: "cus_ref_alice", pendingPlan: "pro", currentPeriodEnd: past() }));
+    await built.services.db.withOrg(orgs.alice!, (tx) => repos.subscriptions.upsert(tx, { provider: "stripe", cardOnFile: true, paymentMethodId: "pm_ref_1", stripeCustomerId: "cus_ref_alice", pendingPlan: "pro", currentPeriodEnd: past() }));
     const beforeA = ordersCreated();
     expect(await billing.processSubscriptionRenewal(built.services, orgs.alice!)).toMatchObject({ action: "renewed", reason: "referral_credit" });
     expect(ordersCreated()).toBe(beforeA);

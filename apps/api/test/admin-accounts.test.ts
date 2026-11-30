@@ -184,7 +184,7 @@ describe("Selio Admin : comptes", () => {
     expect(growth.accounts).toMatchObject({ granted: 2, trialing: 2, paying: 0 });
     expect(growth.mrrCents).toBe(0);
     // Paiement par carte en cours : refus (l'accès offert le ferait perdre à l'échéance).
-    await owner.query("update subscriptions set provider = 'revolut', status = 'active', granted_until = null, plan = 'starter' where org_id = $1", [orgs.trial]);
+    await owner.query("update subscriptions set provider = 'stripe', status = 'active', granted_until = null, plan = 'starter' where org_id = $1", [orgs.trial]);
     expect((await call("business", "POST", `/api/admin/accounts/${orgs.trial}/grant`, { plan: "pro", until })).statusCode).toBe(409);
     expect(JSON.parse((await call("business", "GET", "/api/admin/growth")).body)).toMatchObject({ mrrCents: 699, payingByPlan: { starter: 1 } });
     await owner.query("update subscriptions set provider = 'none', status = 'trialing', plan = 'pro' where org_id = $1", [orgs.trial]);

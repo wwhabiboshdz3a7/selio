@@ -82,7 +82,7 @@ beforeAll(async () => {
     available = false;
     return;
   }
-  // Stockage configuré (signature locale, aucun appel réseau) pour les URL présignées ; paiement simulé (aucune clé Revolut).
+  // Stockage configuré (signature locale, aucun appel réseau) pour les URL présignées ; paiement simulé (aucune clé Stripe).
   const env = loadEnv({ DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: ENCRYPTION_KEY, NODE_ENV: "test", LOG_LEVEL: "silent", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", PUBLIC_WEB_URL: "https://app.selio.test", STORAGE_ENDPOINT: "http://127.0.0.1:9000", STORAGE_BUCKET: "selio-photos", STORAGE_ACCESS_KEY: "selio-minio", STORAGE_SECRET_KEY: "selio-minio-secret" });
   built = await buildServer(env, {}, { priceModelRefreshMs: 0 });
   await built.app.ready();

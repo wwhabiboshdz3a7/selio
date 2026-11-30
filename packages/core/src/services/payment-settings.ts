@@ -6,7 +6,7 @@ import { AppError, requireOperatorCapability, withOrg, type OrgContext } from ".
  * Moyens de paiement proposés sur la page de paiement Stripe (Selio Admin › Moyens de paiement) : l'équipe Selio
  * ajoute ou retire la carte, Link, PayPal ou le prélèvement SEPA. Au moins un moyen reste actif. Mêmes droits que
  * les offres commerciales (opérateurs « tech » et « business », droit « admin.offers »). Audit
- * `admin.payment_methods_updated`. Revolut (formulaire fixe) n'utilise pas ce réglage.
+ * `admin.payment_methods_updated`.
  */
 
 const known = (list: string[]): PaymentMethodKey[] => PAYMENT_METHOD_KEYS.filter((k) => list.includes(k));

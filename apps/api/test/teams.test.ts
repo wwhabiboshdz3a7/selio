@@ -262,7 +262,7 @@ describe("rôles d'équipe et finances (API, base réelle)", () => {
     const plan = await call("GET", "/api/org/plan", undefined, "exec");
     expect(plan.json).toMatchObject({ plan: "agence", planLabel: "Agence", status: "active", quotas: { members: quotasForPlan("agence").members } });
     expect(plan.json).not.toHaveProperty("cardOnFile");
-    expect(plan.json).not.toHaveProperty("revolutCustomerId");
+    expect(plan.json).not.toHaveProperty("stripeCustomerId");
     expect((await call("GET", "/api/referral/credits", undefined, "exec")).status).toBe(404);
 
     // L'exécuteur publie et répond : il écrit toujours (réponse masquée).

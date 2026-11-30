@@ -11,7 +11,7 @@ import type { Services } from "../context";
  * - Cloud : CLOUD_ENABLED ; Radar en direct passe par le Cloud ;
  * - vision : un modèle qui voit les images, hors simulateur ;
  * - estimation des prix : modèle actif entraîné sur de vraies ventes (pas un modèle de démonstration) ;
- * - paiement : Revolut ou simulé (`billing.paymentMode`) ; email : un fournisseur qui envoie réellement.
+ * - paiement : Stripe ou simulé (`billing.paymentMode`) ; email : un fournisseur qui envoie réellement.
  */
 export async function serverCapabilities(services: Services, flags: { trackLive: boolean; cloud: boolean }): Promise<ServerCapabilities> {
   const provider = services.ai.provider;

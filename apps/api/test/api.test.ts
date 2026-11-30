@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import IORedis from "ioredis";
 import type { WebSocket } from "ws";
 import { createPool, runMigrations, MIGRATIONS_DIR, SecretBox, hashSecret, repos as dbRepos } from "@selio/db";
-import { RevolutClient, computeRevolutSignature } from "@selio/connectors";
+import { StripeClient } from "@selio/connectors";
+import { STRIPE_TEST_KEY, STRIPE_TEST_WEBHOOK_SECRET, createFakeStripe, fakeCard, formObject } from "./fake-stripe";
 import { CLOUD_CONSENT_VERSION, PRICE_MODEL_DEMO_DATA, TRACK_DEMO_NOTICE, TRACK_SALES_FEED_AGENCY_ONLY, TRACK_SELLER_ANALYSIS_NOTICE, TRACK_UNAVAILABLE_MESSAGE, quotasForPlan, type ItemCategory, type Plan, type PriceReferenceInput } from "@selio/contracts";
 import { FakePriceModel, FakePushSender, FakeStudioVision, auth as authService, cloud as cloudService, track as trackService, type OrgContext, type StudioServices } from "@selio/core";
 import { NoopEmailProvider, type EmailProvider } from "@selio/email";
@@ -38,85 +39,12 @@ async function waitForMail(countBefore: number, timeoutMs = 2000): Promise<Retur
   while (mailbox.all().length <= countBefore && Date.now() - started < timeoutMs) await new Promise((r) => setTimeout(r, 10));
   return mailbox.last();
 }
-const REVOLUT_KEY = "sk_test_placeholder_0123456789";
-const REVOLUT_WEBHOOK_SECRET = "wsk_test_secret_0123456789";
-
-/**
- * Revolut simulé (HTTP) : l'environnement de test Revolut n'est pas joignable d'ici. Commandes en
- * mémoire, débits à l'initiative du marchand scriptés (`chargeOutcomes`), chaque requête enregistrée
- * pour vérifier corps et en-têtes. Aucun appel réseau.
- */
-interface RevolutCall { method: string; url: string; body: Record<string, unknown> | undefined; headers: Record<string, string> }
-interface FakePayment { id: string; state: string; payment_method: { id: string; type: string } }
-interface FakeOrder { id: string; token: string; state: string; amount: number; currency: string; capture_mode: string; customer: { id: string }; merchant_order_ext_ref?: string; payments: FakePayment[] }
-interface FakeMethod { id: string; type: string; created_at: string; method_details: { brand: string; last4: string; expiry_month: number; expiry_year: number } }
-const fakeCard = (id: string, created_at: string, last4 = "4242"): FakeMethod => ({ id, type: "CARD", created_at, method_details: { brand: "visa", last4, expiry_month: 12, expiry_year: 2030 } });
-const revolut = (() => {
-  const orders = new Map<string, FakeOrder>();
-  const calls: RevolutCall[] = [];
-  const chargeOutcomes: ("completed" | "failed" | "declined" | "processing")[] = [];
-  const state = {
-    /** Moyens « pour le marchand » du client de test (la plus récente par `created_at`). */
-    paymentMethods: [fakeCard("pm_test_1", "2026-10-01T10:00:00Z")] as FakeMethod[],
-    /** Panne passagère simulée de la liste des moyens (une fois). */
-    failPaymentMethodsOnce: false,
-  };
-  let n = 0;
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  /** Ce que le formulaire Revolut aurait fait : une tentative de paiement sur la commande avec une carte donnée. */
-  const simulateFormPayment = (orderId: string, paymentMethodId: string, paymentState: "AUTHORISED" | "COMPLETED" | "DECLINED") => {
-    const o = orders.get(orderId)!;
-    o.payments.push({ id: `pay_${orderId}_${o.payments.length + 1}`, state: paymentState, payment_method: { id: paymentMethodId, type: "CARD" } });
-    o.state = paymentState === "DECLINED" ? "failed" : paymentState.toLowerCase();
-  };
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
-    const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries((init?.headers ?? {}) as Record<string, string>)) headers[k.toLowerCase()] = v;
-    calls.push({ method, url: url.pathname + url.search, body, headers });
-    if (method === "POST" && url.pathname === "/api/1.0/customers") return json(201, { id: "cus_test_1", email: body?.email });
-    if (method === "POST" && url.pathname === "/api/orders") {
-      n++;
-      const customer = body?.customer as { id?: string } | undefined;
-      const o: FakeOrder = { id: `ord_${n}`, token: `tok_${n}`, state: "pending", amount: Number(body?.amount), currency: "EUR", capture_mode: String(body?.capture_mode), customer: { id: customer?.id ?? "cus_test_1" }, merchant_order_ext_ref: body?.merchant_order_ext_ref as string | undefined, payments: [] };
-      orders.set(o.id, o);
-      return json(201, o);
-    }
-    const m = url.pathname.match(/^\/api\/orders\/([^/]+)(?:\/(payments|cancel))?$/);
-    if (m) {
-      const o = orders.get(m[1]!);
-      if (!o) return json(404, { code: "not_found", message: "order" });
-      if (method === "POST" && m[2] === "payments") {
-        const outcome = chargeOutcomes.shift() ?? "completed";
-        const saved = body?.saved_payment_method as { id?: string } | undefined;
-        if (outcome === "declined") { simulateFormPayment(o.id, saved?.id ?? "pm_?", "DECLINED"); return json(422, { code: 3000, message: "Payment declined by the issuer" }); }
-        o.payments.push({ id: `pay_${o.id}_${o.payments.length + 1}`, state: outcome.toUpperCase(), payment_method: { id: saved?.id ?? "pm_?", type: "CARD" } });
-        o.state = outcome;
-        return json(201, { id: `pay_${o.id}`, order_id: o.id, state: o.state.toUpperCase() });
-      }
-      if (method === "POST" && m[2] === "cancel") { o.state = "cancelled"; return json(200, o); }
-      if (method === "GET" && !m[2]) return json(200, o);
-    }
-    if (method === "GET" && /^\/api\/1\.0\/customers\/[^/]+\/payment-methods$/.test(url.pathname) && url.searchParams.get("only_merchant") === "true") {
-      if (state.failPaymentMethodsOnce) { state.failPaymentMethodsOnce = false; return json(503, { code: "maintenance", message: "try again" }); }
-      return json(200, state.paymentMethods);
-    }
-    return json(404, { code: "not_found", message: url.pathname });
-  };
-  return { orders, calls, chargeOutcomes, fetchImpl, state, simulateFormPayment };
-})();
-
-/** Livraison de webhook signée comme Revolut le fait : Revolut-Request-Timestamp (ms) et Revolut-Signature v1=HMAC(v1.<ts>.<corps>). */
-function revolutWebhook(event: string, orderId: string, opts: { secret?: string; at?: number } = {}) {
-  const payload = JSON.stringify({ event, order_id: orderId, merchant_order_ext_ref: a_org() });
-  const ts = opts.at ?? Date.now();
-  return built.app.inject({ method: "POST", url: "/api/billing/webhook/revolut", payload, headers: { "content-type": "application/json", "revolut-request-timestamp": String(ts), "revolut-signature": `v1=${computeRevolutSignature(opts.secret ?? REVOLUT_WEBHOOK_SECRET, ts, payload)}` } });
-}
+/** Stripe simulé (HTTP) : client Stripe réel de Selio, aucun appel réseau (voir fake-stripe.ts). */
+const stripe = createFakeStripe();
+const stripeWebhook = (event: Parameters<typeof stripe.webhook>[1], orderId: string, opts: { secret?: string; at?: number } = {}) => stripe.webhook(built.app, event, orderId, { ...opts, orgId: a_org() });
 
 // Anti double envoi : protection pendant le traitement seulement (ces tests rejouent volontairement la même requête juste après avoir changé l'état en base).
-const baseEnv = { DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: SecretBox.generateKey(), NODE_ENV: "test", LOG_LEVEL: "error", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", OPERATOR_EMAILS: "ops@test.local", REVOLUT_SECRET_KEY: REVOLUT_KEY, REVOLUT_WEBHOOK_SECRET: REVOLUT_WEBHOOK_SECRET, REVOLUT_MODE: "sandbox", AI_HEALTH_TOKEN: "jeton-de-sante-de-test-0123", PUBLIC_WEB_URL: "https://app.selio.test", DOUBLE_SUBMIT_WINDOW_MS: "0" };
+const baseEnv = { DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: SecretBox.generateKey(), NODE_ENV: "test", LOG_LEVEL: "error", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", OPERATOR_EMAILS: "ops@test.local", STRIPE_SECRET_KEY: STRIPE_TEST_KEY, STRIPE_WEBHOOK_SECRET: STRIPE_TEST_WEBHOOK_SECRET, AI_HEALTH_TOKEN: "jeton-de-sante-de-test-0123", PUBLIC_WEB_URL: "https://app.selio.test", DOUBLE_SUBMIT_WINDOW_MS: "0" };
 
 function cookieOf(res: { headers: Record<string, unknown> }): string {
   const raw = res.headers["set-cookie"];
@@ -146,8 +74,8 @@ beforeAll(async () => {
     await owner.end();
   }
   const env = loadEnv(baseEnv);
-  // Paiement : client Revolut réel (en-têtes, signatures) sur un HTTP simulé ; bac à sable, jamais live.
-  built = await buildServer(env, { email: flakyEmail, payments: new RevolutClient({ secretKey: REVOLUT_KEY, webhookSecret: REVOLUT_WEBHOOK_SECRET, mode: "sandbox", fetchImpl: revolut.fetchImpl }) });
+  // Paiement : client Stripe réel (en-têtes, signatures) sur un HTTP simulé ; mode test, jamais live.
+  built = await buildServer(env, { email: flakyEmail, payments: new StripeClient({ secretKey: STRIPE_TEST_KEY, webhookSecret: STRIPE_TEST_WEBHOOK_SECRET, returnUrl: "https://app.selio.test/app/settings/billing", fetchImpl: stripe.fetchImpl }) });
   await built.app.ready();
 });
 
@@ -447,13 +375,13 @@ describe("API Selio (mode connecté, base réelle)", () => {
 
   it("abonnement : paiement non configuré (message honnête, rien de créé), plans payants seulement, accès de base refusé", async () => {
     if (!available) return;
-    // Sans REVOLUT_SECRET_KEY : aucune commande créée, aucun jeton, message explicite ; jamais « simulé ».
+    // Sans STRIPE_SECRET_KEY : aucune page de paiement créée, aucun jeton, message explicite ; jamais « simulé ».
     const { billing } = await import("@selio/core");
     const ctx = { services: { ...built.services, payments: null }, orgId: a_org(), userId: userIdA, role: "owner" as const, isOperator: true, ip: null };
     const off = await billing.startCheckout(ctx, "agence", { cycle: "monthly" });
     expect(off).toMatchObject({ orderToken: null, orderId: null, mode: null, captureMode: null, simulated: false, amountCents: 4999 });
     expect(off.message).toMatch(/n'est pas configuré/);
-    expect(revolut.calls).toHaveLength(0);
+    expect(stripe.calls).toHaveLength(0);
     expect((await call("POST", "/api/billing/checkout", { plan: "free" })).status).toBe(400);
     expect((await call("POST", "/api/billing/checkout", { plan: "essentiel" })).status).toBe(400);
     expect((await call("POST", "/api/billing/checkout", { plan: "pro" }, "v")).status).toBe(403);
@@ -462,52 +390,57 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect(audit.json.some((a: { action: string; meta: { plan?: string } }) => a.action === "billing.checkout_unavailable" && a.meta.plan === "agence")).toBe(true);
   });
 
-  it("paiement pendant l'essai : client Revolut créé, commande de vérification de 1 € en capture manuelle (jamais le prix de l'offre), jeton public seulement", async () => {
+  it("essai : client Stripe créé, page Stripe en mode « setup » qui enregistre la carte SANS RIEN débiter ni réserver (0 €), adresse de la page seulement", async () => {
     if (!available) return;
     const r = await call("POST", "/api/billing/checkout", { plan: "pro", cycle: "monthly" });
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ orderToken: "tok_1", orderId: "ord_1", mode: "sandbox", captureMode: "manual", amountCents: 100, simulated: false });
-    expect(r.json.message).toMatch(/rien n'est débité/i);
-    expect(r.json.message).toMatch(/1,00\s€/);
-    expect(r.text).not.toContain(REVOLUT_KEY);
-    const customer = revolut.calls.find((c) => c.url === "/api/1.0/customers");
-    expect(customer).toMatchObject({ method: "POST", body: { email: "ops@test.local", full_name: "Alice" } });
-    expect(customer?.headers).toMatchObject({ authorization: `Bearer ${REVOLUT_KEY}`, "revolut-api-version": "2026-08-17" });
-    const order = revolut.calls.find((c) => c.url === "/api/orders");
-    // Réservation de 1 € (et non 24,99 €) : le prix de l'offre n'est qu'une métadonnée.
-    expect(order?.body).toMatchObject({ amount: 100, currency: "EUR", capture_mode: "manual", customer: { id: "cus_test_1" }, merchant_order_ext_ref: a_org(), metadata: { orgId: a_org(), plan: "pro", kind: "trial_authorisation", cycle: "monthly", planAmountCents: "2499" } });
+    expect(r.json).toMatchObject({ orderId: "cs_test_1", mode: "sandbox", captureMode: "manual", amountCents: 0, simulated: false, provider: "stripe", checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_1", orderToken: "https://checkout.stripe.com/c/pay/cs_test_1" });
+    expect(r.json.message).toMatch(/rien n'est débité ni réservé/i);
+    expect(r.json.message).not.toMatch(/1,00\s€/);
+    expect(r.text).not.toContain(STRIPE_TEST_KEY);
+    const customer = stripe.calls.find((c) => c.url === "/v1/customers");
+    expect(customer).toMatchObject({ method: "POST", body: { email: "ops@test.local", name: "Alice" } });
+    expect(customer?.headers).toMatchObject({ authorization: `Bearer ${STRIPE_TEST_KEY}` });
+    const session = stripe.calls.find((c) => c.url === "/v1/checkout/sessions");
+    // Mode « setup » : aucune ligne, aucun montant, aucune capture ; le prix de l'offre n'est qu'une métadonnée.
+    expect(session?.body).toMatchObject({ mode: "setup", customer: "cus_test_1", client_reference_id: a_org(), "payment_method_types[0]": "card" });
+    expect(formObject(session!.body, "metadata")).toMatchObject({ orgId: a_org(), plan: "pro", kind: "trial_authorisation", cycle: "monthly", planAmountCents: "2499" });
+    expect(Object.keys(session!.body).some((k) => k.startsWith("line_items") || k.startsWith("payment_intent_data"))).toBe(false);
     const sub = await call("GET", "/api/billing/subscription");
-    expect(sub.json).toMatchObject({ status: "trialing", plan: "pro", revolutCustomerId: "cus_test_1", pendingPlan: "pro", cycle: "monthly", cardOnFile: false, paymentMethodId: null });
-    // L'annuel (dix mois) n'autorise pas davantage pendant l'essai : toujours 1 €.
+    expect(sub.json).toMatchObject({ status: "trialing", plan: "pro", stripeCustomerId: "cus_test_1", pendingPlan: "pro", cycle: "monthly", cardOnFile: false, paymentMethodId: null });
+    // L'annuel non plus : 0 € pendant l'essai.
     const yearly = await call("POST", "/api/billing/checkout", { plan: "agence", cycle: "yearly" });
-    expect(yearly.json).toMatchObject({ orderToken: "tok_2", amountCents: 100, captureMode: "manual" });
-    expect(revolut.calls.filter((c) => c.url === "/api/orders").at(-1)?.body).toMatchObject({ amount: 100, metadata: { planAmountCents: "49990", cycle: "yearly" } });
-    expect(revolut.calls.filter((c) => c.url === "/api/1.0/customers")).toHaveLength(1);
+    expect(yearly.json).toMatchObject({ orderId: "cs_test_2", amountCents: 0, captureMode: "manual" });
+    expect(formObject(stripe.calls.filter((c) => c.url === "/v1/checkout/sessions").at(-1)!.body, "metadata")).toMatchObject({ planAmountCents: "49990", cycle: "yearly" });
+    expect(stripe.calls.filter((c) => c.url === "/v1/customers")).toHaveLength(1);
   });
 
-  it("webhook Revolut : signé accepté une fois (carte enregistrée, autorisation annulée), doublon, mal signé 400, trop ancien 400 ; santé IA protégée", async () => {
+  it("webhook Stripe : signé accepté une fois (carte enregistrée, rien à annuler), doublon, mal signé 400, trop ancien 400 ; santé IA protégée", async () => {
     if (!available) return;
-    const ok = await revolutWebhook("ORDER_AUTHORISED", "ord_1");
+    stripe.simulateFormPayment("cs_test_1", "pm_test_1", "AUTHORISED");
+    const ok = await stripeWebhook("ORDER_AUTHORISED", "cs_test_1");
     expect(ok.statusCode).toBe(200);
-    expect(JSON.parse(ok.body)).toMatchObject({ handled: true, duplicate: false, event: "ORDER_AUTHORISED", orderId: "ord_1" });
-    const dupe = await revolutWebhook("ORDER_AUTHORISED", "ord_1");
+    expect(JSON.parse(ok.body)).toMatchObject({ handled: true, duplicate: false, event: "ORDER_AUTHORISED", orderId: "cs_test_1" });
+    const dupe = await stripeWebhook("ORDER_AUTHORISED", "cs_test_1");
     expect(dupe.statusCode).toBe(200);
     expect(JSON.parse(dupe.body)).toMatchObject({ handled: false, duplicate: true });
-    const bad = await revolutWebhook("ORDER_COMPLETED", "ord_1", { secret: "wsk_mauvais_secret_000000" });
+    const bad = await stripeWebhook("ORDER_COMPLETED", "cs_test_1", { secret: "whsec_mauvais_secret_000000" });
     expect(bad.statusCode).toBe(400);
     expect(JSON.parse(bad.body).error.message).toMatch(/Signature invalide/);
-    const old = await revolutWebhook("ORDER_COMPLETED", "ord_1", { at: Date.now() - 10 * 60_000 });
+    const old = await stripeWebhook("ORDER_COMPLETED", "cs_test_1", { at: Date.now() - 10 * 60_000 });
     expect(old.statusCode).toBe(400);
     expect(JSON.parse(old.body).error.message).toMatch(/tolérance/);
-    const unsigned = await built.app.inject({ method: "POST", url: "/api/billing/webhook/revolut", payload: "{}", headers: { "content-type": "application/json" } });
+    const unsigned = await built.app.inject({ method: "POST", url: "/api/billing/webhook/stripe", payload: "{}", headers: { "content-type": "application/json" } });
     expect(unsigned.statusCode).toBe(400);
-    const unknown = await revolutWebhook("ORDER_COMPLETED", "ord_inconnue");
+    // L'ancienne adresse Revolut n'existe plus.
+    expect((await built.app.inject({ method: "POST", url: "/api/billing/webhook/revolut", payload: "{}", headers: { "content-type": "application/json" } })).statusCode).toBe(404);
+    const unknown = await stripeWebhook("ORDER_COMPLETED", "cs_inconnue");
     expect(JSON.parse(unknown.body)).toMatchObject({ handled: false, duplicate: false, ignored: true });
-    // Carte enregistrée « pour le marchand », autorisation annulée : rien n'est débité pendant l'essai.
-    expect(revolut.orders.get("ord_1")?.state).toBe("cancelled");
-    expect(revolut.calls.some((c) => c.url === "/api/1.0/customers/cus_test_1/payment-methods?only_merchant=true")).toBe(true);
+    // Carte enregistrée sans aucune autorisation : aucun appel d'annulation de paiement.
+    expect(stripe.calls.some((c) => /\/v1\/payment_intents\/[^/]+\/cancel$/.test(c.url))).toBe(false);
+    expect(stripe.calls.some((c) => c.url.startsWith("/v1/customers/cus_test_1/payment_methods"))).toBe(true);
     const sub = await call("GET", "/api/billing/subscription");
-    expect(sub.json).toMatchObject({ status: "trialing", plan: "pro", provider: "revolut", cardOnFile: true, paymentMethodId: "pm_test_1", pendingPlan: "pro", cycle: "monthly", testMode: true, chargeAttempts: 0 });
+    expect(sub.json).toMatchObject({ status: "trialing", plan: "pro", provider: "stripe", cardOnFile: true, paymentMethodId: "pm_test_1", pendingPlan: "pro", cycle: "monthly", testMode: true, chargeAttempts: 0 });
     expect(JSON.stringify(sub.json)).not.toMatch(/4242/);
     const audit = await call("GET", "/api/audit?limit=20");
     expect(audit.json.some((a: { action: string; meta: { method?: { last4?: string } } }) => a.action === "billing.card_saved" && a.meta.method?.last4 === "4242")).toBe(true);
@@ -518,7 +451,7 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect(JSON.parse(health2.body).status).toBe("mock");
   });
 
-  it("fin d'essai : sans carte → accès de base sans tentative ; avec carte → débit à l'initiative du marchand, période +1 mois, facture numérotée ; résiliation et changement d'offre", async () => {
+  it("fin d'essai : sans carte → accès de base sans tentative ; avec carte → débit hors session, période +1 mois, facture numérotée ; résiliation et changement d'offre", async () => {
     if (!available) return;
     const { billing } = await import("@selio/core");
     const { repos } = await import("@selio/db");
@@ -530,42 +463,43 @@ describe("API Selio (mode connecté, base réelle)", () => {
     const orgIdC = c.json.org.id as string;
     expect(await billing.processSubscriptionRenewal(built.services, orgIdC)).toMatchObject({ action: "skipped", reason: "trial_running" });
     await built.services.db.withOrg(orgIdC, (tx) => repos.subscriptions.upsert(tx, { currentPeriodEnd: past }));
-    const callsBefore = revolut.calls.length;
+    const callsBefore = stripe.calls.length;
     expect(await billing.processSubscriptionRenewal(built.services, orgIdC)).toEqual({ action: "trial_ended" });
-    expect(revolut.calls.length).toBe(callsBefore);
+    expect(stripe.calls.length).toBe(callsBefore);
     const subC = await call("GET", "/api/billing/subscription", undefined, "c");
     expect(subC.json).toMatchObject({ plan: "free", status: "canceled", cardOnFile: false, pendingPlan: null, dataRetentionUntil: null, quotas: { connections: 1, aiRequestsPerMonth: 50 } });
     expect(await billing.processSubscriptionRenewal(built.services, orgIdC)).toMatchObject({ action: "skipped" });
     expect((await call("POST", "/api/billing/cancel", undefined, "c")).status).toBe(409);
     expect((await call("POST", "/api/billing/plan", { plan: "agence" }, "c")).status).toBe(409);
 
-    // A : essai terminé, carte enregistrée → commande automatique + débit du moyen enregistré (initiateur : marchand).
+    // A : essai terminé, carte enregistrée → PaymentIntent puis confirmation hors session avec le moyen enregistré.
     await built.services.db.withOrg(a_org(), (tx) => repos.subscriptions.upsert(tx, { currentPeriodEnd: past }));
-    revolut.chargeOutcomes.push("completed");
+    stripe.chargeOutcomes.push("completed");
     const renewed = await billing.processSubscriptionRenewal(built.services, a_org());
     expect(renewed).toMatchObject({ action: "renewed", invoiceNumber: expect.stringMatching(/^SEL-\d{4}-000001$/) });
-    const orderCall = revolut.calls.filter((c2) => c2.url === "/api/orders").at(-1);
-    expect(orderCall?.body).toMatchObject({ amount: 2499, currency: "EUR", capture_mode: "automatic", customer: { id: "cus_test_1" }, metadata: { kind: "renewal", cycle: "monthly", attempt: "1" } });
-    const charge = revolut.calls.filter((c2) => /\/payments$/.test(c2.url)).at(-1);
-    expect(charge?.body).toEqual({ saved_payment_method: { type: "card", id: "pm_test_1", initiator: "merchant" } });
+    const intentCall = stripe.calls.filter((c2) => c2.method === "POST" && c2.url === "/v1/payment_intents").at(-1)!;
+    expect(intentCall.body).toMatchObject({ amount: "2499", currency: "eur", capture_method: "automatic", customer: "cus_test_1" });
+    expect(formObject(intentCall.body, "metadata")).toMatchObject({ kind: "renewal", cycle: "monthly", attempt: "1" });
+    const charge = stripe.calls.filter((c2) => c2.url.endsWith("/confirm")).at(-1)!;
+    expect(charge.body).toEqual({ payment_method: "pm_test_1", off_session: "true" });
     const subA = (await call("GET", "/api/billing/subscription")).json;
-    expect(subA).toMatchObject({ plan: "pro", status: "active", provider: "revolut", cardOnFile: true, pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, quotas: { connections: 3 } });
+    expect(subA).toMatchObject({ plan: "pro", status: "active", provider: "stripe", cardOnFile: true, pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, quotas: { connections: 3 } });
     // La période part de l'échéance (pas de maintenant) et dure un mois.
     expect(new Date(subA.currentPeriodEnd).getTime()).toBe(billing.addCycle(new Date(past), "monthly").getTime());
 
     const invoices = await call("GET", "/api/billing/invoices");
     expect(invoices.status).toBe(200);
     expect(invoices.json).toHaveLength(1);
-    const renewalOrderId = charge?.url.split("/")[3];
+    const renewalOrderId = charge.url.split("/")[3];
     expect(invoices.json[0]).toMatchObject({ number: renewed.invoiceNumber, plan: "pro", cycle: "monthly", amountCents: 2499, vatRate: 20, vatNotice: null, orderId: renewalOrderId, periodStart: past });
     const view = await call("GET", `/api/billing/invoices/${invoices.json[0].id}`);
     expect(view.status).toBe(200);
-    expect(view.json).toMatchObject({ issuer: { name: "Selio", vatNotice: null }, customer: { orgName: "Boutique A", email: "ops@test.local" }, totals: { exclVatCents: 2083, vatCents: 416, inclVatCents: 2499, vatRate: 20 }, paymentProvider: "revolut" });
+    expect(view.json).toMatchObject({ issuer: { name: "Selio", vatNotice: null }, customer: { orgName: "Boutique A", email: "ops@test.local" }, totals: { exclVatCents: 2083, vatCents: 416, inclVatCents: 2499, vatRate: 20 }, paymentProvider: "stripe" });
     expect(view.json.lines[0].label).toMatch(/Pro — mensuel/);
     expect((await call("GET", "/api/billing/invoices", undefined, "v")).status).toBe(403);
     expect((await call("GET", `/api/billing/invoices/${invoices.json[0].id}`, undefined, "c")).status).toBe(404);
-    // Le webhook ORDER_COMPLETED qui suit le débit direct ne refait rien (commande déjà close) : une seule facture.
-    const late = await revolutWebhook("ORDER_COMPLETED", renewalOrderId!);
+    // Le webhook payment_intent.succeeded qui suit le débit direct ne refait rien (commande déjà close) : une seule facture.
+    const late = await stripeWebhook("ORDER_COMPLETED", renewalOrderId!);
     expect(JSON.parse(late.body)).toMatchObject({ handled: true, duplicate: false });
     expect((await call("GET", "/api/billing/invoices")).json).toHaveLength(1);
     expect(await billing.processSubscriptionRenewal(built.services, a_org())).toMatchObject({ action: "skipped", reason: "not_due" });
@@ -575,58 +509,53 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect((await call("POST", "/api/billing/reactivate")).json.cancelAtPeriodEnd).toBe(false);
     expect((await call("POST", "/api/billing/plan", { plan: "agence" })).json.pendingPlan).toBe("agence");
     expect((await call("POST", "/api/billing/plan", { plan: "free" })).status).toBe(400);
-    // Carte enregistrée et abonnement actif : un nouveau « paiement » est un changement d'offre, sans formulaire ni commande.
-    const ordersBefore = revolut.orders.size;
+    // Carte enregistrée et abonnement actif : un nouveau « paiement » est un changement d'offre, sans page Stripe.
+    const sessionsBefore = stripe.sessions.size;
     const again = await call("POST", "/api/billing/checkout", { plan: "agence", cycle: "yearly" });
     expect(again.json).toMatchObject({ orderToken: null, orderId: null, amountCents: 49990, simulated: false });
     expect(again.json.message).toMatch(/prochain renouvellement/);
-    expect(revolut.orders.size).toBe(ordersBefore);
+    expect(stripe.sessions.size).toBe(sessionsBefore);
     expect((await call("POST", "/api/billing/plan", { plan: "pro" })).json.pendingPlan).toBeNull();
   });
 
-  it("essai : première carte refusée puis une autre autorisée sur la même commande → carte enregistrée, autorisation annulée (B)", async () => {
+  it("essai : première carte refusée puis une autre acceptée sur la même page Stripe → carte enregistrée (B)", async () => {
     if (!available) return;
     const r = await call("POST", "/api/billing/checkout", { plan: "pro", cycle: "monthly" }, "b");
     expect(r.status).toBe(200);
     const orderId = r.json.orderId as string;
-    // Carte refusée dans le formulaire : commande « failed » côté Selio, rien d'autre.
-    revolut.simulateFormPayment(orderId, "pm_refusee", "DECLINED");
-    expect(JSON.parse((await revolutWebhook("ORDER_PAYMENT_DECLINED", orderId)).body)).toMatchObject({ handled: true });
+    // Carte refusée : la page Stripe reste ouverte, aucun webhook, rien ne change chez Selio.
+    stripe.simulateFormPayment(orderId, "pm_refusee", "DECLINED");
     expect((await call("GET", "/api/billing/subscription", undefined, "b")).json).toMatchObject({ status: "trialing", cardOnFile: false, paymentMethodId: null });
-    // Deuxième carte autorisée sur la même commande (Revolut autorise plusieurs tentatives) : elle est retenue.
-    revolut.simulateFormPayment(orderId, "pm_test_1", "AUTHORISED");
-    expect(JSON.parse((await revolutWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ handled: true, duplicate: false });
-    expect((await call("GET", "/api/billing/subscription", undefined, "b")).json).toMatchObject({ status: "trialing", cardOnFile: true, paymentMethodId: "pm_test_1", pendingPlan: "pro", provider: "revolut" });
-    expect(revolut.orders.get(orderId)?.state).toBe("cancelled");
+    stripe.simulateFormPayment(orderId, "pm_test_1", "AUTHORISED");
+    expect(JSON.parse((await stripeWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ handled: true, duplicate: false });
+    expect((await call("GET", "/api/billing/subscription", undefined, "b")).json).toMatchObject({ status: "trialing", cardOnFile: true, paymentMethodId: "pm_test_1", pendingPlan: "pro", provider: "stripe" });
   });
 
-  it("webhook ORDER_AUTHORISED pendant une panne de la liste des moyens : 503 (Revolut relivre), carte intacte ; au rejeu, carte enregistrée (D)", async () => {
+  it("webhook « carte enregistrée » pendant une panne de la liste des moyens : 503 (Stripe relivre), carte intacte ; au rejeu, carte enregistrée (D)", async () => {
     if (!available) return;
     const d = await call("POST", "/api/auth/register", { email: "dana@test.local", password: "motdepasse-D1", displayName: "Dana", orgName: "Boutique D" }, "none");
     expect(d.status).toBe(201);
     cookies.d = cookieOf(d.res);
     const r = await call("POST", "/api/billing/checkout", { plan: "agence", cycle: "yearly" }, "d");
     const orderId = r.json.orderId as string;
-    revolut.simulateFormPayment(orderId, "pm_test_1", "AUTHORISED");
-    revolut.state.failPaymentMethodsOnce = true;
-    const down = await revolutWebhook("ORDER_AUTHORISED", orderId);
+    stripe.simulateFormPayment(orderId, "pm_test_1", "AUTHORISED");
+    stripe.state.failPaymentMethodsOnce = true;
+    const down = await stripeWebhook("ORDER_AUTHORISED", orderId);
     expect(down.statusCode).toBe(503);
     expect(JSON.parse(down.body).error.code).toBe("payment_provider_unavailable");
-    // Rien n'a été conclu à tort : ni « aucune carte », ni annulation, et l'événement n'est pas marqué traité.
+    // Rien n'a été conclu à tort : ni « aucune carte », et l'événement n'est pas marqué traité.
     expect((await call("GET", "/api/billing/subscription", undefined, "d")).json).toMatchObject({ status: "trialing", cardOnFile: false, paymentMethodId: null });
-    expect(revolut.orders.get(orderId)?.state).toBe("authorised");
-    const replay = await revolutWebhook("ORDER_AUTHORISED", orderId);
+    const replay = await stripeWebhook("ORDER_AUTHORISED", orderId);
     expect(replay.statusCode).toBe(200);
     expect(JSON.parse(replay.body)).toMatchObject({ handled: true, duplicate: false });
     expect((await call("GET", "/api/billing/subscription", undefined, "d")).json).toMatchObject({ status: "trialing", cardOnFile: true, paymentMethodId: "pm_test_1", pendingPlan: "agence", cycle: "yearly" });
-    expect(revolut.orders.get(orderId)?.state).toBe("cancelled");
-    expect(JSON.parse((await revolutWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ duplicate: true });
+    expect(JSON.parse((await stripeWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ duplicate: true });
   });
 
   it("période déjà payée jamais écrasée (409) ; après un retour à l'accès de base pour impayé, le nouveau paiement retient la nouvelle carte (A)", async () => {
     if (!available) return;
     const { repos } = await import("@selio/db");
-    // Actif et payé jusqu'au mois prochain, sans moyen de paiement connu : un nouveau paiement à capture automatique est refusé.
+    // Actif et payé jusqu'au mois prochain, sans moyen de paiement connu : un nouveau paiement immédiat est refusé.
     await built.services.db.withOrg(a_org(), (tx) => repos.subscriptions.upsert(tx, { paymentMethodId: null, cardOnFile: true }));
     const refused = await call("POST", "/api/billing/checkout", { plan: "agence", cycle: "monthly" });
     expect(refused.status).toBe(409);
@@ -634,13 +563,14 @@ describe("API Selio (mode connecté, base réelle)", () => {
     // Relances épuisées (état laissé par le worker) : accès de base, carte qui échouait oubliée.
     const past = new Date(Date.now() - 2 * 86_400_000).toISOString();
     await built.services.db.withOrg(a_org(), (tx) => repos.subscriptions.upsert(tx, { plan: "free", status: "canceled", quotas: { ...quotasForPlan("free") }, currentPeriodEnd: past, cardOnFile: false, paymentMethodId: null, pendingPlan: null, chargeAttempts: 4, nextChargeAt: null, lastChargeError: "Carte expirée", dataRetentionUntil: new Date(Date.now() + 28 * 86_400_000).toISOString() }));
-    revolut.state.paymentMethods = [fakeCard("pm_test_1", "2026-10-01T10:00:00Z"), fakeCard("pm_test_2", "2026-10-29T09:00:00Z", "1881")];
+    stripe.state.paymentMethods = [fakeCard("pm_test_1", "2026-10-01T10:00:00Z"), fakeCard("pm_test_2", "2026-10-29T09:00:00Z", "1881")];
     const pay = await call("POST", "/api/billing/checkout", { plan: "pro", cycle: "monthly" });
     expect(pay.status).toBe(200);
     expect(pay.json).toMatchObject({ captureMode: "automatic", amountCents: 2499 });
     const orderId = pay.json.orderId as string;
-    revolut.simulateFormPayment(orderId, "pm_test_2", "COMPLETED");
-    expect(JSON.parse((await revolutWebhook("ORDER_COMPLETED", orderId)).body)).toMatchObject({ handled: true });
+    expect(stripe.sessions.get(orderId)).toMatchObject({ mode: "payment", amount_total: 2499 });
+    stripe.simulateFormPayment(orderId, "pm_test_2", "COMPLETED");
+    expect(JSON.parse((await stripeWebhook("ORDER_COMPLETED", orderId)).body)).toMatchObject({ handled: true });
     const sub = (await call("GET", "/api/billing/subscription")).json;
     expect(sub).toMatchObject({ plan: "pro", status: "active", cardOnFile: true, paymentMethodId: "pm_test_2", chargeAttempts: 0, lastChargeError: null, dataRetentionUntil: null, quotas: { connections: 3 } });
     expect(new Date(sub.currentPeriodEnd).getTime()).toBeGreaterThan(Date.now() + 27 * 86_400_000);
@@ -648,11 +578,11 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect(invoices).toHaveLength(2);
     expect(invoices[0]).toMatchObject({ number: expect.stringMatching(/-000002$/), plan: "pro", amountCents: 2499, orderId });
     // Le webhook rejoué ne refait rien.
-    expect(JSON.parse((await revolutWebhook("ORDER_COMPLETED", orderId)).body)).toMatchObject({ duplicate: true });
+    expect(JSON.parse((await stripeWebhook("ORDER_COMPLETED", orderId)).body)).toMatchObject({ duplicate: true });
     expect((await call("GET", "/api/billing/invoices")).json).toHaveLength(2);
   });
 
-  it("changement de carte en retard de paiement (POST /api/billing/card) : commande de vérification de 1 €, nouvelle carte retenue, débit retenté dans l'heure (A)", async () => {
+  it("changement de carte en retard de paiement (POST /api/billing/card) : page Stripe à 0 €, nouvelle carte retenue, débit retenté dans l'heure (A)", async () => {
     if (!available) return;
     const { billing } = await import("@selio/core");
     const { repos } = await import("@selio/db");
@@ -662,40 +592,38 @@ describe("API Selio (mode connecté, base réelle)", () => {
     await built.services.db.withOrg(a_org(), (tx) => repos.subscriptions.upsert(tx, { status: "past_due", currentPeriodEnd: past, chargeAttempts: 1, nextChargeAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), lastChargeError: "Paiement refusé par la banque" }));
     const r = await call("POST", "/api/billing/card");
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ captureMode: "manual", amountCents: 100, mode: "sandbox", simulated: false });
+    expect(r.json).toMatchObject({ captureMode: "manual", amountCents: 0, mode: "sandbox", simulated: false, provider: "stripe" });
     expect(r.json.message).toMatch(/retenté dans l'heure/);
+    expect(r.json.message).toMatch(/rien n'est débité ni réservé/);
     const orderId = r.json.orderId as string;
-    expect(revolut.calls.filter((c) => c.url === "/api/orders").at(-1)?.body).toMatchObject({ amount: 100, capture_mode: "manual", metadata: { kind: "card_update" } });
-    revolut.state.paymentMethods = [fakeCard("pm_test_1", "2026-10-01T10:00:00Z"), fakeCard("pm_test_2", "2026-10-29T09:00:00Z", "1881"), fakeCard("pm_test_3", "2026-10-29T12:00:00Z", "0005")];
-    revolut.simulateFormPayment(orderId, "pm_test_3", "AUTHORISED");
-    expect(JSON.parse((await revolutWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ handled: true });
+    const created = stripe.calls.filter((c) => c.url === "/v1/checkout/sessions").at(-1)!;
+    expect(created.body).toMatchObject({ mode: "setup" });
+    expect(formObject(created.body, "metadata")).toMatchObject({ kind: "card_update" });
+    stripe.state.paymentMethods = [fakeCard("pm_test_1", "2026-10-01T10:00:00Z"), fakeCard("pm_test_2", "2026-10-29T09:00:00Z", "1881"), fakeCard("pm_test_3", "2026-10-29T12:00:00Z", "0005")];
+    stripe.simulateFormPayment(orderId, "pm_test_3", "AUTHORISED");
+    expect(JSON.parse((await stripeWebhook("ORDER_AUTHORISED", orderId)).body)).toMatchObject({ handled: true });
     const sub = (await call("GET", "/api/billing/subscription")).json;
     expect(sub).toMatchObject({ status: "past_due", plan: "pro", cardOnFile: true, paymentMethodId: "pm_test_3", chargeAttempts: 1 });
     expect(new Date(sub.nextChargeAt).getTime()).toBeLessThanOrEqual(Date.now());
-    expect(revolut.orders.get(orderId)?.state).toBe("cancelled");
     expect(JSON.stringify(sub)).not.toMatch(/0005/);
     const audit = (await call("GET", "/api/audit?limit=10")).json as { action: string; meta: { kind?: string; retryWithinHour?: boolean; method?: { last4?: string } } }[];
     expect(audit.some((a) => a.action === "billing.card_saved" && a.meta.kind === "card_update" && a.meta.retryWithinHour === true && a.meta.method?.last4 === "0005")).toBe(true);
     // Passage du worker : le débit en retard est retenté tout de suite avec la nouvelle carte.
-    revolut.chargeOutcomes.push("completed");
+    stripe.chargeOutcomes.push("completed");
     expect(await billing.processSubscriptionRenewal(built.services, a_org())).toMatchObject({ action: "renewed" });
-    expect(revolut.calls.filter((c) => /\/payments$/.test(c.url)).at(-1)?.body).toEqual({ saved_payment_method: { type: "card", id: "pm_test_3", initiator: "merchant" } });
+    expect(stripe.calls.filter((c) => c.url.endsWith("/confirm")).at(-1)?.body).toEqual({ payment_method: "pm_test_3", off_session: "true" });
     expect((await call("GET", "/api/billing/subscription")).json).toMatchObject({ status: "active", chargeAttempts: 0, nextChargeAt: null, paymentMethodId: "pm_test_3" });
     expect((await call("GET", "/api/billing/invoices")).json).toHaveLength(3);
   });
 
-  it("capture inattendue d'une commande de vérification (ORDER_COMPLETED) : aucune facture ni activation, carte retenue, capture journalisée à rembourser (D)", async () => {
+  it("page Stripe de carte abandonnée (expirée) : commande close, rien d'autre (D)", async () => {
     if (!available) return;
     const r = await call("POST", "/api/billing/card", undefined, "d");
     expect(r.status).toBe(200);
     const orderId = r.json.orderId as string;
-    revolut.simulateFormPayment(orderId, "pm_test_1", "COMPLETED");
-    expect(JSON.parse((await revolutWebhook("ORDER_COMPLETED", orderId)).body)).toMatchObject({ handled: true });
+    expect(JSON.parse((await stripeWebhook("ORDER_CANCELLED", orderId)).body)).toMatchObject({ handled: true });
     expect((await call("GET", "/api/billing/subscription", undefined, "d")).json).toMatchObject({ status: "trialing", plan: "pro", pendingPlan: "agence", cardOnFile: true, paymentMethodId: "pm_test_1" });
     expect((await call("GET", "/api/billing/invoices", undefined, "d")).json).toEqual([]);
-    const audit = (await call("GET", "/api/audit?limit=10", undefined, "d")).json as { action: string; meta: { orderId?: string; amountCents?: number; toRefund?: boolean } }[];
-    expect(audit.some((a) => a.action === "billing.unexpected_capture" && a.meta.orderId === orderId && a.meta.amountCents === 100 && a.meta.toRefund === true)).toBe(true);
-    expect(audit.some((a) => a.action === "billing.payment_completed" && a.meta.orderId === orderId)).toBe(false);
   });
 
   it("état de l'IA et négociation : taux, quota du mois, limites, droits", async () => {
@@ -1128,7 +1056,7 @@ describe("API Selio (mode connecté, base réelle)", () => {
     const mailsBefore = mailbox.all().length;
     const invoicesBefore = (await call("GET", "/api/billing/invoices")).json.length;
 
-    revolut.chargeOutcomes.push("failed");
+    stripe.chargeOutcomes.push("failed");
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "failed", nextChargeAt: new Date(due.getTime() + day).toISOString() });
     let sub = (await call("GET", "/api/billing/subscription")).json;
     expect(sub).toMatchObject({ status: "past_due", plan: "pro", chargeAttempts: 1, nextChargeAt: new Date(due.getTime() + day).toISOString(), quotas: { connections: 3 } });
@@ -1141,27 +1069,27 @@ describe("API Selio (mode connecté, base réelle)", () => {
 
     // Avant J+1 : rien ne se passe (ni commande ni email).
     clock = new Date(due.getTime() + day / 2);
-    const callsBefore = revolut.calls.length;
+    const callsBefore = stripe.calls.length;
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "skipped", reason: "not_due" });
-    expect(revolut.calls.length).toBe(callsBefore);
+    expect(stripe.calls.length).toBe(callsBefore);
 
-    // J+1 : refus de la banque (422) → J+3 ; J+3 : échec → J+7.
+    // J+1 : refus de la banque (402) → J+3 ; J+3 : échec → J+7.
     clock = new Date(due.getTime() + day + 1000);
-    revolut.chargeOutcomes.push("declined");
+    stripe.chargeOutcomes.push("declined");
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "failed", nextChargeAt: new Date(due.getTime() + 3 * day).toISOString() });
-    expect((await call("GET", "/api/billing/subscription")).json).toMatchObject({ status: "past_due", chargeAttempts: 2, lastChargeError: expect.stringMatching(/3000/) });
+    expect((await call("GET", "/api/billing/subscription")).json).toMatchObject({ status: "past_due", chargeAttempts: 2, lastChargeError: expect.stringMatching(/insufficient_funds/) });
     clock = new Date(due.getTime() + 3 * day + 1000);
-    revolut.chargeOutcomes.push("failed");
+    stripe.chargeOutcomes.push("failed");
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "failed", nextChargeAt: new Date(due.getTime() + 7 * day).toISOString() });
     expect(mailbox.all().length).toBe(mailsBefore + 3);
 
     // J+7 : dernier échec → accès de base, données conservées 30 jours, email de fin.
     clock = new Date(due.getTime() + 7 * day + 1000);
-    revolut.chargeOutcomes.push("failed");
+    stripe.chargeOutcomes.push("failed");
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "ended" });
     sub = (await call("GET", "/api/billing/subscription")).json;
     // La carte qui échouait est oubliée : le prochain paiement enregistrera celle que le client saisira (jamais quatre nouveaux refus sur l'ancienne).
-    expect(sub).toMatchObject({ plan: "free", status: "canceled", provider: "revolut", chargeAttempts: 4, nextChargeAt: null, pendingPlan: null, cardOnFile: false, paymentMethodId: null, revolutCustomerId: "cus_test_1", quotas: { connections: 1, aiRequestsPerMonth: 50 } });
+    expect(sub).toMatchObject({ plan: "free", status: "canceled", provider: "stripe", chargeAttempts: 4, nextChargeAt: null, pendingPlan: null, cardOnFile: false, paymentMethodId: null, stripeCustomerId: "cus_test_1", quotas: { connections: 1, aiRequestsPerMonth: 50 } });
     expect(new Date(sub.dataRetentionUntil).getTime()).toBe(clock.getTime() + 30 * day);
     expect(mailbox.all().length).toBe(mailsBefore + 4);
     expect(mailbox.last()?.subject).toMatch(/accès de base/);
@@ -1169,10 +1097,10 @@ describe("API Selio (mode connecté, base réelle)", () => {
     expect(JSON.stringify(mailbox.all().slice(-4))).not.toMatch(/4242|pm_test|sk_test/);
     // Aucune facture pour un débit échoué ; plus aucune tentative ensuite.
     expect((await call("GET", "/api/billing/invoices")).json.length).toBe(invoicesBefore);
-    const callsAfter = revolut.calls.length;
+    const callsAfter = stripe.calls.length;
     clock = new Date(due.getTime() + 30 * day);
     expect(await billing.processSubscriptionRenewal(svc, a_org())).toMatchObject({ action: "skipped" });
-    expect(revolut.calls.length).toBe(callsAfter);
+    expect(stripe.calls.length).toBe(callsAfter);
     const audit = await call("GET", "/api/audit?limit=50");
     expect(audit.json.filter((a: { action: string }) => a.action === "billing.charge_failed")).toHaveLength(3);
     expect(audit.json.some((a: { action: string; meta: { reason?: string } }) => a.action === "billing.subscription_ended" && a.meta.reason === "payment_failed")).toBe(true);
@@ -2690,7 +2618,7 @@ describe("Selio Studio façon Kavis (API)", () => {
       const noCard = await as("worn", "POST", "/api/studio/worn", { photoKey: key(orgs.worn!, "dos"), acceptOverage: true });
       expect(noCard.status).toBe(402);
       expect(noCard.json.error.message).toMatch(/carte enregistrée/);
-      await setPlan("worn", "pro", { provider: "revolut", cardOnFile: true });
+      await setPlan("worn", "pro", { provider: "stripe", cardOnFile: true });
       // L'accord vaut pour le prix affiché : sans prix accepté ou avec un autre prix, 409 et rien n'est enregistré.
       const changed = await as("worn", "POST", "/api/studio/worn", { photoKey: key(orgs.worn!, "dos"), acceptOverage: true, acceptedUnitCents: 30 });
       expect(changed.status).toBe(409);

@@ -82,7 +82,7 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
   const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK });
   // Emails : « noop » (journalisé, adresse masquée) tant qu'aucun SMTP n'est configuré ; les tests injectent le leur.
   const email = overrides.email ?? createEmailProvider(loadEmailConfig(env), { logger });
-  // Paiement Revolut : null sans REVOLUT_SECRET_KEY (aucune commande créée) ; les tests injectent un client à HTTP simulé.
+  // Paiement Stripe : null sans STRIPE_SECRET_KEY (aucune commande créée) ; les tests injectent un client à HTTP simulé.
   const payments = overrides.payments !== undefined ? overrides.payments : createPaymentProvider(loadPaymentConfig(env), { logger });
   // Notifications Web Push (alertes Radar, notification de test) : absent sans clés VAPID ; les tests injectent le leur.
   const vapid = loadVapidConfig(env);
@@ -98,8 +98,8 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     email,
     publicWebUrl: overrides.publicWebUrl ?? env.PUBLIC_WEB_URL,
     payments,
-    // Paiement simulé (PAYMENT_MODE=simulated, ou « auto » sans clé Revolut) : offre enregistrée sans carte, aucun débit.
-    billing: overrides.billing ?? { franchiseTva: env.FRANCHISE_TVA, paymentMode: effectivePaymentMode(env.PAYMENT_MODE, payments?.name ?? null) },
+    // Paiement simulé (PAYMENT_MODE=simulated, ou « auto » sans clé Stripe) : offre enregistrée sans carte, aucun débit.
+    billing: overrides.billing ?? { franchiseTva: env.FRANCHISE_TVA, paymentMode: effectivePaymentMode(env.PAYMENT_MODE === "revolut" ? "auto" : env.PAYMENT_MODE, payments?.name ?? null) },
     // Réglages du Cloud (actions lourdes, comptes par organisation, navigateurs, option Pro, heures, ticket),
     // de Radar (verrous de Radar Auto, achat réel, délai 3-D Secure) et de Track (lecture en direct, analyse
     // d'un vendeur). Aucun navigateur dans l'API : `cloud`, `radar` et `track` restent absents (sauf

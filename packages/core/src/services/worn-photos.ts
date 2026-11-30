@@ -21,7 +21,7 @@ type WornPhotoJobRecord = repos.WornPhotoJobRecord;
  * Quotas : `wornPhotosPerMonth` du plan (10 en Pro, 30 en Agence), compteur « studio.worn_photo », remis à
  * zéro le 1er du mois (UTC). Au-delà : refus 402, sauf si WORN_OVERAGE_ENABLED (faux par défaut) ET accord
  * explicite du client dans la demande (`acceptOverage: true`) : 0,25 € la photo (PROPOSITION, prix à décider),
- * facturé au renouvellement comme une ligne de dépassement de la facture Revolut. Une photo refusée, échouée
+ * facturé au renouvellement comme une ligne de dépassement de la facture. Une photo refusée, échouée
  * ou annulée rend sa place de quota et n'est jamais facturée.
  *
  * Vie privée : la photo d'origine et le résultat ne sont que des clés de stockage de l'organisation

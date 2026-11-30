@@ -37,7 +37,7 @@ function session(b: BetaStatus | null, role = "owner") {
 
 const sub = (over: Partial<Subscription> = {}): Subscription => ({
   id: "s1", orgId: "o1", plan: "pro", status: "trialing", provider: "none", externalRef: null, currentPeriodEnd: END, quotas: quotasForPlan("pro"), cardOnFile: false, cancelAtPeriodEnd: false, testMode: true,
-  revolutCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, createdAt: END, updatedAt: END, ...over,
+  stripeCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, createdAt: END, updatedAt: END, ...over,
 });
 
 const CAPS: ServerCapabilities = { demo: false, version: "0.1.0", trackLive: false, cloud: false, radarLive: false, vision: false, pricingModel: false, payment: "simulated", paymentSandbox: null, email: false };
@@ -97,6 +97,11 @@ describe("bandeaux J-7 / J-1 et badge", () => {
     render(<MemoryRouter><BetaReminderBanner beta={beta({ reminder: 1, daysLeft: 1 })} pathname="/app" /></MemoryRouter>);
     expect(screen.getByTestId("beta-reminder-1").textContent).toMatch(/se termine demain/);
     cleanup();
+    // Paiement Stripe ouvert : rien à faire pendant la bêta, aucun lien ; le premier mois se paie à la fin.
+    render(<MemoryRouter><BetaReminderBanner beta={beta({ reminder: 7, daysLeft: 7 })} pathname="/app" paymentOpen /></MemoryRouter>);
+    expect(screen.getByTestId("beta-reminder-7").textContent).toMatch(/ensuite, le premier mois sera à payer pour continuer/);
+    expect(screen.getByTestId("beta-reminder-7").querySelector("a")).toBeNull();
+    cleanup();
     render(<MemoryRouter><BetaReminderBanner beta={beta()} pathname="/app" /><BetaReminderBanner beta={null} pathname="/app" /></MemoryRouter>);
     expect(screen.queryByTestId("beta-reminder-7")).toBeNull();
     expect(screen.queryByTestId("beta-reminder-1")).toBeNull();
@@ -155,7 +160,7 @@ describe("écran de blocage après la fin du mois", () => {
   }, { path: "/app/bienvenue", element: <p>Bienvenue</p> }];
 
   it("toutes les pages métier : message, bouton vers le paiement, pages encore ouvertes et déconnexion", async () => {
-    stubApi({ "GET /api/auth/session": () => [200, session(beta({ state: "ended", blocked: true, blockedSince: END, endsAt: null, daysLeft: null }))] });
+    stubApi({ "GET /api/auth/session": () => [200, session(beta({ state: "ended", blocked: true, blockedSince: END, endsAt: null, daysLeft: null }))], "GET /api/capabilities": () => [200, CAPS] });
     renderApp(routes, "/app/items");
     const box = await screen.findByTestId("beta-blocked");
     expect(box.textContent).toMatch(/Votre mois de bêta est terminé/);
@@ -165,6 +170,14 @@ describe("écran de blocage après la fin du mois", () => {
     expect([...box.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(expect.arrayContaining(["/app/settings/billing", "/app/settings/invoices", "/app/settings/data"]));
     expect(screen.getByRole("button", { name: /Se déconnecter/ })).toBeTruthy();
     expect(screen.queryByText("Articles")).toBeNull();
+  });
+
+  it("paiement Stripe ouvert : « Payer le premier mois » (aucune carte n'a été demandée pendant la bêta)", async () => {
+    stubApi({ "GET /api/auth/session": () => [200, session(beta({ state: "ended", blocked: true, blockedSince: END, endsAt: null, daysLeft: null }))], "GET /api/capabilities": () => [200, { ...CAPS, payment: "stripe", paymentSandbox: true }] });
+    renderApp(routes, "/app/items");
+    const box = await screen.findByTestId("beta-blocked");
+    await vi.waitFor(() => expect(box.textContent).toMatch(/Payez le premier mois de votre forfait pour continuer/));
+    expect(screen.getByTestId("beta-blocked-pay").textContent).toMatch(/Payer le premier mois/);
   });
 
   it("les factures restent ouvertes", async () => {

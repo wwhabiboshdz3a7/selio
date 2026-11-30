@@ -63,7 +63,7 @@ interface ApiWornPhotos {
 
 /** État des photos portées pour l'écran, à partir de la réponse du serveur et de l'abonnement. */
 export function wornStatusFromApi(r: ApiWornPhotos, sub: Subscription | null): WornPhotoStatusView {
-  const billable = !!sub && sub.cardOnFile && (sub.provider === "revolut" || sub.provider === "stripe") && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
+  const billable = !!sub && sub.cardOnFile && sub.provider === "stripe" && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
   return {
     counter: buildUsageCounter(r.quota.used, r.quota.quota),
     planQuota: r.quota.quota,

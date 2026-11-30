@@ -86,7 +86,7 @@ async function setupOrg(plan: Plan = "pro", sub: Record<string, unknown> = {}): 
     await repos.memberships.create(tx, { orgId: o.id, userId: u.id, role: "owner" });
     return { userId: u.id, orgId: o.id };
   });
-  await services.db.withOrg(ids.orgId, (tx) => repos.subscriptions.upsert(tx, { plan, status: "active", provider: "revolut", quotas: quotasForPlan(plan), cardOnFile: true, paymentMethodId: "pm_test", revolutCustomerId: `cus_${n}`, currentPeriodEnd: "2026-11-20T10:00:00.000Z", cycle: "monthly", ...sub }));
+  await services.db.withOrg(ids.orgId, (tx) => repos.subscriptions.upsert(tx, { plan, status: "active", provider: "stripe", quotas: quotasForPlan(plan), cardOnFile: true, paymentMethodId: "pm_test", stripeCustomerId: `cus_${n}`, currentPeriodEnd: "2026-11-20T10:00:00.000Z", cycle: "monthly", ...sub }));
   return { services, orgId: ids.orgId, userId: ids.userId, role: "owner", isOperator: false, ip: "203.0.113.7" };
 }
 
@@ -426,7 +426,7 @@ describe("photos portées : quotas, file de nuit, fournisseur, facturation", () 
     if (!available) return;
     const orders: { amountCents: number; description: string; metadata?: Record<string, string> }[] = [];
     const payments: PaymentProvider = {
-      name: "revolut",
+      name: "stripe",
       testMode: true,
       createCustomer: async () => ({ customerId: "cus_x" }),
       createCheckoutOrder: async () => { throw new Error("non utilisé"); },
@@ -487,7 +487,7 @@ describe("photos portées : quotas, file de nuit, fournisseur, facturation", () 
     if (!available) return;
     const orders: number[] = [];
     const payments = {
-      name: "revolut", testMode: true,
+      name: "stripe", testMode: true,
       createOrder: async (input: { amountCents: number }) => { orders.push(input.amountCents); return { orderId: `ord_off_${seq}_${orders.length}`, token: null, state: "pending", amountCents: input.amountCents, currency: "EUR", customerId: null, merchantOrderRef: null, paymentAttempts: 0, paymentMethodId: null }; },
       chargeSavedMethod: async () => ({ state: "completed" }),
       cancelOrder: async () => ({ state: "cancelled" }),

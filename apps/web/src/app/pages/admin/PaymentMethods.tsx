@@ -43,8 +43,6 @@ function PaymentMethodsEditor({ settings }: { settings: PaymentMethodSettings })
       {mode === "demo" ? <Alert tone="info">Démonstration : le réglage reste dans ce navigateur, rien n'est envoyé à Stripe.</Alert> : null}
       {settings.provider === "simulated" ? (
         <Alert tone="warning" title="Paiement pas encore activé sur ce serveur">Le réglage est enregistré et s'appliquera dès que Stripe sera branché (PAYMENT_MODE=stripe et clés dans deploy/.env).</Alert>
-      ) : settings.provider === "revolut" ? (
-        <Alert tone="info" title="Revolut est le prestataire actif">Le formulaire Revolut propose ses propres moyens (carte, Apple Pay, Google Pay, Revolut Pay) : ce réglage ne s'applique qu'à Stripe.</Alert>
       ) : null}
       <Card>
         <h2 className="text-md font-semibold">Moyens proposés aux clients</h2>

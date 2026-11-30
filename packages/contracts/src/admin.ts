@@ -163,7 +163,7 @@ export interface AdminGrowth {
   accounts: {
     total: number;
     trialing: number;
-    /** Abonnements payants actifs ou en relance (Revolut), hors accès offerts. */
+    /** Abonnements payants actifs ou en relance (Stripe), hors accès offerts. */
     paying: number;
     granted: number;
     free: number;

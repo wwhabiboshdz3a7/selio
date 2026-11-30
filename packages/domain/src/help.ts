@@ -358,7 +358,7 @@ function buildHelpEntries(): HelpEntry[] {
       "1. Un code reçu avant de vous inscrire : saisissez-le dans le champ « Code promo » de l'inscription (un lien qui contient le code le remplit tout seul).",
       "2. Déjà inscrit : Paramètres › Abonnement, « Ajouter un code promo », saisissez le code, puis « Appliquer ». Le prix remisé s'affiche à côté du prix normal ; une seule offre par organisation.",
       `3. Choisissez votre forfait (${P.starter}, ${P.pro} ou ${P.agence}) et la périodicité (mensuelle ou annuelle), puis « Choisir cette offre ». Un récapitulatif indique le prix, la remise, la fin de l'essai et la première échéance.`,
-      "4. Tant que le paiement n'est pas activé, Selio l'écrit clairement : aucune carte n'est demandée et rien n'est débité. Une fois le paiement activé, « Enregistrer ma carte » ouvre le formulaire sécurisé de Revolut ; pendant l'essai, seule une vérification de 1 € est faite puis annulée.",
+      "4. Tant que le paiement n'est pas activé, Selio l'écrit clairement : aucune carte n'est demandée et rien n'est débité. Une fois le paiement activé, « Enregistrer ma carte » ouvre la page de paiement sécurisée de Stripe ; pendant l'essai, la carte est seulement enregistrée : rien n'est débité ni réservé. Pendant la bêta, aucune carte n'est demandée.",
       "5. Plus tard : « Changer d'offre » s'applique au prochain renouvellement ; la résiliation prend effet à la fin de la période payée. Vos factures sont dans Paramètres › Factures.",
     ].join("\n\n"),
     keywords: ["tutoriel", "code promo", "promo", "appliquer", "choisir cette offre", "abonnement", "forfait", "s'abonner", "changer d'offre"],
@@ -813,7 +813,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "paiement",
     categoryId: "tarifs",
     question: "Comment se passe le paiement ?",
-    answer: "Le paiement passe par Revolut, dans un formulaire sécurisé (carte, Apple Pay, Google Pay, Revolut Pay) : aucun numéro de carte ne transite par Selio. Tant que le paiement n'est pas activé sur le serveur, vous choisissez votre offre sans carte et rien n'est débité ; à la fin de l'essai, le compte passe en accès de base « en attente du paiement » et l'équipe Selio peut prolonger l'essai. Une fois le paiement activé, la carte est enregistrée pendant l'essai (une vérification de 1 €, aussitôt annulée) puis débitée à chaque échéance à partir de la fin de l'essai ; les factures sont dans Paramètres › Factures. Seul le titulaire gère l'abonnement.",
+    answer: "Le paiement passe par Stripe, sur sa page de paiement sécurisée (carte, Apple Pay, Google Pay et les autres moyens proposés par Selio) : aucun numéro de carte ne transite par Selio. Tant que le paiement n'est pas activé sur le serveur, vous choisissez votre offre sans carte et rien n'est débité ; à la fin de l'essai, le compte passe en accès de base « en attente du paiement » et l'équipe Selio peut prolonger l'essai. Une fois le paiement activé, la carte est enregistrée pendant l'essai (une vérification de 1 €, aussitôt annulée) puis débitée à chaque échéance à partir de la fin de l'essai ; les factures sont dans Paramètres › Factures. Seul le titulaire gère l'abonnement.",
     keywords: ["paiement", "payer", "carte bancaire", "apple pay", "google pay", "facture", "abonnement", "prélèvement"],
   },
 

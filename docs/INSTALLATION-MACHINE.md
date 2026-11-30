@@ -8,7 +8,7 @@ Les détails sont dans [DEPLOYMENT.md](DEPLOYMENT.md), [OLLAMA-SETUP.md](OLLAMA-
 - La machine (32 Go de mémoire, carte graphique 16 Go) sous **Linux** (Ubuntu 24.04 conseillé), branchée en filaire.
 - Un accès au dépôt GitHub.
 - Un terminal sur la machine (ou une connexion SSH depuis le portable), ouvert dans le dossier du dépôt.
-- Les secrets ne passent **jamais** par un message ni une conversation. Les clés internes sont générées sur la machine ; les clés externes (Revolut, email, notifications) sont collées par Ibrahim directement dans le fichier `.env`.
+- Les secrets ne passent **jamais** par un message ni une conversation. Les clés internes sont générées sur la machine ; les clés externes (Stripe, email, notifications) sont collées par Ibrahim directement dans le fichier `.env`.
 
 ## 1. Système
 
@@ -60,7 +60,7 @@ openssl rand -base64 24                                                        #
 
 Dans `.env`, remplir au minimum : `SECRETS_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `PUBLIC_WEB_URL`, `CORS_ORIGINS` (l'adresse Netlify), `OPERATOR_EMAILS`, `AI_PROVIDER=ollama`, `OLLAMA_*`.
 Laisser fermés : `RADAR_AUTO_ENABLED=false`, `RADAR_REAL_PURCHASE=false`, `CLOUD_ENABLED=false`, `TRACK_LIVE_ENABLED=false`, `REFERRAL_ENABLED=false`.
-Revolut en **bac à sable** d'abord (`REVOLUT_MODE=sandbox`), quand le compte marchand existe.
+Stripe en **mode test** d'abord (`STRIPE_SECRET_KEY=sk_test_…`, tutoriel 23).
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build

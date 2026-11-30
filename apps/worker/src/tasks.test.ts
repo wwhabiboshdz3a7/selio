@@ -78,14 +78,14 @@ describe("worker", () => {
 });
 
 /**
- * Fournisseur simulé, sans HTTP (l'environnement de test Revolut n'est pas joignable d'ici) :
+ * Fournisseur simulé, sans HTTP (sans appel réseau) :
  * commandes en mémoire avec leurs tentatives de paiement, débits à l'initiative du marchand scriptés
  * (`outcomes` : état ou erreur), annulations et listes de moyens scriptables en échec. Le préfixe
  * rend les identifiants de commande uniques entre les tests (order_id est unique en base).
  */
 interface FakeOrder { orderId: string; state: PaymentState; amountCents: number; captureMode: string; metadata: Record<string, string> | undefined; attempts: number; paymentMethodId: string | null }
 const card = (id: string, createdAt: string | null = null): SavedPaymentMethod => ({ id, type: "card", brand: "visa", last4: "4242", expiryMonth: 1, expiryYear: 2030, createdAt });
-const transient = (code = "http_503") => new PaymentApiError(503, code, "Revolut indisponible (simulé)", true);
+const transient = (code = "http_503") => new PaymentApiError(503, code, "Stripe indisponible (simulé)", true);
 const definitive = (code = "not_cancellable") => new PaymentApiError(422, code, "Refus définitif (simulé)", false);
 function fakeProvider(prefix: string) {
   const orders = new Map<string, FakeOrder>();
@@ -98,7 +98,7 @@ function fakeProvider(prefix: string) {
   let methods: SavedPaymentMethod[] = [card("pm_w")];
   const info = (o: FakeOrder): PaymentOrderInfo => ({ orderId: o.orderId, token: null, state: o.state, amountCents: o.amountCents, currency: "EUR", customerId: "cus_w", merchantOrderRef: null, paymentAttempts: o.attempts, paymentMethodId: o.paymentMethodId });
   const payments: PaymentProvider = {
-    name: "revolut",
+    name: "stripe",
     testMode: true,
     createCustomer: async () => ({ customerId: "cus_w" }),
     createCheckoutOrder: async () => { throw new Error("non utilisé par le worker"); },
@@ -150,7 +150,7 @@ describe("worker : échéances d'abonnement (horloge injectée, fournisseur simu
   const hour = 3_600_000;
   const getSub = () => services.db.withOrg(orgId, (tx) => repos.subscriptions.get(tx));
   const iso = (ms: number) => new Date(ms).toISOString();
-  const activePro = (periodEnd: Date, over: Record<string, unknown> = {}) => services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "active", provider: "revolut", quotas: quotasForPlan("pro"), currentPeriodEnd: periodEnd.toISOString(), cardOnFile: true, revolutCustomerId: "cus_w", paymentMethodId: "pm_w", cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, cancelAtPeriodEnd: false, dataRetentionUntil: null, ...over }));
+  const activePro = (periodEnd: Date, over: Record<string, unknown> = {}) => services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "active", provider: "stripe", quotas: quotasForPlan("pro"), currentPeriodEnd: periodEnd.toISOString(), cardOnFile: true, stripeCustomerId: "cus_w", paymentMethodId: "pm_w", cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, cancelAtPeriodEnd: false, dataRetentionUntil: null, ...over }));
   const invoicesOf = () => services.db.withOrg(orgId, (tx) => repos.invoices.list(tx));
   const auditActions = async () => (await services.db.withOrg(orgId, (tx) => repos.audit.list(tx, 200))).map((a) => a.action);
 
@@ -161,7 +161,7 @@ describe("worker : échéances d'abonnement (horloge injectée, fournisseur simu
     const mailbox = new NoopEmailProvider();
     const fake = fakeProvider("a");
     const svc: Services = { ...services, now: () => clock, payments: fake.payments, email: mailbox, publicWebUrl: "https://app.selio.test", billing: { franchiseTva: true } };
-    // Abonnement Pro actif chez Revolut, carte enregistrée, échéance à T0.
+    // Abonnement Pro actif chez Stripe, carte enregistrée, échéance à T0.
     await activePro(T0);
 
     clock = new Date(T0.getTime() - 60_000);
@@ -372,7 +372,7 @@ describe("worker : échéances d'abonnement (horloge injectée, fournisseur simu
     const mailbox = new NoopEmailProvider();
     const fake = fakeProvider("g");
     const svc: Services = { ...services, now: () => clock, payments: fake.payments, email: mailbox };
-    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "revolut", quotas: quotasForPlan("pro"), currentPeriodEnd: end.toISOString(), cardOnFile: false, paymentMethodId: null, revolutCustomerId: "cus_w", pendingPlan: "agence", cycle: "monthly", chargeAttempts: 0, nextChargeAt: null, cancelAtPeriodEnd: false }));
+    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "stripe", quotas: quotasForPlan("pro"), currentPeriodEnd: end.toISOString(), cardOnFile: false, paymentMethodId: null, stripeCustomerId: "cus_w", pendingPlan: "agence", cycle: "monthly", chargeAttempts: 0, nextChargeAt: null, cancelAtPeriodEnd: false }));
     fake.setMethods([card("pm_recovered", "2027-07-02T00:00:00.000Z")]);
     fake.listScript.push(transient());
     expect(await billing.processSubscriptionRenewal(svc, orgId)).toEqual({ action: "deferred", reason: "provider_unreachable" });
@@ -404,7 +404,7 @@ describe("worker : échéances d'abonnement (horloge injectée, fournisseur simu
     }
     expect(fake.charges).toHaveLength(4);
     expect(fake.charges.every((c) => c.paymentMethodId === "pm_expiree")).toBe(true);
-    expect(await getSub()).toMatchObject({ status: "canceled", plan: "free", chargeAttempts: 4, cardOnFile: false, paymentMethodId: null, revolutCustomerId: "cus_w" });
+    expect(await getSub()).toMatchObject({ status: "canceled", plan: "free", chargeAttempts: 4, cardOnFile: false, paymentMethodId: null, stripeCustomerId: "cus_w" });
     expect(mailbox.all()).toHaveLength(4);
     expect(mailbox.last()?.subject).toMatch(/accès de base/);
     // Le client paie avec une nouvelle carte (commande de formulaire) : c'est elle qui sert ensuite.
@@ -426,12 +426,12 @@ describe("worker : échéances d'abonnement (horloge injectée, fournisseur simu
     const past = new Date(Date.now() - 3_600_000).toISOString();
     const mailbox = new NoopEmailProvider();
     const svc: Services = { ...services, now: () => new Date(), payments: null, email: mailbox };
-    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "none", quotas: quotasForPlan("pro"), currentPeriodEnd: past, cardOnFile: false, paymentMethodId: null, revolutCustomerId: null, cancelAtPeriodEnd: false, dataRetentionUntil: null, pendingPlan: "agence" }));
+    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "none", quotas: quotasForPlan("pro"), currentPeriodEnd: past, cardOnFile: false, paymentMethodId: null, stripeCustomerId: null, cancelAtPeriodEnd: false, dataRetentionUntil: null, pendingPlan: "agence" }));
     expect(await renewSubscriptions(svc, silent)).toMatchObject({ ended: 1, failed: 0, errors: 0 });
     expect(await getSub()).toMatchObject({ plan: "free", status: "canceled", pendingPlan: null, dataRetentionUntil: null, quotas: quotasForPlan("free") });
     expect(mailbox.all()).toHaveLength(0);
-    // Carte enregistrée mais pas de REVOLUT_SECRET_KEY sur ce serveur : l'essai attend, rien n'est débité ni dégradé.
-    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "revolut", quotas: quotasForPlan("pro"), currentPeriodEnd: past, cardOnFile: true, paymentMethodId: "pm_w", revolutCustomerId: "cus_w" }));
+    // Carte enregistrée mais pas de STRIPE_SECRET_KEY sur ce serveur : l'essai attend, rien n'est débité ni dégradé.
+    await services.db.withOrg(orgId, (tx) => repos.subscriptions.upsert(tx, { plan: "pro", status: "trialing", provider: "stripe", quotas: quotasForPlan("pro"), currentPeriodEnd: past, cardOnFile: true, paymentMethodId: "pm_w", stripeCustomerId: "cus_w" }));
     expect(await renewSubscriptions(svc, silent)).toMatchObject({ skipped: 1, ended: 0 });
     expect(await getSub()).toMatchObject({ plan: "pro", status: "trialing" });
   });

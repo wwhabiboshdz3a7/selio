@@ -29,9 +29,9 @@ curl -s https://seliovprod.netlify.app/api/health            # depuis Internet, 
 | N° | Tutoriel | État par défaut |
 |---|---|---|
 | 1 | [Emails avec Gmail](#1-emails-avec-gmail) | désactivé (`noop`) |
-| 2 | [Paiement simulé](#2-paiement-simulé-comprendre-et-forcer) | actif tant que Revolut n'est pas configuré |
-| 3 | [Paiement Revolut en bac à sable](#3-paiement-revolut-en-bac-à-sable) | non configuré |
-| 4 | [Paiement Revolut réel](#4-paiement-revolut-réel) | fermé (`REVOLUT_LIVE_ALLOWED=false`) |
+| 2 | [Paiement simulé](#2-paiement-simulé-comprendre-et-forcer) | actif tant que Stripe n'est pas configuré |
+| 3 | [Paiement Stripe en mode test](#3-paiement-stripe-en-mode-test) | à faire avec les clés `sk_test_…` |
+| 4 | [Paiement Stripe réel](#4-paiement-stripe-réel) | fermé (`STRIPE_LIVE_ALLOWED=false`) |
 | 5 | [Parrainage](#5-parrainage) | fermé (`REFERRAL_ENABLED=false`) |
 | 6 | [Notifications push (clés VAPID)](#6-notifications-push-clés-vapid) | désactivées |
 | 7 | [Alertes de supervision sur le téléphone](#7-alertes-de-supervision-sur-le-téléphone) | à brancher |
@@ -88,8 +88,8 @@ C'est le mode actuel. Le client choisit son offre dans Paramètres › Abonnemen
 **Il faut** : rien.
 
 **Étapes**
-1. Mode automatique (par défaut) : `PAYMENT_MODE=auto` et `REVOLUT_SECRET_KEY` vide dans `deploy/.env` → paiement simulé.
-2. Pour forcer le simulé même avec une clé Revolut (par exemple pendant une panne, ou pour une période d'essais gratuits) : `PAYMENT_MODE=simulated`, puis relancer.
+1. Mode automatique (par défaut) : `PAYMENT_MODE=auto` et `STRIPE_SECRET_KEY` vide dans `deploy/.env` → paiement simulé.
+2. Pour forcer le simulé même avec une clé Stripe (par exemple pendant une panne, ou pour une période d'essais gratuits) : `PAYMENT_MODE=simulated`, puis relancer.
 
 **Vérifier**
 - `curl -s http://127.0.0.1:8787/api/capabilities` : le paiement y est annoncé simulé.
@@ -97,71 +97,35 @@ C'est le mode actuel. Le client choisit son offre dans Paramètres › Abonnemen
 
 **Gérer un compte « en attente du paiement »** : Selio Admin › Comptes › fiche du compte › **Prolonger l'essai** (1 à 90 jours) ou **Offrir l'accès** (tutoriel 8).
 
-**Revenir en arrière** : `PAYMENT_MODE=auto` (Revolut redevient actif si la clé est présente), relancer. Une organisation encore en essai verra « Enregistrer ma carte » ; aucune migration manuelle n'est nécessaire.
+**Revenir en arrière** : `PAYMENT_MODE=auto` (Stripe redevient actif si la clé est présente), relancer. Une organisation encore en essai verra « Enregistrer ma carte » ; aucune migration manuelle n'est nécessaire.
 
 ---
 
-## 3. Paiement Revolut en bac à sable
+## 3. Paiement Stripe en mode test
 
-**Il faut** : un compte **Revolut Business** avec **Merchant** activé ; l'adresse fixe Tailscale de l'API (celle de la règle `/api/*` de `netlify.toml`).
+Revolut a été retiré : Stripe est le seul prestataire de paiement. Marche à suivre complète (clé secrète `sk_test_…`, webhook `whsec_…`, moyens de paiement, carte de test `4242 4242 4242 4242`) : [tutoriel 23](#23-brancher-stripe).
 
-**Étapes**
-1. Application Revolut Business › Merchant › API : créer les clés du **bac à sable**.
-2. Dans `deploy/.env` :
-   ```
-   PAYMENT_MODE=auto
-   REVOLUT_SECRET_KEY=sk_…              # clé SECRÈTE du bac à sable
-   REVOLUT_MODE=sandbox
-   REVOLUT_LIVE_ALLOWED=false
-   FRANCHISE_TVA=false                  # true si Selio est en franchise en base de TVA (à valider avec le comptable)
-   ```
-3. Relancer, puis lire le journal : « Paiement Revolut en mode bac à sable ».
-4. Créer le webhook, une fois, depuis Ubuntu (jamais depuis le navigateur). L'adresse est celle de l'API suivie de `/api/billing/webhook/revolut` :
-   ```bash
-   read -s REVOLUT_SECRET_KEY            # coller la clé sk_… (rien ne s'affiche), Entrée
-   curl -X POST https://sandbox-merchant.revolut.com/api/1.0/webhooks \
-     -H "Authorization: Bearer $REVOLUT_SECRET_KEY" \
-     -H "Revolut-Api-Version: 2026-08-17" \
-     -H "Content-Type: application/json" \
-     -d '{"url":"https://<adresse>.ts.net/api/billing/webhook/revolut","events":["ORDER_COMPLETED","ORDER_AUTHORISED","ORDER_PAYMENT_DECLINED","ORDER_PAYMENT_FAILED","ORDER_CANCELLED"]}'
-   unset REVOLUT_SECRET_KEY
-   ```
-5. La réponse contient `signing_secret` (`wsk_…`), montré une seule fois : le copier dans `REVOLUT_WEBHOOK_SECRET` de `deploy/.env`, relancer.
-
-**Vérifier** (avec les cartes de test Revolut, sur un compte de l'équipe)
-- Pendant l'essai : « Enregistrer ma carte » → autorisation de 1 €, annulée aussitôt ; la carte apparaît enregistrée.
-- Paiement hors essai → facture `SEL-AAAA-000001` dans Paramètres › Factures.
-- Carte refusée → relances J+1, J+3, J+7 (emails si le tutoriel 1 est fait) ; « Changer de carte » → débit retenté dans l'heure.
-- Résiliation puis reprise.
-- Le journal de démarrage ne dit plus « webhooks refusés ».
-
-**Revenir en arrière** : vider `REVOLUT_SECRET_KEY` et `REVOLUT_WEBHOOK_SECRET` (ou `PAYMENT_MODE=simulated`), relancer : retour au paiement simulé (tutoriel 2).
+**Revenir en arrière** : vider `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET` (ou `PAYMENT_MODE=simulated`), relancer : retour au paiement simulé (tutoriel 2).
 
 ---
 
-## 4. Paiement Revolut réel
+## 4. Paiement Stripe réel
 
-**Il faut** : le tutoriel 3 entièrement validé ; le régime de TVA et les mentions des factures validés avec le comptable ; les conditions de vente relues par l'avocat.
+**Seulement après** le tutoriel 3 vérifié de bout en bout (inscription, carte enregistrée, débit, facture, bêta bloquée puis débloquée par un paiement).
 
-**Étapes**
-1. Netlify › Site configuration › Environment variables : renseigner `VITE_INVOICE_ISSUER_NAME`, `VITE_INVOICE_ISSUER_ADDRESS` (lignes séparées par `|`), `VITE_INVOICE_ISSUER_SIREN`, `VITE_INVOICE_ISSUER_VAT`, `VITE_INVOICE_ISSUER_EMAIL` ; puis Deploys › Trigger deploy › **Clear cache and deploy site**.
-2. Revolut Business › Merchant › API : créer les clés **live**.
-3. Créer un second webhook, même commande qu'au tutoriel 3 mais vers `https://merchant.revolut.com/api/1.0/webhooks`, avec la clé live.
-4. Dans `deploy/.env` :
+1. Tableau de bord Stripe en mode **réel** : activer le compte (identité, IBAN de versement), copier la clé secrète `sk_live_…`.
+2. Créer le webhook en mode réel (même adresse `https://<adresse publique de l'API>/api/billing/webhook/stripe`, mêmes événements qu'au tutoriel 23) : nouveau secret `whsec_…`.
+3. Dans `deploy/.env` sur le PC :
    ```
-   REVOLUT_SECRET_KEY=sk_…              # clé live
-   REVOLUT_WEBHOOK_SECRET=wsk_…         # secret du webhook live
-   REVOLUT_MODE=live
-   REVOLUT_LIVE_ALLOWED=true
+   STRIPE_SECRET_KEY=sk_live_…          # clé live
+   STRIPE_WEBHOOK_SECRET=whsec_…        # secret du webhook réel
+   STRIPE_LIVE_ALLOWED=true
    ```
-5. Relancer. Sans `REVOLUT_LIVE_ALLOWED=true`, l'API et le worker refusent de démarrer : c'est voulu.
+4. Relancer. Sans `STRIPE_LIVE_ALLOWED=true`, l'API et le worker refusent de démarrer avec une clé live : c'est voulu.
 
-**Vérifier** : un premier abonnement réel sur un compte de l'équipe (carte personnelle), facture sans aucun « à compléter », paiement visible dans Revolut Business.
+**Vérifier** : un premier abonnement réel sur un compte de l'équipe (carte personnelle), facture `SEL-…` complète, paiement visible dans le tableau de bord Stripe.
 
-**Revenir en arrière**
-- En urgence : `PAYMENT_MODE=simulated`, relancer. Plus aucun formulaire de carte n'est proposé et le worker ne débite jamais en mode simulé ; les abonnements restent en base.
-- Pour revenir au bac à sable : remettre les clés et le secret du bac à sable, `REVOLUT_MODE=sandbox`, `REVOLUT_LIVE_ALLOWED=false`.
-- Une autorisation de vérification encaissée par erreur (audit `billing.unexpected_capture`) se rembourse à la main depuis Revolut Business.
+**Revenir en arrière** : remettre la clé et le secret de test, `STRIPE_LIVE_ALLOWED=false`, relancer.
 
 ---
 
@@ -449,7 +413,7 @@ Déjà en place : Netlify relaie `/api/*` vers une adresse `https://<machine>.<r
 3. Netlify › Environment variables : `VITE_API_BASE_URL=https://<domaine>` ; redéployer (**Clear cache and deploy site**). La règle `/api/*` de `netlify.toml` ne change pas : elle vaut pour tous les domaines du site.
 4. Dans le code, mettre le domaine à jour **ensemble** : `SITE_ORIGIN` (`apps/web/src/marketing/seo.ts`), `apps/web/public/sitemap.xml`, `apps/web/public/robots.txt` et `apps/web/index.html` (le test `seo.test.ts` vérifie qu'ils concordent), puis déclarer le sitemap dans la Search Console.
 5. Avec le domaine : `EMAIL_FROM` sur une adresse du domaine (SPF et DKIM chez le service d'email), `VAPID_SUBJECT=mailto:contact@<domaine>`, `MINIO_API_CORS_ALLOW_ORIGIN` (tutoriel 10).
-6. Revolut : si un webhook pointe vers l'adresse Netlify, le recréer ; un webhook vers l'adresse Tailscale ne change pas.
+6. Stripe : si le webhook pointe vers l'adresse Netlify, le modifier dans le tableau de bord Stripe ; un webhook vers l'adresse Tailscale ne change pas.
 
 **Vérifier** : `https://<domaine>` s'ouvre, connexion et inscription fonctionnent (cookie bien posé), `https://<domaine>/api/health` répond, un email de mot de passe oublié contient des liens vers le domaine.
 
@@ -673,13 +637,14 @@ Puis créer un compte de test avec le code : écran de bienvenue, badge « Bêta
 
 ## 23. Brancher Stripe
 
-Stripe est **branché** (adaptateur `packages/connectors/src/payments/stripe.ts`, testé sur un Stripe simulé). Il implémente la même interface `PaymentProvider` que Revolut : la bêta, l'essai, les codes promo (Selio Admin › Offres), les factures `SEL-…`, les relances et le blocage de fin de bêta ne changent pas. Seul le prestataire change.
+Stripe est **branché** (adaptateur `packages/connectors/src/payments/stripe.ts`, testé sur un Stripe simulé). Il remplace Revolut (retiré) derrière la même interface `PaymentProvider` : la bêta, l'essai, les codes promo (Selio Admin › Offres), les factures `SEL-…`, les relances et le blocage de fin de bêta ne changent pas. Seul le prestataire change.
 
 **Comment ça marche**
 - Le client clique « Enregistrer ma carte » ou « Payer » (Paramètres › Abonnement) : il est redirigé vers la **page de paiement hébergée par Stripe**, puis ramené sur Selio. Aucune donnée de carte ne passe par Selio.
-- Pendant l'essai ou la bêta : 1 € est **autorisé puis annulé** (rien n'est débité), et le moyen de paiement est enregistré pour la suite. À la fin, le worker débite le forfait **remise du code promo déduite**.
+- **Bêta (code bêta)** : aucune carte, aucun passage par Stripe pendant le mois (facture « accès bêta » à 0 €). Le client peut retenir son forfait, rien de plus. À la fin du mois, l'accès est **suspendu** (données conservées) jusqu'au **paiement du premier mois** sur la page Stripe ; la carte utilisée sert ensuite aux renouvellements.
+- **Essai normal (sans code bêta)** : « Enregistrer ma carte » ouvre la page Stripe en mode « setup » : la carte est enregistrée, **rien n'est débité ni réservé** (aucune autorisation de 1 €). À la fin de l'essai, le worker débite le forfait, **remise du code promo déduite**.
 - La confirmation vient toujours du **webhook** signé (`Stripe-Signature`), traité une seule fois.
-- **Selio Admin › Moyens de paiement** : l'équipe ajoute ou retire la carte (avec Apple Pay et Google Pay), Link, PayPal ou le prélèvement SEPA. Au moins un moyen reste actif. Le SEPA n'est jamais proposé pour la vérification de l'essai (pas d'autorisation sans débit).
+- **Selio Admin › Moyens de paiement** : l'équipe ajoute ou retire la carte (avec Apple Pay et Google Pay), Link, PayPal ou le prélèvement SEPA. Au moins un moyen reste actif.
 
 **Mise en route (mode test d'abord)**
 1. Tableau de bord Stripe, mode **Test** › Développeurs › Clés API : copier la **clé secrète** `sk_test_…`. La clé publique `pk_…` n'est pas utile.
@@ -691,7 +656,7 @@ Stripe est **branché** (adaptateur `packages/connectors/src/payments/stripe.ts`
 
 **Bon à savoir**
 - Une erreur de clé arrête le démarrage avec un message clair (clé publique `pk_…` à la place de la secrète, clé live sans `STRIPE_LIVE_ALLOWED=true`, secret de webhook qui ne commence pas par `whsec_`).
-- Un abonnement dont la carte était enregistrée chez Revolut doit saisir un nouveau moyen de paiement chez Stripe (les identifiants ne se transfèrent pas). Aucun client réel n'est concerné aujourd'hui.
+- Revolut a été retiré : `PAYMENT_MODE=revolut` arrête le démarrage avec un message clair, les variables `REVOLUT_*` sont ignorées (vous pouvez les effacer de `deploy/.env`). Un ancien abonnement Revolut (aucun client réel) repasse « sans carte » (migration 0033).
 - Les factures restent numérotées `SEL-AAAA-000001` par Selio ; Stripe n'émet pas de facture séparée.
 
 **Revenir en arrière** : `PAYMENT_MODE=simulated`, relancer : plus aucun débit, la page de paiement redevient le récapitulatif sans carte.

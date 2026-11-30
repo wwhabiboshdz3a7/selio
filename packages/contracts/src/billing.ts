@@ -5,7 +5,7 @@ import { billingCycle, paidPlan, plan, type BillingCycle, type PaidPlan } from "
 /**
  * Facturation : factures, commandes de paiement (tentatives) et règles de relance,
  * partagées par l'API, le worker et l'application web (rendu d'une facture imprimable).
- * Aucune donnée de carte n'apparaît ici : seuls des identifiants Revolut.
+ * Aucune donnée de carte n'apparaît ici : seuls des identifiants Stripe.
  */
 
 /** Environnement du fournisseur de paiement : bac à sable (défaut) ou production. */
@@ -40,13 +40,10 @@ export const DEFAULT_VAT_RATE = 20;
 export const VAT_FRANCHISE_NOTICE = "TVA non applicable, art. 293 B du CGI";
 
 /**
- * Enregistrement d'une carte sans paiement (essai, changement de carte) : le formulaire Revolut
- * autorise ce montant de vérification en capture manuelle, puis Selio annule l'autorisation dès que
- * la carte est enregistrée « pour le marchand ». Rien n'est débité ; la banque peut afficher la
- * réservation quelques heures. Jamais le prix de l'offre (une réservation de 499,90 € pendant un
- * essai « sans débit » n'est pas acceptable).
+ * Enregistrement d'une carte sans paiement (essai, changement de carte) : 0 €. La page Stripe enregistre
+ * le moyen de paiement (mode « setup ») sans rien débiter ni réserver : plus aucune autorisation de 1 €.
  */
-export const CARD_VERIFICATION_AMOUNT_CENTS = 100;
+export const CARD_VERIFICATION_AMOUNT_CENTS = 0;
 
 /** Numéro de facture : SEL-AAAA-000001, continu par année (compteur transactionnel en base). */
 export const INVOICE_NUMBER_RE = /^SEL-\d{4}-\d{6}$/;
@@ -118,7 +115,7 @@ export const invoice = z.object({
   vatNotice: z.string().max(200).nullable().default(null),
   periodStart: isoDate,
   periodEnd: isoDate,
-  /** Commande Revolut à l'origine du paiement (traçabilité), null pour une facture manuelle. */
+  /** Paiement Stripe à l'origine de la facture (session `cs_…` ou PaymentIntent `pi_…`) (traçabilité), null pour une facture manuelle. */
   orderId: z.string().max(120).nullable().default(null),
   /**
    * Lignes supplémentaires (dépassement), comprises dans `amountCents` ; absentes ou vides pour une facture
@@ -161,7 +158,7 @@ export interface InvoiceView {
   lines: { label: string; periodLabel: string; amountCents: number; kind?: "plan" | "overage" | "credit" | "discount"; quantity?: number; unitCents?: number }[];
   totals: InvoiceAmounts & { vatRate: number };
   /** Frais du fournisseur de paiement : information, jamais refacturés au client. */
-  paymentProvider: "revolut" | "stripe" | null;
+  paymentProvider: "stripe" | null;
 }
 
 /**
@@ -211,7 +208,7 @@ export type CheckoutInput = z.infer<typeof checkoutInput>;
 /**
  * Réponse du démarrage de paiement (POST /api/billing/checkout) ou de changement de carte
  * (POST /api/billing/card). `orderToken` est l'identifiant public de la commande pour le
- * formulaire Revolut (jamais la clé secrète) ; null quand le paiement n'est pas configuré.
+ * paiement : l'adresse de la page de paiement hébergée par Stripe ; null quand le paiement n'est pas configuré.
  */
 export interface CheckoutResult {
   orderToken: string | null;
@@ -225,9 +222,9 @@ export interface CheckoutResult {
   amountCents: number;
   captureMode: CaptureMode | null;
   /**
-   * Vrai en mode de paiement simulé (Revolut pas encore configuré, ou PAYMENT_MODE=simulated) : l'offre est
+   * Vrai en mode de paiement simulé (Stripe pas encore configuré, ou PAYMENT_MODE=simulated) : l'offre est
    * enregistrée, l'essai court SANS carte, aucune commande n'est créée et rien n'est débité. Jamais un faux
-   * formulaire de carte. Faux sinon (y compris « paiement non configuré » quand PAYMENT_MODE=revolut).
+   * formulaire de carte. Faux sinon (y compris « paiement non configuré » quand PAYMENT_MODE=stripe sans clé).
    */
   simulated: boolean;
   message: string;
@@ -235,46 +232,36 @@ export interface CheckoutResult {
   trialEndsAt?: string | null;
   /**
    * Prestataire de la commande. « stripe » : `orderToken` est l'adresse de la page de paiement hébergée par
-   * Stripe, vers laquelle le navigateur est redirigé (`checkoutUrl`, même valeur). Absent : Revolut (anciennes réponses).
+   * Stripe, vers laquelle le navigateur est redirigé (`checkoutUrl`, même valeur).
    */
-  provider?: "revolut" | "stripe" | null;
+  provider?: "stripe" | null;
   checkoutUrl?: string | null;
 }
 
 /**
  * Mode de paiement demandé dans la configuration (PAYMENT_MODE, API et worker) :
- * - « auto » (défaut) : Stripe quand STRIPE_SECRET_KEY est renseignée, sinon Revolut quand REVOLUT_SECRET_KEY
- *   l'est, paiement simulé sinon ;
- * - « revolut » : Revolut seulement (sans clé, « Le paiement n'est pas configuré ») ;
+ * - « auto » (défaut) : Stripe quand STRIPE_SECRET_KEY est renseignée, paiement simulé sinon ;
  * - « stripe » : Stripe seulement (page de paiement hébergée par Stripe ; sans clé, « Le paiement n'est pas
  *   configuré ») ;
- * - « simulated » : paiement simulé même si un prestataire est configuré (essais sans paiement).
+ * - « simulated » : paiement simulé même si Stripe est configuré (essais sans paiement).
+ * Revolut a été retiré : PAYMENT_MODE=revolut arrête le démarrage avec `REVOLUT_REMOVED_MESSAGE`.
  */
-export const PAYMENT_MODE_SETTINGS = ["auto", "revolut", "simulated", "stripe"] as const;
-/**
- * Ancien refus de démarrage de PAYMENT_MODE=stripe (avant l'adaptateur). Conservé pour compatibilité : n'est
- * plus utilisé, Stripe est branché (packages/connectors/src/payments/stripe.ts).
- */
-export const STRIPE_NOT_AVAILABLE_MESSAGE = "PAYMENT_MODE=stripe : l'adaptateur Stripe n'est pas encore installé dans cette version de Selio. Gardez PAYMENT_MODE=simulated (ou auto) en attendant ; marche à suivre dans docs/TUTORIELS.md, « Brancher Stripe ».";
+export const PAYMENT_MODE_SETTINGS = ["auto", "simulated", "stripe"] as const;
+export const REVOLUT_REMOVED_MESSAGE = "PAYMENT_MODE=revolut : Revolut a été retiré de Selio, Stripe le remplace. Mettez PAYMENT_MODE=stripe (avec STRIPE_SECRET_KEY et STRIPE_WEBHOOK_SECRET), ou simulated ; marche à suivre dans docs/TUTORIELS.md, « Brancher Stripe ».";
 export type PaymentModeSetting = (typeof PAYMENT_MODE_SETTINGS)[number];
-/** Mode effectif : « revolut » ou « stripe » (réel ou mode test) ou « simulated » (aucune carte, aucun débit). */
-export type BillingPaymentMode = "revolut" | "stripe" | "simulated";
+/** Mode effectif : « stripe » (réel ou mode test) ou « simulated » (aucune carte, aucun débit). */
+export type BillingPaymentMode = "stripe" | "simulated";
 
-/**
- * Mode effectif à partir du réglage et du prestataire configuré (`configured` : « revolut », « stripe », ou
- * un booléen pour les anciens appels : vrai = Revolut configuré).
- */
-export function effectivePaymentMode(setting: PaymentModeSetting | undefined, configured: boolean | "revolut" | "stripe" | null): BillingPaymentMode {
-  const provider = configured === true ? "revolut" : configured === false ? null : configured;
+/** Mode effectif à partir du réglage et de la présence d'une configuration Stripe (`configured` : « stripe », vrai, ou rien). */
+export function effectivePaymentMode(setting: PaymentModeSetting | undefined, configured: boolean | "stripe" | null): BillingPaymentMode {
   if (setting === "simulated") return "simulated";
-  if (setting === "revolut") return "revolut";
   if (setting === "stripe") return "stripe";
-  return provider ?? "simulated";
+  return configured ? "stripe" : "simulated";
 }
 
-/** Prestataire qui enregistre réellement un moyen de paiement (abonnement payé par carte, Revolut ou Stripe). */
-export function isCardProvider(provider: string | null | undefined): provider is "revolut" | "stripe" {
-  return provider === "revolut" || provider === "stripe";
+/** Prestataire qui enregistre réellement un moyen de paiement (abonnement payé par carte, via Stripe). */
+export function isCardProvider(provider: string | null | undefined): provider is "stripe" {
+  return provider === "stripe";
 }
 
 /**
@@ -298,7 +285,7 @@ export type PaymentMethodSettingsInput = z.infer<typeof paymentMethodSettingsInp
 /** Réglages des moyens de paiement (GET/PUT /api/admin/payment-methods). */
 export interface PaymentMethodSettings {
   enabled: PaymentMethodKey[];
-  /** Prestataire actif (seul Stripe utilise ce réglage ; Revolut a son formulaire fixe). */
+  /** Mode de paiement du serveur (Stripe, ou simulé tant que Stripe n'est pas branché). */
   provider: BillingPaymentMode;
   updatedAt: string | null;
   updatedBy: string | null;

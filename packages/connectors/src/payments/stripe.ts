@@ -15,8 +15,7 @@ import {
 } from "./types";
 
 /**
- * Adaptateur Stripe, côté serveur uniquement, sans SDK (même principe que `RevolutClient` : surface réduite,
- * testable avec un `fetch` injecté). Il implémente l'interface neutre `PaymentProvider` : le service de
+ * Adaptateur Stripe, côté serveur uniquement, sans SDK (surface réduite, testable avec un `fetch` injecté). Il implémente l'interface neutre `PaymentProvider` : le service de
  * facturation de Selio (essai, remises des codes promo, factures SEL-…, relances, blocage de fin de bêta) ne
  * change pas, seul le prestataire change.
  *
@@ -25,8 +24,8 @@ import {
  *   Stripe, identifiant `cs_…`) en mode « payment », avec `setup_future_usage=off_session` : le moyen de paiement
  *   est enregistré pour les débits suivants à l'initiative de Selio. Le « jeton » renvoyé est l'adresse de la
  *   page Stripe : le navigateur y est redirigé, aucune donnée de carte ne passe par Selio.
- * - capture « manual » (vérification de carte pendant l'essai, changement de carte) = PaymentIntent en
- *   `capture_method=manual` : 1 € autorisé puis annulé par Selio, rien n'est débité.
+ * - capture « manual » (carte enregistrée pendant l'essai, changement de carte) = session Checkout en mode
+ *   « setup » : Stripe enregistre le moyen de paiement SANS RIEN débiter ni réserver (0 €, aucune autorisation).
  * - « commande marchand » (`createOrder`) + `chargeSavedMethod` = PaymentIntent (`pi_…`) confirmé
  *   `off_session` avec le moyen enregistré (renouvellements, depuis le worker).
  * - Webhooks : signature `Stripe-Signature` (HMAC-SHA256 de `<t>.<corps brut>`, tolérance de cinq minutes),
@@ -46,8 +45,6 @@ export const STRIPE_WEBHOOK_TOLERANCE_MS = 5 * 60_000;
  */
 export const STRIPE_PAYMENT_METHOD_TYPES = ["card", "link", "paypal", "sepa_debit"] as const;
 export type StripePaymentMethodType = (typeof STRIPE_PAYMENT_METHOD_TYPES)[number];
-/** Moyens qui acceptent une autorisation sans débit (capture manuelle) : seuls proposés pour une vérification de carte. */
-export const STRIPE_MANUAL_CAPTURE_TYPES: readonly StripePaymentMethodType[] = ["card", "link", "paypal"];
 
 export interface StripeConfig {
   secretKey: string;
@@ -138,6 +135,7 @@ function headerValue(headers: WebhookHeaders, name: string): string | null {
 interface StripeEventObject {
   id?: unknown;
   object?: unknown;
+  mode?: unknown;
   payment_status?: unknown;
   client_reference_id?: unknown;
   metadata?: Record<string, unknown> | null;
@@ -147,7 +145,9 @@ interface StripeEventObject {
 export function mapStripeEvent(type: string, obj: StripeEventObject): PaymentWebhookEvent | null {
   switch (type) {
     case "checkout.session.completed":
-      // « paid » : encaissé ; « unpaid » : autorisation posée (capture manuelle) ou paiement différé en cours.
+      // Mode « setup » : moyen de paiement enregistré, rien n'est débité (traité comme une carte enregistrée).
+      if (obj.mode === "setup") return "ORDER_AUTHORISED";
+      // « paid » : encaissé ; « unpaid » : paiement différé en cours (prélèvement SEPA).
       return obj.payment_status === "paid" || obj.payment_status === "no_payment_required" ? "ORDER_COMPLETED" : "ORDER_AUTHORISED";
     case "checkout.session.async_payment_succeeded":
       return "ORDER_COMPLETED";
@@ -217,6 +217,8 @@ interface RawIntent {
 interface RawSession {
   id?: unknown;
   url?: unknown;
+  mode?: unknown;
+  setup_intent?: unknown;
   status?: unknown;
   payment_status?: unknown;
   amount_total?: unknown;
@@ -249,6 +251,22 @@ function sessionInfo(raw: RawSession): PaymentOrderInfo {
   if (!id) throw new PaymentApiError(502, "invalid_response", "Réponse Stripe sans identifiant de session", false);
   const ref = typeof raw.client_reference_id === "string" ? raw.client_reference_id : null;
   const token = typeof raw.url === "string" && raw.url ? raw.url : null;
+  // Mode « setup » (carte enregistrée sans paiement) : « authorised » dès que le moyen est enregistré.
+  if (raw.mode === "setup") {
+    const si = raw.setup_intent && typeof raw.setup_intent === "object" ? (raw.setup_intent as { status?: unknown; payment_method?: unknown }) : null;
+    const saved = si?.status === "succeeded" || (raw.status === "complete" && !si);
+    return {
+      orderId: id,
+      token,
+      state: raw.status === "expired" ? "cancelled" : saved ? "authorised" : "pending",
+      amountCents: 0,
+      currency: typeof raw.currency === "string" ? raw.currency.toUpperCase() : "EUR",
+      customerId: idOf(raw.customer),
+      merchantOrderRef: ref,
+      paymentAttempts: saved ? 1 : 0,
+      paymentMethodId: si?.status === "succeeded" ? idOf(si.payment_method) : null,
+    };
+  }
   const pi = raw.payment_intent;
   if (pi && typeof pi === "object") {
     const info = intentInfo(pi as RawIntent, { orderId: id, token, merchantOrderRef: ref });
@@ -272,12 +290,11 @@ function sessionInfo(raw: RawSession): PaymentOrderInfo {
 
 const isSessionId = (id: string) => id.startsWith("cs_");
 
-/** Moyens proposés sur la page de paiement : ceux réglés par l'équipe Selio, restreints à ceux qui acceptent la capture manuelle si besoin. */
-export function checkoutPaymentMethodTypes(requested: readonly string[] | undefined, captureMode: CreateOrderInput["captureMode"]): StripePaymentMethodType[] | null {
+/** Moyens proposés sur la page de paiement : ceux réglés par l'équipe Selio (les inconnus sont ignorés). */
+export function checkoutPaymentMethodTypes(requested: readonly string[] | undefined): StripePaymentMethodType[] | null {
   if (!requested || requested.length === 0) return null; // réglages du tableau de bord Stripe
   const known = requested.filter((t): t is StripePaymentMethodType => (STRIPE_PAYMENT_METHOD_TYPES as readonly string[]).includes(t));
-  const usable = captureMode === "manual" ? known.filter((t) => STRIPE_MANUAL_CAPTURE_TYPES.includes(t)) : known;
-  return usable.length > 0 ? [...new Set(usable)] : ["card"];
+  return known.length > 0 ? [...new Set(known)] : ["card"];
 }
 
 export class StripeClient implements PaymentProvider {
@@ -382,14 +399,37 @@ export class StripeClient implements PaymentProvider {
   }
 
   private checkAmount(input: CreateOrderInput): void {
+    // Carte enregistrée sans paiement (mode « setup ») : aucun montant.
+    if (input.captureMode === "manual") return;
     if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new PaymentConfigError("Montant de commande invalide (entier en centimes, strictement positif).");
   }
 
-  /** Page de paiement hébergée par Stripe : le « jeton » est son adresse, vers laquelle le navigateur est redirigé. */
+  /**
+   * Page de paiement hébergée par Stripe : le « jeton » est son adresse, vers laquelle le navigateur est redirigé.
+   * Capture « manual » = enregistrement de la carte seul (mode « setup », 0 €, rien de débité ni réservé).
+   */
   async createCheckoutOrder(input: CreateOrderInput): Promise<CheckoutOrder> {
     this.checkAmount(input);
     const metadata = this.metadata(input);
-    const types = checkoutPaymentMethodTypes(input.paymentMethodTypes, input.captureMode);
+    const types = checkoutPaymentMethodTypes(input.paymentMethodTypes);
+    if (input.captureMode === "manual") {
+      if (!input.customerId) throw new PaymentConfigError("Enregistrement de carte sans client Stripe.");
+      const setup = await this.request<RawSession>("POST", "/v1/checkout/sessions", {
+        mode: "setup",
+        locale: "fr",
+        currency: input.currency.toLowerCase(),
+        customer: input.customerId,
+        client_reference_id: input.orgId,
+        success_url: this.returnTo("ok"),
+        cancel_url: this.returnTo("annule"),
+        setup_intent_data: { description: input.description.slice(0, 1000), metadata },
+        metadata,
+        ...(types ? { payment_method_types: types } : {}),
+      });
+      const info = sessionInfo({ ...setup, mode: "setup" });
+      if (!info.token) throw new PaymentApiError(502, "invalid_response", "Réponse Stripe sans adresse de page de paiement", false);
+      return { orderId: info.orderId, token: info.token, customerId: info.customerId ?? input.customerId };
+    }
     const params: Record<string, unknown> = {
       mode: "payment",
       locale: "fr",
@@ -425,21 +465,17 @@ export class StripeClient implements PaymentProvider {
     return intentInfo(intent);
   }
 
-  /** Débit à l'initiative de Selio avec le moyen enregistré (`off_session`). Un refus de la banque vaut « failed ». */
+  /** Débit à l'initiative de Selio avec le moyen enregistré (`off_session`). Refus de la banque : PaymentApiError 402 non retentable. */
   async chargeSavedMethod(input: { orderId: string; paymentMethodId: string }): Promise<{ state: PaymentState }> {
     const pi = encodeURIComponent(input.orderId);
     // Moyen autre qu'une carte (Link, PayPal, SEPA) : le PaymentIntent doit l'accepter avant la confirmation.
     const pm = await this.request<{ type?: unknown }>("GET", `/v1/payment_methods/${encodeURIComponent(input.paymentMethodId)}`);
     if (typeof pm?.type === "string" && pm.type !== "card") await this.request("POST", `/v1/payment_intents/${pi}`, { payment_method_types: [pm.type] });
-    try {
-      const res = await this.request<RawIntent>("POST", `/v1/payment_intents/${pi}/confirm`, { payment_method: input.paymentMethodId, off_session: true });
-      const state = normalizeIntentState(res.status, Boolean(res.last_payment_error));
-      // Authentification demandée hors session : impossible sans le client, c'est un échec de débit (relances, email).
-      return { state: res.status === "requires_action" ? "failed" : state };
-    } catch (err) {
-      if (err instanceof PaymentApiError && err.status === 402) return { state: "failed" };
-      throw err;
-    }
+    // Un refus de la banque (402, avec son motif) remonte en erreur définitive : le service compte l'échec et garde le motif.
+    const res = await this.request<RawIntent>("POST", `/v1/payment_intents/${pi}/confirm`, { payment_method: input.paymentMethodId, off_session: true });
+    const state = normalizeIntentState(res.status, Boolean(res.last_payment_error));
+    // Authentification demandée hors session : impossible sans le client, c'est un échec de débit (relances, email).
+    return { state: res.status === "requires_action" ? "failed" : state };
   }
 
   async cancelOrder(orderId: string): Promise<{ state: PaymentState }> {
@@ -447,7 +483,12 @@ export class StripeClient implements PaymentProvider {
       const res = await this.request<RawIntent>("POST", `/v1/payment_intents/${encodeURIComponent(orderId)}/cancel`);
       return { state: normalizeIntentState(res.status) };
     }
-    const session = await this.request<RawSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(orderId)}`, { expand: ["payment_intent"] });
+    const session = await this.request<RawSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(orderId)}`, { expand: ["payment_intent", "setup_intent"] });
+    // Mode « setup » : rien n'est réservé, donc rien à libérer ; une page encore ouverte est simplement expirée.
+    if (session.mode === "setup") {
+      if (session.status === "open") await this.request("POST", `/v1/checkout/sessions/${encodeURIComponent(orderId)}/expire`);
+      return { state: "cancelled" };
+    }
     const pi = session.payment_intent && typeof session.payment_intent === "object" ? (session.payment_intent as RawIntent) : null;
     const piId = idOf(session.payment_intent);
     if (piId && (!pi || ["requires_capture", "requires_payment_method", "requires_confirmation", "requires_action"].includes(String(pi.status)))) {
@@ -462,7 +503,7 @@ export class StripeClient implements PaymentProvider {
   }
 
   async getOrder(orderId: string): Promise<PaymentOrderInfo> {
-    if (isSessionId(orderId)) return sessionInfo(await this.request<RawSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(orderId)}`, { expand: ["payment_intent"] }));
+    if (isSessionId(orderId)) return sessionInfo(await this.request<RawSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(orderId)}`, { expand: ["payment_intent", "setup_intent"] }));
     return intentInfo(await this.request<RawIntent>("GET", `/v1/payment_intents/${encodeURIComponent(orderId)}`));
   }
 

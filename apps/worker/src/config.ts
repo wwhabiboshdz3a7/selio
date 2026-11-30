@@ -289,7 +289,7 @@ export const workerEnvSchema = z
       .refine((v) => isAbsolute(v), "CLOUD_PROFILE_DIR doit être un chemin absolu"),
   })
   .merge(aiConfigSchema)
-  // Paiement Revolut et emails : mêmes variables que l'API (débit mensuel et email d'échec depuis le worker).
+  // Paiement Stripe et emails : mêmes variables que l'API (débit mensuel et email d'échec depuis le worker).
   .merge(paymentConfigSchema)
   .merge(emailConfigSchema);
 

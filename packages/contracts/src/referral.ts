@@ -38,7 +38,7 @@ export const referralCode = z.string().regex(REFERRAL_CODE_RE, "Code de parraina
  * - qualified : premier paiement réussi de la filleule, un crédit d'un mois accordé à chacune ;
  * - credited : les deux mois offerts ont été appliqués (consommés à un renouvellement) ;
  * - refused : contrôle d'auto-parrainage échoué au premier paiement (même personne, même email canonique,
- *   même client ou moyen de paiement Revolut) ou plafond de la marraine atteint : aucun crédit.
+ *   même client ou moyen de paiement Stripe) ou plafond de la marraine atteint : aucun crédit.
  */
 export const REFERRAL_STATUSES = ["pending", "qualified", "credited", "refused"] as const;
 export const referralStatus = z.enum(REFERRAL_STATUSES);

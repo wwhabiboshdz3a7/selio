@@ -20,7 +20,7 @@ import { SpacePill, SpaceSwitcher } from "./spaces/SpaceSwitcher";
 import { PHOTOS_HOME, hasReducedView, reducedViewTarget, seesFinances } from "../lib/roles";
 import { DataError, type Session } from "../lib/data/types";
 import { OfferBanner } from "./components/offers";
-import { BetaBadge, BetaGate, BetaReminderBanner } from "./beta";
+import { BetaBadge, BetaGate, BetaReminderBanner, useCardNotYetOpen } from "./beta";
 import type { BetaStatus } from "@selio/contracts";
 import { prefetchProps } from "./prefetch";
 import { ExtensionAutoPair } from "./components/extension-auto-pair";
@@ -221,6 +221,8 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
   // Mode connecté : ce qui est réellement branché (paiement simulé, Track, Cloud…) ; démonstration : tout.
   const caps = useCapabilities();
   const paymentSimulated = mode === "connected" && caps.data?.payment === "simulated";
+  // Bêta avec paiement Stripe ouvert : rien à faire pendant le mois, le premier mois se paie à la fin.
+  const cardNotYetOpen = useCardNotYetOpen();
   const spaceNote = spaceNoteFor(feature ?? area, mode, caps.data);
   // Autres organisations dont la personne est membre (ajoutée par l'équipe Selio ou invitée) : sélecteur dans le menu.
   const otherOrgs = s.memberships.filter((m) => m.orgId !== s.org.id);
@@ -346,7 +348,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
         {mode === "demo" ? <RolePreviewBanner s={s} /> : null}
         <BillingBanner s={subscription.data ?? null} pathname={location.pathname} simulated={paymentSimulated} beta={s.beta} />
         {/* Bêta : rappel J-7 puis J-1 tant qu'aucun moyen de paiement n'est enregistré. */}
-        <BetaReminderBanner beta={s.beta} pathname={location.pathname} />
+        <BetaReminderBanner beta={s.beta} pathname={location.pathname} paymentOpen={!cardNotYetOpen} />
         {/* Offre commerciale en cours (gérée dans Selio Admin) : refermable, rien sans offre. */}
         {reduced ? null : <OfferBanner scope="app" />}
         {cloudPaused ? (
@@ -482,7 +484,7 @@ export function BillingBanner({ s, pathname, simulated = false, beta = null }: {
       </Banner>
     );
   }
-  // Paiement pas encore activé (Revolut non configuré) : aucune carte demandée pendant l'essai.
+  // Paiement pas encore activé (Stripe non configuré) : aucune carte demandée pendant l'essai.
   if (simulated && s.status === "trialing") {
     const left = s.currentPeriodEnd ? daysLeft(s.currentPeriodEnd) : null;
     if (s.pendingPlan || onBilling) return null;

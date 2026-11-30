@@ -93,7 +93,7 @@ function rowOf(r: repos.AdminAccountRecord): AdminAccountRow {
   };
 }
 
-/** Abonnement payé par carte (Revolut), actif ou en relance, hors accès offert. */
+/** Abonnement payé par carte (Stripe), actif ou en relance, hors accès offert. */
 function isPaying(r: Pick<AdminAccountRow, "provider" | "status" | "grantedUntil" | "plan">): boolean {
   return r.grantedUntil === null && isCardProvider(r.provider) && (r.status === "active" || r.status === "past_due") && isPaidPlan(r.plan);
 }

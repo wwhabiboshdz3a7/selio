@@ -167,7 +167,7 @@ Registre des tests (à tenir à jour) :
 3. **Variables** : déchiffrer la copie des `.env` dans `deploy/.env` (`chmod 600`). Puis, sur le portable :
    - `OLLAMA_BASE_URL` : pas d'Ollama ni de carte graphique de 16 Go sur le portable. **Laisser `AI_PROVIDER=ollama`** : l'IA répond « indisponible » et l'interface le dit. Ne jamais passer à `mock` (refusé en production, et ce serait présenter un texte simulé comme une vraie réponse). Mon IA perso, Studio et l'estimation des prix sont donc **indisponibles** pendant la bascule, et on l'annonce aux clients.
    - `CLOUD_ENABLED=false` : le portable n'a pas la même adresse IP que la machine. Vinted pourrait réagir à des connexions venues d'une nouvelle adresse, et la capacité n'est pas mesurée sur le portable. Les comptes Cloud restent en attente ; on l'annonce aussi. Toute autre décision revient à Ibrahim.
-   - `SECRETS_ENCRYPTION_KEY`, clés Revolut, `PUBLIC_WEB_URL`, `CORS_ORIGINS` : **inchangés**.
+   - `SECRETS_ENCRYPTION_KEY`, clés Stripe, `PUBLIC_WEB_URL`, `CORS_ORIGINS` : **inchangés**.
 4. **PostgreSQL** : démarrer la base seule, créer le rôle applicatif, restaurer :
 
    ```bash
@@ -194,7 +194,7 @@ Registre des tests (à tenir à jour) :
    rclone copy ~/selio-photos selio-minio-portable:selio-photos && rm -rf ~/selio-photos
    ```
 
-6. **Réseau** : faire pointer l'adresse publique de l'API vers le portable. Selon le choix fait pour la machine : changer l'enregistrement DNS (TTL court), ou déplacer l'extrémité du tunnel chiffré (WireGuard ou Tailscale) et Caddy sur le portable. Le site Netlify ne change pas, puisque `VITE_API_BASE_URL` garde le même nom d'hôte. Les webhooks Revolut suivent le même nom d'hôte : rien à changer chez Revolut.
+6. **Réseau** : faire pointer l'adresse publique de l'API vers le portable. Selon le choix fait pour la machine : changer l'enregistrement DNS (TTL court), ou déplacer l'extrémité du tunnel chiffré (WireGuard ou Tailscale) et Caddy sur le portable. Le site Netlify ne change pas, puisque `VITE_API_BASE_URL` garde le même nom d'hôte. Le webhook Stripe suit le même nom d'hôte : rien à changer chez Stripe.
 7. **Vérifier** : `GET /api/health`, connexion d'un compte de test, une page de stock, journaux du worker (`docker compose logs -f worker`). `pnpm ai:diagnose` doit dire « indisponible » : c'est attendu.
 8. **Prévenir les clients** : service rétabli en mode dégradé (mon IA perso et Cloud en pause), données arrêtées à la sauvegarde de la nuit précédente.
 

@@ -21,9 +21,9 @@ export interface ServerCapabilities {
   vision: boolean;
   /** Estimation des prix par un modèle entraîné sur de vraies ventes (pas un modèle de démonstration). */
   pricingModel: boolean;
-  /** Paiement : Revolut (réel ou bac à sable) ou simulé (aucune carte, aucun débit). */
+  /** Paiement : Stripe (réel ou mode test) ou simulé (aucune carte, aucun débit). */
   payment: BillingPaymentMode;
-  /** Revolut en bac à sable (mode test) ; null en paiement simulé. */
+  /** Stripe en mode test ; null en paiement simulé. */
   paymentSandbox: boolean | null;
   /** Emails réellement envoyés (SMTP) ; faux : journalisés seulement (« noop »). */
   email: boolean;
@@ -40,7 +40,7 @@ export const LEGACY_SERVER_CAPABILITIES: ServerCapabilities = {
   radarLive: false,
   vision: false,
   pricingModel: false,
-  payment: "revolut",
+  payment: "stripe",
   paymentSandbox: null,
   email: false,
   referral: false,

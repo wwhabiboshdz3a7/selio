@@ -4,7 +4,8 @@ import { CreditCard, Download, LogOut, Receipt, Sparkles } from "lucide-react";
 import { BETA_ENDED_TITLE, betaDateLabel, type BetaStatus } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { Banner, buttonClass, cn } from "@selio/ui";
-import { useClient, useRequiredSession } from "../lib/data/provider";
+import { useClient, useData, useRequiredSession } from "../lib/data/provider";
+import { useCapabilities } from "../lib/capabilities";
 import { BETA_WELCOME_PATH, PAYMENT_PATH, betaGateFor, daysLabel } from "../lib/beta";
 import { unsubscribeOnLogout } from "../lib/push";
 import { announceSession } from "../lib/session-sync";
@@ -26,12 +27,25 @@ export function BetaGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Vrai tant que le paiement Stripe n'est pas ouvert sur ce serveur (paiement simulé, capacités pas encore lues) ou en
+ * démonstration : on garde alors « Ajouter un moyen de paiement ». Stripe ouvert : « Payer le premier mois ».
+ */
+export function useCardNotYetOpen(): boolean {
+  const { mode } = useData();
+  const payment = useCapabilities().data?.payment;
+  return mode === "demo" || payment !== "stripe";
+}
+
 /** Écran de blocage : clair, sans culpabiliser, avec le bouton vers le paiement et ce qui reste ouvert. */
 export function BetaBlockedScreen({ beta }: { beta: BetaStatus }) {
   const s = useRequiredSession();
   const client = useClient();
   const navigate = useNavigate();
   const manage = can(s.role, "billing.manage");
+  // Paiement Stripe ouvert : on paie le premier mois (pas « ajouter une carte »).
+  const cardNotYetOpen = useCardNotYetOpen();
+  const pay = cardNotYetOpen ? "Ajouter un moyen de paiement" : "Payer le premier mois";
   const logout = async () => {
     await unsubscribeOnLogout(client);
     await client.logout();
@@ -46,11 +60,11 @@ export function BetaBlockedScreen({ beta }: { beta: BetaStatus }) {
       <p className="mt-5 text-xs font-semibold tracking-[0.14em] text-accent uppercase">Bêta Selio</p>
       <h1 id="beta-blocked-title" className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-text md:text-3xl">{BETA_ENDED_TITLE}</h1>
       <p className="mt-3 text-base text-text-muted">
-        Ajoutez un moyen de paiement pour continuer.{beta.blockedSince ? <> Votre accès est suspendu depuis le <span className="num">{betaDateLabel(beta.blockedSince)}</span>.</> : null}
+        {cardNotYetOpen ? "Ajoutez un moyen de paiement" : "Payez le premier mois de votre forfait"} pour continuer.{beta.blockedSince ? <> Votre accès est suspendu depuis le <span className="num">{betaDateLabel(beta.blockedSince)}</span>.</> : null}
       </p>
       <p className="mt-2 text-sm text-text-muted">Vos données sont conservées : articles, messages, commandes et réglages vous attendent. Merci d'avoir testé Selio pendant la bêta.</p>
       {manage ? (
-        <Link to={PAYMENT_PATH} className={cn(buttonClass({ variant: "accent" }), "mt-6")} data-testid="beta-blocked-pay"><CreditCard aria-hidden />Ajouter un moyen de paiement</Link>
+        <Link to={PAYMENT_PATH} className={cn(buttonClass({ variant: "accent" }), "mt-6")} data-testid="beta-blocked-pay"><CreditCard aria-hidden />{pay}</Link>
       ) : (
         <p className="mt-6 rounded-md bg-surface-muted px-4 py-3 text-sm text-text">Demandez au titulaire du compte d'ajouter un moyen de paiement : l'accès de toute l'équipe reprendra aussitôt.</p>
       )}
@@ -65,10 +79,26 @@ export function BetaBlockedScreen({ beta }: { beta: BetaStatus }) {
 }
 
 /** Bandeau de rappel J-7 puis J-1, tant qu'aucun moyen de paiement n'est enregistré. */
-export function BetaReminderBanner({ beta, pathname }: { beta: BetaStatus | null | undefined; pathname: string }) {
+/** `paymentOpen` : paiement Stripe ouvert sur ce serveur (rien à faire pendant la bêta, le premier mois se paie à la fin). */
+export function BetaReminderBanner({ beta, pathname, paymentOpen = false }: { beta: BetaStatus | null | undefined; pathname: string; paymentOpen?: boolean }) {
+  const simulated = !paymentOpen;
   if (!beta || beta.reminder === null || !beta.endsAt) return null;
   const tomorrow = beta.reminder === 1;
   const onPayment = pathname.startsWith(PAYMENT_PATH);
+  // Paiement Stripe : rien à faire pendant la bêta (aucune carte demandée) ; le paiement se fait à la fin.
+  if (!simulated) {
+    return (
+      <Banner tone={tomorrow ? "danger" : "neutral"}>
+        <span data-testid={`beta-reminder-${beta.reminder}`} className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          <Sparkles className={cn("size-3.5 shrink-0", tomorrow ? "text-danger" : "text-gold")} aria-hidden />
+          <span>
+            <span className="font-medium text-text">{tomorrow ? "Votre mois de bêta se termine demain" : `Votre mois de bêta se termine dans ${daysLabel(beta.daysLeft ?? 0)}`}</span>
+            {" "}(le <span className="num">{betaDateLabel(beta.endsAt)}</span>) — ensuite, le premier mois sera à payer pour continuer.
+          </span>
+        </span>
+      </Banner>
+    );
+  }
   return (
     <Banner tone={tomorrow ? "danger" : "neutral"}>
       <span data-testid={`beta-reminder-${beta.reminder}`} className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">

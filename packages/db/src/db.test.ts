@@ -88,9 +88,9 @@ describe("base de données", () => {
       await repos.orders.create(tx, { itemId: item.id, customerId: cust.id, dedupeKey: "demo:tx-1", salePriceCents: 5000, statusHistory: [] });
       await expect(repos.orders.create(tx, { itemId: item.id, customerId: cust.id, dedupeKey: "demo:tx-1", salePriceCents: 5000, statusHistory: [] })).rejects.toMatchObject({ code: "conflict" });
     }).catch((e) => { if (!(e instanceof DbError)) throw e; });
-    const eventId = repos.paymentEvents.eventId("revolut", "ord_1", "ORDER_COMPLETED");
-    expect(eventId).toBe("revolut:ord_1:ORDER_COMPLETED");
-    const record = () => app.withGlobal((tx) => repos.paymentEvents.record(tx, { id: eventId, provider: "revolut", type: "ORDER_COMPLETED", orderId: "ord_1", payload: {} }));
+    const eventId = repos.paymentEvents.eventId("stripe", "cs_1", "ORDER_COMPLETED");
+    expect(eventId).toBe("stripe:cs_1:ORDER_COMPLETED");
+    const record = () => app.withGlobal((tx) => repos.paymentEvents.record(tx, { id: eventId, provider: "stripe", type: "ORDER_COMPLETED", orderId: "ord_1", payload: {} }));
     expect(await record()).toBe(true);
     // Réservé et en cours de traitement : une seconde livraison simultanée est un doublon (une seule facture).
     expect(await record()).toBe(false);

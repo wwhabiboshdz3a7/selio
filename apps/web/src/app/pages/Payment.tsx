@@ -44,7 +44,7 @@ export default function Payment() {
     },
   });
   const manage = can(s.role, "billing.manage");
-  // Paiement réel (Revolut) : le formulaire sécurisé du prestataire est sur la page Abonnement.
+  // Paiement réel (Stripe) : le formulaire sécurisé du prestataire est sur la page Abonnement.
   if (!simulated && !sub.isLoading) return <Navigate to="/app/settings/billing" replace />;
   const p = preview.data;
   return (

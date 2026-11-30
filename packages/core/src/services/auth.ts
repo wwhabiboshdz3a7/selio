@@ -67,7 +67,7 @@ export async function register(services: Services, raw: unknown, meta: { ip: str
     throw err;
   });
   // Essai gratuit de 14 jours : toutes les fonctions (et limites) du plan Pro. La carte est demandée
-  // dès le début et enregistrée par le parcours de paiement (Revolut, semaine 2) : tant qu'il n'est
+  // dès le début et enregistrée par le parcours de paiement (Stripe) : tant qu'il n'est
   // pas branché, `cardOnFile` reste faux et la fin d'essai n'est pas appliquée. Rien n'est débité
   // avant la fin de l'essai.
   await services.db.withOrg(info.orgId, (tx) => repos.subscriptions.upsert(tx, {

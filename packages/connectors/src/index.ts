@@ -8,6 +8,5 @@ export { EtsyConnector } from "./etsy/connector";
 export { ManualChannelConnector } from "./manual/connector";
 export * from "./vinted/adapters";
 export * from "./payments/types";
-export * from "./payments/revolut";
 export * from "./payments/stripe";
 export * from "./payments/config";

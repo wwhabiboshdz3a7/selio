@@ -6,7 +6,7 @@ import { loadEnv } from "../src/config";
 import { buildServer, type BuiltServer } from "../src/server";
 
 /**
- * Paiement simulé en attendant Revolut (REVOLUT_* vides) ; capacités du serveur ; inscription d'un opérateur
+ * Paiement simulé en attendant Stripe (STRIPE_* vides) ; capacités du serveur ; inscription d'un opérateur
  * « business » visible dans Selio Admin ; invitation avec lien à copier (email « noop ») ; « Ajouter cette
  * personne à mon organisation ». Base dédiée selio_test_api_paiement_simule (créée si besoin).
  * Ignoré si PostgreSQL n'est pas joignable.
@@ -71,7 +71,7 @@ beforeAll(async () => {
     available = false;
     return;
   }
-  // Configuration de production d'Ibrahim : aucune clé Revolut, emails « noop », Elias opérateur « business ».
+  // Configuration de production d'Ibrahim : aucune clé Stripe, emails « noop », Elias opérateur « business ».
   const env = loadEnv({ DATABASE_URL: APP_URL, SECRETS_ENCRYPTION_KEY: ENCRYPTION_KEY, NODE_ENV: "test", LOG_LEVEL: "error", AI_PROVIDER: "mock", ALLOW_AI_FALLBACK: "false", OPERATOR_EMAILS: TECH, OPERATOR_BUSINESS_EMAILS: ` ${BUSINESS.toUpperCase()} `, PUBLIC_WEB_URL: "https://app.selio.test" });
   built = await buildServer(env, { now: () => clock }, { priceModelRefreshMs: 0 });
   await built.app.ready();
@@ -164,7 +164,7 @@ describe("invitation par email avec lien à copier (email « noop »)", () => {
   });
 });
 
-describe("paiement simulé (REVOLUT_* vides)", () => {
+describe("paiement simulé (STRIPE_* vides)", () => {
   it("récapitulatif : forfait, prix, fin d'essai, aucune carte", async () => {
     if (!available) return;
     const p = await json("client", "GET", "/api/billing/checkout/preview?plan=starter&cycle=monthly");

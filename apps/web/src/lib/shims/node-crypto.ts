@@ -1,7 +1,7 @@
 /**
  * Remplaçant de `node:crypto` pour le bundle navigateur (alias dans vite.config.ts).
  *
- * `@selio/connectors` réexporte le client Revolut (serveur : signature des webhooks avec
+ * `@selio/connectors` réexporte le client Stripe (serveur : signature des webhooks avec
  * HMAC-SHA256) depuis son index, que le navigateur importe pour le simulateur de démonstration.
  * Rollup refuse un import nommé depuis un module Node externalisé, même jamais appelé : ce shim
  * fournit les deux noms, élagués du bundle final, et lève une erreur claire si du code serveur

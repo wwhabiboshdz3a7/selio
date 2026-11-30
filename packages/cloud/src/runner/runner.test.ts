@@ -184,11 +184,11 @@ describe.skipIf(process.platform !== "linux")("PlaywrightRunner — arguments et
     await writeFile(fake, `#!/bin/sh\nprintf '%s\\n' "$@" > '${root}/args.txt'\nenv > '${root}/env.txt'\nexit 1\n`);
     await chmod(fake, 0o755);
     // TMPDIR : le dossier de profil par défaut que Playwright crée lui-même reste sous `root` (supprimé après le test).
-    const saved = { SECRETS_ENCRYPTION_KEY: process.env.SECRETS_ENCRYPTION_KEY, DATABASE_URL: process.env.DATABASE_URL, REVOLUT_SECRET_KEY: process.env.REVOLUT_SECRET_KEY, TMPDIR: process.env.TMPDIR };
+    const saved = { SECRETS_ENCRYPTION_KEY: process.env.SECRETS_ENCRYPTION_KEY, DATABASE_URL: process.env.DATABASE_URL, STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY, TMPDIR: process.env.TMPDIR };
     process.env.TMPDIR = root;
     process.env.SECRETS_ENCRYPTION_KEY = "cle-de-test-ne-doit-pas-sortir";
     process.env.DATABASE_URL = "postgres://selio:motdepasse@127.0.0.1/selio";
-    process.env.REVOLUT_SECRET_KEY = "sk_test_ne_doit_pas_sortir";
+    process.env.STRIPE_SECRET_KEY = "sk_test_ne_doit_pas_sortir";
     const workDir = await createProfileDir(root);
     try {
       const r = await new PlaywrightRunner({ chromiumPath: fake, sandbox }).run({ session, action: reply(), profileDir: workDir });
@@ -210,7 +210,7 @@ describe.skipIf(process.platform !== "linux")("PlaywrightRunner — arguments et
     expect(args).toContain("--disable-dev-shm-usage");
     expect(args).not.toContain("--no-sandbox");
     for (const a of args) expect(a).not.toMatch(/AutomationControlled|user-agent|stealth|fingerprint/i);
-    expect(env).not.toMatch(/SECRETS_ENCRYPTION_KEY|DATABASE_URL|REVOLUT|cle-de-test|motdepasse|sk_test/);
+    expect(env).not.toMatch(/SECRETS_ENCRYPTION_KEY|DATABASE_URL|STRIPE|cle-de-test|motdepasse|sk_test/);
     expect(env.split("\n")).toContain(`HOME=${workDir}`);
     expect(env).toMatch(/^TMPDIR=/m);
   });

@@ -75,9 +75,9 @@ Le navigateur n'appelle jamais l'IA : seuls l'API et le worker parlent au serveu
 | `ALLOW_AI_FALLBACK` | Obligatoire | `false` | En production, jamais de texte simulé présenté comme venant du modèle. |
 | `AI_TIMEOUT_MS, AI_MAX_CONCURRENCY, AI_CONTEXT_LIMIT, AI_MAX_OUTPUT_TOKENS, AI_QUEUE_MAX_PENDING, AI_CIRCUIT_FAILURES, AI_CIRCUIT_COOLDOWN_MS` | Facultatif | `45000, 2, 8192, 700, 100, 3, 60000` | Réglages de performance : valeurs par défaut prudentes, à ajuster après « pnpm ai:bench » sur la machine (AI_MAX_CONCURRENCY aligné sur OLLAMA_NUM_PARALLEL). |
 
-## 5 bis. Paiement des abonnements par Stripe
+## 5. Paiement des abonnements (Stripe)
 
-Stripe passe avant Revolut en `PAYMENT_MODE=auto` dès que `STRIPE_SECRET_KEY` est renseignée ; `PAYMENT_MODE=stripe` le force. Page de paiement hébergée par Stripe (redirection), moyen de paiement enregistré pour les renouvellements, webhooks signés. **Aucune donnée de carte ne transite par Selio.** Pas à pas : [TUTORIELS.md §23](TUTORIELS.md#23-brancher-stripe).
+Stripe est le seul prestataire de paiement (Revolut a été retiré). Sans `STRIPE_SECRET_KEY`, le paiement est **simulé** (voir plus bas). `PAYMENT_MODE` : `auto` (défaut, Stripe si la clé est là), `stripe` (Stripe seulement), `simulated` (simulé même avec la clé) ; `revolut` arrête le démarrage avec un message clair. Page de paiement hébergée par Stripe (redirection), moyen de paiement enregistré pour les renouvellements, webhooks signés. **Aucune donnée de carte ne transite par Selio.** Pas à pas : [TUTORIELS.md §23](TUTORIELS.md#23-brancher-stripe).
 
 | Variable | Statut | Exemple / format | À quoi elle sert |
 |---|---|---|---|
@@ -88,45 +88,15 @@ Stripe passe avant Revolut en `PAYMENT_MODE=auto` dès que `STRIPE_SECRET_KEY` e
 | `STRIPE_API_VERSION` | Facultatif | `2024-06-20` | En-tête `Stripe-Version` envoyé à chaque appel. |
 
 Moyens de paiement proposés (carte avec Apple Pay et Google Pay, Link, PayPal, prélèvement SEPA) : **Selio Admin › Moyens de paiement**, après les avoir activés dans le tableau de bord Stripe.
-
-## 5. Paiement des abonnements (Revolut Merchant API)
-
-Uniquement si vous facturez des abonnements. Le paiement passe par **Revolut Business** (compte marchand) : formulaire Revolut Checkout dans l'application (carte, Apple Pay, Google Pay, Revolut Pay), carte enregistrée « pour le marchand », débits de renouvellement par l'API depuis le worker, webhooks signés. **Aucun numéro de carte ne transite par Selio.** Sans `REVOLUT_SECRET_KEY`, le paiement est **simulé** (voir plus bas) : l'offre se choisit sans carte, rien n'est débité, les essais finissent « en attente du paiement ». Commencez toujours par le **bac à sable** (`REVOLUT_MODE=sandbox`, hôte `https://sandbox-merchant.revolut.com`).
-
-| Variable | Statut | Exemple / format | À quoi elle sert |
-|---|---|---|---|
-| `PAYMENT_MODE` | Facultatif | `auto` (défaut), `simulated` ou `revolut` | `auto` : Revolut quand `REVOLUT_SECRET_KEY` est renseignée, sinon **paiement simulé**. `simulated` : simulé même avec Revolut (essais sans paiement). `revolut` : Revolut seulement (sans clé, « Le paiement n'est pas configuré »). Même valeur côté API et worker. |
-| `REVOLUT_SECRET_KEY` | Facultatif (vide = paiement simulé avec `PAYMENT_MODE=auto`) | `sk_…` | Clé **secrète** de l'API marchand (Revolut Business › Merchant › API). Jamais la clé publique, jamais dans Netlify. Mêmes valeurs côté API et worker. |
-| `REVOLUT_WEBHOOK_SECRET` | Obligatoire avec la clé | `wsk_…` | Secret de signature renvoyé par Revolut à la création du webhook (voir la procédure ci-dessous). Sans lui, les webhooks sont refusés et aucun paiement n'est confirmé. API seulement. |
-| `REVOLUT_MODE` | Facultatif | `sandbox` (défaut) ou `live` | Bac à sable ou production (`https://merchant.revolut.com`). |
-| `REVOLUT_LIVE_ALLOWED` | Facultatif | `false` | Garde-fou : `REVOLUT_MODE=live` est **refusé au démarrage** tant que cette variable n'est pas explicitement `true`. À passer à `true` seulement après validation complète du parcours en bac à sable. |
-| `REVOLUT_API_VERSION` | Facultatif | `2026-08-17` | Valeur de l'en-tête `Revolut-Api-Version` envoyé à chaque appel. |
 | `FRANCHISE_TVA` | Facultatif | `false` | `true` si Selio est en franchise en base de TVA (art. 293 B du CGI) : factures à 0 % avec la mention légale ; `false` = TVA 20 %. Même valeur côté API et worker. |
 
-### Paiement simulé en attendant Revolut
+**Bêta** : aucune carte pendant le mois et aucun appel à Stripe ; à la fin, accès suspendu jusqu'au paiement du premier mois sur la page Stripe. **Essai normal** : la carte est enregistrée par la page Stripe en mode « setup », sans rien débiter ni réserver.
 
-Tant que Revolut n'est pas configuré (ou avec `PAYMENT_MODE=simulated`), Paramètres › Abonnement propose « Choisir cette offre » : le client choisit son forfait et sa périodicité (et son code promo, déjà enregistré par `POST /api/billing/offer`), voit un récapitulatif clair (forfait, prix, remise, première échéance, fin de l'essai, `GET /api/billing/checkout/preview`) marqué **« Paiement pas encore activé : aucune carte demandée, rien ne sera débité »**, puis confirme. Ce n'est **pas** un faux formulaire de carte : aucun numéro, aucune date, aucun code n'est demandé. L'offre retenue est enregistrée (`pendingPlan`, `simulated_checkout_at`, migration 0023), l'essai de 14 jours court (ou démarre s'il n'a jamais eu lieu), aucune commande n'est créée.
+### Paiement simulé en attendant Stripe
 
-À la fin de l'essai, le worker ne débite rien : le compte passe en accès de base **« essai terminé, en attente du paiement »** (`awaiting_payment_since`), l'offre retenue est gardée, les titulaires reçoivent un email, et Selio Admin › Comptes affiche « En attente du paiement » : l'opérateur peut **prolonger l'essai** ou **offrir l'accès**. Une nouvelle confirmation par le client ne relance pas d'essai (refus clair). Quand Revolut sera configuré (`PAYMENT_MODE=auto` + clé), le parcours réel reprend sans migration manuelle : une organisation encore en essai voit « Enregistrez votre carte » avant la fin de son essai. `GET /api/capabilities` (public, sans secret) dit à l'application si le paiement est réel ou simulé.
+Tant que Stripe n'est pas configuré (ou avec `PAYMENT_MODE=simulated`), Paramètres › Abonnement propose « Choisir cette offre » : le client choisit son forfait et sa périodicité (et son code promo, déjà enregistré par `POST /api/billing/offer`), voit un récapitulatif clair (forfait, prix, remise, première échéance, fin de l'essai, `GET /api/billing/checkout/preview`) marqué **« Paiement pas encore activé : aucune carte demandée, rien ne sera débité »**, puis confirme. Ce n'est **pas** un faux formulaire de carte : aucun numéro, aucune date, aucun code n'est demandé. L'offre retenue est enregistrée (`pendingPlan`, `simulated_checkout_at`, migration 0023), l'essai de 14 jours court (ou démarre s'il n'a jamais eu lieu), aucune commande n'est créée.
 
-### Ouvrir le compte et brancher les webhooks, pas à pas
-
-1. **Compte Revolut Business**, puis activer **Merchant** (compte marchand) dans l'application Revolut Business : c'est lui qui fournit les clés d'API, le bac à sable et le tableau de bord des paiements. Frais indicatifs : 1 % + 0,20 € par carte européenne, argent réglé sous 24 h sur le compte marchand ; ces frais restent à la charge de Selio et ne sont jamais refacturés au client.
-2. **Bac à sable d'abord** : dans Merchant › API, créer les clés du bac à sable. Renseigner `REVOLUT_SECRET_KEY` (clé `sk_…` du bac à sable), `REVOLUT_MODE=sandbox`, `REVOLUT_LIVE_ALLOWED=false` dans le `.env` de l'API et du worker, puis redémarrer : le journal affiche « Paiement Revolut en mode bac à sable ».
-3. **Créer le webhook par l'API** (une fois par environnement), depuis une machine qui a la clé, jamais depuis le navigateur. L'URL est celle de votre API publique (HTTPS) suivie de `/api/billing/webhook/revolut` :
-
-   ```bash
-   curl -X POST https://sandbox-merchant.revolut.com/api/1.0/webhooks \
-     -H "Authorization: Bearer $REVOLUT_SECRET_KEY" \
-     -H "Revolut-Api-Version: 2026-08-17" \
-     -H "Content-Type: application/json" \
-     -d '{"url":"https://api.votre-domaine.fr/api/billing/webhook/revolut","events":["ORDER_COMPLETED","ORDER_AUTHORISED","ORDER_PAYMENT_DECLINED","ORDER_PAYMENT_FAILED","ORDER_CANCELLED"]}'
-   ```
-
-   La réponse contient `signing_secret` (`wsk_…`) : il n'est montré qu'une fois. Le copier dans `REVOLUT_WEBHOOK_SECRET` (API) et redémarrer. Chaque livraison est vérifiée (HMAC-SHA256 de `v1.<horodatage>.<corps>`, tolérance de 5 minutes, plusieurs signatures acceptées pendant une rotation) et traitée une seule fois (idempotence par commande et événement).
-4. **Tester le parcours complet en bac à sable** avec les cartes de test Revolut : enregistrement de la carte pendant l'essai (autorisation de **1 €** seulement, jamais le prix de l'offre, annulée aussitôt ; la banque peut afficher la réservation quelques heures), paiement hors essai, facture `SEL-AAAA-000001` dans Paramètres › Factures, refus de carte (relances J+1, J+3, J+7 après l'échéance avec email), « Changer de carte » (même autorisation de 1 €, puis débit en retard retenté dans l'heure), résiliation et reprise. Une autorisation de vérification encaissée par erreur (clic « Capture » dans Revolut Business) n'active rien et n'émet aucune facture : elle est journalisée (`billing.unexpected_capture`) pour remboursement manuel depuis Revolut Business.
-5. **Production** : créer les clés live et un second webhook (même commande, hôte `https://merchant.revolut.com`, URL de production), renseigner `REVOLUT_SECRET_KEY` (live) et le nouveau `REVOLUT_WEBHOOK_SECRET`, puis `REVOLUT_MODE=live` **et** `REVOLUT_LIVE_ALLOWED=true`. Sans les deux, l'API refuse de démarrer.
-6. **Site (Netlify)** : rien de secret à saisir. La politique de sécurité du site (`netlify.toml`, `deploy/netlify/_headers`) autorise déjà le script et les iframes du formulaire Revolut (`https://merchant.revolut.com` et `https://sandbox-merchant.revolut.com`). Renseigner les mentions des factures `VITE_INVOICE_ISSUER_*` (section 1) avant la première facture réelle.
+À la fin de l'essai, le worker ne débite rien : le compte passe en accès de base **« essai terminé, en attente du paiement »** (`awaiting_payment_since`), l'offre retenue est gardée, les titulaires reçoivent un email, et Selio Admin › Comptes affiche « En attente du paiement » : l'opérateur peut **prolonger l'essai** ou **offrir l'accès**. Une nouvelle confirmation par le client ne relance pas d'essai (refus clair). Quand Stripe sera configuré (`PAYMENT_MODE=auto` + clé), le parcours réel reprend sans migration manuelle : une organisation encore en essai voit « Enregistrez votre carte » avant la fin de son essai. `GET /api/capabilities` (public, sans secret) dit à l'application si le paiement est réel ou simulé.
 
 ## 6. Worker (tâches planifiées)
 
@@ -135,7 +105,7 @@ Mêmes variables base / Redis / chiffrement / IA que l'API. Les cadences ont des
 | Variable | Statut | Exemple / format | À quoi elle sert |
 |---|---|---|---|
 | `CRON_AUTOMATION_TICK, CRON_JOBS_PROCESS, CRON_CONNECTOR_SYNC, CRON_RETENTION` | Facultatif | `*/5 * * * *, * * * * *, */15 * * * *, 0 3 * * *` | Expressions cron (UTC) : automatisations, file, synchronisation, rétention. L'ancien `CRON_RADAR` (passage horaire) est remplacé par `RADAR_TICK_EVERY_MS` (section 11). |
-| `CRON_BILLING_RENEW` | Facultatif | `0 * * * *` | Échéances d'abonnement, **toutes les heures** : fins d'essai (débit de l'offre retenue, ou accès de base sans carte, après relecture des cartes enregistrées chez Revolut), renouvellements à l'initiative du marchand, relances J+1 / J+3 / J+7 après un échec (calculées à l'heure de l'échéance : un passage horaire les tient le jour annoncé par email ; un passage quotidien les décalerait d'un jour), annulation des autorisations de vérification restées posées. Idempotent : rien n'est tenté hors échéance. Le worker a besoin de `REVOLUT_SECRET_KEY`, `REVOLUT_MODE`, `FRANCHISE_TVA`, `PUBLIC_WEB_URL` et des variables d'email (section 7) ; pas du secret de webhook. |
+| `CRON_BILLING_RENEW` | Facultatif | `0 * * * *` | Échéances d'abonnement, **toutes les heures** : fins d'essai (débit de l'offre retenue, ou accès de base sans carte, après relecture des cartes enregistrées chez Stripe), renouvellements à l'initiative du marchand, relances J+1 / J+3 / J+7 après un échec (calculées à l'heure de l'échéance : un passage horaire les tient le jour annoncé par email ; un passage quotidien les décalerait d'un jour), annulation des autorisations de vérification restées posées. Idempotent : rien n'est tenté hors échéance. Le worker a besoin de `STRIPE_SECRET_KEY`, `FRANCHISE_TVA`, `PUBLIC_WEB_URL` et des variables d'email (section 7) ; pas du secret de webhook. |
 
 ## 7. Emails transactionnels (invitations, mot de passe oublié, échec de paiement, alertes)
 
@@ -270,7 +240,7 @@ Fonctionnement et règles : [docs/STUDIO.md](STUDIO.md). **Jamais de mesure inve
 | `WORN_PHOTO_PROVIDER` | API et worker | Facultatif | `noop` (défaut) | Fournisseur des photos portées. `noop` : chaque demande est refusée proprement (« aucun fournisseur configuré : décision à prendre »), la nuit venue. `mock` : fournisseur de test (aucune image produite), **refusé en production**. Même valeur des deux côtés. |
 | `WORN_NIGHT_WINDOW` | API et worker | Facultatif | `22-6` (défaut ; `22:00-06:00` ou `22h-6h` acceptés) | File de nuit : les demandes sont traitées par le worker entre ces heures locales seulement, pour laisser la carte graphique aux annonces le jour. L'écran affiche le prochain créneau. |
 | `WORN_NIGHT_TIMEZONE` | API et worker | Facultatif | `Europe/Paris` (défaut) | Fuseau de la fenêtre de nuit (heure d'été comprise). |
-| `WORN_OVERAGE_ENABLED` | API et worker | Facultatif | `false` (défaut) | `false` : au-delà du quota du plan (10 photos en Pro, 30 en Agence), refus 402. `true` : une photo de plus avec l'**accord explicite** du client pour chaque photo, facturée au renouvellement comme ligne de dépassement de la facture Revolut. **À laisser à `false` tant qu'Ibrahim n'a pas fixé le prix.** |
+| `WORN_OVERAGE_ENABLED` | API et worker | Facultatif | `false` (défaut) | `false` : au-delà du quota du plan (10 photos en Pro, 30 en Agence), refus 402. `true` : une photo de plus avec l'**accord explicite** du client pour chaque photo, facturée au renouvellement comme ligne de dépassement de la facture. **À laisser à `false` tant qu'Ibrahim n'a pas fixé le prix.** |
 | `WORN_OVERAGE_CENTS` | API et worker | Facultatif | `25` (défaut = 0,25 €, 500 au plus) | Prix d'une photo au-delà du quota, en centimes : **PROPOSITION**, à confirmer. (L'ancien nom `WORN_OVERAGE_UNIT_CENTS` est encore lu si celui-ci est absent.) |
 | `CRON_STUDIO_WORN` | Worker | Facultatif | `*/10 * * * *` | Passage de la tâche « studio.worn » : demandes dont l'heure est venue, **dans la fenêtre de nuit seulement** ; hors fenêtre, seules les demandes interrompues sont closes. La rétention quotidienne (`CRON_RETENTION`) supprime les brouillons de préparation de plus de 30 jours. |
 
@@ -364,7 +334,7 @@ Sans ces clés, aucun appel à Etsy : les retraits Etsy restent des tâches « �
 - Aucune clé Vinted aujourd'hui : hors de l'API Vinted Pro Integrations (réservée aux comptes Pro admis par Vinted, accès à demander, connecteur `vinted_pro` préparé sans aucun appel — docs/CONNECTORS.md), Vinted ne propose pas d'API publique pour les vendeurs. La lecture et l'aide à la publication passent par l'extension Selio, dans votre navigateur, avec votre session. Selio Cloud ne demande pas non plus de mot de passe Vinted : le client se connecte lui-même dans la fenêtre sécurisée. Selio Radar lit avec cette même session, celle du compte Achat.
 - Aucune clé OpenAI ou autre IA payante : Selio est prévu pour votre modèle personnel (Ollama).
 - Aucun secret dans Netlify : seules les variables VITE_ ci-dessus, qui sont publiques (adresse de l'API, tarifs indicatifs, mentions des factures).
-- Aucune autre clé de paiement : tout passe par Revolut (section 5), et seul le serveur détient la clé secrète. Le navigateur ne reçoit que le jeton public d'une commande, consommé par le formulaire Revolut.
+- Aucune autre clé de paiement : tout passe par Stripe (section 5), et seul le serveur détient la clé secrète. La clé publique `pk_…` n'est pas utile : le navigateur est simplement redirigé vers la page de paiement de Stripe.
 - Aucune clé Supabase (anon / service) : la base est un PostgreSQL 16 standard (Docker sur le serveur). Vous pouvez l'héberger chez Supabase ou un autre Postgres managé : seule DATABASE_URL change.
 - Aucun service de notification payant (ni Firebase, ni OneSignal) : les notifications Web Push passent par les services gratuits des navigateurs, signées par vos propres clés VAPID (section 11).
 
@@ -385,7 +355,7 @@ Sans ces clés, aucun appel à Etsy : les retraits Etsy restent des tâches « �
 ### Mode connecté (vrais comptes, base de données)
 
 1. Louer un serveur Linux (VPS) et y installer Docker.
-2. Cloner le dépôt, copier apps/api/.env.example vers deploy/.env et remplir les sections 2, 3 et 4 (puis 5 pour le paiement Revolut, 7 et 8 quand le service d'email et MinIO sont choisis, 11 pour les clés des notifications ; section 12 : rien à changer, Track reste sur le simulateur ; section 13 : rien à changer non plus, les photos portées restent sur « noop » ; section 14 : aucune variable).
+2. Cloner le dépôt, copier apps/api/.env.example vers deploy/.env et remplir les sections 2, 3 et 4 (puis 5 pour le paiement Stripe, 7 et 8 quand le service d'email et MinIO sont choisis, 11 pour les clés des notifications ; section 12 : rien à changer, Track reste sur le simulateur ; section 13 : rien à changer non plus, les photos portées restent sur « noop » ; section 14 : aucune variable).
 3. docker compose -f deploy/docker-compose.prod.yml up -d --build (migrations comprises, jusqu'à la 0015 : paiement et factures, Selio Cloud, Selio Radar, Selio Track et estimation des prix, Studio façon Kavis : références de tailles, préparations, photos portées ; négociation avancée et migration : mesures des limites de Vinted, correspondances de migration).
 4. Mettre Caddy devant l'API (deploy/Caddyfile) pour le HTTPS, puis renseigner VITE_API_BASE_URL dans Netlify.
 5. Mettre en place la sauvegarde chiffrée de la nuit et le test de restauration mensuel (section 10, docs/SAUVEGARDE.md) avant d'accueillir de vrais clients.
@@ -403,10 +373,10 @@ Sans ces clés, aucun appel à Etsy : les retraits Etsy restent des tâches « �
 - Sauvegardez `SECRETS_ENCRYPTION_KEY` séparément de la base.
 - N'exposez pas le port 11434 d'Ollama sur Internet : VPN ou passerelle authentifiée.
 - En production, le serveur refuse de démarrer si `COOKIE_SECURE` n'est pas `true`, si `AI_PROVIDER=mock` ou si `ALLOW_AI_FALLBACK=true`. Il démarre mais avertit si `EMAIL_PROVIDER=noop` (aucun email envoyé) ou si `STORAGE_ENDPOINT` est vide (pas de photos).
-- `SMTP_URL`, `STORAGE_SECRET_KEY`, `REVOLUT_SECRET_KEY`, `REVOLUT_WEBHOOK_SECRET` et `VAPID_PRIVATE_KEY` sont des secrets au même titre que `SECRETS_ENCRYPTION_KEY` : fichier `.env` du serveur seulement, jamais dans Netlify ni dans le navigateur. `VAPID_PUBLIC_KEY` n'est pas secrète (le navigateur la reçoit), mais elle va avec la clé privée.
+- `SMTP_URL`, `STORAGE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et `VAPID_PRIVATE_KEY` sont des secrets au même titre que `SECRETS_ENCRYPTION_KEY` : fichier `.env` du serveur seulement, jamais dans Netlify ni dans le navigateur. `VAPID_PUBLIC_KEY` n'est pas secrète (le navigateur la reçoit), mais elle va avec la clé privée.
 - Sauvegarde : `/etc/selio/backup.env`, `rclone.conf` et le fichier de phrase de passe gpg sont des secrets (`chmod 600`). La clé **privée** age n'est jamais sur la machine. Les `.env` ne sont pas dans la sauvegarde automatique : copie chiffrée à part (docs/SAUVEGARDE.md §1.1).
 - Selio Cloud : `CLOUD_ENABLED=false` par défaut, ouverture progressive (avis de l'avocat favorable, 26 novembre 2026) ; `CLOUD_HEAVY_ACTIONS=false` tant qu'Ibrahim n'a pas décidé.
 - Selio Track : `TRACK_LIVE_ENABLED=false` par défaut, ouverture progressive (avis de l'avocat favorable, 26 novembre 2026) ; `TRACK_SELLER_ANALYSIS_ENABLED=false` (RGPD, refusée). Aucun secret propre à Track ni au modèle de prix.
 - Selio Radar : `RADAR_AUTO_ENABLED=false` et `RADAR_REAL_PURCHASE=false` (D11) ; Radar Auto n'est pas activable pour les clients sur l'adresse partagée tant qu'Ibrahim n'a pas tranché. Pour un test de l'équipe, `RADAR_AUTO_ORG_IDS` limite Radar Auto à ses organisations (obligatoire en production), puis tout revient à `false`.
 - Selio Studio : `WORN_PHOTO_PROVIDER=noop` tant qu'Ibrahim n'a pas choisi un fournisseur de photos portées (`mock` est refusé en production) et `WORN_OVERAGE_ENABLED=false` tant que le prix du dépassement n'est pas fixé ; `OLLAMA_OCR_MODEL` vide tant que le modèle OCR d'essai n'a pas été vérifié sur la machine. Aucun secret propre à Studio.
-- `REVOLUT_MODE=live` sans `REVOLUT_LIVE_ALLOWED=true` arrête le démarrage : impossible d'encaisser de l'argent réel par inadvertance.
+- Une clé Stripe live (`sk_live_…`) sans `STRIPE_LIVE_ALLOWED=true` arrête le démarrage : impossible d'encaisser de l'argent réel par inadvertance.

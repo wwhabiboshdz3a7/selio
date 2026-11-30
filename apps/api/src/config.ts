@@ -180,7 +180,7 @@ export const apiEnvSchema = z
     /**
      * Photos portées au-delà du quota du plan (10 en Pro, 30 en Agence) : faux par défaut (refus 402). Ouvert, une
      * photo de plus demande l'accord explicite du client (`acceptOverage: true`) et un abonnement payé par carte ;
-     * elle est facturée au renouvellement, en ligne de dépassement de la facture Revolut.
+     * elle est facturée au renouvellement, en ligne de dépassement de la facture.
      */
     WORN_OVERAGE_ENABLED: bool,
     /** Prix d'une photo portée au-delà du quota, en centimes : 25 (0,25 €) par défaut, PROPOSITION à confirmer ; 500 au plus. */
@@ -195,7 +195,7 @@ export const apiEnvSchema = z
     REFERRAL_ENABLED: z.string().optional().transform((v) => (v ?? "").trim().toLowerCase() === "true"),
   })
   .merge(aiConfigSchema)
-  // Stockage des photos (S3 / MinIO), emails transactionnels et paiement Revolut : blocs facultatifs, validés ci-dessous.
+  // Stockage des photos (S3 / MinIO), emails transactionnels et paiement Stripe : blocs facultatifs, validés ci-dessous.
   .merge(storageConfigSchema)
   .merge(emailConfigSchema)
   .merge(paymentConfigSchema);

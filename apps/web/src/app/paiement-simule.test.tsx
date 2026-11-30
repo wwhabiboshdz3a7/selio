@@ -24,7 +24,7 @@ const NOW = new Date("2026-11-16T10:00:00Z");
 function sub(over: Partial<Subscription> = {}): Subscription {
   return {
     id: "sub-1", orgId: "org-1", plan: "pro", status: "trialing", provider: "none", externalRef: null, currentPeriodEnd: "2026-11-30T10:00:00Z",
-    quotas: quotasForPlan("pro"), cardOnFile: false, cancelAtPeriodEnd: false, testMode: true, revolutCustomerId: null, paymentMethodId: null,
+    quotas: quotasForPlan("pro"), cardOnFile: false, cancelAtPeriodEnd: false, testMode: true, stripeCustomerId: null, paymentMethodId: null,
     cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null,
     createdAt: "2026-11-16T00:00:00Z", updatedAt: "2026-11-16T00:00:00Z", ...over,
   };
@@ -63,7 +63,7 @@ describe("paiement simulé : boutons et bandeaux", () => {
     expect(offerAction(sub(), "starter", NOW, true)).toEqual({ kind: "button", label: "Choisir cette offre" });
     expect(offerAction(sub({ pendingPlan: "agence" }), "agence", NOW, true)).toEqual({ kind: "pending", label: "Offre retenue" });
     expect(offerAction(sub({ status: "canceled", plan: "free" }), "pro", NOW, true)).toEqual({ kind: "button", label: "Choisir cette offre" });
-    // Sans paiement simulé, le parcours Revolut reste inchangé.
+    // Sans paiement simulé, le parcours Stripe reste inchangé.
     expect(offerAction(sub(), "starter", NOW)).toEqual({ kind: "button", label: "Enregistrer ma carte" });
   });
 

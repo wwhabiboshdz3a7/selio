@@ -1091,7 +1091,7 @@ export interface DataClient {
   getUsage(): Promise<UsageSummary>;
   /**
    * Démarre le paiement d'une offre payante (Starter, Pro ou Agence ; « free » n'est pas une offre) :
-   * crée la commande Revolut et renvoie son jeton public pour le formulaire. Pendant l'essai, la
+   * crée la page de paiement Stripe et renvoie son adresse (redirection). Pendant l'essai, la
    * carte est seulement enregistrée (rien débité avant la fin) ; carte déjà enregistrée = changement
    * d'offre sans formulaire (`orderToken` null). En démonstration, le succès est immédiat.
    */

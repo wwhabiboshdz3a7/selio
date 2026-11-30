@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CreditCard, Receipt } from "lucide-react";
@@ -10,7 +10,6 @@ import { useClient, useData, useDataMode, useRequiredSession } from "../../../li
 import type { CheckoutOutcome, UsageSummary } from "../../../lib/data/types";
 import { showIndicativePricing } from "../../../lib/env";
 import { CYCLE_LABELS, FREE_MONTHS, daysLeft, inTrial, isRunning, planPriceCents } from "../../../lib/billing";
-import { WIDGET_LOAD_ERROR, payWithRevolutPopup } from "../../../lib/payments/revolut";
 import { STRIPE_REDIRECT_ERROR, cleanStripeReturn, readStripeReturn, redirectToStripeCheckout } from "../../../lib/payments/stripe";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
@@ -24,12 +23,9 @@ import { SIMULATED_PAYMENT_NOTICE } from "@selio/contracts";
 import { usePaymentSimulated } from "../../../lib/capabilities";
 import { AddPaymentMethodButton } from "../../beta";
 import { BETA_ENDED_TITLE, betaDateLabel, isCardProvider, type BetaStatus } from "@selio/contracts";
-import { useCapabilities } from "../../../lib/capabilities";
 
 const STATUS_TONE: Record<Subscription["status"], "success" | "accent" | "danger" | "muted"> = { none: "muted", trialing: "accent", active: "success", past_due: "danger", canceled: "muted", incomplete: "danger" };
-const PROVIDER_LABELS: Record<Subscription["provider"], string> = { none: "Aucun paiement enregistré", revolut: "Revolut (carte, Apple Pay, Google Pay, Revolut Pay)", stripe: "Stripe (carte, Apple Pay, Google Pay et autres moyens proposés par Selio)" };
-/** Nom du prestataire dans les messages : Stripe quand le serveur l'utilise, sinon Revolut (comportement d'origine). */
-const providerName = (payment: string | undefined): string => (payment === "stripe" ? "Stripe" : "Revolut");
+const PROVIDER_LABELS: Record<Subscription["provider"], string> = { none: "Aucun paiement enregistré", stripe: "Stripe (carte, Apple Pay, Google Pay et autres moyens proposés par Selio)" };
 /** Rafraîchissement pendant l'attente du webhook : toutes les 5 s pendant 1 minute. */
 export const CONFIRMATION_POLL_MS = 5_000;
 export const CONFIRMATION_TIMEOUT_MS = 60_000;
@@ -37,20 +33,20 @@ export const CONFIRMATION_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = CHARGE_RETRY_DELAYS_DAYS.length + 1;
 
 type Notice = { tone: "info" | "success" | "warning" | "danger"; text: string };
-/** Ce que le formulaire Revolut vient de faire : carte pendant l'essai, paiement, ou changement de carte. */
+/** Ce que la page de paiement Stripe vient de faire : carte pendant l'essai, paiement, ou changement de carte. */
 type ConfirmPurpose = "trial" | "payment" | "card";
 const CONFIRMED_TEXT: Record<ConfirmPurpose, string> = {
   trial: "Carte enregistrée : rien n'est débité avant la fin de l'essai.",
   payment: "Paiement confirmé : votre période est ouverte, la facture est disponible.",
-  card: "Nouvelle carte enregistrée : elle servira aux prochains débits (l'autorisation de vérification est annulée, rien n'est débité).",
+  card: "Nouvelle carte enregistrée : elle servira aux prochains débits (rien n'a été débité).",
 };
-const confirmingText = (purpose: ConfirmPurpose, provider: string): string => ({
-  trial: `${provider} nous confirme l'enregistrement de votre carte dans quelques secondes (rien n'est débité pendant l'essai). Cette page se met à jour toute seule.`,
-  payment: `${provider} nous confirme le paiement dans quelques secondes. Cette page se met à jour toute seule ; la facture apparaîtra dans Factures.`,
-  card: `${provider} nous confirme votre nouvelle carte dans quelques secondes (l'autorisation de vérification est annulée aussitôt, rien n'est débité). Cette page se met à jour toute seule.`,
-})[purpose];
+const CONFIRMING_TEXT: Record<ConfirmPurpose, string> = {
+  trial: "Stripe nous confirme l'enregistrement de votre carte dans quelques secondes (rien n'est débité ni réservé). Cette page se met à jour toute seule.",
+  payment: "Stripe nous confirme le paiement dans quelques secondes. Cette page se met à jour toute seule ; la facture apparaîtra dans Factures.",
+  card: "Stripe nous confirme votre nouvelle carte dans quelques secondes (rien n'est débité ni réservé). Cette page se met à jour toute seule.",
+};
 
-/** Ce qui change quand Revolut confirme (carte enregistrée, période ouverte, offre retenue). */
+/** Ce qui change quand Stripe confirme (carte enregistrée, période ouverte, offre retenue). */
 function fingerprint(s: Subscription): string {
   return [s.status, s.plan, s.cardOnFile, s.paymentMethodId, s.currentPeriodEnd, s.pendingPlan, s.updatedAt].join("|");
 }
@@ -59,8 +55,10 @@ function fingerprint(s: Subscription): string {
  * Libellé du bouton d'une offre selon l'état : enregistrer la carte pendant l'essai, choisir l'offre
  * retenue quand la carte est déjà là, payer hors essai, ou changer d'offre au prochain renouvellement.
  */
-export function offerAction(s: Subscription, plan: PaidPlan, now = new Date(), simulated = false): { kind: "current" | "pending" | "button"; label: string } {
+export function offerAction(s: Subscription, plan: PaidPlan, now = new Date(), simulated = false, betaRunning = false): { kind: "current" | "pending" | "button"; label: string } {
   const trial = inTrial(s, now);
+  // Bêta en cours : aucune carte, rien à payer ; on retient seulement son forfait pour la suite.
+  if (betaRunning && trial) return s.pendingPlan === plan ? { kind: "pending", label: "Offre retenue" } : { kind: "button", label: "Choisir cette offre" };
   // Paiement simulé : on choisit son offre, sans carte (aucun « Payer » ni « Enregistrer ma carte »).
   if (simulated) {
     if (s.pendingPlan === plan && isRunning(s)) return { kind: "pending", label: "Offre retenue" };
@@ -86,7 +84,7 @@ export default function Billing() {
   const orgOffer = useQuery({ queryKey: ["org-offer"], queryFn: () => client.getOrgOffer() });
   const publicOffers = useOfferBanner("app").data;
   const manage = can(session.role, "billing.manage");
-  // Revolut pas encore configuré : parcours sans carte (récapitulatif puis confirmation), aucun débit.
+  // Stripe pas encore configuré : parcours sans carte (récapitulatif puis confirmation), aucun débit.
   const simulated = usePaymentSimulated();
   const [recap, setRecap] = useState<PaidPlan | null>(null);
   const [cycleChoice, setCycleChoice] = useState<BillingCycle | null>(null);
@@ -94,9 +92,6 @@ export default function Billing() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirming, setConfirming] = useState<{ snapshot: string; purpose: ConfirmPurpose; since: number; timedOut: boolean } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const widget = useRef<{ destroy: () => void } | null>(null);
-  const payment = useCapabilities().data?.payment;
-  const provider = providerName(payment);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -134,31 +129,11 @@ export default function Billing() {
     void qc.invalidateQueries({ queryKey: ["usage"] });
     void qc.invalidateQueries({ queryKey: ["invoices"] });
   }, [sub.data, confirming, qc]);
-  useEffect(() => () => widget.current?.destroy(), []);
 
-  const openWidget = async (r: CheckoutOutcome & { orderToken: string }, purpose: ConfirmPurpose) => {
+  /** Page de paiement hébergée par Stripe : le navigateur y est redirigé puis revient sur cette page. */
+  const openCheckout = (r: CheckoutOutcome & { orderToken: string }, purpose: ConfirmPurpose) => {
     const snapshot = sub.data ? fingerprint(sub.data) : "";
-    // Stripe : page de paiement hébergée, le navigateur y est redirigé puis revient sur cette page.
-    if (r.provider === "stripe" || r.checkoutUrl) {
-      if (!redirectToStripeCheckout(r.checkoutUrl ?? r.orderToken, purpose, snapshot)) setNotice({ tone: "danger", text: STRIPE_REDIRECT_ERROR });
-      return;
-    }
-    try {
-      widget.current = await payWithRevolutPopup({ token: r.orderToken, mode: r.mode, email: session.user.email, name: session.user.displayName }, {
-        onSuccess: () => {
-          setNotice(null);
-          setConfirming({ snapshot, purpose, since: Date.now(), timedOut: false });
-          void qc.invalidateQueries({ queryKey: ["subscription"] });
-        },
-        onError: (message) => {
-          setNotice({ tone: "danger", text: message });
-          void qc.invalidateQueries({ queryKey: ["subscription"] });
-        },
-        onCancel: () => setNotice({ tone: "info", text: "Paiement annulé : rien n'a été débité." }),
-      });
-    } catch {
-      setNotice({ tone: "danger", text: WIDGET_LOAD_ERROR });
-    }
+    if (!redirectToStripeCheckout(r.checkoutUrl ?? r.orderToken, purpose, snapshot)) setNotice({ tone: "danger", text: STRIPE_REDIRECT_ERROR });
   };
 
   const checkout = useAppMutation((plan: PaidPlan) => client.startCheckout(plan, { cycle }), {
@@ -169,19 +144,19 @@ export default function Billing() {
         setNotice({ tone: "success", text: r.message });
       } else if (r.orderToken) {
         setNotice({ tone: "info", text: r.message });
-        void openWidget({ ...r, orderToken: r.orderToken }, sub.data && inTrial(sub.data) ? "trial" : "payment");
+        openCheckout({ ...r, orderToken: r.orderToken }, sub.data && inTrial(sub.data) ? "trial" : "payment");
       } else {
         setNotice({ tone: r.simulated ? "warning" : r.mode === null ? "warning" : "info", text: r.message });
       }
     },
   });
-  // Changement de carte sans paiement : même formulaire Revolut, autorisation de vérification annulée dès la carte enregistrée.
+  // Changement de carte sans paiement : page Stripe en mode « setup » (0 €, rien de débité ni réservé).
   const cardUpdate = useAppMutation(() => client.startCardUpdate(), {
     invalidate: ["subscription"],
     onSuccess: (r) => {
       if (r.orderToken) {
         setNotice({ tone: "info", text: r.message });
-        void openWidget({ ...r, orderToken: r.orderToken }, "card");
+        openCheckout({ ...r, orderToken: r.orderToken }, "card");
       } else {
         setNotice({ tone: r.simulated ? "warning" : r.mode === null ? "warning" : "info", text: r.message });
       }
@@ -204,8 +179,8 @@ export default function Billing() {
       {confirming ? (
         <Alert tone={confirming.timedOut ? "warning" : "info"} title={confirming.purpose === "payment" ? "Paiement en cours de confirmation" : "Carte en cours de confirmation"} action={confirming.timedOut ? <Button size="sm" variant="secondary" onClick={() => void sub.refetch()}>Vérifier maintenant</Button> : null}>
           {confirming.timedOut
-            ? `La confirmation prend plus de temps que prévu. Elle arrive par ${provider} (webhook) : vérifiez de nouveau dans un instant, rien ne sera débité deux fois.`
-            : confirmingText(confirming.purpose, provider)}
+            ? "La confirmation prend plus de temps que prévu. Elle arrive par Stripe (webhook) : vérifiez de nouveau dans un instant, rien ne sera débité deux fois."
+            : CONFIRMING_TEXT[confirming.purpose]}
         </Alert>
       ) : null}
       {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
@@ -238,7 +213,7 @@ export default function Billing() {
         </div>
         <ul className="mt-3 divide-y divide-border border-t border-border">
           {PLAN_OFFERS.map((p) => {
-            const action = s ? offerAction(s, p.key, new Date(), simulated) : null;
+            const action = s ? offerAction(s, p.key, new Date(), simulated, session.beta?.state === "running" && !session.beta.blocked) : null;
             const price = planPriceCents(p.key, cycle);
             // Prix remisé : l'offre de l'organisation d'abord (code appliqué), sinon l'offre publique en cours.
             const own = orgOffer.data ? redemptionDiscountFor(orgOffer.data, p.key, cycle, price) : null;
@@ -284,9 +259,7 @@ export default function Billing() {
 
       {simulated
         ? <Alert tone="info" title="Paiement pas encore activé" action={manage ? <AddPaymentMethodButton /> : null}>{SIMULATED_PAYMENT_NOTICE} Le paiement en ligne sera ouvert prochainement : vous serez alors invité à enregistrer votre carte avant la fin de votre essai.</Alert>
-        : payment === "stripe"
-          ? <Alert tone="info">Paiement sécurisé par Stripe : vos coordonnées bancaires sont saisies sur la page de paiement de Stripe et ne transitent jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>
-          : <Alert tone="info">Paiement sécurisé par Revolut : le numéro de carte est saisi dans le formulaire Revolut et ne transite jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>}
+        : <Alert tone="info">Paiement sécurisé par Stripe : le numéro de carte est saisi sur la page de paiement de Stripe et ne transite jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>}
 
       {recap ? <SimulatedCheckoutDialog plan={recap} cycle={cycle} onClose={() => setRecap(null)} onConfirm={() => checkout.mutate(recap)} confirming={checkout.isPending} /> : null}
 
@@ -363,7 +336,7 @@ function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactiv
   const running = isRunning(s);
   const plural = (n: number | null) => (n !== null && n > 1 ? "s" : "");
   const nextPlan = s.pendingPlan && s.pendingPlan !== "free" ? PLAN_LABELS[s.pendingPlan] : null;
-  // Changer de carte : abonnement en cours chez Revolut (carte expirée, plafond, retard de paiement) ; sinon le paiement enregistre la carte.
+  // Changer de carte : abonnement en cours chez Stripe (carte expirée, plafond, retard de paiement) ; sinon le paiement enregistre la carte.
   const canChangeCard = manage && running && isCardProvider(s.provider) && s.cardOnFile;
   const changeCardButton = canChangeCard ? <Button size="sm" variant="secondary" onClick={onCardUpdate} loading={cardUpdating} data-testid="change-card">Changer de carte</Button> : null;
   return (
@@ -372,7 +345,6 @@ function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactiv
         <h2 className="text-md font-semibold">Votre offre</h2>
         <span className="flex flex-wrap gap-2">
           <Tag accent>{betaTrial ? `Bêta ${betaDays} jours` : trial ? TRIAL_OFFER.name : PLAN_LABELS[s.plan]}</Tag>
-          {s.provider === "revolut" && s.testMode ? <Tag>Bac à sable Revolut</Tag> : null}
           {s.provider === "stripe" && s.testMode ? <Tag>Mode test Stripe</Tag> : null}
           <StatusBadge tone={STATUS_TONE[s.status]}>{SUBSCRIPTION_STATUS_LABELS[s.status]}</StatusBadge>
         </span>
@@ -447,7 +419,8 @@ function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactiv
 /** Accès bêta (code BETA2026SELIO) : dates, facture à 0 €, et le moyen de paiement à ajouter. */
 function BetaCard({ beta, manage, simulated }: { beta: BetaStatus; manage: boolean; simulated: boolean }) {
   const end = beta.endsAt ? betaDateLabel(beta.endsAt) : null;
-  const action = manage && simulated && (beta.blocked || (beta.state === "running" && !beta.paymentReady)) ? <AddPaymentMethodButton /> : null;
+  // Bêta : aucune carte pendant le mois. Paiement simulé : on peut retenir son forfait ; paiement Stripe : seulement à la fin.
+  const action = manage && (simulated ? beta.blocked || (beta.state === "running" && !beta.paymentReady) : beta.blocked) ? <AddPaymentMethodButton>{simulated ? undefined : "Payer et continuer"}</AddPaymentMethodButton> : null;
   return (
     <Card data-testid="beta-card" className={beta.blocked ? "border-danger" : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -458,9 +431,9 @@ function BetaCard({ beta, manage, simulated }: { beta: BetaStatus; manage: boole
         {beta.blocked
           ? simulated
             ? "Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture, et l'accès de toute l'équipe reprendra aussitôt. Vous pouvez déjà retenir votre forfait. Vos données sont conservées."
-            : "Ajoutez un moyen de paiement pour continuer : l'accès de toute l'équipe reprend aussitôt. Vos données sont conservées."
+            : "Payez le premier mois de votre forfait pour continuer (code promo déduit) : l'accès de toute l'équipe reprend aussitôt. Vos données sont conservées."
           : beta.state === "running"
-            ? `Selio ${PLAN_LABELS[beta.plan]} offert${end ? ` jusqu'au ${end}` : ""}, sans carte.${beta.paymentReady ? " Votre carte est enregistrée : rien ne sera bloqué." : simulated ? " Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture. Sans carte enregistrée, l'accès sera suspendu à la fin de la bêta (données conservées)." : " Ajoutez un moyen de paiement avant la fin pour continuer sans interruption."}`
+            ? `Selio ${PLAN_LABELS[beta.plan]} offert${end ? ` jusqu'au ${end}` : ""}, sans carte.${beta.paymentReady ? " Votre carte est enregistrée : rien ne sera bloqué." : simulated ? " Le paiement par carte n'est pas encore ouvert : votre carte vous sera demandée dès son ouverture. Sans carte enregistrée, l'accès sera suspendu à la fin de la bêta (données conservées)." : " Rien à payer pendant la bêta, aucune carte demandée. À la fin, l'accès est suspendu jusqu'au paiement du premier mois (données conservées)."}`
             : `Bêta commencée le ${betaDateLabel(beta.startedAt)}. Merci d'avoir testé Selio !`}
       </p>
       <p className="mt-1 text-xs text-text-muted">Ouverte le <span className="num">{betaDateLabel(beta.startedAt)}</span>{beta.code ? <> avec le code <span className="num font-medium">{beta.code}</span></> : null}{beta.invoiceNumber ? <> · facture <span className="num">{beta.invoiceNumber}</span> à 0,00 €</> : null}.</p>

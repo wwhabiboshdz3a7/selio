@@ -19,8 +19,7 @@ export interface BillingOptions {
   franchiseTva: boolean;
   /**
    * Mode de paiement effectif (PAYMENT_MODE, voir `effectivePaymentMode`) : « simulated » = offre enregistrée
-   * sans carte, aucune commande ni débit (API et worker) ; « revolut » (ou absent) = parcours Revolut ;
-   * « stripe » = page de paiement hébergée par Stripe.
+   * sans carte, aucune commande ni débit (API et worker) ; « stripe » (ou absent) = page de paiement Stripe.
    */
-  paymentMode?: "revolut" | "stripe" | "simulated";
+  paymentMode?: "stripe" | "simulated";
 }

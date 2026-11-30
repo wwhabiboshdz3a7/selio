@@ -573,11 +573,10 @@ export const SUBSCRIPTION_STATUSES = ["none", "trialing", "active", "past_due", 
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 /**
- * Fournisseurs de paiement : « none » (aucun paiement réel, essai ou accès de base) et Revolut
- * (Merchant API). L'ancien adaptateur de test a été retiré ; la migration 0009 ramène les
- * lignes d'un fournisseur disparu à « none ».
+ * Fournisseurs de paiement : « none » (aucun paiement réel, essai ou accès de base) et Stripe. Revolut a été
+ * retiré : la migration 0033 ramène ses lignes à « none » (carte oubliée, à ressaisir chez Stripe).
  */
-export const SUBSCRIPTION_PROVIDERS = ["none", "revolut", "stripe"] as const;
+export const SUBSCRIPTION_PROVIDERS = ["none", "stripe"] as const;
 export const subscriptionProvider = z.enum(SUBSCRIPTION_PROVIDERS);
 export type SubscriptionProvider = z.infer<typeof subscriptionProvider>;
 
@@ -617,14 +616,12 @@ export const subscription = z.object({
   cardOnFile: z.boolean().default(false),
   /** Résiliation demandée : l'abonnement s'arrête à la fin de la période en cours. */
   cancelAtPeriodEnd: z.boolean().default(false),
-  /** Mode test du fournisseur (bac à sable Revolut) tant que l'activation du mode live n'est pas volontaire. */
+  /** Mode test de Stripe (clé sk_test_…) tant que le passage en réel n'est pas volontaire. */
   testMode: z.boolean().default(true),
-  /** Identifiant du client chez Revolut (créé au premier paiement). Jamais une donnée de carte. */
-  revolutCustomerId: z.string().max(120).nullable().default(null),
-  /** Identifiant du moyen de paiement enregistré « pour le marchand » chez Revolut ; jamais le numéro de carte. */
+  /** Identifiant du moyen de paiement enregistré chez Stripe (`pm_…`) ; jamais le numéro de carte. */
   paymentMethodId: z.string().max(120).nullable().default(null),
   /** Identifiant du client chez Stripe (`cus_…`, créé au premier paiement Stripe). Jamais une donnée de carte. */
-  stripeCustomerId: z.string().max(120).nullable().optional(),
+  stripeCustomerId: z.string().max(120).nullable().default(null),
   cycle: billingCycle.default("monthly"),
   /** Offre choisie pour le prochain renouvellement (changement d'offre, ou offre retenue pendant l'essai). */
   pendingPlan: plan.nullable().default(null),
@@ -642,8 +639,8 @@ export const subscription = z.object({
    */
   grantedUntil: isoDate.nullable().optional(),
   /**
-   * Paiement simulé (Revolut pas encore configuré, ou PAYMENT_MODE=simulated) : date à laquelle le client a
-   * confirmé son offre SANS carte. Aucune commande, aucun débit. Quand Revolut sera configuré, la même
+   * Paiement simulé (Stripe pas encore configuré, ou PAYMENT_MODE=simulated) : date à laquelle le client a
+   * confirmé son offre SANS carte. Aucune commande, aucun débit. Quand Stripe sera configuré, la même
    * organisation verra « Enregistrer votre carte » avant la fin de son essai (aucune migration manuelle).
    */
   simulatedCheckoutAt: isoDate.nullable().optional(),

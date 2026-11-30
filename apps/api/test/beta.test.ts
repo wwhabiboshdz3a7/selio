@@ -8,7 +8,7 @@ import { loadEnv } from "../src/config";
 import { buildServer, type BuiltServer } from "../src/server";
 
 /**
- * Bêta Selio (code BETA2026SELIO, migration 0024) en paiement simulé (aucune clé Revolut, comme la production de
+ * Bêta Selio (code BETA2026SELIO, migration 0024) en paiement simulé (aucune clé Stripe, comme la production de
  * lundi) : inscription avec et sans code, code invalide, deuxième utilisation refusée, facture à 0 €, rappels,
  * fin du mois → 402 `beta_ended` sur une action métier, prolongation par un opérateur → débloqué, page de paiement
  * après la fin → débloqué, maximum d'utilisations et désactivation depuis Selio Admin › Offres.
@@ -307,7 +307,7 @@ describe("Selio Admin › Offres : l'offre bêta se règle sans code", () => {
   });
 });
 
-describe("worker : rappels par email et fin en mode Revolut", () => {
+describe("worker : rappels par email et fin en mode Stripe", () => {
   it("rappels J-7 puis J-1 envoyés une seule fois chacun quand l'envoi d'emails est configuré", async () => {
     if (!available) return;
     clock = new Date(start.getTime() + 70 * DAY);
@@ -331,11 +331,11 @@ describe("worker : rappels par email et fin en mode Revolut", () => {
     expect((await json("tech", "GET", `/api/admin/accounts/${orgs.ines}`)).body.history.filter((e: { action: string }) => e.action === "billing.beta_reminder_sent")).toHaveLength(2);
   });
 
-  it("Revolut configuré mais aucune carte à la fin du mois : accès bêta terminé aussi", async () => {
+  it("Stripe configuré mais aucun paiement à la fin du mois : accès bêta terminé aussi", async () => {
     if (!available) return;
-    const revolut = { ...built.services, billing: { franchiseTva: false, paymentMode: "revolut" as const } };
+    const withStripe = { ...built.services, billing: { franchiseTva: false, paymentMode: "stripe" as const } };
     clock = new Date(start.getTime() + 70 * DAY + 45 * DAY + 3_600_000);
-    expect(await billing.processSubscriptionRenewal(revolut, orgs.ines!)).toEqual({ action: "trial_ended", reason: "beta_ended" });
+    expect(await billing.processSubscriptionRenewal(withStripe, orgs.ines!)).toEqual({ action: "trial_ended", reason: "beta_ended" });
     await relogin("ines");
     expect((await json("ines", "GET", "/api/beta")).body.beta).toMatchObject({ state: "ended", blocked: true });
     expect((await createItem("ines")).status).toBe(402);

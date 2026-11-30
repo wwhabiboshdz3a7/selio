@@ -21,7 +21,7 @@ Et **Selio Admin** (`/admin`) pour l'équipe : comptes, qualification, accès of
 | Mode | Ce qu'il prouve | Ce qu'il ne prouve pas |
 |---|---|---|
 | **Démonstration** (développement local, données fictives gardées dans le navigateur, bandeau permanent) | Le parcours métier complet et les règles de marge et de négociation, avec des simulateurs déterministes | Toute intégration externe réelle |
-| **Connecté** (production : authentification réelle, PostgreSQL isolé par organisation) | Persistance serveur, rôles, jetons d'extension, file de tâches, IA locale (Ollama), paiement (simulé tant que Revolut n'est pas configuré) | Les connecteurs Vinted (expérimentaux, à valider dans un navigateur réel) |
+| **Connecté** (production : authentification réelle, PostgreSQL isolé par organisation) | Persistance serveur, rôles, jetons d'extension, file de tâches, IA locale (Ollama), paiement (simulé tant que Stripe n'est pas configuré) | Les connecteurs Vinted (expérimentaux, à valider dans un navigateur réel) |
 
 La démonstration utilise de **vraies annonces Vinted** (photos, titres, marques et prix issus du dépôt revendo, sans nom de compte) : `python3 packages/demo-data/scripts/import-revendo-photos.py <chemin/vers/revendo>` régénère `apps/web/public/demo/photos/` et `packages/demo-data/src/catalog.generated.ts`. Les statistiques (vues, ventes, clients) restent fictives.
 
@@ -74,7 +74,7 @@ pnpm ai:diagnose                     # diagnostic des trois modèles d'IA
 apps/web         vitrine + application (React, Vite, PWA)       apps/api        API Fastify (sessions, RLS, jetons extension, webhooks)
 apps/worker      planificateur BullMQ                           apps/extension  extension Chrome MV3
 packages/ui      composants de la charte violet/or              packages/domain règles métier pures, aide et tutoriels
-packages/contracts schémas Zod partagés                         packages/connectors simulateur, connecteur Vinted expérimental, paiement Revolut
+packages/contracts schémas Zod partagés                         packages/connectors simulateur, connecteur Vinted expérimental, paiement Stripe
 packages/ai      AIProvider, Mock, Ollama, disjoncteur, file    packages/db     migrations 0001 → 0023, RLS, dépôts
 packages/core    services serveur partagés API/worker           packages/demo-data jeu de données de démonstration, tarifs indicatifs
 packages/cloud   navigateur de Selio Cloud (fermé par défaut)   packages/pricing modèle de prix maison (processeur)

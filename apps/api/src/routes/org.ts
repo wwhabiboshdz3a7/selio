@@ -36,7 +36,7 @@ export default async function orgRoutes(app: FastifyInstance) {
   app.get("/api/org/members", async (req) => orgService.listMembers(app.requireCtx(req)));
   /**
    * Offre de l'organisation pour tous les membres (fonctions et quotas disponibles), SANS donnée de paiement :
-   * ni carte, ni client Revolut, ni échéance, ni échec de débit. L'abonnement complet (`/api/billing/subscription`)
+   * ni carte, ni client Stripe, ni échéance, ni échec de débit. L'abonnement complet (`/api/billing/subscription`)
    * est réservé aux rôles qui voient les finances.
    */
   app.get("/api/org/plan", async (req) => {

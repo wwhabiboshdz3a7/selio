@@ -9,7 +9,7 @@ const end = "2026-12-30T09:00:00.000Z";
 const access: repos.BetaAccessRecord = { orgId: "o1", offerId: "of1", code: "BETA2026SELIO", plan: "pro", days: 30, startedAt: start, invoiceId: "i1", welcomeSeenAt: null, reminder7For: null, reminder1For: null, endedAt: null, createdAt: start, updatedAt: start };
 const sub = (patch: Partial<Subscription> = {}): Subscription => ({
   id: "s1", orgId: "o1", plan: "pro", status: "trialing", provider: "none", externalRef: null, currentPeriodEnd: end, quotas: quotasForPlan("pro"), cardOnFile: false, cancelAtPeriodEnd: false, testMode: true,
-  revolutCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, grantedUntil: null, simulatedCheckoutAt: null, awaitingPaymentSince: null,
+  stripeCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, grantedUntil: null, simulatedCheckoutAt: null, awaitingPaymentSince: null,
   createdAt: start, updatedAt: start, ...patch,
 });
 const at = (days: number) => new Date(new Date(start).getTime() + days * 86_400_000);
@@ -26,7 +26,7 @@ describe("état de l'accès bêta (fonction pure)", () => {
     expect(computeBetaStatus(access, sub(), at(29.5), { simulated: true }).reminder).toBe(1);
     // Forfait retenu en paiement simulé : ce n'est pas une donnée bancaire, la bêta bloquera quand même.
     expect(computeBetaStatus(access, sub({ simulatedCheckoutAt: start }), at(29.5), { simulated: true })).toMatchObject({ reminder: 1, paymentReady: false });
-    // Forfait retenu en simulé : ne compte pas comme une carte quand Revolut est configuré.
+    // Forfait retenu en simulé : ne compte pas comme une carte quand Stripe est configuré.
     expect(computeBetaStatus(access, sub({ simulatedCheckoutAt: start }), at(29.5), { simulated: false })).toMatchObject({ reminder: 1, paymentReady: false });
     expect(computeBetaStatus(access, sub({ cardOnFile: true }), at(29.5), { simulated: false })).toMatchObject({ reminder: null, paymentReady: true });
   });
@@ -39,7 +39,7 @@ describe("état de l'accès bêta (fonction pure)", () => {
     expect(computeBetaStatus(ended, sub({ currentPeriodEnd: at(38).toISOString() }), at(31), { simulated: true })).toMatchObject({ state: "running", blocked: false, daysLeft: 7 });
     expect(computeBetaStatus(ended, sub({ status: "active", grantedUntil: at(45).toISOString(), currentPeriodEnd: at(45).toISOString() }), at(31), { simulated: true })).toMatchObject({ state: "running", blocked: false, paymentReady: true, daysLeft: 14 });
     // Paiement réel : actif, plus de bêta en cours.
-    expect(computeBetaStatus(ended, sub({ status: "active", provider: "revolut", awaitingPaymentSince: null }), at(31), { simulated: false })).toMatchObject({ state: "converted", blocked: false });
+    expect(computeBetaStatus(ended, sub({ status: "active", provider: "stripe", awaitingPaymentSince: null }), at(31), { simulated: false })).toMatchObject({ state: "converted", blocked: false });
     // Forfait retenu sur la page de paiement (accès bêta débloqué : endedAt effacé), en attente du paiement.
     expect(computeBetaStatus(access, waiting, at(31), { simulated: true })).toMatchObject({ state: "converted", blocked: false });
   });

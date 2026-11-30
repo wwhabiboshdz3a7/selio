@@ -25,7 +25,7 @@ function sub(over: Partial<Subscription> = {}): Subscription {
     cardOnFile: false,
     cancelAtPeriodEnd: false,
     testMode: true,
-    revolutCustomerId: null,
+    stripeCustomerId: null,
     paymentMethodId: null,
     cycle: "monthly",
     pendingPlan: null,
@@ -38,7 +38,7 @@ function sub(over: Partial<Subscription> = {}): Subscription {
     ...over,
   };
 }
-const withCard = { cardOnFile: true, provider: "revolut" as const, paymentMethodId: "pm_123", revolutCustomerId: "cust_123" };
+const withCard = { cardOnFile: true, provider: "stripe" as const, paymentMethodId: "pm_123", stripeCustomerId: "cust_123" };
 
 beforeAll(() => {
   // happy-dom ne connaît pas forcément showModal() : on reproduit l'attribut `open` qu'il poserait.
@@ -63,6 +63,9 @@ afterEach(() => {
 describe("Paramètres › Abonnement : libellé du bouton de chaque offre", () => {
   it("pendant l'essai sans carte : « Enregistrer ma carte » sur chaque offre", () => {
     for (const plan of ["starter", "pro", "agence"] as const) expect(offerAction(sub(), plan, NOW)).toEqual({ kind: "button", label: "Enregistrer ma carte" });
+    // Bêta en cours : jamais « Enregistrer ma carte » (aucune carte demandée pendant la bêta), seulement retenir un forfait.
+    for (const plan of ["starter", "pro", "agence"] as const) expect(offerAction(sub(), plan, NOW, false, true)).toEqual({ kind: "button", label: "Choisir cette offre" });
+    expect(offerAction(sub({ pendingPlan: "agence" }), "agence", NOW, false, true)).toEqual({ kind: "pending", label: "Offre retenue" });
   });
 
   it("pendant l'essai avec carte : « Choisir cette offre », puis « Offre retenue » pour celle choisie", () => {
@@ -144,7 +147,7 @@ describe("feuille de facture imprimable", () => {
     customer: { orgName: "Boutique Marie", email: "marie@exemple.fr" },
     lines: [{ label: "Abonnement Selio Pro — mensuel", periodLabel: "du 12 novembre 2026 au 12 décembre 2026", amountCents: 2499 }],
     totals: vatRate > 0 ? { exclVatCents: 2083, vatCents: 416, inclVatCents: 2499, vatRate } : { exclVatCents: 2499, vatCents: 0, inclVatCents: 2499, vatRate },
-    paymentProvider: "revolut",
+    paymentProvider: "stripe",
   });
 
   it("TVA 20 % : émetteur avec ses mentions « à compléter », client, numéro, désignation, HT, TVA et TTC", () => {
@@ -158,7 +161,7 @@ describe("feuille de facture imprimable", () => {
     expect(within(sheet).getByText("Total HT").nextElementSibling?.textContent).toBe(formatCents(2083));
     expect(within(sheet).getByText("TVA 20 %").nextElementSibling?.textContent).toBe(formatCents(416));
     expect(within(sheet).getByText("Total TTC").nextElementSibling?.textContent).toBe(formatCents(2499));
-    expect(sheet.textContent).toMatch(/Carte bancaire via Revolut/);
+    expect(sheet.textContent).toMatch(/Paiement en ligne via Stripe/);
     expect(sheet.textContent).toMatch(/frais du prestataire de paiement .* ne sont jamais refacturés/);
     expect(sheet.textContent).not.toMatch(/293 B/);
   });

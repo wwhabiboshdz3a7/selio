@@ -17,7 +17,7 @@ import { AppError, requireAction, webLink, withOrg, type OrgContext, type Servic
  *   vérification ne passe pas par là). Le contrôle d'auto-parrainage est REFAIT à ce moment-là (à
  *   l'inscription, l'organisation est toute neuve et n'a qu'un membre : le contrôle y est presque toujours
  *   vide) : aucun membre commun, aucun email canonique commun (sans +alias, sans points pour Gmail), ni client
- *   ni moyen de paiement Revolut commun, et plafond de REFERRAL_MAX_CREDITS_PER_REFERRER mois offerts par
+ *   ni moyen de paiement Stripe commun, et plafond de REFERRAL_MAX_CREDITS_PER_REFERRER mois offerts par
  *   marraine sur 12 mois. Échec : lien « refused », audit des deux côtés, aucun crédit. Sinon le premier
  *   paiement qualifie le lien et accorde un crédit d'un mois à chacune des deux organisations, une seule
  *   fois (transition conditionnelle + index unique).
@@ -159,8 +159,8 @@ export async function qualify(services: Services, referredOrgId: string): Promis
  * Contrôle d'auto-parrainage au moment de qualifier (null : rien à redire). Ne lit que des identifiants et
  * des emails des deux organisations ; rien n'est rendu ni journalisé au-delà du code de la raison.
  * Le numéro de carte n'est jamais connu de Selio : la comparaison porte sur l'identifiant du client et du
- * moyen de paiement enregistré chez Revolut (une même carte enregistrée deux fois chez Revolut sous deux
- * clients différents n'est pas détectée ; une empreinte de carte demanderait l'API Revolut).
+ * moyen de paiement enregistré chez Stripe (une même carte enregistrée deux fois chez Stripe sous deux
+ * clients différents n'est pas détectée ; il faudrait comparer l'empreinte `card.fingerprint` de Stripe).
  */
 async function selfReferralCheck(tx: Tx, referrerOrgId: string, referredOrgId: string, now: Date): Promise<ReferralRefusalReason | null> {
   if (referrerOrgId === referredOrgId) return "shared_member";
@@ -171,11 +171,11 @@ async function selfReferralCheck(tx: Tx, referrerOrgId: string, referredOrgId: s
   for (const e of await emailsOf(referredOrgId)) if (a.has(e)) return "same_email";
   const paymentOf = async (orgId: string) => {
     await asOrg(tx, orgId);
-    return tx.maybeOne<{ revolutCustomerId: string | null; paymentMethodId: string | null }>("select revolut_customer_id, payment_method_id from subscriptions where org_id = $1", [orgId]);
+    return tx.maybeOne<{ stripeCustomerId: string | null; paymentMethodId: string | null }>("select stripe_customer_id, payment_method_id from subscriptions where org_id = $1", [orgId]);
   };
   const pa = await paymentOf(referrerOrgId);
   const pb = await paymentOf(referredOrgId);
-  if (pa && pb && ((pa.revolutCustomerId && pa.revolutCustomerId === pb.revolutCustomerId) || (pa.paymentMethodId && pa.paymentMethodId === pb.paymentMethodId))) return "same_payment";
+  if (pa && pb && ((pa.stripeCustomerId && pa.stripeCustomerId === pb.stripeCustomerId) || (pa.paymentMethodId && pa.paymentMethodId === pb.paymentMethodId))) return "same_payment";
   const since = new Date(now.getTime() - 365 * 86_400_000).toISOString();
   if ((await repos.referrals.countQualifiedSince(tx, referrerOrgId, since)) >= REFERRAL_MAX_CREDITS_PER_REFERRER) return "cap_reached";
   return null;

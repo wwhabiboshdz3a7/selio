@@ -145,7 +145,7 @@ export interface DemoClientOptions {
 
 const isPaid = (plan: Plan | null | undefined): plan is PaidPlan => (PAID_PLANS as readonly string[]).includes(plan ?? "");
 /** Identifiants fictifs du client et de la carte « enregistrée pour le marchand » (jamais une donnée de carte). */
-const DEMO_CUSTOMER_ID = "cust_demo";
+const DEMO_CUSTOMER_ID = "cus_demo";
 const DEMO_PAYMENT_METHOD_ID = "pm_demo_carte_enregistree";
 const formatEurosFr = (cents: number): string => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
 
@@ -519,7 +519,7 @@ export class DemoClient implements DataClient {
     if (!this.s.user.isOperator) throw new DataError("forbidden", "Accès réservé aux opérateurs Selio.", 403);
   }
   /** Démonstration : réglage gardé en mémoire (rien n'est envoyé à un prestataire). */
-  private demoPaymentMethods: PaymentMethodSettings = { enabled: ["card"], provider: "revolut", updatedAt: null, updatedBy: null };
+  private demoPaymentMethods: PaymentMethodSettings = { enabled: ["card"], provider: "stripe", updatedAt: null, updatedBy: null };
   async adminGetPaymentMethods(): Promise<PaymentMethodSettings> {
     this.requireOffersOperator();
     return { ...this.demoPaymentMethods, enabled: [...this.demoPaymentMethods.enabled] };
@@ -2825,11 +2825,11 @@ export class DemoClient implements DataClient {
       return;
     }
     // Le jeu de données dit « carte enregistrée » sans fournisseur : c'est la carte fictive de la
-    // démonstration, enregistrée « pour le marchand » chez Revolut (bac à sable), comme après un
+    // démonstration, enregistrée chez Stripe (mode test), comme après un
     // vrai enregistrement. Un abonnement issu d'une inscription (cardOnFile=false) n'est pas touché.
     const seeded = this.s.subscription;
-    if (seeded.cardOnFile && (seeded.provider !== "revolut" || !seeded.paymentMethodId)) {
-      this.s.subscription = { ...seeded, provider: "revolut", testMode: true, revolutCustomerId: seeded.revolutCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: seeded.paymentMethodId ?? DEMO_PAYMENT_METHOD_ID };
+    if (seeded.cardOnFile && (seeded.provider !== "stripe" || !seeded.paymentMethodId)) {
+      this.s.subscription = { ...seeded, provider: "stripe", testMode: true, stripeCustomerId: seeded.stripeCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: seeded.paymentMethodId ?? DEMO_PAYMENT_METHOD_ID };
       changed = true;
     }
     for (let guard = 0; guard < 24; guard += 1) {
@@ -2841,7 +2841,7 @@ export class DemoClient implements DataClient {
         } else {
           this.completeDemoPayment(isPaid(sub.pendingPlan) ? sub.pendingPlan : "pro", sub.cycle, "renewal");
         }
-      } else if (sub.provider !== "revolut") {
+      } else if (sub.provider !== "stripe") {
         break;
       } else if (sub.cancelAtPeriodEnd) {
         this.endDemoSubscription("cancelled", true);
@@ -2874,7 +2874,7 @@ export class DemoClient implements DataClient {
     const holder = this.s as DemoOfferHolder;
     if (discount && holder.offerRedemption) holder.offerRedemption = { ...holder.offerRedemption, monthsRemaining: holder.offerRedemption.monthsRemaining === null ? null : Math.max(0, holder.offerRedemption.monthsRemaining - offerMonthsPerInstallment(cycle)), updatedAt: now.toISOString() };
     this.invoices().unshift(invoice);
-    this.s.subscription = { ...sub, plan, quotas: quotasForPlan(plan), status: "active", provider: "revolut", externalRef: null, currentPeriodEnd: end.toISOString(), cycle, pendingPlan: null, cardOnFile: true, revolutCustomerId: sub.revolutCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: sub.paymentMethodId ?? DEMO_PAYMENT_METHOD_ID, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, cancelAtPeriodEnd: false, testMode: true, updatedAt: now.toISOString() };
+    this.s.subscription = { ...sub, plan, quotas: quotasForPlan(plan), status: "active", provider: "stripe", externalRef: null, currentPeriodEnd: end.toISOString(), cycle, pendingPlan: null, cardOnFile: true, stripeCustomerId: sub.stripeCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: sub.paymentMethodId ?? DEMO_PAYMENT_METHOD_ID, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, cancelAtPeriodEnd: false, testMode: true, updatedAt: now.toISOString() };
     this.audit("billing.payment_completed", "invoice", invoice.id, { plan, cycle, amountCents, orderId, kind, invoiceNumber: invoice.number, periodEnd: end.toISOString(), simulated: true });
     return invoice;
   }
@@ -2929,7 +2929,7 @@ export class DemoClient implements DataClient {
   }
   /** Démonstration : rien n'est masqué (les données sont fictives et signalées comme telles). */
   async getCapabilities(): Promise<ServerCapabilities> {
-    return { demo: true, version: "démonstration", trackLive: true, cloud: true, radarLive: true, vision: true, pricingModel: true, payment: "revolut", paymentSandbox: true, email: false, referral: true };
+    return { demo: true, version: "démonstration", trackLive: true, cloud: true, radarLive: true, vision: true, pricingModel: true, payment: "stripe", paymentSandbox: true, email: false, referral: true };
   }
   /** Récapitulatif avant paiement (démonstration) : même calcul de prix et de remise que le paiement simulé. */
   async previewCheckout(plan: PaidPlan, opts: { cycle?: BillingCycle } = {}): Promise<CheckoutPreview> {
@@ -2947,7 +2947,7 @@ export class DemoClient implements DataClient {
       dueCents: Math.max(0, priceCents - (discount?.line.amountCents ?? 0)),
       trialEndsAt: trial ? sub.currentPeriodEnd : null,
       startsTrial: false,
-      paymentMode: "revolut",
+      paymentMode: "stripe",
       noCardRequired: false,
       blockedReason: null,
     };
@@ -2967,7 +2967,7 @@ export class DemoClient implements DataClient {
     const sub = this.s.subscription;
     const amountCents = planPriceCents(plan, cycle);
     const trial = trialRunning(sub, now);
-    if (sub.cardOnFile && sub.paymentMethodId && sub.provider === "revolut" && (sub.status === "active" || sub.status === "past_due" || trial)) {
+    if (sub.cardOnFile && sub.paymentMethodId && sub.provider === "stripe" && (sub.status === "active" || sub.status === "past_due" || trial)) {
       this.s.subscription = { ...sub, pendingPlan: sub.status === "active" && plan === sub.plan ? null : plan, cycle, updatedAt: this.now() };
       this.audit("billing.plan_change_requested", "subscription", sub.id, { from: sub.plan, to: plan, cycle, simulated: true });
       this.persist();
@@ -2975,18 +2975,18 @@ export class DemoClient implements DataClient {
     }
     const orderId = `demo-order-${newId()}`;
     if (trial) {
-      // Comme le serveur : autorisation d'un montant de vérification (jamais le prix de l'offre), annulée aussitôt.
-      this.s.subscription = { ...sub, provider: "revolut", testMode: true, cardOnFile: true, revolutCustomerId: sub.revolutCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: DEMO_PAYMENT_METHOD_ID, pendingPlan: plan, cycle, updatedAt: this.now() };
+      // Comme le serveur : carte enregistrée sans aucun montant (mode « setup » de Stripe).
+      this.s.subscription = { ...sub, provider: "stripe", testMode: true, cardOnFile: true, stripeCustomerId: sub.stripeCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId: DEMO_PAYMENT_METHOD_ID, pendingPlan: plan, cycle, updatedAt: this.now() };
       this.audit("billing.checkout_simulated", "subscription", sub.id, { plan, cycle, captureMode: "manual", kind: "trial_authorisation", amountCents: CARD_VERIFICATION_AMOUNT_CENTS, planAmountCents: amountCents, orderId });
       this.persist();
-      return { orderToken: null, orderId, mode: "sandbox", amountCents: CARD_VERIFICATION_AMOUNT_CENTS, captureMode: "manual", simulated: true, message: `Démonstration : carte enregistrée pour l'offre ${PLAN_LABELS[plan]} (autorisation de ${formatEurosFr(CARD_VERIFICATION_AMOUNT_CENTS)} annulée aussitôt), rien n'est débité avant la fin de l'essai. En mode connecté, le formulaire Revolut s'ouvrirait ici.` };
+      return { orderToken: null, orderId, mode: "sandbox", amountCents: CARD_VERIFICATION_AMOUNT_CENTS, captureMode: "manual", simulated: true, message: `Démonstration : carte enregistrée pour l'offre ${PLAN_LABELS[plan]} (rien n'est débité ni réservé), rien n'est débité avant la fin de l'essai. En mode connecté, la page de paiement Stripe s'ouvrirait ici.` };
     }
     const invoice = this.completeDemoPayment(plan, cycle, "checkout", orderId);
     const paid = invoice.amountCents;
     const remise = invoice.extraLines?.find((l) => l.kind === "discount");
     this.audit("billing.checkout_simulated", "subscription", sub.id, { plan, cycle, captureMode: "automatic", kind: "checkout", amountCents: paid, planAmountCents: amountCents, orderId });
     this.persist();
-    return { orderToken: null, orderId: paid > 0 ? orderId : null, mode: "sandbox", amountCents: paid, captureMode: paid > 0 ? "automatic" : null, simulated: true, message: `Démonstration : paiement de ${formatEurosFr(paid)} (${PLAN_LABELS[plan]}, ${CYCLE_LABELS[cycle]}${remise ? `, ${remise.label.toLowerCase()} de ${formatEurosFr(remise.amountCents)} comprise` : ""}) simulé, facture ${invoice.number} émise. En mode connecté, le formulaire Revolut s'ouvrirait ici.` };
+    return { orderToken: null, orderId: paid > 0 ? orderId : null, mode: "sandbox", amountCents: paid, captureMode: paid > 0 ? "automatic" : null, simulated: true, message: `Démonstration : paiement de ${formatEurosFr(paid)} (${PLAN_LABELS[plan]}, ${CYCLE_LABELS[cycle]}${remise ? `, ${remise.label.toLowerCase()} de ${formatEurosFr(remise.amountCents)} comprise` : ""}) simulé, facture ${invoice.number} émise. En mode connecté, la page de paiement Stripe s'ouvrirait ici.` };
   }
   /**
    * Démonstration du changement de carte : aucun formulaire ; une nouvelle carte fictive remplace
@@ -3001,10 +3001,10 @@ export class DemoClient implements DataClient {
     if (!isRunning(sub)) throw new DataError("conflict", "Aucun abonnement en cours : choisissez une offre, le paiement enregistre la carte.", 409);
     const orderId = `demo-order-${newId()}`;
     const paymentMethodId = `pm_demo_${newId().slice(0, 8)}`;
-    this.s.subscription = { ...sub, provider: "revolut", testMode: true, cardOnFile: true, revolutCustomerId: sub.revolutCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId, nextChargeAt: sub.status === "past_due" ? this.now() : sub.nextChargeAt, updatedAt: this.now() };
+    this.s.subscription = { ...sub, provider: "stripe", testMode: true, cardOnFile: true, stripeCustomerId: sub.stripeCustomerId ?? DEMO_CUSTOMER_ID, paymentMethodId, nextChargeAt: sub.status === "past_due" ? this.now() : sub.nextChargeAt, updatedAt: this.now() };
     this.audit("billing.card_saved", "subscription", sub.id, { kind: "card_update", orderId, amountCents: CARD_VERIFICATION_AMOUNT_CENTS, simulated: true });
     this.persist();
-    return { orderToken: null, orderId, mode: "sandbox", amountCents: CARD_VERIFICATION_AMOUNT_CENTS, captureMode: "manual", simulated: true, message: `Démonstration : nouvelle carte enregistrée (autorisation de ${formatEurosFr(CARD_VERIFICATION_AMOUNT_CENTS)} annulée aussitôt, rien n'est débité).${sub.status === "past_due" ? " Le paiement en retard serait retenté dans l'heure." : ""} En mode connecté, le formulaire Revolut s'ouvrirait ici.` };
+    return { orderToken: null, orderId, mode: "sandbox", amountCents: CARD_VERIFICATION_AMOUNT_CENTS, captureMode: "manual", simulated: true, message: `Démonstration : nouvelle carte enregistrée (rien n'est débité ni réservé).${sub.status === "past_due" ? " Le paiement en retard serait retenté dans l'heure." : ""} En mode connecté, la page de paiement Stripe s'ouvrirait ici.` };
   }
   async cancelSubscription(): Promise<Subscription> {
     await this.delay(200);
@@ -3062,7 +3062,7 @@ export class DemoClient implements DataClient {
         ...(invoice.extraLines ?? []).filter((l) => l.kind === "discount").map((l) => ({ kind: "discount" as const, label: l.label, periodLabel: invoicePeriodLabel(invoice.periodStart, invoice.periodEnd), amountCents: -l.amountCents, quantity: l.quantity, unitCents: l.unitCents })),
       ],
       totals: { ...invoiceAmounts(invoice.amountCents, invoice.vatRate), vatRate: invoice.vatRate },
-      paymentProvider: invoice.orderId ? "revolut" : null,
+      paymentProvider: invoice.orderId ? "stripe" : null,
     };
   }
   async listUsageEvents(limit = 50): Promise<UsageEvent[]> {

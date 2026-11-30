@@ -108,7 +108,7 @@ C'est la **seule voie officielle** de Vinted pour un outil tiers : une API rése
 
 **Limites connues du branchement actuel** (hors du connecteur) : `needs_access` n'existe pas encore dans les statuts des contrats (la connexion est stockée `not_configured`) ; `createConnection` met « prêt » par défaut pour un fournisseur autre que `demo` jusqu'au premier test, et `testConnection` ne transmet pas le secret déchiffré au connecteur. À corriger en branchant l'API.
 
-**Pour brancher, une fois l'accès obtenu** : lire la documentation avec l'accès (version, authentification, signature des requêtes et des webhooks) ; écrire les appels sur le `fetch` injecté avec des réponses du bac à sable en fixtures ; recevoir les webhooks par une route dédiée, signature vérifiée et traitement idempotent (même modèle que Revolut) ; passer chaque capacité de `unavailable` à `experimental` puis `available` après essai sur le bac à sable ; mettre à jour la vitrine (« accès à demander » sur l'accueil et la page Extension) et ce document.
+**Pour brancher, une fois l'accès obtenu** : lire la documentation avec l'accès (version, authentification, signature des requêtes et des webhooks) ; écrire les appels sur le `fetch` injecté avec des réponses du bac à sable en fixtures ; recevoir les webhooks par une route dédiée, signature vérifiée et traitement idempotent (même modèle que Stripe) ; passer chaque capacité de `unavailable` à `experimental` puis `available` après essai sur le bac à sable ; mettre à jour la vitrine (« accès à demander » sur l'accueil et la page Extension) et ce document.
 
 ## Multi-canal et synchronisation du stock (D68)
 
@@ -146,15 +146,15 @@ Une tâche qui ne peut pas aboutir (Cloud : bouton introuvable, résultat incert
 3. Droits demandés au vendeur : `listings_r listings_w` seulement. Jetons (accès 1 h, rafraîchissement) chiffrés par `SecretBox` dans `marketplace_connections.secret_ciphertext` ; le vérificateur PKCE aussi, le `state` expire en 15 minutes et ne sert qu'une fois.
 4. À vérifier en réel avec une boutique de test : en-tête `x-api-key`, réponse de `users/me` (`shop_id`), `PATCH … state=inactive` sur une annonce active.
 
-## Paiement (Revolut Merchant API)
+## Paiement (Stripe)
 
-`packages/connectors/src/payments/` : une interface neutre `PaymentProvider` (`types.ts` : `createCustomer`, `createCheckoutOrder`, `createOrder`, `chargeSavedMethod`, `cancelOrder`, `getOrder`, `listMerchantPaymentMethods`, `verifyWebhook`, erreurs typées) pour pouvoir brancher un fournisseur de secours (Mollie) sans toucher au cœur, et son implémentation `revolut.ts` (`RevolutClient`, sans SDK, `fetch` injectable pour les tests) :
-- hôte selon le mode (`https://sandbox-merchant.revolut.com` ou `https://merchant.revolut.com`), en-têtes `Authorization: Bearer sk_…` et `Revolut-Api-Version` ; le mode live est refusé sans `REVOLUT_LIVE_ALLOWED=true` ;
-- commandes (`POST /api/orders`, capture `manual` pendant l'essai, `automatic` ensuite), annulation, lecture, paiement avec un moyen enregistré « pour le marchand » (`saved_payment_method`, `initiator: merchant`), clients et moyens de paiement (`/api/1.0/customers`) ;
-- webhooks : HMAC-SHA256 de `v1.<horodatage>.<corps brut>`, plusieurs signatures acceptées, tolérance de 5 minutes ; idempotence par `payment_events.id` = `revolut:<order_id>:<event>` ;
-- journaux sans clé, sans corps, sans donnée de carte. `config.ts` lit les variables `REVOLUT_*` (API et worker) et construit le fournisseur ; sans clé, le paiement est désactivé et l'interface le dit.
+`packages/connectors/src/payments/` : une interface neutre `PaymentProvider` (`types.ts` : `createCustomer`, `createCheckoutOrder`, `createOrder`, `chargeSavedMethod`, `cancelOrder`, `getOrder`, `listMerchantPaymentMethods`, `verifyWebhook`, erreurs typées) et son implémentation `stripe.ts` (`StripeClient`, sans SDK, `fetch` injectable pour les tests). Revolut a été retiré.
+- page de paiement hébergée (Checkout) : mode « setup » pour enregistrer une carte sans rien débiter (essai, changement de carte), mode « payment » avec `setup_future_usage=off_session` pour un paiement immédiat ; moyens proposés selon Selio Admin › Moyens de paiement ;
+- renouvellements : PaymentIntent confirmé `off_session` avec le moyen enregistré ; un refus de la banque remonte avec son motif ;
+- webhooks : HMAC-SHA256 de `<t>.<corps brut>`, tolérance de 5 minutes, événements Stripe traduits vers les événements communs ; idempotence par `payment_events.id` = `stripe:<objet>:<événement>` ;
+- journaux sans clé, sans corps, sans donnée de carte. `config.ts` lit les variables `STRIPE_*` (API et worker) et construit le fournisseur ; sans clé, le paiement est simulé et l'interface le dit.
 
-Côté navigateur, `apps/web/src/lib/payments/revolut.ts` charge à la demande le widget `@revolut/checkout` (fenêtre « popup », `savePaymentMethodFor: "merchant"`) avec le jeton public de la commande ; la confirmation finale vient toujours du webhook. Les webhooks sont à enregistrer à la main chez Revolut (voir CLES-ET-CONFIGURATION.md §5).
+Côté navigateur, `apps/web/src/lib/payments/stripe.ts` redirige vers la page Stripe (adresse `https://…stripe.com` seulement) et, au retour (`?paiement=ok|annule`), attend la confirmation du webhook. Le webhook est à créer dans le tableau de bord Stripe (TUTORIELS.md §23).
 
 ## Ajouter un connecteur
 

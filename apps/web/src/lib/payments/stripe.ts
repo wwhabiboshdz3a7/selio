@@ -3,7 +3,7 @@
  * POST /api/billing/checkout (ou /api/billing/card), la carte est saisie chez Stripe et aucune donnée de carte ne
  * transite par Selio. Stripe ramène ensuite le client sur la page Abonnement avec `?paiement=ok` (ou
  * `?paiement=annule`). La confirmation finale vient toujours du webhook, jamais du retour seul : la page attend
- * que l'abonnement change (même mécanisme que le formulaire Revolut).
+ * que l'abonnement change.
  */
 
 export type StripePurpose = "trial" | "payment" | "card";

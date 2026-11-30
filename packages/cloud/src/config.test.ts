@@ -79,7 +79,7 @@ describe("options de lancement", () => {
       SECRETS_ENCRYPTION_KEY: "cle",
       DATABASE_URL: "postgres://x",
       REDIS_URL: "redis://x",
-      REVOLUT_SECRET_KEY: "sk",
+      STRIPE_SECRET_KEY: "sk",
       SMTP_URL: "smtp://u:p@x",
       LD_PRELOAD: "/tmp/x.so",
       NODE_OPTIONS: "--inspect",

@@ -238,9 +238,9 @@ describe("abonnement, résiliation et factures (démonstration, horloge injecté
 
   it("la démo a une carte enregistrée « pour le marchand » (bac à sable) ; choisir une offre la retient pour la fin de l'essai", async () => {
     const s = await c.getSubscription();
-    expect(s).toMatchObject({ status: "trialing", plan: "pro", cardOnFile: true, provider: "revolut", testMode: true, pendingPlan: null, cycle: "monthly" });
+    expect(s).toMatchObject({ status: "trialing", plan: "pro", cardOnFile: true, provider: "stripe", testMode: true, pendingPlan: null, cycle: "monthly" });
     expect(s.paymentMethodId).toBeTruthy();
-    expect(s.revolutCustomerId).toBeTruthy();
+    expect(s.stripeCustomerId).toBeTruthy();
     const r = await c.startCheckout("agence", { cycle: "yearly" });
     expect(r).toMatchObject({ orderToken: null, orderId: null, simulated: true, captureMode: null, amountCents: PRICING.monthlyCents.agence * PRICING.annualMonthsCharged });
     expect(r.message).toMatch(/Agence retenue/);
@@ -252,7 +252,7 @@ describe("abonnement, résiliation et factures (démonstration, horloge injecté
     const end = new Date((await c.getSubscription()).currentPeriodEnd!);
     now = new Date(end.getTime() + 3 * 3_600_000);
     const s = await c.getSubscription();
-    expect(s).toMatchObject({ status: "active", plan: "pro", provider: "revolut", cardOnFile: true, pendingPlan: null, chargeAttempts: 0, cancelAtPeriodEnd: false });
+    expect(s).toMatchObject({ status: "active", plan: "pro", provider: "stripe", cardOnFile: true, pendingPlan: null, chargeAttempts: 0, cancelAtPeriodEnd: false });
     expect(s.currentPeriodEnd).toBe(addMonthsUtc(end, 1).toISOString());
     const invoices = await c.listInvoices();
     expect(invoices).toHaveLength(1);
@@ -262,7 +262,7 @@ describe("abonnement, résiliation et factures (démonstration, horloge injecté
     expect(view.totals).toEqual({ exclVatCents: 2083, vatCents: 416, inclVatCents: 2499, vatRate: 20 });
     expect(view.lines).toEqual([{ label: "Abonnement Selio Pro — mensuel", periodLabel: expect.stringMatching(/^du .* au .*$/), amountCents: 2499 }]);
     expect(view.customer.orgName).toBeTruthy();
-    expect(view.paymentProvider).toBe("revolut");
+    expect(view.paymentProvider).toBe("stripe");
     expect(view.issuer.name).toBe("Selio");
     await expect(c.getInvoice("introuvable")).rejects.toThrow(/introuvable/);
     expect((await c.listAuditLogs()).some((a) => a.action === "billing.payment_completed" && a.meta.kind === "renewal" && a.meta.simulated === true)).toBe(true);
@@ -326,7 +326,7 @@ describe("abonnement, résiliation et factures (démonstration, horloge injecté
     expect(r).toMatchObject({ orderToken: null, simulated: true, captureMode: "manual", amountCents: CARD_VERIFICATION_AMOUNT_CENTS });
     expect(r.message).toMatch(/rien n'est débité avant la fin de l'essai/);
     s = await c.getSubscription();
-    expect(s).toMatchObject({ status: "trialing", cardOnFile: true, provider: "revolut", pendingPlan: "pro" });
+    expect(s).toMatchObject({ status: "trialing", cardOnFile: true, provider: "stripe", pendingPlan: "pro" });
     expect(s.paymentMethodId).toBeTruthy();
     expect(await c.listInvoices()).toEqual([]);
     // Changement de carte : nouvelle carte fictive, rien débité, aucune facture.

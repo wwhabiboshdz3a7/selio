@@ -27,10 +27,10 @@ import { studioWornTick } from "./studio";
 async function main() {
   const env = loadEnv();
   const log = pino({ level: env.LOG_LEVEL, ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss", ignore: "pid,hostname" } } } : {}) });
-  // Paiement (Revolut) et emails : mêmes variables que l'API ; sans clé, les échéances sont lues mais aucun débit n'est tenté.
+  // Paiement (Stripe) et emails : mêmes variables que l'API ; sans clé, les échéances sont lues mais aucun débit n'est tenté.
   const paymentConfig = loadPaymentConfig(env);
   const emailConfig = loadEmailConfig(env);
-  // Paiement simulé (PAYMENT_MODE, ou Revolut pas encore configuré) : aucun débit, fin d'essai « en attente du paiement ».
+  // Paiement simulé (PAYMENT_MODE, ou Stripe pas encore configuré) : aucun débit, fin d'essai « en attente du paiement ».
   const paymentMode = resolvePaymentMode(env, paymentConfig);
   for (const n of paymentStartupNotices(paymentConfig, env.NODE_ENV, paymentMode, { explicitSimulated: isExplicitSimulated(env) })) log[n.level](n.message);
   for (const m of emailStartupWarnings(emailConfig, env.NODE_ENV)) log.warn(m);

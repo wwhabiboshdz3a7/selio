@@ -35,7 +35,7 @@ export function useFeature(feature: LiveFeature): { pending: boolean; live: bool
   return { pending: false, live: isFeatureLive(q.data, feature, mode) };
 }
 
-/** Paiement simulé sur ce serveur (Revolut pas encore configuré) : aucune carte, aucun débit. */
+/** Paiement simulé sur ce serveur (Stripe pas encore configuré) : aucune carte, aucun débit. */
 export function usePaymentSimulated(): boolean {
   const { mode } = useData();
   const q = useCapabilities();

@@ -54,7 +54,7 @@ export interface Services {
   /** URL publique du site (PUBLIC_WEB_URL), base des liens envoyés par email. */
   publicWebUrl?: string;
   /**
-   * Fournisseur de paiement (Revolut Merchant API). Absent ou null tant que REVOLUT_SECRET_KEY
+   * Fournisseur de paiement (Stripe). Absent ou null tant que STRIPE_SECRET_KEY
    * n'est pas renseignée : aucune commande n'est créée, l'interface le dit honnêtement.
    */
   payments?: PaymentProvider | null;

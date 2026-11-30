@@ -43,7 +43,7 @@ describe("ApiClient : routes Studio façon Kavis et photos portées", () => {
 
   it("photos portées : état construit depuis GET /api/studio/worn et l'abonnement (facturable = carte enregistrée, en cours, non résilié)", async () => {
     const worn = { jobs: [], quota: { used: 2, quota: 10, remaining: 8 }, provider: { name: "noop", configured: false, message: "aucun fournisseur configuré : décision à prendre" }, overage: { enabled: false, unitCents: 25, proposal: true }, nightWindow: { startHour: 22, endHour: 6, timezone: "Europe/Paris", nextStart: "2026-11-04T21:00:00.000Z", nextEnd: "2026-11-05T05:00:00.000Z", inWindow: false } };
-    const sub = { plan: "pro", status: "active", provider: "revolut", cardOnFile: true, cancelAtPeriodEnd: false, quotas: { wornPhotosPerMonth: 10 } };
+    const sub = { plan: "pro", status: "active", provider: "stripe", cardOnFile: true, cancelAtPeriodEnd: false, quotas: { wornPhotosPerMonth: 10 } };
     stubFetch((url) => new Response(JSON.stringify(url.includes("/api/studio/worn") ? worn : sub), { status: 200 }));
     const api = new ApiClient("https://api.selio.example");
     const view = await api.wornPhotos();

@@ -1,7 +1,7 @@
 import type { CaptureMode, PaymentMode } from "@selio/contracts";
 
 /**
- * Interface d'un fournisseur de paiement (abonnements Selio). Revolut Merchant API est le
+ * Interface d'un fournisseur de paiement (abonnements Selio). Stripe est le
  * fournisseur par défaut ; l'interface reste neutre pour brancher Mollie en secours.
  *
  * Règles : aucune donnée de carte ne transite par Selio (le formulaire du fournisseur
@@ -13,7 +13,7 @@ import type { CaptureMode, PaymentMode } from "@selio/contracts";
 export const PAYMENT_STATES = ["pending", "processing", "authorised", "completed", "cancelled", "failed"] as const;
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 
-/** Événements de webhook pris en charge (vocabulaire Revolut, repris tel quel). */
+/** Événements communs de webhook (Stripe les traduit vers ce vocabulaire neutre, voir stripe.ts). */
 export const PAYMENT_WEBHOOK_EVENTS = ["ORDER_COMPLETED", "ORDER_AUTHORISED", "ORDER_PAYMENT_DECLINED", "ORDER_PAYMENT_FAILED", "ORDER_CANCELLED"] as const;
 export type PaymentWebhookEvent = (typeof PAYMENT_WEBHOOK_EVENTS)[number];
 
@@ -35,7 +35,7 @@ export interface CreateOrderInput {
   merchantOrderRef?: string;
   /**
    * Moyens de paiement proposés sur la page du prestataire (réglés dans Selio Admin › Moyens de paiement).
-   * Absent ou vide : réglages du tableau de bord du prestataire. Ignoré par Revolut (formulaire fixe).
+   * Absent ou vide : réglages du tableau de bord du prestataire.
    */
   paymentMethodTypes?: readonly string[];
 }
@@ -64,7 +64,7 @@ export interface CheckoutOrder {
 
 export interface SavedPaymentMethod {
   id: string;
-  type: "card" | "revolut_pay" | "other";
+  type: "card" | "other";
   /** Marque et quatre derniers chiffres : les seules informations de carte conservées ou affichées. */
   brand: string | null;
   last4: string | null;
@@ -83,11 +83,11 @@ export type WebhookVerification =
 export type WebhookHeaders = Record<string, string | string[] | undefined>;
 
 /**
- * Prestataire de paiement : Revolut (`RevolutClient`) ou Stripe (`StripeClient`, page de paiement hébergée par
- * Stripe). Les deux implémentent la même interface (client et moyen de paiement enregistré « pour le marchand »,
- * commande de paiement, débit à l'initiative du marchand, webhook signé) ; choix par PAYMENT_MODE (config.ts).
+ * Prestataire de paiement : Stripe (`StripeClient`, page de paiement hébergée par Stripe), seul prestataire depuis
+ * le retrait de Revolut. L'interface reste neutre (client, moyen de paiement enregistré, commande de paiement,
+ * débit à l'initiative du marchand, webhook signé) pour pouvoir en brancher un autre un jour.
  */
-export type PaymentProviderName = "revolut" | "stripe";
+export type PaymentProviderName = "stripe";
 
 export interface PaymentProvider {
   readonly name: PaymentProviderName;

@@ -25,7 +25,7 @@ let seq = 0;
 let orders: { amountCents: number; orgId: string; description: string }[] = [];
 
 const payments = {
-  name: "revolut", testMode: true,
+  name: "stripe", testMode: true,
   createOrder: async (input: { amountCents: number; orgId: string; description: string }) => {
     orders.push(input);
     return { orderId: `ord_ref_${orders.length}_${seq}`, token: null, state: "pending", amountCents: input.amountCents, currency: "EUR", customerId: null, merchantOrderRef: null, paymentAttempts: 0, paymentMethodId: null };
@@ -85,7 +85,7 @@ beforeEach(() => {
 
 interface OrgSetup { ctx: OrgContext; userId: string }
 
-/** Organisation avec son titulaire et un abonnement (actif par défaut, Revolut, carte enregistrée). */
+/** Organisation avec son titulaire et un abonnement (actif par défaut, Stripe, carte enregistrée). */
 async function setupOrg(sub: Record<string, unknown> = {}, opts: { plan?: Plan; userId?: string } = {}): Promise<OrgSetup> {
   const n = ++seq;
   const plan = opts.plan ?? "pro";
@@ -95,7 +95,7 @@ async function setupOrg(sub: Record<string, unknown> = {}, opts: { plan?: Plan; 
     await repos.memberships.create(tx, { orgId: o.id, userId, role: "owner" });
     return { userId, orgId: o.id };
   });
-  await services.db.withOrg(ids.orgId, (tx) => repos.subscriptions.upsert(tx, { plan, status: "active", provider: "revolut", quotas: quotasForPlan(plan), cardOnFile: true, paymentMethodId: `pm_${n}`, revolutCustomerId: `cus_${n}`, currentPeriodEnd: "2026-11-20T10:00:00.000Z", cycle: "monthly", ...sub }));
+  await services.db.withOrg(ids.orgId, (tx) => repos.subscriptions.upsert(tx, { plan, status: "active", provider: "stripe", quotas: quotasForPlan(plan), cardOnFile: true, paymentMethodId: `pm_${n}`, stripeCustomerId: `cus_${n}`, currentPeriodEnd: "2026-11-20T10:00:00.000Z", cycle: "monthly", ...sub }));
   return { ctx: { services, orgId: ids.orgId, userId: ids.userId, role: "owner", isOperator: false, ip: "203.0.113.9" }, userId: ids.userId };
 }
 
@@ -326,7 +326,7 @@ describe("parrainage sur PostgreSQL", () => {
     expect((await referral.getOverview(a.ctx)).referred).toEqual({ pending: 0, qualified: 0, credited: 0, refused: 1 });
   });
 
-  it("compte principal invité dans la filleule après l'inscription, ou même client Revolut : refusé", async () => {
+  it("compte principal invité dans la filleule après l'inscription, ou même client Stripe : refusé", async () => {
     if (!available) return;
     const a = await setupOrg();
     const code = await referral.getOrCreateCode(a.ctx);
@@ -337,7 +337,7 @@ describe("parrainage sur PostgreSQL", () => {
 
     const c = await setupOrg();
     const sub = await subOf(a.ctx.orgId);
-    await services.db.withOrg(c.ctx.orgId, (tx) => repos.subscriptions.upsert(tx, { revolutCustomerId: sub!.revolutCustomerId }));
+    await services.db.withOrg(c.ctx.orgId, (tx) => repos.subscriptions.upsert(tx, { stripeCustomerId: sub!.stripeCustomerId }));
     expect((await referral.applyCodeAtSignup(services, c.ctx.orgId, code)).applied).toBe(true);
     expect(await referral.qualify(services, c.ctx.orgId)).toMatchObject({ qualified: false, reason: "refused", refusal: "same_payment" });
     const d = await setupOrg({ paymentMethodId: sub!.paymentMethodId });

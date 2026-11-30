@@ -101,11 +101,11 @@ describe("offres, quotas et essai", () => {
     expect(registerInput.safeParse({ ...base, trialDays: 21 }).success).toBe(false);
   });
 
-  it("abonnement : carte enregistrée et résiliation en fin de période par défaut à faux, fournisseur Revolut accepté", () => {
+  it("abonnement : carte enregistrée et résiliation en fin de période par défaut à faux, fournisseur Stripe accepté", () => {
     const base = { id: "sub-1", orgId: "org-1", quotas: PLAN_QUOTAS.starter, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z" };
     const sub = subscription.parse(base);
     expect(sub).toMatchObject({ plan: "free", status: "none", provider: "none", cardOnFile: false, cancelAtPeriodEnd: false, testMode: true });
-    expect(subscription.parse({ ...base, provider: "revolut", plan: "agence", cardOnFile: true, cancelAtPeriodEnd: true })).toMatchObject({ provider: "revolut", plan: "agence", cardOnFile: true, cancelAtPeriodEnd: true });
+    expect(subscription.parse({ ...base, provider: "stripe", plan: "agence", cardOnFile: true, cancelAtPeriodEnd: true })).toMatchObject({ provider: "stripe", plan: "agence", cardOnFile: true, cancelAtPeriodEnd: true });
     expect(subscription.safeParse({ ...base, provider: "paypal" }).success).toBe(false);
     expect(subscription.safeParse({ ...base, plan: "essentiel" }).success).toBe(false);
     // Ancien abonnement en base : quotas sans les champs par filiale.
@@ -150,17 +150,18 @@ describe("gabarits de négociation par défaut", () => {
   });
 });
 
-describe("facturation : abonnement Revolut, factures, relances", () => {
+describe("facturation : abonnement Stripe, factures, relances", () => {
   const base = { id: "sub-1", orgId: "org-1", quotas: PLAN_QUOTAS.pro, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z" };
 
-  it("l'abonnement porte les identifiants Revolut (jamais de carte), la périodicité et les relances ; seuls « none », « revolut » et « stripe » sont des fournisseurs", () => {
-    expect(SUBSCRIPTION_PROVIDERS).toEqual(["none", "revolut", "stripe"]);
+  it("l'abonnement porte les identifiants Stripe (jamais de carte), la périodicité et les relances ; seuls « none » et « stripe » sont des fournisseurs", () => {
+    expect(SUBSCRIPTION_PROVIDERS).toEqual(["none", "stripe"]);
+    expect(subscription.safeParse({ ...base, provider: "revolut" }).success).toBe(false);
     expect(subscription.parse({ ...base, provider: "stripe", stripeCustomerId: "cus_S1" })).toMatchObject({ provider: "stripe", stripeCustomerId: "cus_S1" });
     expect(subscription.safeParse({ ...base, provider: "autre" }).success).toBe(false);
     const sub = subscription.parse(base);
-    expect(sub).toMatchObject({ revolutCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null });
-    const full = subscription.parse({ ...base, provider: "revolut", revolutCustomerId: "cus_1", paymentMethodId: "pm_1", cycle: "yearly", pendingPlan: "agence", chargeAttempts: 2, nextChargeAt: "2026-11-04T00:00:00.000Z", lastChargeError: "Refusé", dataRetentionUntil: null });
-    expect(full).toMatchObject({ provider: "revolut", cycle: "yearly", pendingPlan: "agence", chargeAttempts: 2 });
+    expect(sub).toMatchObject({ stripeCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null });
+    const full = subscription.parse({ ...base, provider: "stripe", stripeCustomerId: "cus_1", paymentMethodId: "pm_1", cycle: "yearly", pendingPlan: "agence", chargeAttempts: 2, nextChargeAt: "2026-11-04T00:00:00.000Z", lastChargeError: "Refusé", dataRetentionUntil: null });
+    expect(full).toMatchObject({ provider: "stripe", cycle: "yearly", pendingPlan: "agence", chargeAttempts: 2 });
     expect(subscription.safeParse({ ...base, cycle: "weekly" }).success).toBe(false);
     expect(subscription.safeParse({ ...base, chargeAttempts: -1 }).success).toBe(false);
     expect(subscription.safeParse({ ...base, pendingPlan: "essentiel" }).success).toBe(false);

@@ -64,8 +64,8 @@ export function seedDemoAdmin(now: Date, operatorId: string): DemoAdminState {
     history: [{ id: newId(), action: "auth.register", actorUserId: owner.userId, actorEmail: owner.email, meta: { trialDays: 14 }, createdAt: at(-createdDaysAgo) }],
   });
   const accounts: DemoAccountRecord[] = [
-    { ...base("org-exemple-starter", "Friperie du Cours (exemple)", 64, member("lea@friperie-du-cours.exemple", "Léa")), plan: "starter", status: "active", provider: "revolut", currentPeriodEnd: at(12), cardOnFile: true },
-    { ...base("org-exemple-pro", "Atelier Lune (exemple)", 120, member("hugo@atelier-lune.exemple", "Hugo")), qualification: "beta", qualifiedBy: operatorId, qualifiedAt: at(-90), qualificationNote: "Bêta-testeur depuis le début : retours sur Studio.", plan: "pro", status: "past_due", provider: "revolut", currentPeriodEnd: at(-2), cardOnFile: true },
+    { ...base("org-exemple-starter", "Friperie du Cours (exemple)", 64, member("lea@friperie-du-cours.exemple", "Léa")), plan: "starter", status: "active", provider: "stripe", currentPeriodEnd: at(12), cardOnFile: true },
+    { ...base("org-exemple-pro", "Atelier Lune (exemple)", 120, member("hugo@atelier-lune.exemple", "Hugo")), qualification: "beta", qualifiedBy: operatorId, qualifiedAt: at(-90), qualificationNote: "Bêta-testeur depuis le début : retours sur Studio.", plan: "pro", status: "past_due", provider: "stripe", currentPeriodEnd: at(-2), cardOnFile: true },
     { ...base("org-exemple-agence", "Dressing Nomade (exemple)", 31, member("sarah@dressing-nomade.exemple", "Sarah")), qualification: "partenaire", qualifiedBy: operatorId, qualifiedAt: at(-30), qualificationNote: "Partenariat de contenu (exemple fictif).", plan: "agence", status: "active", provider: "none", currentPeriodEnd: at(60), grantedUntil: at(60), grantedBy: operatorId },
     { ...base("org-exemple-essai", "Vintage Sœurs (exemple)", 9, member("ines@vintage-soeurs.exemple", "Inès")), plan: TRIAL_PLAN, status: "trialing", currentPeriodEnd: at(5) },
     { ...base("org-exemple-test", "Boutique de test (exemple)", 3, member("qa@selio-test.exemple", "Recette")), qualification: "test", qualifiedBy: operatorId, qualifiedAt: at(-3) },
@@ -114,7 +114,7 @@ export function growthOf(records: DemoAccountRecord[], now: Date, referrals: Adm
     if (r.qualification === "bloque") accounts.blocked++;
     if (r.grantedUntil !== null) accounts.granted++;
     else if (r.status === "trialing") accounts.trialing++;
-    else if (r.provider === "revolut" && (r.status === "active" || r.status === "past_due") && (PAID_PLANS as readonly string[]).includes(r.plan)) {
+    else if (r.provider === "stripe" && (r.status === "active" || r.status === "past_due") && (PAID_PLANS as readonly string[]).includes(r.plan)) {
       accounts.paying++;
       const plan = r.plan as PaidPlan;
       payingByPlan[plan]++;
@@ -139,7 +139,7 @@ function invalid(message: string): DataError {
 }
 
 const snapshot = (r: DemoAccountRecord) => ({ plan: r.plan, status: r.status, provider: r.provider, currentPeriodEnd: r.currentPeriodEnd, grantedUntil: r.grantedUntil });
-const paidByCard = (r: DemoAccountRecord) => r.grantedUntil === null && r.provider === "revolut" && (r.status === "active" || r.status === "past_due");
+const paidByCard = (r: DemoAccountRecord) => r.grantedUntil === null && r.provider === "stripe" && (r.status === "active" || r.status === "past_due");
 
 export function qualifyRecord(r: DemoAccountRecord, raw: unknown, actorId: string, now: Date): DemoAdminAction {
   const parsed = adminQualificationInput.safeParse(raw ?? {});
