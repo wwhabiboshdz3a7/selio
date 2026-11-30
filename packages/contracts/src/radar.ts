@@ -95,6 +95,23 @@ export const RADAR_AUTO_SHARED_ADDRESS_NOTICE =
 
 // ---------------------------------------------------------------- recherches
 
+/**
+ * Où les mots-clés doivent apparaître :
+ * - « search » (défaut, comportement d'origine) : seulement envoyés à la recherche de Vinted, qui renvoie aussi
+ *   des annonces voisines ;
+ * - « title » : chaque mot-clé (ou expression) doit en plus figurer dans le titre de l'annonce ;
+ * - « word » : idem, en mot entier (« 501 » ne retient pas « 5010 », « jean » ne retient pas « jeans »).
+ * Accents, casse et apostrophes sont ignorés dans tous les cas.
+ */
+export const KEYWORD_MATCH_MODES = ["search", "title", "word"] as const;
+export type KeywordMatchMode = (typeof KEYWORD_MATCH_MODES)[number];
+export const KEYWORD_MATCH_LABELS: Record<KeywordMatchMode, string> = {
+  search: "Recherche Vinted (large)",
+  title: "Dans le titre",
+  word: "Mot entier dans le titre",
+};
+export const CRITERIA_EXCLUDED_KEYWORDS_MAX = 30;
+
 export const radarCriteria = z.object({
   brands: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   categories: z.array(itemCategory).max(10).default([]),
@@ -102,8 +119,24 @@ export const radarCriteria = z.object({
   conditions: z.array(itemCondition).max(5).default([]),
   maxPriceCents: nonNegCents.default(5000),
   keywords: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  /** Prix minimum (centimes, 0 = aucun) : envoyé à Vinted (`price_from`) et vérifié sur chaque annonce. */
+  minPriceCents: nonNegCents.default(0),
+  /** Où les mots-clés doivent apparaître (voir `KEYWORD_MATCH_MODES`). */
+  keywordMatch: z.enum(KEYWORD_MATCH_MODES).default("search"),
+  /** Mots interdits : une annonce dont le TITRE contient l'un d'eux (mot entier) est écartée (« lot », « abîmé », « réplique »…). */
+  excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(CRITERIA_EXCLUDED_KEYWORDS_MAX).default([]),
+  /** Marques écartées (quelle que soit la recherche). */
+  excludedBrands: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
 });
 export type RadarCriteria = z.infer<typeof radarCriteria>;
+
+/** Incohérences des critères (affichées telles quelles) ; vide quand tout va bien. */
+export function criteriaIssues(c: Pick<RadarCriteria, "minPriceCents" | "maxPriceCents" | "keywords" | "keywordMatch">): string[] {
+  const issues: string[] = [];
+  if (c.minPriceCents > 0 && c.maxPriceCents > 0 && c.minPriceCents > c.maxPriceCents) issues.push("Le prix minimum dépasse le prix maximum : aucune annonce ne pourrait correspondre.");
+  if (c.keywordMatch !== "search" && c.keywords.length === 0) issues.push("Choisissez au moins un mot-clé pour le vérifier dans le titre.");
+  return issues;
+}
 
 export const radarSearch = z.object({
   id,

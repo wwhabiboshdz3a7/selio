@@ -488,7 +488,7 @@ describe("base de données", () => {
     });
     const fp = "a".repeat(64);
     const other = "b".repeat(64);
-    const criteria = { brands: ["Levi's"], categories: ["men" as const], sizes: [], conditions: [], keywords: ["jean"], maxPriceCents: 4000 };
+    const criteria = { brands: ["Levi's"], categories: ["men" as const], sizes: [], conditions: [], keywords: ["jean"], maxPriceCents: 4000, minPriceCents: 0, keywordMatch: "search" as const, excludedKeywords: [], excludedBrands: [] };
     const now = "2026-10-30T10:00:00.000Z";
 
     // Filtres : RLS, unicité (organisation, empreinte), aucun accès direct aux lectures partagées.

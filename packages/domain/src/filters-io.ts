@@ -27,6 +27,8 @@ import { sanitizeUntrustedText } from "./untrusted";
 export interface SearchUrlCriteria {
   keywords: string[];
   maxPriceCents: number | null;
+  /** `price_from` de l'adresse (absent des anciens lecteurs). */
+  minPriceCents?: number | null;
   ignored: string[];
 }
 export type SearchUrlParser = (url: string) => SearchUrlCriteria | null;
@@ -83,6 +85,11 @@ export function filterCriteriaKey(c: Partial<RadarCriteria>): string {
     e: uniq([...(c.conditions ?? [])]),
     k: uniq((c.keywords ?? []).map(fold)),
     p: c.maxPriceCents ?? 5000,
+    // Critères ajoutés après coup : seulement quand ils sont réglés (les anciennes clés restent identiques).
+    ...(c.minPriceCents ? { m: c.minPriceCents } : {}),
+    ...(c.keywordMatch && c.keywordMatch !== "search" ? { km: c.keywordMatch } : {}),
+    ...((c.excludedKeywords ?? []).length ? { xk: uniq((c.excludedKeywords ?? []).map(fold)) } : {}),
+    ...((c.excludedBrands ?? []).length ? { xb: uniq((c.excludedBrands ?? []).map(fold)) } : {}),
   });
 }
 
@@ -95,13 +102,18 @@ export function filterSummary(c: Partial<RadarCriteria>): string {
     ...(c.categories ?? []).map((x) => ITEM_CATEGORY_LABELS[x] ?? x),
     ...(c.conditions ?? []).map((x) => ITEM_CONDITION_LABELS[x] ?? x),
   ];
+  if (c.minPriceCents) parts.push(`≥ ${centsToDecimalString(c.minPriceCents)} €`);
   if (typeof c.maxPriceCents === "number") parts.push(`≤ ${centsToDecimalString(c.maxPriceCents)} €`);
+  if (c.keywordMatch === "title") parts.push("mots-clés dans le titre");
+  if (c.keywordMatch === "word") parts.push("mots entiers dans le titre");
+  for (const k of c.excludedKeywords ?? []) parts.push(`sans « ${k} »`);
+  for (const b of c.excludedBrands ?? []) parts.push(`sauf ${b}`);
   return parts.join(" · ").slice(0, 300);
 }
 
 // ---------------------------------------------------------------- colonnes reconnues
 
-type Column = "target" | "name" | "url" | "keywords" | "brands" | "sizes" | "categories" | "conditions" | "maxPrice" | "minPrice" | "enabled" | "budget" | "marginRate" | "marginEur" | "source" | "origin";
+type Column = "target" | "name" | "url" | "keywords" | "brands" | "sizes" | "categories" | "conditions" | "maxPrice" | "minPrice" | "keywordMatch" | "excludedKeywords" | "excludedBrands" | "enabled" | "budget" | "marginRate" | "marginEur" | "source" | "origin";
 
 const ALIASES: Record<Column, readonly string[]> = {
   target: ["cible", "target", "module", "produit"],
@@ -114,6 +126,9 @@ const ALIASES: Record<Column, readonly string[]> = {
   conditions: ["etats", "etat", "condition", "conditions", "etat_article"],
   maxPrice: ["prix_max", "prix_maximum", "prix_maxi", "max_price", "price_max", "maxprice", "price_to", "budget_max", "prix_max_eur", "prix"],
   minPrice: ["prix_min", "prix_minimum", "prix_mini", "min_price", "price_min", "minprice", "price_from"],
+  keywordMatch: ["keywordmatch", "keyword_match", "correspondance_mots_cles", "mots_cles_dans"],
+  excludedKeywords: ["excludedkeywords", "excluded_keywords", "mots_interdits", "mots_exclus", "banwords", "exclure"],
+  excludedBrands: ["excludedbrands", "excluded_brands", "marques_exclues", "marques_ecartees"],
   enabled: ["actif", "active", "enabled", "statut", "status", "on", "suivi"],
   budget: ["budget", "budget_eur", "budget_recherche"],
   marginRate: ["marge_cible_pct", "marge_pct", "marge_cible", "target_margin", "margin_rate", "marge_min_pct", "marge_cible_%"],
@@ -166,6 +181,10 @@ interface RawFilter {
   maxPrice?: unknown;
   maxPriceCents?: unknown;
   minPrice?: unknown;
+  minPriceCents?: unknown;
+  keywordMatch?: unknown;
+  excludedKeywords?: unknown;
+  excludedBrands?: unknown;
   enabled?: unknown;
   budget?: unknown;
   budgetCents?: unknown;
@@ -251,7 +270,14 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
   let maxPriceCents = raw.maxPriceCents !== undefined ? centsValue(raw.maxPriceCents) : isBlank(raw.maxPrice) ? null : euroCents(raw.maxPrice);
   if (maxPriceCents === null && (!isBlank(raw.maxPrice) || (raw.maxPriceCents !== undefined && raw.maxPriceCents !== null))) warnings.push("Prix maximum illisible : ignoré.");
 
-  // Adresse d'une recherche Vinted : convertie en mots-clés et prix maximum (identifiants Vinted non repris).
+  let minPriceCents = raw.minPriceCents !== undefined && raw.minPriceCents !== null ? centsValue(raw.minPriceCents) : isBlank(raw.minPrice) ? null : euroCents(raw.minPrice);
+  if (minPriceCents === null && (!isBlank(raw.minPrice) || (raw.minPriceCents !== undefined && raw.minPriceCents !== null))) warnings.push("Prix minimum illisible : ignoré.");
+  const excludedKeywords = boundedList(asList(raw.excludedKeywords), 30, 60, "Mots interdits", warnings);
+  const excludedBrands = boundedList(asList(raw.excludedBrands), 20, 80, "Marques écartées", warnings);
+  const km = asText(raw.keywordMatch);
+  const keywordMatch: RadarCriteria["keywordMatch"] = km === "title" || km === "word" ? km : "search";
+
+  // Adresse d'une recherche Vinted : convertie en mots-clés et prix minimum / maximum (identifiants Vinted non repris).
   const url = clean(asText(raw.url), 2000);
   if (url) {
     const parsed = opts.parseUrl ? opts.parseUrl(url) : null;
@@ -259,10 +285,10 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
     else {
       if (keywords.length === 0) keywords = boundedList(parsed.keywords, 10, 60, "Mots-clés", warnings);
       if (maxPriceCents === null && parsed.maxPriceCents !== null) maxPriceCents = parsed.maxPriceCents;
+      if (minPriceCents === null && typeof parsed.minPriceCents === "number" && parsed.minPriceCents > 0) minPriceCents = parsed.minPriceCents;
       if (parsed.ignored.length) warnings.push(`Non repris depuis l'adresse Vinted : ${parsed.ignored.join(", ")}. À compléter à la main si besoin.`);
     }
   }
-  if (!isBlank(raw.minPrice)) warnings.push("Prix minimum non repris : Selio ne filtre que le prix maximum.");
   if (maxPriceCents === null) {
     maxPriceCents = 5000;
     warnings.push("Prix maximum absent : 50 € par défaut.");
@@ -279,9 +305,11 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
   if (keywords.length === 0 && brands.length === 0 && sizes.length === 0 && categories.length === 0 && conditions.length === 0) {
     errors.push("Aucun critère reconnu (mots-clés, marques, tailles, catégories, états ou adresse de recherche Vinted).");
   }
-  const crit = radarCriteria.safeParse({ keywords, brands, sizes, categories, conditions, maxPriceCents });
+  const extra = { minPriceCents: minPriceCents ?? 0, keywordMatch, excludedKeywords, excludedBrands };
+  const crit = radarCriteria.safeParse({ keywords, brands, sizes, categories, conditions, maxPriceCents, ...extra });
   if (!crit.success) errors.push("Critères invalides.");
-  const criteria: RadarCriteria = crit.success ? crit.data : { keywords, brands, sizes, categories, conditions, maxPriceCents };
+  const criteria: RadarCriteria = crit.success ? crit.data : { keywords, brands, sizes, categories, conditions, maxPriceCents, ...extra };
+  if (criteria.minPriceCents > 0 && criteria.maxPriceCents > 0 && criteria.minPriceCents > criteria.maxPriceCents) errors.push("Le prix minimum dépasse le prix maximum.");
 
   const bot: FilterRowDraft["bot"] = {};
   if (target === "bot") {
@@ -341,7 +369,7 @@ function selioRows(file: Record<string, unknown>, opts: ParseFiltersOptions, max
       const c = (o.criteria && typeof o.criteria === "object" ? o.criteria : {}) as Record<string, unknown>;
       rows.push(buildRow({
         target, name: o.name, enabled: o.enabled, keywords: c.keywords, brands: c.brands, sizes: c.sizes, categories: c.categories, conditions: c.conditions,
-        maxPriceCents: c.maxPriceCents, budgetCents: o.budgetCents, marginRate: o.targetMarginRate, marginCents: o.targetMarginCents, source: o.source, origin: o.origin,
+        maxPriceCents: c.maxPriceCents, minPriceCents: c.minPriceCents, keywordMatch: c.keywordMatch, excludedKeywords: c.excludedKeywords, excludedBrands: c.excludedBrands, budgetCents: o.budgetCents, marginRate: o.targetMarginRate, marginCents: o.targetMarginCents, source: o.source, origin: o.origin,
       }, n, { ...opts, target }));
     }
   }
@@ -518,6 +546,10 @@ export function rowsToImportPayload(rows: readonly FilterRowDraft[]): string {
   return JSON.stringify(rows.filter((r) => r.errors.length === 0).map((r) => ({
     nom: r.name, actif: r.enabled, mots_cles: r.criteria.keywords, marques: r.criteria.brands, tailles: r.criteria.sizes, categories: r.criteria.categories, etats: r.criteria.conditions,
     prix_max: r.criteria.maxPriceCents / 100,
+    ...(r.criteria.minPriceCents ? { prix_min: r.criteria.minPriceCents / 100 } : {}),
+    ...(r.criteria.keywordMatch !== "search" ? { keywordMatch: r.criteria.keywordMatch } : {}),
+    ...(r.criteria.excludedKeywords.length ? { excludedKeywords: r.criteria.excludedKeywords } : {}),
+    ...(r.criteria.excludedBrands.length ? { excludedBrands: r.criteria.excludedBrands } : {}),
     ...(r.bot.budgetCents !== undefined ? { budget: r.bot.budgetCents / 100 } : {}),
     ...(r.bot.targetMarginRate !== undefined ? { marge_cible_pct: percentText(r.bot.targetMarginRate) } : {}),
     ...(r.bot.targetMarginCents !== undefined ? { marge_cible_eur: r.bot.targetMarginCents / 100 } : {}),

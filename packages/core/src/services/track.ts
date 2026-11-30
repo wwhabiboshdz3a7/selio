@@ -7,7 +7,7 @@ import {
   type FiltersBulkResult, type ItemCategory, type ItemCondition, type PlanQuotas, type RadarCatalogItem, type RadarCatalogItemInput, type RadarReadOutcome, type TrackBrandShare, type TrackCriteria, type TrackFilter,
   type TrackPhotoSearch, type TrackSalesFeed, type TrackScan, type TrackScanComponents, type TrackSnapshot, type TrackSource, type TrackTrendPoint, type TrackTrends,
 } from "@selio/contracts";
-import { AI_BUSY_MESSAGE } from "@selio/contracts";
+import { AI_BUSY_MESSAGE, criteriaIssues } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 
 type TrackClaimedRead = repos.TrackClaimedRead;
@@ -154,6 +154,10 @@ export function normalizeTrackCriteria(raw: unknown): TrackCriteria {
     conditions: uniqSorted(c.conditions) as TrackCriteria["conditions"],
     maxPriceCents: c.maxPriceCents,
     keywords: uniqSorted(c.keywords.map(foldText)),
+    minPriceCents: c.minPriceCents,
+    keywordMatch: c.keywordMatch,
+    excludedKeywords: uniqSorted(c.excludedKeywords.map(foldText)),
+    excludedBrands: uniqSorted(c.excludedBrands.map(foldText)),
   };
 }
 
@@ -163,7 +167,15 @@ export const TRACK_FINGERPRINT_VERSION = 2;
 /** Empreinte (SHA-256 hexadécimal) des critères normalisés, partagée entre organisations. */
 export function fingerprintOf(criteria: unknown): string {
   const n = normalizeTrackCriteria(criteria);
-  const canonical = JSON.stringify({ v: TRACK_FINGERPRINT_VERSION, brands: n.brands, categories: n.categories, conditions: n.conditions, keywords: n.keywords, maxPriceCents: n.maxPriceCents, sizes: n.sizes });
+  // Critères de précision (prix minimum, mots-clés dans le titre, mots et marques écartés) : ajoutés à
+  // l'empreinte SEULEMENT quand ils sont réglés, pour que l'empreinte d'un filtre existant ne change pas.
+  const precision = {
+    ...(n.minPriceCents > 0 ? { minPriceCents: n.minPriceCents } : {}),
+    ...(n.keywordMatch !== "search" ? { keywordMatch: n.keywordMatch } : {}),
+    ...(n.excludedKeywords.length ? { excludedKeywords: n.excludedKeywords } : {}),
+    ...(n.excludedBrands.length ? { excludedBrands: n.excludedBrands } : {}),
+  };
+  const canonical = JSON.stringify({ v: TRACK_FINGERPRINT_VERSION, brands: n.brands, categories: n.categories, conditions: n.conditions, keywords: n.keywords, maxPriceCents: n.maxPriceCents, sizes: n.sizes, ...precision });
   return createHash("sha256").update(canonical, "utf8").digest("hex");
 }
 
@@ -231,11 +243,16 @@ export function simulateTrackPage(fingerprint: string, criteria: TrackCriteria, 
   const seed = hashString(fingerprint);
   const base = seededRandom(seed);
   const spacing = (25 + Math.floor(base() * 50)) * 60_000;
-  const brands = criteria.brands.length ? criteria.brands : DEMO_BRANDS;
+  // Le simulateur applique les critères : marques écartées jamais tirées, prix entre le minimum et le maximum,
+  // tous les mots-clés dans le titre.
+  const excluded = new Set(criteria.excludedBrands.map(foldText));
+  const pool = (criteria.brands.length ? criteria.brands : DEMO_BRANDS).filter((b) => !excluded.has(foldText(b)));
+  const brands = pool.length ? pool : DEMO_BRANDS.filter((b) => !excluded.has(foldText(b)));
   const categories = criteria.categories.length ? criteria.categories : (["men", "women", "shoes"] as ItemCategory[]);
   const conditions = criteria.conditions.length ? criteria.conditions : (["new_without_tags", "very_good", "very_good", "good", "satisfactory"] as ItemCondition[]);
   const sizes = criteria.sizes.length ? criteria.sizes : ["S", "M", "L", "38", "40"];
-  const maxPrice = Math.max(500, criteria.maxPriceCents || 5000);
+  const maxPrice = Math.max(500, criteria.maxPriceCents || 5000, criteria.minPriceCents);
+  const minPrice = Math.min(criteria.minPriceCents, maxPrice);
   const prefix = String(10_000 + (seed % 89_999));
   const kNow = Math.floor((now.getTime() - DEMO_EPOCH) / spacing);
   const out: RadarCatalogItemInput[] = [];
@@ -249,9 +266,10 @@ export function simulateTrackPage(fingerprint: string, criteria: TrackCriteria, 
     const category = categories[Math.floor(r() * categories.length)]!;
     const condition = conditions[Math.floor(r() * conditions.length)]!;
     const size = sizes[Math.floor(r() * sizes.length)]!;
-    const priceCents = Math.max(100, Math.round((maxPrice * (0.3 + r() * 0.7)) / 50) * 50);
+    const raw = Math.max(100, Math.round((maxPrice * (0.3 + r() * 0.7)) / 50) * 50);
+    const priceCents = minPrice > 0 ? Math.min(maxPrice, Math.max(minPrice, raw)) : raw;
     out.push({
-      externalRef: `${prefix}${String(k).padStart(7, "0")}`, title: `${brand} ${criteria.keywords[0] ?? DEMO_PIECES[category]} ${size}`, priceCents, shippingCents: null, brand, size, condition, category,
+      externalRef: `${prefix}${String(k).padStart(7, "0")}`, title: `${brand} ${criteria.keywords.length ? criteria.keywords.join(" ") : DEMO_PIECES[category]} ${size}`, priceCents, shippingCents: null, brand, size, condition, category,
       url: null, photoUrl: null, photoCount: 1 + Math.floor(r() * 8), sellerHandle: null, sellerRating: null, sellerReviews: null, publishedAt: new Date(publishedAt).toISOString(), publishedAtSource: "absolute",
     });
   }
@@ -270,6 +288,23 @@ export interface TrackListingState {
   c: ItemCategory | null;
   f: string;
   d: string | null;
+  /**
+   * Signature de republication (facultative, absente des anciens états) : empreinte courte du titre plié, du
+   * prix, du nombre de photos, de la marque et de la taille — jamais le titre lui-même ni le vendeur.
+   */
+  s?: string;
+}
+
+/**
+ * Signature d'une annonce pour reconnaître une REPUBLICATION (le vendeur retire l'annonce et la remet en ligne
+ * sous un nouvel identifiant, souvent pour remonter dans les résultats) : même titre, même prix, même nombre de
+ * photos, même marque et même taille. Empreinte SHA-256 tronquée (16 caractères), sans le titre en clair.
+ */
+export function republishSignature(item: { title?: string | null; priceCents: number; photoCount?: number | null; brand?: string | null; size?: string | null }): string | null {
+  const title = foldText(item.title ?? "");
+  if (!title) return null;
+  const canonical = [title, item.priceCents, item.photoCount ?? "", foldText(item.brand ?? ""), clean(item.size ?? "").toUpperCase()].join("|");
+  return createHash("sha256").update(canonical, "utf8").digest("hex").slice(0, 16);
 }
 
 function parseState(raw: unknown): TrackListingState[] {
@@ -279,7 +314,7 @@ function parseState(raw: unknown): TrackListingState[] {
     if (!x || typeof x !== "object") continue;
     const e = x as Record<string, unknown>;
     if (typeof e.k !== "string" || typeof e.p !== "number" || typeof e.f !== "string") continue;
-    out.push({ k: e.k, p: e.p, c: typeof e.c === "string" && e.c in ITEM_CATEGORY_LABELS ? (e.c as ItemCategory) : null, f: e.f, d: typeof e.d === "string" ? e.d : null });
+    out.push({ k: e.k, p: e.p, c: typeof e.c === "string" && e.c in ITEM_CATEGORY_LABELS ? (e.c as ItemCategory) : null, f: e.f, d: typeof e.d === "string" ? e.d : null, ...(typeof e.s === "string" && /^[a-f0-9]{16}$/.test(e.s) ? { s: e.s } : {}) });
   }
   return out;
 }
@@ -294,20 +329,39 @@ const atOf = (s: TrackListingState) => new Date(s.d ?? s.f).getTime();
  * simplement sortie de la page (sort inconnu, oubliée sans être comptée). Page pleine et date de publication
  * inconnue : position inconnue, jamais comptée. `skipGone` (annonces illisibles sur la page) : aucune
  * disparition comptée.
+ *
+ * Republications : une annonce disparue dont la signature (`s`, voir `republishSignature`) se retrouve sur une
+ * annonce NOUVELLE de la lecture n'est ni vendue ni nouvelle — c'est la même pièce remise en ligne. Elle n'est
+ * donc comptée ni dans les disparitions (aucune fausse vente, aucune fausse référence de prix) ni dans les
+ * nouveautés (`republished` les compte à part).
  */
 export function diffTrackState(
   prev: readonly TrackListingState[],
   current: readonly TrackListingState[],
   opts: { pageFull: boolean; firstRead: boolean; oldestAt?: number | null; skipGone?: boolean },
-): { gone: TrackListingState[]; newCount: number } {
+): { gone: TrackListingState[]; newCount: number; republished: number } {
   const currentKeys = new Set(current.map((s) => s.k));
   const prevKeys = new Set(prev.map((s) => s.k));
-  if (opts.firstRead) return { gone: [], newCount: 0 };
-  const newCount = current.filter((s) => !prevKeys.has(s.k)).length;
-  if (opts.skipGone) return { gone: [], newCount };
+  if (opts.firstRead) return { gone: [], newCount: 0, republished: 0 };
+  const fresh = current.filter((s) => !prevKeys.has(s.k));
+  // Signatures des annonces nouvelles, avec leur nombre (deux republications de deux pièces identiques).
+  const freshSigs = new Map<string, number>();
+  for (const s of fresh) if (s.s) freshSigs.set(s.s, (freshSigs.get(s.s) ?? 0) + 1);
+  const missing = prev.filter((s) => !currentKeys.has(s.k));
+  let republished = 0;
+  const reallyMissing: TrackListingState[] = [];
+  for (const s of missing) {
+    const n = s.s ? freshSigs.get(s.s) ?? 0 : 0;
+    if (n > 0) {
+      freshSigs.set(s.s!, n - 1);
+      republished++;
+    } else reallyMissing.push(s);
+  }
+  const newCount = fresh.length - republished;
+  if (opts.skipGone) return { gone: [], newCount, republished };
   const oldest = typeof opts.oldestAt === "number" && Number.isFinite(opts.oldestAt) ? opts.oldestAt : current.length ? Math.min(...current.map(atOf)) : Number.NEGATIVE_INFINITY;
-  const gone = prev.filter((s) => !currentKeys.has(s.k) && (!opts.pageFull || (s.d !== null && new Date(s.d).getTime() >= oldest)));
-  return { gone, newCount };
+  const gone = reallyMissing.filter((s) => !opts.pageFull || (s.d !== null && new Date(s.d).getTime() >= oldest));
+  return { gone, newCount, republished };
 }
 
 /** Parts des marques (10 au plus), sans pseudo. */
@@ -489,7 +543,10 @@ async function readFingerprint(services: Services, fingerprint: string, source: 
   const saved = await services.db.withGlobal(async (tx) => {
     const keys = await repos.trackReads.refKeys(tx, items.map((i) => i.externalRef).filter((r): r is string => !!r));
     const keyed = items.filter((i) => i.externalRef && keys.has(i.externalRef)).map((i) => ({ item: i, key: keys.get(i.externalRef!)! }));
-    const current: TrackListingState[] = keyed.map(({ item, key }) => ({ k: key, p: item.priceCents, c: categoryOf(item), f: prevByKey.get(key)?.f ?? iso, d: item.publishedAt ?? prevByKey.get(key)?.d ?? null }));
+    const current: TrackListingState[] = keyed.map(({ item, key }) => {
+      const sig = republishSignature(item);
+      return { k: key, p: item.priceCents, c: categoryOf(item), f: prevByKey.get(key)?.f ?? iso, d: item.publishedAt ?? prevByKey.get(key)?.d ?? null, ...(sig ? { s: sig } : {}) };
+    });
     // Annonces illisibles sur la page (ou sans référence) : l'une d'elles peut être une annonce « manquante ».
     const unreadable = invalid + (items.length - keyed.length);
     const diff = diffTrackState(prev, current, { pageFull, firstRead, oldestAt: page.oldestAt, skipGone: unreadable > 0 });
@@ -598,10 +655,17 @@ async function firstReadOf(tx: Tx, ctx: OrgContext, quota: number): Promise<{ at
 /** Verrou des filtres de l'organisation : quotas contrôlés et écrits dans la même transaction, un appel à la fois. */
 const lockFilters = (tx: Tx) => repos.usage.lock(tx, "track.filters");
 
+/** Critères incohérents (prix minimum au-dessus du maximum, vérification dans le titre sans mot-clé) : 400 clair. */
+function rejectCriteriaIssues(c: TrackCriteria): void {
+  const issues = criteriaIssues(c);
+  if (issues.length) throw new AppError("validation", issues[0]!, 400, { issues });
+}
+
 export function createFilter(ctx: OrgContext, raw: unknown): Promise<TrackFilter> {
   requireAction(ctx, "radar.write");
   const parsed = trackFilterCreate.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Filtre invalide", 400, parsed.error.flatten());
+  rejectCriteriaIssues(parsed.data.criteria);
   return withOrg(ctx, async (tx) => {
     await lockFilters(tx);
     const quota = (await quotasTx(tx)).trackFiltersFollowed;
@@ -697,6 +761,7 @@ export function updateFilter(ctx: OrgContext, id: string, raw: unknown): Promise
   requireAction(ctx, "radar.write");
   const parsed = trackFilterUpdate.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Filtre invalide", 400, parsed.error.flatten());
+  if (parsed.data.criteria) rejectCriteriaIssues(parsed.data.criteria);
   return withOrg(ctx, async (tx) => {
     await lockFilters(tx);
     const existing = await repos.trackFilters.byId(tx, id).catch(() => null);

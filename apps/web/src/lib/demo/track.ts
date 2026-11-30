@@ -41,7 +41,14 @@ const startOfDay = (t: number) => Date.UTC(new Date(t).getUTCFullYear(), new Dat
  */
 export function demoFingerprint(criteria: Partial<TrackCriteria>): string {
   const n = normalizeCriteria(criteria);
-  const canonical = JSON.stringify({ v: 1, brands: n.brands, categories: n.categories, conditions: n.conditions, keywords: n.keywords, maxPriceCents: n.maxPriceCents, sizes: n.sizes });
+  // Critères de précision seulement quand ils sont réglés (comme le serveur) : l'empreinte des filtres existants ne change pas.
+  const precision = {
+    ...(n.minPriceCents > 0 ? { minPriceCents: n.minPriceCents } : {}),
+    ...(n.keywordMatch !== "search" ? { keywordMatch: n.keywordMatch } : {}),
+    ...(n.excludedKeywords.length ? { excludedKeywords: n.excludedKeywords } : {}),
+    ...(n.excludedBrands.length ? { excludedBrands: n.excludedBrands } : {}),
+  };
+  const canonical = JSON.stringify({ v: 1, brands: n.brands, categories: n.categories, conditions: n.conditions, keywords: n.keywords, maxPriceCents: n.maxPriceCents, sizes: n.sizes, ...precision });
   let out = "";
   for (let i = 0; i < 8; i++) out += hashString(`${i}:${canonical}`).toString(16).padStart(8, "0");
   return out;
@@ -62,7 +69,7 @@ export function withReadTimes(f: TrackFilter, now: Date): TrackFilter {
 
 /** Critères complétés (valeurs par défaut du contrat), tels que saisis : l'empreinte, elle, est normalisée. */
 export function completeCriteria(c: Partial<TrackCriteria>): TrackCriteria {
-  return { brands: c.brands ?? [], categories: c.categories ?? [], sizes: c.sizes ?? [], conditions: c.conditions ?? [], maxPriceCents: c.maxPriceCents ?? 5000, keywords: c.keywords ?? [] };
+  return { brands: c.brands ?? [], categories: c.categories ?? [], sizes: c.sizes ?? [], conditions: c.conditions ?? [], maxPriceCents: c.maxPriceCents ?? 5000, keywords: c.keywords ?? [], minPriceCents: c.minPriceCents ?? 0, keywordMatch: c.keywordMatch ?? "search", excludedKeywords: c.excludedKeywords ?? [], excludedBrands: c.excludedBrands ?? [] };
 }
 
 function filter(orgId: string, name: string, criteria: TrackCriteria, createdAt: Date): TrackFilter {

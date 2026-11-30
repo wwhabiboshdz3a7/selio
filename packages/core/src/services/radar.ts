@@ -3,8 +3,8 @@ import {
   RADAR_DEMO_INTERVAL_SECONDS, RADAR_DUE_TOLERANCE_SECONDS, RADAR_INITIAL_STOCK_GRACE_MINUTES,
   RADAR_LIVE_REQUIRES_CLOUD, RADAR_MAX_CONSECUTIVE_ANOMALIES, RADAR_MAX_PRIORITY_SEARCHES, RADAR_MAX_SLOWDOWN_FACTOR, RADAR_OPPORTUNITY_PERSONAL_DATA_DAYS, RADAR_PRIORITY_INTERVAL_SECONDS, RADAR_READ_INTERVAL_SECONDS,
   RADAR_READS_RETENTION_DAYS, RADAR_SLOWDOWN_RECOVERY_HOURS, RADAR_SLOWDOWN_WINDOW_READS, RADAR_TICK_SECONDS,
-  filterVintedStorageState, filtersBulkInput, isStorageStateEmpty, radarAlertPayload, radarSearchCreate, radarSettingsUpdate,
-  type AutoBuySettings, type FiltersBulkResult, type CloudStorageState, type MarketplaceConnection, type Opportunity, type Organization, type PurchaseRequest, type RadarCatalogItem, type RadarMetrics, type RadarReadOutcome, type RadarSearch, type RadarSettings, type RadarSourceKind,
+  criteriaIssues, filterVintedStorageState, filtersBulkInput, isStorageStateEmpty, radarAlertPayload, radarSearchCreate, radarSettingsUpdate,
+  type AutoBuySettings, type FiltersBulkResult, type CloudStorageState, type MarketplaceConnection, type Opportunity, type Organization, type PurchaseRequest, type RadarCatalogItem, type RadarCriteria, type RadarMetrics, type RadarReadOutcome, type RadarSearch, type RadarSettings, type RadarSourceKind,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
@@ -213,7 +213,9 @@ export async function planOrgReads(services: Services, orgId: string, now: Date)
 
 // ---------------------------------------------------------------- recherches
 
-async function validateSearchTx(tx: Tx, input: { source: RadarSourceKind; priority: boolean; connectionId: string | null }, id: string | null): Promise<void> {
+async function validateSearchTx(tx: Tx, input: { source: RadarSourceKind; priority: boolean; connectionId: string | null; criteria?: RadarCriteria }, id: string | null): Promise<void> {
+  const issues = input.criteria ? criteriaIssues(input.criteria) : [];
+  if (issues.length) throw new AppError("validation", issues[0]!, 400, { issues });
   if (input.priority && (await repos.searches.countPriority(tx, id)) >= RADAR_MAX_PRIORITY_SEARCHES) {
     throw new AppError("validation", `${RADAR_MAX_PRIORITY_SEARCHES} recherches prioritaires au plus par organisation (achat automatique).`, 400);
   }

@@ -400,6 +400,14 @@ export interface CatalogSearchCriteria {
   conditions?: readonly ItemCondition[];
   categories?: readonly string[];
   maxPriceCents?: number;
+  /** Prix minimum (0 ou absent : aucun) ; envoyé à Vinted (`price_from`) et vérifié sur la carte. */
+  minPriceCents?: number;
+  /** « search » (défaut) : mots-clés seulement envoyés à Vinted ; « title » / « word » : vérifiés dans le titre. */
+  keywordMatch?: "search" | "title" | "word";
+  /** Mots interdits dans le titre (mot entier). */
+  excludedKeywords?: readonly string[];
+  /** Marques écartées. */
+  excludedBrands?: readonly string[];
 }
 
 export interface BuildSearchUrlOptions {
@@ -436,6 +444,8 @@ export function buildSearchUrl(criteria: CatalogSearchCriteria, options: BuildSe
     .trim();
   const params = new URLSearchParams();
   if (searchText) params.set("search_text", searchText);
+  const min = criteria.minPriceCents;
+  if (typeof min === "number" && Number.isInteger(min) && min > 0) params.set("price_from", String(min / 100));
   const max = criteria.maxPriceCents;
   if (typeof max === "number" && Number.isInteger(max) && max > 0) params.set("price_to", String(max / 100));
   params.set("currency", "EUR");
@@ -448,6 +458,8 @@ export interface ParsedSearchUrl {
   host: string;
   keywords: string[];
   maxPriceCents: number | null;
+  /** `price_from` relu (null sans prix minimum). */
+  minPriceCents: number | null;
   /** Paramètres présents mais non repris (identifiants numériques de Vinted, prix minimum…), en clair. */
   ignored: string[];
 }
@@ -460,7 +472,6 @@ const UNMAPPED_SEARCH_PARAMS: Record<string, string> = {
   "catalog[]": "catégories (identifiants Vinted)",
   "color_ids[]": "couleurs",
   "material_ids[]": "matières",
-  price_from: "prix minimum",
 };
 
 /**
@@ -488,20 +499,43 @@ export function parseSearchUrl(raw: string): ParsedSearchUrl | null {
   }
   const priceTo = Number((url.searchParams.get("price_to") ?? "").replace(",", "."));
   const maxPriceCents = Number.isFinite(priceTo) && priceTo > 0 && priceTo <= 10_000_000 ? Math.round(priceTo * 100) : null;
+  const priceFrom = Number((url.searchParams.get("price_from") ?? "").replace(",", "."));
+  const minPriceCents = Number.isFinite(priceFrom) && priceFrom > 0 && priceFrom <= 10_000_000 ? Math.round(priceFrom * 100) : null;
   const ignored: string[] = [];
   for (const key of new Set(url.searchParams.keys())) {
     const label = UNMAPPED_SEARCH_PARAMS[key];
     if (label && url.searchParams.getAll(key).some((v) => v.trim() !== "")) ignored.push(label);
   }
-  return { host, keywords, maxPriceCents, ignored };
+  return { host, keywords, maxPriceCents, minPriceCents, ignored };
 }
 
 const looseKey = (s: string) => norm(s).replace(/['’\s.-]+/g, "");
 
 /** Vrai si l'annonce respecte les critères qui ne passent pas dans l'adresse (marques, tailles, états, prix). */
-export function matchesCatalogCriteria(item: Pick<CatalogItem, "brand" | "size" | "condition" | "priceCents">, criteria: CatalogSearchCriteria): boolean {
+/** Texte comparable : accents, casse et apostrophes ignorés, ponctuation ramenée à des espaces. */
+const matchText = (s: string) => ` ${norm(s).replace(/[^a-z0-9']+/g, " ").replace(/'/g, "").trim()} `;
+
+/**
+ * Une expression figure-t-elle dans un texte ? `whole` : en mots entiers (« 501 » ne retient pas « 5010 ») ;
+ * sinon n'importe où (« jean » retient « jeans »). Accents, casse, apostrophes et ponctuation ignorés.
+ */
+export function textHasPhrase(text: string, phrase: string, whole: boolean): boolean {
+  const t = matchText(text);
+  const p = matchText(phrase).trim();
+  if (!p) return false;
+  return whole ? t.includes(` ${p} `) : t.includes(p);
+}
+
+/**
+ * L'annonce (carte du catalogue) répond-elle aux critères ? Marques (et marques écartées), tailles, états, prix
+ * minimum et maximum ; mots-clés dans le titre selon `keywordMatch` (tous doivent y figurer) ; mots interdits
+ * (mot entier) écartés. Une carte sans titre ne passe pas une vérification de titre.
+ */
+export function matchesCatalogCriteria(item: Pick<CatalogItem, "brand" | "size" | "condition" | "priceCents"> & { title?: string | null }, criteria: CatalogSearchCriteria): boolean {
   const brands = (criteria.brands ?? []).map(looseKey).filter(Boolean);
   if (brands.length > 0 && (!item.brand || !brands.includes(looseKey(item.brand)))) return false;
+  const excludedBrands = (criteria.excludedBrands ?? []).map(looseKey).filter(Boolean);
+  if (excludedBrands.length > 0 && item.brand && excludedBrands.includes(looseKey(item.brand))) return false;
   const sizes = (criteria.sizes ?? []).map((s) => norm(s)).filter(Boolean);
   if (sizes.length > 0) {
     if (!item.size) return false;
@@ -515,9 +549,20 @@ export function matchesCatalogCriteria(item: Pick<CatalogItem, "brand" | "size" 
   if (conditions.length > 0 && (!item.condition || !conditions.includes(item.condition))) return false;
   const max = criteria.maxPriceCents;
   if (typeof max === "number" && max > 0 && item.priceCents > max) return false;
+  const min = criteria.minPriceCents;
+  if (typeof min === "number" && min > 0 && item.priceCents < min) return false;
+  const title = item.title ?? "";
+  const mode = criteria.keywordMatch ?? "search";
+  const keywords = (criteria.keywords ?? []).filter((k) => k.trim());
+  if (mode !== "search" && keywords.length > 0) {
+    if (!title.trim()) return false;
+    if (!keywords.every((k) => textHasPhrase(title, k, mode === "word"))) return false;
+  }
+  const excluded = (criteria.excludedKeywords ?? []).filter((k) => k.trim());
+  if (excluded.length > 0 && title && excluded.some((k) => textHasPhrase(title, k, true))) return false;
   return true;
 }
 
-export function filterCatalogItems<T extends Pick<CatalogItem, "brand" | "size" | "condition" | "priceCents">>(items: readonly T[], criteria: CatalogSearchCriteria): T[] {
+export function filterCatalogItems<T extends Pick<CatalogItem, "brand" | "size" | "condition" | "priceCents"> & { title?: string | null }>(items: readonly T[], criteria: CatalogSearchCriteria): T[] {
   return items.filter((i) => matchesCatalogCriteria(i, criteria));
 }

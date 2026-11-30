@@ -54,6 +54,10 @@ export function criteriaTags(c: Partial<TrackCriteria>): string[] {
     ...(c.keywords ?? []).map((k) => `« ${k} »`),
     ...(c.sizes ?? []).map((s) => `T. ${s}`),
     ...(c.conditions ?? []).map((x) => ITEM_CONDITION_LABELS[x]),
+    ...(c.minPriceCents ? [`dès ${(c.minPriceCents / 100).toLocaleString("fr-FR", { minimumFractionDigits: c.minPriceCents % 100 ? 2 : 0 })} €`] : []),
+    ...(c.keywordMatch === "title" ? ["mots-clés dans le titre"] : c.keywordMatch === "word" ? ["mots entiers dans le titre"] : []),
+    ...(c.excludedKeywords ?? []).map((k) => `sans « ${k} »`),
+    ...(c.excludedBrands ?? []).map((b) => `sauf ${b}`),
   ];
 }
 
@@ -78,6 +82,10 @@ export function normalizeCriteria(c: Partial<TrackCriteria>): TrackCriteria {
     conditions: uniqSorted(c.conditions ?? []) as TrackCriteria["conditions"],
     maxPriceCents: c.maxPriceCents ?? 5000,
     keywords: uniqSorted((c.keywords ?? []).map(foldText)),
+    minPriceCents: c.minPriceCents ?? 0,
+    keywordMatch: c.keywordMatch ?? "search",
+    excludedKeywords: uniqSorted((c.excludedKeywords ?? []).map(foldText)),
+    excludedBrands: uniqSorted((c.excludedBrands ?? []).map(foldText)),
   };
 }
 

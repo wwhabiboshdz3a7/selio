@@ -126,6 +126,8 @@ const dbText = async (sql: string) => JSON.stringify((await owner.query(sql)).ro
 
 // ---------------------------------------------------------------- fonctions pures
 
+const foldOk = (b: string | null | undefined) => (b ?? "").toLowerCase() !== "zara";
+
 describe("Selio Track : empreinte et rythme (fonctions pures)", () => {
   it("donne la même empreinte aux critères identiques (casse, ordre, espaces) et une autre aux critères différents", () => {
     const a = track.fingerprintOf({ brands: ["Levi's", "Carhartt"], keywords: ["Jean  501"], categories: ["men"], maxPriceCents: 4000 });
@@ -168,13 +170,44 @@ describe("Selio Track : empreinte et rythme (fonctions pures)", () => {
     // Page incomplète : tout ce qui manque a disparu.
     expect(track.diffTrackState(prev, current, { pageFull: false, firstRead: false }).gone.map((x) => x.k)).toEqual(["b", "old"]);
     // Première lecture : ni nouvelle, ni disparue.
-    expect(track.diffTrackState([], current, { pageFull: false, firstRead: true })).toEqual({ gone: [], newCount: 0 });
+    expect(track.diffTrackState([], current, { pageFull: false, firstRead: true })).toEqual({ gone: [], newCount: 0, republished: 0 });
     // Page entière plus ancienne que les annonces retenues (filtre local) : la règle porte sur la page entière.
     expect(track.diffTrackState(prev, current, { pageFull: true, firstRead: false, oldestAt: T0.getTime() - 600 * 60_000 }).gone.map((x) => x.k)).toEqual(["b", "old"]);
     // Page pleine et date de publication inconnue : position inconnue, jamais comptée.
     expect(track.diffTrackState([{ ...s("x", 5), d: null }], current, { pageFull: true, firstRead: false }).gone).toEqual([]);
     // Annonces illisibles sur la page : aucune disparition comptée (l'une d'elles peut être celle qui « manque »).
-    expect(track.diffTrackState(prev, current, { pageFull: false, firstRead: false, skipGone: true })).toEqual({ gone: [], newCount: 2 });
+    expect(track.diffTrackState(prev, current, { pageFull: false, firstRead: false, skipGone: true })).toEqual({ gone: [], newCount: 2, republished: 0 });
+  });
+
+  it("republication (même pièce remise en ligne sous un nouvel identifiant) : ni vendue, ni nouvelle", () => {
+    const item = { title: "Jean Levi's 501 W32", priceCents: 2500, photoCount: 5, brand: "Levi's", size: "W32" };
+    const sig = track.republishSignature(item)!;
+    expect(sig).toMatch(/^[a-f0-9]{16}$/);
+    expect(track.republishSignature({ ...item, title: "JEAN levi’s 501  w32" })).toBe(sig);
+    expect(track.republishSignature({ ...item, priceCents: 2400 })).not.toBe(sig);
+    expect(track.republishSignature({ ...item, title: "" })).toBeNull();
+    const at = (min: number) => new Date(T0.getTime() - min * 60_000).toISOString();
+    const prev = [{ k: "old", p: 2500, c: "men" as const, f: at(300), d: at(300), s: sig }, { k: "sold", p: 1800, c: "men" as const, f: at(200), d: at(200), s: "0123456789abcdef" }];
+    const current = [{ k: "relist", p: 2500, c: "men" as const, f: T0.toISOString(), d: at(5), s: sig }, { k: "brand-new", p: 3000, c: "men" as const, f: T0.toISOString(), d: at(3), s: "fedcba9876543210" }];
+    const d = track.diffTrackState(prev, current, { pageFull: false, firstRead: false });
+    expect(d.gone.map((x) => x.k)).toEqual(["sold"]);
+    expect(d).toMatchObject({ newCount: 1, republished: 1 });
+    // Anciens états sans signature : comportement d'origine.
+    const legacy = track.diffTrackState(prev.map(({ s: _s, ...rest }) => rest), current, { pageFull: false, firstRead: false });
+    expect(legacy).toMatchObject({ newCount: 2, republished: 0 });
+    expect(legacy.gone).toHaveLength(2);
+  });
+
+  it("critères de précision : empreinte inchangée pour un filtre existant, différente dès qu'ils sont réglés", () => {
+    const base = { keywords: ["501"], brands: ["Levi's"], maxPriceCents: 4000 };
+    const fp = track.fingerprintOf(base);
+    expect(track.fingerprintOf({ ...base, minPriceCents: 0, keywordMatch: "search", excludedKeywords: [], excludedBrands: [] })).toBe(fp);
+    expect(track.fingerprintOf({ ...base, keywordMatch: "word" })).not.toBe(fp);
+    expect(track.fingerprintOf({ ...base, excludedKeywords: ["Lot"] })).toBe(track.fingerprintOf({ ...base, excludedKeywords: ["lot"] }));
+    expect(track.fingerprintOf({ ...base, minPriceCents: 1000 })).not.toBe(fp);
+    const page = track.simulateTrackPage(track.fingerprintOf({ ...base, minPriceCents: 1500, excludedBrands: ["Zara"], keywords: ["501", "bleu"] }), track.normalizeTrackCriteria({ ...base, brands: [], minPriceCents: 1500, excludedBrands: ["Zara"], keywords: ["501", "bleu"] }), T0);
+    expect(page.length).toBeGreaterThan(0);
+    expect(page.every((i) => i.priceCents >= 1500 && i.priceCents <= 4000 && foldOk(i.brand) && /501 bleu/.test(i.title))).toBe(true);
   });
 
   it("note une niche par une combinaison documentée de demande, vitesse, concurrence et marge", () => {

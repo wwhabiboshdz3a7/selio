@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Filter, Pencil, Plus, Trash2 } from "lucide-react";
-import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, ITEM_CONDITIONS, ITEM_CONDITION_LABELS, TRACK_READ_INTERVAL_HOURS, type ItemCategory, type TrackFilter, type TrackFilterCreate } from "@selio/contracts";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, ITEM_CONDITIONS, ITEM_CONDITION_LABELS, KEYWORD_MATCH_LABELS, KEYWORD_MATCH_MODES, TRACK_READ_INTERVAL_HOURS, criteriaIssues, type ItemCategory, type KeywordMatchMode, type TrackFilter, type TrackFilterCreate } from "@selio/contracts";
 import { can } from "@selio/domain";
-import { Alert, Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, PageHeader, StatusBadge, Tag, Toggle, formatCents, formatDateTime, formatRelative } from "@selio/ui";
+import { Alert, Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, PageHeader, Select, StatusBadge, Tag, Toggle, formatCents, formatDateTime, formatRelative } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import type { TrackUsageView } from "../../../lib/data/types";
 import { errorMessage } from "../../../lib/errors";
@@ -134,10 +134,20 @@ function FilterDialog({ filter, prefill, onClose }: { filter: TrackFilter | null
   const [categories, setCategories] = useState<ItemCategory[]>(c?.categories ?? (prefill ? [prefill.category] : []));
   const [conditions, setConditions] = useState(c?.conditions ?? []);
   const [maxPrice, setMaxPrice] = useState<number | null>(c?.maxPriceCents ?? 5000);
+  const [minPrice, setMinPrice] = useState<number | null>(c?.minPriceCents ? c.minPriceCents : null);
+  // Nouveau filtre : mots entiers dans le titre (résultats propres) ; filtre existant : son réglage.
+  const [keywordMatch, setKeywordMatch] = useState<KeywordMatchMode>(c?.keywordMatch ?? (filter ? "search" : "word"));
+  const [excludedKeywords, setExcludedKeywords] = useState(c?.excludedKeywords?.join(", ") ?? "");
+  const [excludedBrands, setExcludedBrands] = useState(c?.excludedBrands?.join(", ") ?? "");
   const [enabled, setEnabled] = useState(filter?.enabled ?? true);
-  const payload = (): TrackFilterCreate => ({ name: name.trim(), enabled, criteria: { brands: split(brands), keywords: split(keywords), sizes: split(sizes), categories, conditions, maxPriceCents: maxPrice ?? 0 } });
+  const criteria = () => {
+    const kw = split(keywords);
+    return { brands: split(brands), keywords: kw, sizes: split(sizes), categories, conditions, maxPriceCents: maxPrice ?? 0, minPriceCents: minPrice ?? 0, keywordMatch: kw.length ? keywordMatch : ("search" as const), excludedKeywords: split(excludedKeywords), excludedBrands: split(excludedBrands) };
+  };
+  const issues = criteriaIssues(criteria());
+  const payload = (): TrackFilterCreate => ({ name: name.trim(), enabled, criteria: criteria() });
   const save = useAppMutation(() => (filter ? client.updateTrackFilter(filter.id, payload()) : client.createTrackFilter(payload())), { invalidate: TRACK_KEYS, success: filter ? "Filtre enregistré" : "Filtre suivi : première lecture au prochain passage", onSuccess: onClose });
-  const tags = criteriaTags({ brands: split(brands), keywords: split(keywords), sizes: split(sizes), categories, conditions });
+  const tags = criteriaTags(criteria());
   return (
     <Dialog
       open
@@ -145,13 +155,23 @@ function FilterDialog({ filter, prefill, onClose }: { filter: TrackFilter | null
       size="md"
       title={filter ? "Modifier le filtre" : "Nouveau filtre suivi"}
       description="Mêmes critères qu'une recherche Vinted. Deux filtres qui ne diffèrent que par la casse ou l'ordre sont le même filtre."
-      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={!name.trim()}>{filter ? "Enregistrer" : "Suivre ce filtre"}</Button></>}
+      footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={!name.trim() || issues.length > 0}>{filter ? "Enregistrer" : "Suivre ce filtre"}</Button></>}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nom" required className="sm:col-span-2">{(p) => <Input id={p.id} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="ex. Levi's 501 homme" />}</Field>
         <Field label="Marques" hint="Séparées par des virgules.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={brands} onChange={(e) => setBrands(e.target.value)} />}</Field>
         <Field label="Mots-clés">{(p) => <Input id={p.id} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="ex. 501" />}</Field>
         <Field label="Tailles">{(p) => <Input id={p.id} value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="ex. M, 40" />}</Field>
+        <Field label="Mots-clés : où les chercher" hint={keywordMatch === "word" ? "« 501 » ne retient pas « 5010 », « jean » ne retient pas « jeans »." : keywordMatch === "title" ? "Chaque mot-clé doit figurer dans le titre, même au milieu d'un mot." : "Envoyés à la recherche de Vinted, qui renvoie aussi des annonces voisines."}>
+          {(p) => (
+            <Select id={p.id} aria-describedby={p.describedBy} value={keywordMatch} onChange={(e) => setKeywordMatch(e.target.value as KeywordMatchMode)} disabled={split(keywords).length === 0} data-testid="track-keyword-match">
+              {KEYWORD_MATCH_MODES.map((m) => <option key={m} value={m}>{KEYWORD_MATCH_LABELS[m]}</option>)}
+            </Select>
+          )}
+        </Field>
+        <Field label="Mots interdits" hint="Annonce écartée si son titre contient l'un d'eux (ex. lot, abîmé, réplique). Virgules.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={excludedKeywords} onChange={(e) => setExcludedKeywords(e.target.value)} placeholder="ex. lot, taché" data-testid="track-excluded-keywords" />}</Field>
+        <Field label="Marques écartées" hint="Séparées par des virgules.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={excludedBrands} onChange={(e) => setExcludedBrands(e.target.value)} placeholder="ex. Shein" />}</Field>
+        <Field label="Prix minimal" hint="Vide : aucun minimum.">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={minPrice} onChange={setMinPrice} />}</Field>
         <Field label="Prix maximal">{(p) => <MoneyInput id={p.id} value={maxPrice} onChange={setMaxPrice} allowEmpty={false} />}</Field>
         <fieldset className="sm:col-span-2">
           <legend className="mb-1.5 text-sm font-medium text-text">Catégories</legend>
@@ -167,6 +187,8 @@ function FilterDialog({ filter, prefill, onClose }: { filter: TrackFilter | null
         </fieldset>
         <div className="sm:col-span-2"><Toggle label="Filtre suivi" description={enabled ? `Lu toutes les ${TRACK_READ_INTERVAL_HOURS} h.` : "En pause : plus aucune statistique nouvelle."} checked={enabled} onChange={setEnabled} /></div>
         {tags.length ? <p className="text-xs text-text-muted sm:col-span-2">Résumé : {tags.join(" · ")} · prix max {formatCents(maxPrice ?? 0)}</p> : null}
+        {issues.length ? <Alert tone="warning" className="sm:col-span-2">{issues[0]}</Alert> : null}
+        <p className="text-xs text-text-muted sm:col-span-2">Les annonces republiées (même pièce remise en ligne par le vendeur) ne sont comptées ni comme ventes ni comme nouveautés.</p>
         {save.isError ? <Alert tone="danger" className="sm:col-span-2" title={(save.error as { status?: number }).status === 402 ? "Limite de votre offre" : "Filtre non enregistré"}>{errorMessage(save.error)}</Alert> : null}
       </div>
     </Dialog>

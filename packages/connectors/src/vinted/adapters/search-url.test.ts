@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import { buildSearchUrl, parseSearchUrl } from "./v1-catalog";
 
 describe("Adresse d'une recherche Vinted → critères Selio (parseSearchUrl)", () => {
-  it("relit ce que buildSearchUrl écrit : mots-clés et prix maximum", () => {
+  it("relit ce que buildSearchUrl écrit : mots-clés, prix minimum et maximum", () => {
     const url = buildSearchUrl({ keywords: ["jean 501"], brands: ["Levi's"], maxPriceCents: 3500 });
-    expect(parseSearchUrl(url)).toEqual({ host: "www.vinted.fr", keywords: ["jean 501 Levi's"], maxPriceCents: 3500, ignored: [] });
+    expect(parseSearchUrl(url)).toEqual({ host: "www.vinted.fr", keywords: ["jean 501 Levi's"], maxPriceCents: 3500, minPriceCents: null, ignored: [] });
+    const withMin = buildSearchUrl({ keywords: ["jean"], minPriceCents: 1000, maxPriceCents: 3500 });
+    expect(withMin).toContain("price_from=10");
+    expect(parseSearchUrl(withMin)).toMatchObject({ minPriceCents: 1000, maxPriceCents: 3500 });
   });
 
   it("accepte les autres domaines Vinted et les chemins de catégorie, liste les identifiants non repris", () => {
     const r = parseSearchUrl("https://www.vinted.be/catalog/2050-vetements?search_text=robe%20s%C3%A9zane&price_from=5&price_to=42,5&brand_ids[]=53&size_ids[]=207&status_ids[]=6&order=newest_first");
-    expect(r).toMatchObject({ host: "www.vinted.be", keywords: ["robe sézane"], maxPriceCents: 4250 });
-    expect(r!.ignored).toEqual(expect.arrayContaining(["prix minimum", "marques (identifiants Vinted)", "tailles (identifiants Vinted)", "états (identifiants Vinted)"]));
+    expect(r).toMatchObject({ host: "www.vinted.be", keywords: ["robe sézane"], maxPriceCents: 4250, minPriceCents: 500 });
+    expect(r!.ignored).not.toContain("prix minimum");
+    expect(r!.ignored).toEqual(expect.arrayContaining(["marques (identifiants Vinted)", "tailles (identifiants Vinted)", "états (identifiants Vinted)"]));
   });
 
   it("refuse tout ce qui n'est pas une page catalogue Vinted en https", () => {
