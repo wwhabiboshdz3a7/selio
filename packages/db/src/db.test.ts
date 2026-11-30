@@ -567,7 +567,9 @@ describe("base de données", () => {
       expect(await repos.trackPhotoSearches.list(tx)).toHaveLength(0);
     });
     await expect(app.withOrg(orgB.id, (tx) => tx.query("insert into track_scans (org_id, category) values ($1, 'men')", [orgA.id]))).rejects.toBeInstanceOf(Error);
-    expect(await app.withOrg(orgA.id, (tx) => repos.trackScans.purgeBefore(tx, "2026-11-30T00:00:00.000Z"))).toBe(1);
+    // Le scan vient d'être créé (horloge réelle de la base) : purge « avant dans une minute », jamais une date fixe
+    // (ce test échouait à partir du 30 novembre 2026, date à laquelle le scan devenait plus récent que la borne).
+    expect(await app.withOrg(orgA.id, (tx) => repos.trackScans.purgeBefore(tx, new Date(Date.now() + 60_000).toISOString()))).toBe(1);
 
     // Références : dédoublonnage, mise à jour (disparue → prix final estimé), aucune clé personnelle rendue.
     await app.withGlobal(async (tx) => {
