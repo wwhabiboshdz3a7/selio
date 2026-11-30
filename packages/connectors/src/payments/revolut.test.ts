@@ -62,9 +62,10 @@ describe("RevolutClient : configuration", () => {
     expect(notice[0]).toMatchObject({ level: "info", message: expect.stringMatching(/SIMULÉ.*rien n'est jamais débité/) });
   });
 
-  it("PAYMENT_MODE=stripe : emplacement réservé, refusé au démarrage avec un message clair tant que l'adaptateur n'existe pas", () => {
-    expect(() => loadPaymentConfig({ PAYMENT_MODE: "stripe" })).toThrow(/adaptateur Stripe n'est pas encore installé.*TUTORIELS/);
-    expect(() => loadPaymentConfig({ PAYMENT_MODE: " Stripe ", REVOLUT_SECRET_KEY: KEY })).toThrow(PaymentConfigError);
+  it("PAYMENT_MODE=stripe : Stripe seulement (non configuré sans STRIPE_SECRET_KEY, Revolut ignoré)", () => {
+    expect(loadPaymentConfig({ PAYMENT_MODE: "stripe" })).toBeNull();
+    expect(loadPaymentConfig({ PAYMENT_MODE: " Stripe ", REVOLUT_SECRET_KEY: KEY })).toBeNull();
+    expect(resolvePaymentMode({ PAYMENT_MODE: "stripe" }, null)).toBe("stripe");
   });
 });
 

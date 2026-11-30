@@ -99,7 +99,7 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     publicWebUrl: overrides.publicWebUrl ?? env.PUBLIC_WEB_URL,
     payments,
     // Paiement simulé (PAYMENT_MODE=simulated, ou « auto » sans clé Revolut) : offre enregistrée sans carte, aucun débit.
-    billing: overrides.billing ?? { franchiseTva: env.FRANCHISE_TVA, paymentMode: effectivePaymentMode(env.PAYMENT_MODE, payments !== null) },
+    billing: overrides.billing ?? { franchiseTva: env.FRANCHISE_TVA, paymentMode: effectivePaymentMode(env.PAYMENT_MODE, payments?.name ?? null) },
     // Réglages du Cloud (actions lourdes, comptes par organisation, navigateurs, option Pro, heures, ticket),
     // de Radar (verrous de Radar Auto, achat réel, délai 3-D Secure) et de Track (lecture en direct, analyse
     // d'un vendeur). Aucun navigateur dans l'API : `cloud`, `radar` et `track` restent absents (sauf

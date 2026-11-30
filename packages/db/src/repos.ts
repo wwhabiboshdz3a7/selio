@@ -3496,3 +3496,24 @@ export const emailLog = {
     await tx.query("delete from org_email_log where org_id = $1 and kind = $2 and topic = $3 and period_key = $4", [tx.orgId, kind, topic, periodKey]);
   },
 };
+
+/**
+ * Réglages des moyens de paiement (table globale à une ligne, migration 0032), écrits par les opérateurs Selio.
+ * Sans ligne : carte seule.
+ */
+export const paymentSettings = {
+  async get(tx: Tx): Promise<{ enabledMethods: string[]; updatedBy: string | null; updatedAt: string | null }> {
+    const r = await tx.maybeOne<{ enabledMethods: string[]; updatedBy: string | null; updatedAt: string | null }>("select enabled_methods, updated_by, updated_at from payment_settings where id = 'default'");
+    return r ? { enabledMethods: [...r.enabledMethods], updatedBy: r.updatedBy ?? null, updatedAt: r.updatedAt ?? null } : { enabledMethods: ["card"], updatedBy: null, updatedAt: null };
+  },
+  async enabledMethods(tx: Tx): Promise<string[]> {
+    return (await paymentSettings.get(tx)).enabledMethods;
+  },
+  async set(tx: Tx, enabled: string[], updatedBy: string | null, at: string): Promise<{ enabledMethods: string[]; updatedBy: string | null; updatedAt: string | null }> {
+    await tx.query(
+      "insert into payment_settings (id, enabled_methods, updated_by, updated_at) values ('default', $1, $2, $3) on conflict (id) do update set enabled_methods = excluded.enabled_methods, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+      [enabled, updatedBy, at],
+    );
+    return paymentSettings.get(tx);
+  },
+};

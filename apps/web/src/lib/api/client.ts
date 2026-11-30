@@ -29,7 +29,7 @@ import type { MigrationApplyInput, MigrationConvertInput, MigrationFileInput, Vi
 import type { HealthDetailsView, ReferralView, StudioDraftInput } from "../data/types";
 import type { Photo, ReferralOverview } from "@selio/contracts";
 import type { AdminAccountDetail, AdminAccountRow, AdminAccountsQuery, AdminGrantInput, AdminGrowth, AdminQualificationInput } from "@selio/contracts";
-import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PromoCheckResult, PublicOffer } from "@selio/contracts";
+import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PaymentMethodKey, PaymentMethodSettings, PromoCheckResult, PublicOffer } from "@selio/contracts";
 import type { BetaStatus, SignupCodeCheck } from "@selio/contracts";
 import type { OfferDeleteResult, PromoApplyResult } from "../data/types";
 import type { BundleSuggestionView, DeclarationThresholdsView, EndToEndMarginsView, MigrationApplyView, MigrationConversion, MigrationZipView, VintedLimitsView } from "../data/types";
@@ -63,7 +63,7 @@ interface ApiWornPhotos {
 
 /** État des photos portées pour l'écran, à partir de la réponse du serveur et de l'abonnement. */
 export function wornStatusFromApi(r: ApiWornPhotos, sub: Subscription | null): WornPhotoStatusView {
-  const billable = !!sub && sub.cardOnFile && sub.provider === "revolut" && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
+  const billable = !!sub && sub.cardOnFile && (sub.provider === "revolut" || sub.provider === "stripe") && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
   return {
     counter: buildUsageCounter(r.quota.used, r.quota.quota),
     planQuota: r.quota.quota,
@@ -499,6 +499,8 @@ export class ApiClient implements DataClient {
   adminListOffers() { return this.get<CommercialOffer[]>("/api/admin/offers"); }
   adminCreateOffer(input: OfferInput) { return this.post<CommercialOffer>("/api/admin/offers", input); }
   adminUpdateOffer(id: string, input: OfferUpdate) { return this.patch<CommercialOffer>(`/api/admin/offers/${encodeURIComponent(id)}`, input); }
+  adminGetPaymentMethods() { return this.get<PaymentMethodSettings>("/api/admin/payment-methods"); }
+  adminUpdatePaymentMethods(enabled: PaymentMethodKey[]) { return this.patch<PaymentMethodSettings>("/api/admin/payment-methods", { enabled }); }
   adminDeleteOffer(id: string) { return this.del<OfferDeleteResult>(`/api/admin/offers/${encodeURIComponent(id)}`); }
 
   // Selio Agent est en aperçu : aucune donnée serveur, rien n'est enregistré sur le compte.

@@ -50,7 +50,7 @@ curl -s https://seliovprod.netlify.app/api/health            # depuis Internet, 
 | 20 | [Publicité](#20-publicité) | voir PUBLICITE.md |
 | 21 | [Site Selio Admin séparé](#21-site-selio-admin-séparé) | à créer (deuxième projet Netlify) |
 | 22 | [Bêta : le code BETA2026SELIO](#22-bêta-le-code-beta2026selio) | **actif** (créé par la migration 0024) |
-| 23 | [Brancher Stripe](#23-brancher-stripe) | emplacement prêt, adaptateur à écrire (`PAYMENT_MODE=stripe` refusé au démarrage) |
+| 23 | [Brancher Stripe](#23-brancher-stripe) | branché : clés de test dans `deploy/.env`, webhook, moyens de paiement dans Selio Admin |
 
 ---
 
@@ -673,22 +673,26 @@ Puis créer un compte de test avec le code : écran de bienvenue, badge « Bêta
 
 ## 23. Brancher Stripe
 
-Aujourd'hui le paiement est **simulé** (tutoriel 2). Stripe remplacera Revolut ; l'emplacement est prêt, l'adaptateur reste à écrire **quand les clés arriveront** (il doit être testé contre le mode test de Stripe, ce qui n'est pas possible sans clés).
+Stripe est **branché** (adaptateur `packages/connectors/src/payments/stripe.ts`, testé sur un Stripe simulé). Il implémente la même interface `PaymentProvider` que Revolut : la bêta, l'essai, les codes promo (Selio Admin › Offres), les factures `SEL-…`, les relances et le blocage de fin de bêta ne changent pas. Seul le prestataire change.
 
-**Ce qui existe déjà**
-- `PAYMENT_MODE=stripe` est une valeur connue, mais **l'API et le worker refusent de démarrer** avec ce message : « PAYMENT_MODE=stripe : l'adaptateur Stripe n'est pas encore installé dans cette version de Selio. Gardez PAYMENT_MODE=simulated (ou auto) en attendant ». Rien ne peut donc laisser croire que des paiements passent.
-- L'interface `PaymentProvider` (`packages/connectors/src/payments/types.ts`) : client, moyen de paiement enregistré « pour le marchand », commande, débit à l'initiative du marchand, annulation, lecture d'une commande, webhook signé. Revolut l'implémente (`revolut.ts`) ; Stripe l'implémentera de la même façon.
-- La page de paiement `/app/paiement` appelle déjà `POST /api/billing/checkout` : avec un prestataire réel, ce même bouton ouvrira son formulaire sécurisé.
+**Comment ça marche**
+- Le client clique « Enregistrer ma carte » ou « Payer » (Paramètres › Abonnement) : il est redirigé vers la **page de paiement hébergée par Stripe**, puis ramené sur Selio. Aucune donnée de carte ne passe par Selio.
+- Pendant l'essai ou la bêta : 1 € est **autorisé puis annulé** (rien n'est débité), et le moyen de paiement est enregistré pour la suite. À la fin, le worker débite le forfait **remise du code promo déduite**.
+- La confirmation vient toujours du **webhook** signé (`Stripe-Signature`), traité une seule fois.
+- **Selio Admin › Moyens de paiement** : l'équipe ajoute ou retire la carte (avec Apple Pay et Google Pay), Link, PayPal ou le prélèvement SEPA. Au moins un moyen reste actif. Le SEPA n'est jamais proposé pour la vérification de l'essai (pas d'autorisation sans débit).
 
-**Quand les clés Stripe arrivent** (à faire par un développeur, compter une journée avec les tests)
-1. Dans le tableau de bord Stripe, mode **Test** : récupérer la clé secrète `sk_test_…` et créer un point de terminaison de webhook vers `https://<adresse publique>/api/billing/webhook/stripe` (événements : `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `setup_intent.succeeded`) ; noter son secret `whsec_…`.
-2. Écrire `packages/connectors/src/payments/stripe.ts` : une classe `StripeClient` qui implémente `PaymentProvider` (`name: "stripe"`), avec ses tests sur un `fetch` simulé comme `revolut.test.ts` (carte enregistrée en mode `setup`, débit `off_session`, signature `Stripe-Signature` vérifiée sur le corps brut).
-3. `config.ts` : lire `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE` (`test` par défaut, `live` seulement avec `STRIPE_LIVE_ALLOWED=true`), retirer le refus de `PAYMENT_MODE=stripe` et construire `StripeClient` dans `createPaymentProvider`.
-4. Base : ajouter `stripe` aux fournisseurs (`SUBSCRIPTION_PROVIDERS`) par une migration, et une route de webhook `POST /api/billing/webhook/stripe`.
-5. Page `/app/paiement` : en mode Stripe, ouvrir le formulaire hébergé de Stripe (redirection) au lieu du récapitulatif simulé.
-6. Essayer en mode test avec la carte de test de Stripe, de bout en bout (inscription bêta, fin du mois, paiement, déblocage, facture), puis seulement passer en `live`.
+**Mise en route (mode test d'abord)**
+1. Tableau de bord Stripe, mode **Test** › Développeurs › Clés API : copier la **clé secrète** `sk_test_…`. La clé publique `pk_…` n'est pas utile.
+2. Développeurs › Webhooks › Ajouter un point de terminaison : `https://<adresse publique de l'API>/api/billing/webhook/stripe`, avec les événements `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `payment_intent.succeeded`, `payment_intent.payment_failed` et `payment_intent.canceled`. Copier le secret de signature `whsec_…`.
+3. Réglages › Moyens de paiement : activer ceux que vous voulez proposer (au minimum les cartes), puis les cocher dans Selio Admin › Moyens de paiement.
+4. Dans `deploy/.env` **sur le PC** (jamais dans Netlify, jamais dans le chat) : `PAYMENT_MODE=stripe`, `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_WEBHOOK_SECRET=whsec_…`, puis relancer (`docker compose up -d api worker`). Le journal affiche « Paiement Stripe en mode test ».
+5. Essayer de bout en bout avec la carte de test `4242 4242 4242 4242` (date future, n'importe quel code) : inscription bêta, carte enregistrée, fin du mois, débit, facture. En local, `stripe listen --forward-to localhost:8787/api/billing/webhook/stripe` relaie les webhooks.
+6. Seulement après : clé `sk_live_…`, nouveau webhook en mode réel (nouveau `whsec_…`), et `STRIPE_LIVE_ALLOWED=true` (sinon la clé live est refusée au démarrage).
 
-**Dans `deploy/.env`, le jour venu** : `PAYMENT_MODE=stripe`, `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_WEBHOOK_SECRET=whsec_…`, relancer (`docker compose up -d api worker`). Les comptes bêta qui avaient retenu un forfait sur la page de paiement recevront le lien pour enregistrer leur carte ; ceux qui sont bloqués seront débloqués à leur premier paiement.
+**Bon à savoir**
+- Une erreur de clé arrête le démarrage avec un message clair (clé publique `pk_…` à la place de la secrète, clé live sans `STRIPE_LIVE_ALLOWED=true`, secret de webhook qui ne commence pas par `whsec_`).
+- Un abonnement dont la carte était enregistrée chez Revolut doit saisir un nouveau moyen de paiement chez Stripe (les identifiants ne se transfèrent pas). Aucun client réel n'est concerné aujourd'hui.
+- Les factures restent numérotées `SEL-AAAA-000001` par Selio ; Stripe n'émet pas de facture séparée.
 
 **Revenir en arrière** : `PAYMENT_MODE=simulated`, relancer : plus aucun débit, la page de paiement redevient le récapitulatif sans carte.
 

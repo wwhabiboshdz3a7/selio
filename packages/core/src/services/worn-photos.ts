@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { WORN_OVERAGE_UNIT_CENTS, euroLabel, id, quotasForPlan, wornOverageLine, type InvoiceExtraLine, type WornPhotoJob } from "@selio/contracts";
+import { WORN_OVERAGE_UNIT_CENTS, euroLabel, id, isCardProvider, quotasForPlan, wornOverageLine, type InvoiceExtraLine, type WornPhotoJob } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { localParts } from "@selio/domain";
 import { AppError, requireAction, withOrg, type OrgContext, type Services, type ServicesConfig } from "../context";
@@ -317,7 +317,7 @@ export async function requestWornPhoto(ctx: OrgContext, raw: unknown): Promise<W
       if (!input.acceptOverage) {
         throw new AppError("quota_exceeded", `Quota de photos portées du mois atteint (${quota}). Une photo de plus coûte ${price}, facturée au prochain renouvellement : confirmez pour continuer.`, 402, { quota, used, overageAvailable: true, unitCents: settings.overageUnitCents, consentRequired: true });
       }
-      const paidByCard = !!sub && sub.cardOnFile && sub.provider === "revolut" && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
+      const paidByCard = !!sub && sub.cardOnFile && isCardProvider(sub.provider) && (sub.status === "active" || sub.status === "trialing") && !sub.cancelAtPeriodEnd;
       if (!paidByCard) throw new AppError("quota_exceeded", "Le dépassement est facturé au prochain renouvellement : il faut un abonnement en cours, non résilié, avec une carte enregistrée.", 402, { quota, used, overageAvailable: false });
       // L'accord vaut pour le prix affiché : un prix différent côté serveur n'est jamais facturé en silence.
       if (input.acceptedUnitCents !== settings.overageUnitCents) {

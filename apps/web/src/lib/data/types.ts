@@ -28,7 +28,7 @@ import type { AccountStats, AiHealthSummary, BreakdownRow, DashboardData, Dressi
 import type { BundleSuggestion, MarginsByPeriod, MarginTotals, ThresholdStatus } from "@selio/domain";
 import type { Photo, ReferralOverview } from "@selio/contracts";
 import type { AdminAccountDetail, AdminAccountRow, AdminAccountsQuery, AdminGrantInput, AdminGrowth, AdminQualificationInput, OperatorRole } from "@selio/contracts";
-import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PromoCheckResult, PublicOffer } from "@selio/contracts";
+import type { CommercialOffer, OfferInput, OfferRedemption, OfferUpdate, PaymentMethodKey, PaymentMethodSettings, PromoCheckResult, PublicOffer } from "@selio/contracts";
 import type { MigrationApplyInput, MigrationConvertInput, MigrationFileInput, MigrationMapping, RuleKind, VintedLimits, VintedLimitsMeasurementInput } from "@selio/contracts";
 import type { FiltersBulkInput, FiltersBulkResult, FiltersExportFormat, FiltersExportScope, FiltersImportInput, FiltersImportPreview, FiltersImportResult, MigrationZipFileReport, MigrationZipInput } from "@selio/contracts";
 
@@ -1149,6 +1149,9 @@ export interface DataClient {
   adminUpdateOffer(id: string, input: OfferUpdate): Promise<CommercialOffer>;
   /** Suppression réelle si l'offre n'a jamais servi, sinon archivage. */
   adminDeleteOffer(id: string): Promise<OfferDeleteResult>;
+  /** Moyens de paiement proposés sur la page de paiement Stripe (Admin › Moyens de paiement) : mêmes droits que les offres. */
+  adminGetPaymentMethods(): Promise<PaymentMethodSettings>;
+  adminUpdatePaymentMethods(enabled: PaymentMethodKey[]): Promise<PaymentMethodSettings>;
   // Selio Agent (aperçu) : marque blanche
   /** Marque blanche enregistrée (null tant qu'elle n'est pas personnalisée, et toujours en mode connecté). */
   getWhiteLabel(): Promise<WhiteLabel | null>;

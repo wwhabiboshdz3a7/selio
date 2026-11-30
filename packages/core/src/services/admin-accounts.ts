@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import {
   ACCOUNT_BLOCKED_MESSAGE, GRANT_NO_END, ORG_QUALIFICATIONS, PAID_PLANS, PLANS, PLAN_LABELS, TRIAL_PLAN,
-  adminAccountsQuery, adminAddToMyOrgInput, adminExtendTrialInput, adminGrantInput, adminNoteInput, adminQualificationInput, isGrantWithoutEnd, isPlan, quotasForPlan,
+  adminAccountsQuery, adminAddToMyOrgInput, adminExtendTrialInput, adminGrantInput, adminNoteInput, adminQualificationInput, isCardProvider, isGrantWithoutEnd, isPlan, quotasForPlan,
   type AdminAccountDetail, type AdminAccountEvent, type AdminAccountRow, type AdminGrowth, type OperatorRole, type OrgQualification, type PaidPlan, type Plan,
   type Subscription, type SubscriptionStatus,
 } from "@selio/contracts";
@@ -95,7 +95,7 @@ function rowOf(r: repos.AdminAccountRecord): AdminAccountRow {
 
 /** Abonnement payé par carte (Revolut), actif ou en relance, hors accès offert. */
 function isPaying(r: Pick<AdminAccountRow, "provider" | "status" | "grantedUntil" | "plan">): boolean {
-  return r.grantedUntil === null && r.provider === "revolut" && (r.status === "active" || r.status === "past_due") && isPaidPlan(r.plan);
+  return r.grantedUntil === null && isCardProvider(r.provider) && (r.status === "active" || r.status === "past_due") && isPaidPlan(r.plan);
 }
 
 /**
@@ -249,7 +249,7 @@ function subscriptionSnapshot(sub: Subscription | null) {
 
 /** Abonnement payé par carte en cours : un accès offert ne le remplace pas (il serait sinon perdu à l'échéance). */
 function isPaidByCard(sub: Subscription | null): boolean {
-  return !!sub && !sub.grantedUntil && sub.provider === "revolut" && (sub.status === "active" || sub.status === "past_due");
+  return !!sub && !sub.grantedUntil && isCardProvider(sub.provider) && (sub.status === "active" || sub.status === "past_due");
 }
 
 /**

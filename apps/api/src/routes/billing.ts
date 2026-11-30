@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { changePlanInput, checkoutInput } from "@selio/contracts";
-import { billing } from "@selio/core";
+import { billing, paymentSettings } from "@selio/core";
 import { requireFinances } from "../plugins/roles";
 
 /**
- * Abonnement et paiement (Revolut). Le navigateur ne reçoit jamais la clé secrète : seulement
+ * Abonnement et paiement (Revolut ou Stripe). Le navigateur ne reçoit jamais la clé secrète : seulement
  * le jeton public d'une commande, que le formulaire Revolut consomme. Le webhook lit le corps
  * brut pour vérifier la signature.
  *
@@ -42,6 +42,9 @@ export default async function billingRoutes(app: FastifyInstance) {
   app.post("/api/billing/cancel", async (req) => billing.cancelSubscription(financeCtx(req)));
   app.post("/api/billing/reactivate", async (req) => billing.reactivateSubscription(financeCtx(req)));
   app.post("/api/billing/plan", async (req) => billing.changePlan(financeCtx(req), changePlanInput.parse(req.body).plan));
+  // Moyens de paiement proposés sur la page Stripe (Selio Admin) : opérateurs « admin.offers ».
+  app.get("/api/admin/payment-methods", async (req) => paymentSettings.adminGetPaymentMethods(app.requireCtx(req)));
+  app.patch("/api/admin/payment-methods", async (req) => paymentSettings.adminUpdatePaymentMethods(app.requireCtx(req), req.body));
   app.get("/api/billing/invoices", async (req) => billing.listInvoices(financeCtx(req)));
   app.get<{ Params: { id: string } }>("/api/billing/invoices/:id", async (req) => billing.getInvoice(financeCtx(req), req.params.id));
   // Webhook Revolut : corps brut pour vérifier la signature (HMAC du corps tel que reçu), sans session.
@@ -49,5 +52,7 @@ export default async function billingRoutes(app: FastifyInstance) {
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser("*", { parseAs: "string" }, (_req, body, done) => done(null, body));
     scope.post("/api/billing/webhook/revolut", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req) => billing.handleRevolutWebhook(app.services, String(req.body ?? ""), req.headers));
+    // Webhook Stripe (signature « Stripe-Signature » vérifiée sur le corps brut), même traitement idempotent.
+    scope.post("/api/billing/webhook/stripe", { config: { rateLimit: { max: 300, timeWindow: "1 minute" } } }, async (req) => billing.handleStripeWebhook(app.services, String(req.body ?? ""), req.headers));
   });
 }

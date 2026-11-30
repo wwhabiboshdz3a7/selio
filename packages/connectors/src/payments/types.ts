@@ -33,6 +33,11 @@ export interface CreateOrderInput {
   metadata?: Record<string, string>;
   /** Référence marchand reprise dans les webhooks (`merchant_order_ext_ref`). */
   merchantOrderRef?: string;
+  /**
+   * Moyens de paiement proposés sur la page du prestataire (réglés dans Selio Admin › Moyens de paiement).
+   * Absent ou vide : réglages du tableau de bord du prestataire. Ignoré par Revolut (formulaire fixe).
+   */
+  paymentMethodTypes?: readonly string[];
 }
 
 export interface PaymentOrderInfo {
@@ -71,20 +76,21 @@ export interface SavedPaymentMethod {
 
 export type WebhookVerification =
   | { ok: true; event: PaymentWebhookEvent; orderId: string; merchantOrderRef: string | null }
-  | { ok: false; reason: string };
+  /** `acknowledge` : livraison authentique mais sans effet pour Selio (accusée en 200, pas de nouvelle livraison). */
+  | { ok: false; reason: string; acknowledge?: boolean };
 
 /** En-têtes HTTP tels que Fastify les expose (noms en minuscules). */
 export type WebhookHeaders = Record<string, string | string[] | undefined>;
 
 /**
- * Prestataire de paiement (aujourd'hui Revolut, `RevolutClient`). Emplacement Stripe : un adaptateur
- * `StripeClient` implémentera cette même interface (client et moyen de paiement enregistré « pour le marchand »,
- * commande de paiement, débit à l'initiative du marchand, webhook signé), avec `name: "stripe"`. Tant qu'il
- * n'existe pas, PAYMENT_MODE=stripe est refusé au démarrage (config.ts) ; marche à suivre : docs/TUTORIELS.md,
- * « Brancher Stripe ».
+ * Prestataire de paiement : Revolut (`RevolutClient`) ou Stripe (`StripeClient`, page de paiement hébergée par
+ * Stripe). Les deux implémentent la même interface (client et moyen de paiement enregistré « pour le marchand »,
+ * commande de paiement, débit à l'initiative du marchand, webhook signé) ; choix par PAYMENT_MODE (config.ts).
  */
+export type PaymentProviderName = "revolut" | "stripe";
+
 export interface PaymentProvider {
-  readonly name: "revolut";
+  readonly name: PaymentProviderName;
   /** Bac à sable (aucun argent réel). */
   readonly testMode: boolean;
   createCustomer(input: { email: string; fullName: string }): Promise<{ customerId: string }>;

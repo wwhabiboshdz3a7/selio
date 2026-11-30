@@ -43,6 +43,8 @@ export const adminRoutes: RouteObject[] = [
       { path: "comptes/:id", lazy: adminLazy("admin.accounts.read", () => import("../app/pages/admin/AccountDetail")) },
       // Offres commerciales (codes promo, bandeau) et Selio Track (usage par client, pause).
       { path: "offres", lazy: adminLazy("admin.offers", () => import("../app/pages/admin/Offers")) },
+      // Moyens de paiement proposés sur la page Stripe (carte, Link, PayPal, SEPA) : mêmes droits que les offres.
+      { path: "paiement", lazy: adminLazy("admin.offers", () => import("../app/pages/admin/PaymentMethods")) },
       { path: "track", lazy: adminLazy("admin.track.read", () => import("../app/pages/admin/AdminTrack")) },
       // Accès de l'équipe : les membres et rôles de l'organisation de l'opérateur.
       { path: "acces", lazy: adminLazy("admin.accounts.read", () => import("../app/pages/settings/Access")) },

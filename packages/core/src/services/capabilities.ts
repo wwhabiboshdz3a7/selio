@@ -23,7 +23,7 @@ export async function serverCapabilities(services: Services, flags: { trackLive:
   } catch {
     pricingModel = false;
   }
-  const payment = services.billing?.paymentMode ?? (services.payments ? "revolut" : "simulated");
+  const payment = services.billing?.paymentMode ?? (services.payments ? services.payments.name : "simulated");
   return {
     demo: false,
     version: services.version,
@@ -33,7 +33,7 @@ export async function serverCapabilities(services: Services, flags: { trackLive:
     vision,
     pricingModel,
     payment,
-    paymentSandbox: payment === "revolut" && services.payments ? services.payments.testMode : null,
+    paymentSandbox: payment !== "simulated" && services.payments ? services.payments.testMode : null,
     email: !!services.email && services.email.delivers !== false,
     referral: services.config?.referralEnabled === true,
   };

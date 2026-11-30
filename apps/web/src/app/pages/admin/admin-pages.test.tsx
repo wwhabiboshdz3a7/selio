@@ -93,8 +93,8 @@ describe("Selio Admin : arrivée et accès", () => {
   it("menus selon le rôle : « tech » voit tout, « business » le pilotage seulement (même matrice que l'API)", () => {
     const tech = adminSectionsFor("tech").map((s) => s.label);
     const business = adminSectionsFor("business").map((s) => s.label);
-    expect(tech).toEqual(["Tableau de bord", "Comptes", "Offres", "Track", "Accès de l'équipe", "Santé et plans", "Supervision"]);
-    expect(business).toEqual(["Tableau de bord", "Comptes", "Offres", "Track", "Accès de l'équipe"]);
+    expect(tech).toEqual(["Tableau de bord", "Comptes", "Offres", "Moyens de paiement", "Track", "Accès de l'équipe", "Santé et plans", "Supervision"]);
+    expect(business).toEqual(["Tableau de bord", "Comptes", "Offres", "Moyens de paiement", "Track", "Accès de l'équipe"]);
     expect(adminSectionsFor(null)).toEqual([]);
   });
 });

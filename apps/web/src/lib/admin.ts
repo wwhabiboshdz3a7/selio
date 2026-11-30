@@ -29,6 +29,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin", label: "Tableau de bord", capability: "admin.growth", end: true, group: "pilotage" },
   { to: "/admin/comptes", label: "Comptes", capability: "admin.accounts.read", group: "pilotage" },
   { to: "/admin/offres", label: "Offres", capability: "admin.offers", group: "pilotage" },
+  { to: "/admin/paiement", label: "Moyens de paiement", capability: "admin.offers", group: "pilotage" },
   { to: "/admin/track", label: "Track", capability: "admin.track.read", group: "pilotage" },
   { to: "/admin/acces", label: "Accès de l'équipe", capability: "admin.accounts.read", group: "pilotage" },
   { to: "/admin/sante", label: "Santé et plans", capability: "admin.health", group: "technique" },

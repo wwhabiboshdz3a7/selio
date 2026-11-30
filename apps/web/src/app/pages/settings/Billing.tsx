@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CreditCard, Receipt } from "lucide-react";
 import { BETA_DAYS, CHARGE_RETRY_DELAYS_DAYS, DATA_RETENTION_DAYS_AFTER_END, PLAN_LABELS, SUBSCRIPTION_STATUS_LABELS, TRIAL_DAYS, type BillingCycle, type PaidPlan, type Subscription } from "@selio/contracts";
@@ -11,6 +11,7 @@ import type { CheckoutOutcome, UsageSummary } from "../../../lib/data/types";
 import { showIndicativePricing } from "../../../lib/env";
 import { CYCLE_LABELS, FREE_MONTHS, daysLeft, inTrial, isRunning, planPriceCents } from "../../../lib/billing";
 import { WIDGET_LOAD_ERROR, payWithRevolutPopup } from "../../../lib/payments/revolut";
+import { STRIPE_REDIRECT_ERROR, cleanStripeReturn, readStripeReturn, redirectToStripeCheckout } from "../../../lib/payments/stripe";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
 import { UsageMeter } from "../../components/usage";
@@ -22,10 +23,13 @@ import { Dialog, Field, Input } from "@selio/ui";
 import { SIMULATED_PAYMENT_NOTICE } from "@selio/contracts";
 import { usePaymentSimulated } from "../../../lib/capabilities";
 import { AddPaymentMethodButton } from "../../beta";
-import { BETA_ENDED_TITLE, betaDateLabel, type BetaStatus } from "@selio/contracts";
+import { BETA_ENDED_TITLE, betaDateLabel, isCardProvider, type BetaStatus } from "@selio/contracts";
+import { useCapabilities } from "../../../lib/capabilities";
 
 const STATUS_TONE: Record<Subscription["status"], "success" | "accent" | "danger" | "muted"> = { none: "muted", trialing: "accent", active: "success", past_due: "danger", canceled: "muted", incomplete: "danger" };
-const PROVIDER_LABELS: Record<Subscription["provider"], string> = { none: "Aucun paiement enregistré", revolut: "Revolut (carte, Apple Pay, Google Pay, Revolut Pay)" };
+const PROVIDER_LABELS: Record<Subscription["provider"], string> = { none: "Aucun paiement enregistré", revolut: "Revolut (carte, Apple Pay, Google Pay, Revolut Pay)", stripe: "Stripe (carte, Apple Pay, Google Pay et autres moyens proposés par Selio)" };
+/** Nom du prestataire dans les messages : Stripe quand le serveur l'utilise, sinon Revolut (comportement d'origine). */
+const providerName = (payment: string | undefined): string => (payment === "stripe" ? "Stripe" : "Revolut");
 /** Rafraîchissement pendant l'attente du webhook : toutes les 5 s pendant 1 minute. */
 export const CONFIRMATION_POLL_MS = 5_000;
 export const CONFIRMATION_TIMEOUT_MS = 60_000;
@@ -40,11 +44,11 @@ const CONFIRMED_TEXT: Record<ConfirmPurpose, string> = {
   payment: "Paiement confirmé : votre période est ouverte, la facture est disponible.",
   card: "Nouvelle carte enregistrée : elle servira aux prochains débits (l'autorisation de vérification est annulée, rien n'est débité).",
 };
-const CONFIRMING_TEXT: Record<ConfirmPurpose, string> = {
-  trial: "Revolut nous confirme l'enregistrement de votre carte dans quelques secondes (rien n'est débité pendant l'essai). Cette page se met à jour toute seule.",
-  payment: "Revolut nous confirme le paiement dans quelques secondes. Cette page se met à jour toute seule ; la facture apparaîtra dans Factures.",
-  card: "Revolut nous confirme votre nouvelle carte dans quelques secondes (l'autorisation de vérification est annulée aussitôt, rien n'est débité). Cette page se met à jour toute seule.",
-};
+const confirmingText = (purpose: ConfirmPurpose, provider: string): string => ({
+  trial: `${provider} nous confirme l'enregistrement de votre carte dans quelques secondes (rien n'est débité pendant l'essai). Cette page se met à jour toute seule.`,
+  payment: `${provider} nous confirme le paiement dans quelques secondes. Cette page se met à jour toute seule ; la facture apparaîtra dans Factures.`,
+  card: `${provider} nous confirme votre nouvelle carte dans quelques secondes (l'autorisation de vérification est annulée aussitôt, rien n'est débité). Cette page se met à jour toute seule.`,
+})[purpose];
 
 /** Ce qui change quand Revolut confirme (carte enregistrée, période ouverte, offre retenue). */
 function fingerprint(s: Subscription): string {
@@ -63,7 +67,7 @@ export function offerAction(s: Subscription, plan: PaidPlan, now = new Date(), s
     if ((s.status === "active" || s.status === "past_due") && s.plan === plan && !s.pendingPlan) return { kind: "current", label: "Offre actuelle" };
     return { kind: "button", label: "Choisir cette offre" };
   }
-  const cardReady = s.cardOnFile && !!s.paymentMethodId && s.provider === "revolut";
+  const cardReady = s.cardOnFile && !!s.paymentMethodId && isCardProvider(s.provider);
   if (s.pendingPlan === plan && isRunning(s)) return { kind: "pending", label: trial ? "Offre retenue" : "Au prochain renouvellement" };
   if ((s.status === "active" || s.status === "past_due") && s.plan === plan && !s.pendingPlan) return { kind: "current", label: "Offre actuelle" };
   if (trial) return { kind: "button", label: cardReady ? "Choisir cette offre" : "Enregistrer ma carte" };
@@ -91,6 +95,25 @@ export default function Billing() {
   const [confirming, setConfirming] = useState<{ snapshot: string; purpose: ConfirmPurpose; since: number; timedOut: boolean } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const widget = useRef<{ destroy: () => void } | null>(null);
+  const payment = useCapabilities().data?.payment;
+  const provider = providerName(payment);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Retour de la page de paiement Stripe (?paiement=ok|annule) : attendre la confirmation du webhook, ou dire l'annulation.
+  useEffect(() => {
+    const back = readStripeReturn(location.search);
+    if (!back) return;
+    navigate({ pathname: location.pathname, search: cleanStripeReturn(location.search) }, { replace: true });
+    if (back.status === "cancelled") {
+      setNotice({ tone: "info", text: "Paiement annulé sur la page Stripe : rien n'a été débité." });
+      return;
+    }
+    setNotice(null);
+    setConfirming({ snapshot: back.snapshot ?? "", purpose: back.purpose, since: Date.now(), timedOut: false });
+    void qc.invalidateQueries({ queryKey: ["subscription"] });
+    // Une seule lecture du retour, à l'arrivée sur la page.
+  }, []);
 
   // Attente du webhook : rafraîchir l'abonnement toutes les 5 s pendant 1 minute, puis le dire.
   useEffect(() => {
@@ -103,7 +126,9 @@ export default function Billing() {
     };
   }, [confirming, qc]);
   useEffect(() => {
+    // Retour de Stripe sans état mémorisé (autre onglet) : on attend que l'abonnement montre la carte ou le paiement.
     if (!confirming || !sub.data || fingerprint(sub.data) === confirming.snapshot) return;
+    if (confirming.snapshot === "" && !(sub.data.cardOnFile && isCardProvider(sub.data.provider))) return;
     setConfirming(null);
     setNotice({ tone: "success", text: CONFIRMED_TEXT[confirming.purpose] });
     void qc.invalidateQueries({ queryKey: ["usage"] });
@@ -113,6 +138,11 @@ export default function Billing() {
 
   const openWidget = async (r: CheckoutOutcome & { orderToken: string }, purpose: ConfirmPurpose) => {
     const snapshot = sub.data ? fingerprint(sub.data) : "";
+    // Stripe : page de paiement hébergée, le navigateur y est redirigé puis revient sur cette page.
+    if (r.provider === "stripe" || r.checkoutUrl) {
+      if (!redirectToStripeCheckout(r.checkoutUrl ?? r.orderToken, purpose, snapshot)) setNotice({ tone: "danger", text: STRIPE_REDIRECT_ERROR });
+      return;
+    }
     try {
       widget.current = await payWithRevolutPopup({ token: r.orderToken, mode: r.mode, email: session.user.email, name: session.user.displayName }, {
         onSuccess: () => {
@@ -161,7 +191,7 @@ export default function Billing() {
   const reactivate = useAppMutation(() => client.reactivateSubscription(), { invalidate: ["subscription"], success: "Abonnement repris" });
 
   const s = sub.data;
-  const cardReady = !!s && s.cardOnFile && !!s.paymentMethodId && s.provider === "revolut" && isRunning(s);
+  const cardReady = !!s && s.cardOnFile && !!s.paymentMethodId && isCardProvider(s.provider) && isRunning(s);
   const periodEnd = s?.currentPeriodEnd ?? null;
 
   return (
@@ -174,8 +204,8 @@ export default function Billing() {
       {confirming ? (
         <Alert tone={confirming.timedOut ? "warning" : "info"} title={confirming.purpose === "payment" ? "Paiement en cours de confirmation" : "Carte en cours de confirmation"} action={confirming.timedOut ? <Button size="sm" variant="secondary" onClick={() => void sub.refetch()}>Vérifier maintenant</Button> : null}>
           {confirming.timedOut
-            ? "La confirmation prend plus de temps que prévu. Elle arrive par Revolut (webhook) : vérifiez de nouveau dans un instant, rien ne sera débité deux fois."
-            : CONFIRMING_TEXT[confirming.purpose]}
+            ? `La confirmation prend plus de temps que prévu. Elle arrive par ${provider} (webhook) : vérifiez de nouveau dans un instant, rien ne sera débité deux fois.`
+            : confirmingText(confirming.purpose, provider)}
         </Alert>
       ) : null}
       {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
@@ -254,7 +284,9 @@ export default function Billing() {
 
       {simulated
         ? <Alert tone="info" title="Paiement pas encore activé" action={manage ? <AddPaymentMethodButton /> : null}>{SIMULATED_PAYMENT_NOTICE} Le paiement en ligne sera ouvert prochainement : vous serez alors invité à enregistrer votre carte avant la fin de votre essai.</Alert>
-        : <Alert tone="info">Paiement sécurisé par Revolut : le numéro de carte est saisi dans le formulaire Revolut et ne transite jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>}
+        : payment === "stripe"
+          ? <Alert tone="info">Paiement sécurisé par Stripe : vos coordonnées bancaires sont saisies sur la page de paiement de Stripe et ne transitent jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>
+          : <Alert tone="info">Paiement sécurisé par Revolut : le numéro de carte est saisi dans le formulaire Revolut et ne transite jamais par Selio. Les confirmations (webhooks) sont vérifiées et idempotentes ; les frais du prestataire ne vous sont pas refacturés.</Alert>}
 
       {recap ? <SimulatedCheckoutDialog plan={recap} cycle={cycle} onClose={() => setRecap(null)} onConfirm={() => checkout.mutate(recap)} confirming={checkout.isPending} /> : null}
 
@@ -332,7 +364,7 @@ function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactiv
   const plural = (n: number | null) => (n !== null && n > 1 ? "s" : "");
   const nextPlan = s.pendingPlan && s.pendingPlan !== "free" ? PLAN_LABELS[s.pendingPlan] : null;
   // Changer de carte : abonnement en cours chez Revolut (carte expirée, plafond, retard de paiement) ; sinon le paiement enregistre la carte.
-  const canChangeCard = manage && running && s.provider === "revolut" && s.cardOnFile;
+  const canChangeCard = manage && running && isCardProvider(s.provider) && s.cardOnFile;
   const changeCardButton = canChangeCard ? <Button size="sm" variant="secondary" onClick={onCardUpdate} loading={cardUpdating} data-testid="change-card">Changer de carte</Button> : null;
   return (
     <Card>
@@ -341,6 +373,7 @@ function OfferCard({ s, beta, simulated, manage, onCancel, onReactivate, reactiv
         <span className="flex flex-wrap gap-2">
           <Tag accent>{betaTrial ? `Bêta ${betaDays} jours` : trial ? TRIAL_OFFER.name : PLAN_LABELS[s.plan]}</Tag>
           {s.provider === "revolut" && s.testMode ? <Tag>Bac à sable Revolut</Tag> : null}
+          {s.provider === "stripe" && s.testMode ? <Tag>Mode test Stripe</Tag> : null}
           <StatusBadge tone={STATUS_TONE[s.status]}>{SUBSCRIPTION_STATUS_LABELS[s.status]}</StatusBadge>
         </span>
       </div>

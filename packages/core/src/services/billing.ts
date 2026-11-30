@@ -1,5 +1,5 @@
 import {
-  CARD_ONLY_ORDER_KINDS, CARD_VERIFICATION_AMOUNT_CENTS, DATA_RETENTION_DAYS_AFTER_END, SIMULATED_PAYMENT_NOTICE, TRIAL_DAYS, TRIAL_PLAN, DEFAULT_VAT_RATE, PAID_PLANS, PLAN_LABELS, REFERRAL_CREDIT_LINE_LABEL, VAT_FRANCHISE_NOTICE, buildUsageCounter, extraLinesTotal, invoiceAmounts, isGrantWithoutEnd, nextChargeDelayDays, quotasForPlan,
+  CARD_ONLY_ORDER_KINDS, CARD_VERIFICATION_AMOUNT_CENTS, isCardProvider, DATA_RETENTION_DAYS_AFTER_END, SIMULATED_PAYMENT_NOTICE, TRIAL_DAYS, TRIAL_PLAN, DEFAULT_VAT_RATE, PAID_PLANS, PLAN_LABELS, REFERRAL_CREDIT_LINE_LABEL, VAT_FRANCHISE_NOTICE, buildUsageCounter, extraLinesTotal, invoiceAmounts, isGrantWithoutEnd, nextChargeDelayDays, quotasForPlan,
   type BillingCycle, type CheckoutPreview, type CheckoutResult, type Invoice, type InvoiceExtraLine, type InvoiceView, type PaidPlan, type PaymentOrder, type Plan, type PlanQuotas, type Subscription, type SubsidiaryUsage, type UsageCounter,
 } from "@selio/contracts";
 import { PRICING } from "@selio/demo-data";
@@ -163,14 +163,50 @@ const isCardOnly = (kind: PaymentOrder["kind"]): boolean => CARD_ONLY_ORDER_KIND
 /** Panne passagère du fournisseur (réseau, 5xx, 429) : à retenter, jamais à interpréter comme « aucune carte ». */
 const isTransient = (err: unknown): boolean => err instanceof PaymentApiError && err.retryable;
 
-/** Client Revolut de l'organisation, créé au premier formulaire. */
+/** Prestataire actif (« revolut » par défaut : comportement d'origine quand aucun prestataire n'est branché). */
+const providerName = (services: Pick<Services, "payments">): "revolut" | "stripe" => services.payments?.name ?? "revolut";
+
+/** Identifiant du client chez le prestataire actif (Revolut et Stripe ont chacun leur colonne). */
+function customerIdOf(services: Pick<Services, "payments">, sub: Pick<Subscription, "revolutCustomerId" | "stripeCustomerId">): string | null {
+  return providerName(services) === "stripe" ? (sub.stripeCustomerId ?? null) : sub.revolutCustomerId;
+}
+
+/** Champ à écrire pour retenir l'identifiant du client chez le prestataire actif. */
+function customerPatch(services: Pick<Services, "payments">, customerId: string): Partial<Subscription> {
+  return providerName(services) === "stripe" ? { stripeCustomerId: customerId } : { revolutCustomerId: customerId };
+}
+
+/** Mention ajoutée aux messages quand le prestataire est en mode test. */
+function testModeNote(services: Pick<Services, "payments">): string {
+  if (!services.payments?.testMode) return "";
+  return providerName(services) === "stripe" ? " (mode test Stripe)" : " (bac à sable Revolut)";
+}
+
+/** Champs de réponse propres au prestataire : Stripe ouvre sa page de paiement hébergée (redirection). */
+function checkoutTarget(services: Pick<Services, "payments">, token: string | null): Pick<CheckoutResult, "provider" | "checkoutUrl"> {
+  const provider = providerName(services);
+  return { provider, checkoutUrl: provider === "stripe" ? token : null };
+}
+
+/** Moyens de paiement réglés par l'équipe Selio (Stripe seulement ; jamais bloquant : réglages par défaut en cas d'incident). */
+async function enabledPaymentMethods(services: Services): Promise<string[] | undefined> {
+  if (providerName(services) !== "stripe") return undefined;
+  try {
+    return await services.db.withGlobal((tx) => repos.paymentSettings.enabledMethods(tx));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Client de l'organisation chez le prestataire actif, créé au premier formulaire. */
 async function ensureCustomer(ctx: OrgContext, sub: Subscription): Promise<{ customerId: string; email: string; displayName: string }> {
   const payments = requirePayments(ctx.services);
   const user = await ctx.services.db.withGlobal((g) => repos.users.byId(g, ctx.userId));
-  let customerId = sub.revolutCustomerId;
+  let customerId = customerIdOf(ctx.services, sub);
   if (!customerId) {
-    customerId = (await payments.createCustomer({ email: user.email, fullName: user.displayName })).customerId;
-    await withOrg(ctx, (tx) => repos.subscriptions.upsert(tx, { revolutCustomerId: customerId }));
+    const created = (await payments.createCustomer({ email: user.email, fullName: user.displayName })).customerId;
+    customerId = created;
+    await withOrg(ctx, (tx) => repos.subscriptions.upsert(tx, customerPatch(ctx.services, created)));
   }
   return { customerId, email: user.email, displayName: user.displayName };
 }
@@ -202,7 +238,7 @@ export async function startCheckout(ctx: OrgContext, plan: Plan | string, opts: 
   const sub = await getSubscription(ctx);
   const inTrial = sub.status === "trialing" && !!sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > now;
   // Carte déjà enregistrée et abonnement en cours : un changement d'offre suffit, pas de nouveau formulaire.
-  if (sub.cardOnFile && sub.paymentMethodId && sub.provider === "revolut" && (sub.status === "active" || sub.status === "past_due" || inTrial)) {
+  if (sub.cardOnFile && sub.paymentMethodId && sub.provider === providerName(ctx.services) && (sub.status === "active" || sub.status === "past_due" || inTrial)) {
     await changePlan(ctx, plan);
     return { orderToken: null, orderId: null, mode: payments.testMode ? "sandbox" : "live", amountCents: planAmountCents, captureMode: null, simulated: false, message: inTrial ? `Offre ${PLAN_LABELS[plan]} retenue : elle sera débitée à la fin de l'essai avec la carte enregistrée.` : `Changement d'offre enregistré : ${PLAN_LABELS[plan]} s'appliquera au prochain renouvellement.` };
   }
@@ -228,13 +264,14 @@ export async function startCheckout(ctx: OrgContext, plan: Plan | string, opts: 
   const description = inTrial
     ? `Selio ${PLAN_LABELS[plan]} — vérification de la carte pendant l'essai (${formatEuros(amountCents)} autorisé puis annulé, aucun débit avant la fin de l'essai)`
     : `Selio ${PLAN_LABELS[plan]} — abonnement ${cycleLabel(cycle)}${discount ? ` (${discount.line.label})` : ""}`;
-  const order = await payments.createCheckoutOrder({ orgId: ctx.orgId, plan, amountCents, currency: "EUR", customerId, customerEmail: email, captureMode, description, metadata: { kind, cycle, planAmountCents: String(planAmountCents), ...(extraLines.length ? { discountCents: String(discount!.line.amountCents) } : {}) }, merchantOrderRef: ctx.orgId });
+  const paymentMethodTypes = await enabledPaymentMethods(ctx.services);
+  const order = await payments.createCheckoutOrder({ orgId: ctx.orgId, plan, amountCents, currency: "EUR", customerId, customerEmail: email, captureMode, description, metadata: { kind, cycle, planAmountCents: String(planAmountCents), ...(extraLines.length ? { discountCents: String(discount!.line.amountCents) } : {}) }, merchantOrderRef: ctx.orgId, ...(paymentMethodTypes ? { paymentMethodTypes } : {}) });
   await withOrg(ctx, async (tx) => {
     await repos.paymentOrders.create(tx, { orderId: order.orderId, kind, plan, cycle, amountCents, captureMode, createdAt: now.toISOString(), ...(extraLines.length ? { extraLines } : {}) });
-    await repos.subscriptions.upsert(tx, { revolutCustomerId: order.customerId ?? customerId, pendingPlan: plan, cycle, testMode: payments.testMode });
+    await repos.subscriptions.upsert(tx, { ...customerPatch(ctx.services, order.customerId ?? customerId), pendingPlan: plan, cycle, testMode: payments.testMode });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "billing.checkout_started", targetType: "subscription", meta: { plan, cycle, captureMode, kind, amountCents, planAmountCents, ...(discount ? { discountCents: discount.line.amountCents } : {}), testMode: payments.testMode }, ip: ctx.ip });
   });
-  const sandbox = payments.testMode ? " (bac à sable Revolut)" : "";
+  const sandbox = testModeNote(ctx.services);
   return {
     orderToken: order.token,
     orderId: order.orderId,
@@ -242,6 +279,7 @@ export async function startCheckout(ctx: OrgContext, plan: Plan | string, opts: 
     amountCents,
     captureMode,
     simulated: false,
+    ...checkoutTarget(ctx.services, order.token),
     message: inTrial
       ? `Carte à enregistrer pour l'offre ${PLAN_LABELS[plan]} : une autorisation de ${formatEuros(amountCents)} vérifie la carte puis est annulée aussitôt. Rien n'est débité avant la fin de l'essai (${formatEuros(Math.max(0, dueCents))} ${cycleLabel(cycle)} ensuite${discountNote}).${sandbox}`
       : `Paiement de ${formatEuros(amountCents)} (${PLAN_LABELS[plan]}, ${cycleLabel(cycle)}${discountNote}).${sandbox}`,
@@ -277,7 +315,7 @@ export async function previewCheckout(ctx: OrgContext, plan: Plan | string, opts
   const afterBeta = (await betaBlockedSince(ctx.services, ctx.orgId)) !== null;
   let blockedReason: string | null = null;
   if (sub.grantedUntil && new Date(sub.grantedUntil) > now) blockedReason = `Votre offre ${PLAN_LABELS[sub.plan]} vous est offerte par l'équipe Selio : aucun paiement n'est nécessaire.`;
-  else if (sub.status === "active" && sub.provider === "revolut" && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > now) blockedReason = `Votre offre ${PLAN_LABELS[sub.plan]} est déjà payée jusqu'au ${formatDateFr(new Date(sub.currentPeriodEnd))}.`;
+  else if (sub.status === "active" && isCardProvider(sub.provider) && sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > now) blockedReason = `Votre offre ${PLAN_LABELS[sub.plan]} est déjà payée jusqu'au ${formatDateFr(new Date(sub.currentPeriodEnd))}.`;
   else if (simulated && !inTrial && !startsTrial && !afterBeta) blockedReason = TRIAL_OVER_SIMULATED_MESSAGE;
   const trialEndsAt = inTrial ? sub.currentPeriodEnd : startsTrial ? new Date(now.getTime() + TRIAL_DAYS * 86_400_000).toISOString() : null;
   return {
@@ -289,7 +327,7 @@ export async function previewCheckout(ctx: OrgContext, plan: Plan | string, opts
     dueCents: Math.max(0, priceCents - (discount?.line.amountCents ?? 0)),
     trialEndsAt,
     startsTrial,
-    paymentMode: simulated ? "simulated" : "revolut",
+    paymentMode: simulated ? "simulated" : providerName(ctx.services),
     noCardRequired: simulated,
     blockedReason,
     ...(afterBeta ? { afterBeta: true } : {}),
@@ -391,7 +429,7 @@ async function openDiscountedPeriod(ctx: OrgContext, plan: PaidPlan, cycle: Bill
   const invoice = await withOrg(ctx, async (tx) => {
     const created = await repos.invoices.create(tx, { plan, cycle, amountCents: 0, vatRate, vatNotice, periodStart: now.toISOString(), periodEnd: end.toISOString(), orderId: null, issuedAt: now.toISOString(), extraLines: [discount.line] });
     await consumeOfferForInvoice(tx, ctx.orgId, [discount.line], cycle, now.toISOString());
-    await repos.subscriptions.upsert(tx, { plan, quotas: quotasForPlan(plan), status: "active", provider: "revolut", currentPeriodEnd: end.toISOString(), cycle, pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, cancelAtPeriodEnd: false, testMode, awaitingPaymentSince: null });
+    await repos.subscriptions.upsert(tx, { plan, quotas: quotasForPlan(plan), status: "active", provider: providerName(ctx.services), currentPeriodEnd: end.toISOString(), cycle, pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null, cancelAtPeriodEnd: false, testMode, awaitingPaymentSince: null });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "billing.offer_free_period", targetType: "invoice", targetId: created.id, meta: { plan, cycle, invoiceNumber: created.number, discountCents: discount.line.amountCents, label: discount.line.label, periodStart: now.toISOString(), periodEnd: end.toISOString() }, ip: ctx.ip });
     return created;
   });
@@ -417,10 +455,11 @@ export async function startCardUpdate(ctx: OrgContext): Promise<CheckoutResult> 
   if (sub.status !== "trialing" && sub.status !== "active" && sub.status !== "past_due") throw new AppError("conflict", "Aucun abonnement en cours : choisissez une offre, le paiement enregistre la carte.", 409);
   const { customerId, email } = await ensureCustomer(ctx, sub);
   const plan: Plan = isPaidPlan(sub.pendingPlan) ? sub.pendingPlan : sub.plan;
-  const order = await payments.createCheckoutOrder({ orgId: ctx.orgId, plan, amountCents, currency: "EUR", customerId, customerEmail: email, captureMode: "manual", description: `Selio — changement de carte (${formatEuros(amountCents)} autorisé puis annulé, aucun débit)`, metadata: { kind: "card_update", cycle: sub.cycle }, merchantOrderRef: ctx.orgId });
+  const paymentMethodTypes = await enabledPaymentMethods(ctx.services);
+  const order = await payments.createCheckoutOrder({ orgId: ctx.orgId, plan, amountCents, currency: "EUR", customerId, customerEmail: email, captureMode: "manual", description: `Selio — changement de carte (${formatEuros(amountCents)} autorisé puis annulé, aucun débit)`, metadata: { kind: "card_update", cycle: sub.cycle }, merchantOrderRef: ctx.orgId, ...(paymentMethodTypes ? { paymentMethodTypes } : {}) });
   await withOrg(ctx, async (tx) => {
     await repos.paymentOrders.create(tx, { orderId: order.orderId, kind: "card_update", plan, cycle: sub.cycle, amountCents, captureMode: "manual", createdAt: ctx.services.now().toISOString() });
-    await repos.subscriptions.upsert(tx, { revolutCustomerId: order.customerId ?? customerId, testMode: payments.testMode });
+    await repos.subscriptions.upsert(tx, { ...customerPatch(ctx.services, order.customerId ?? customerId), testMode: payments.testMode });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "billing.card_update_started", targetType: "subscription", meta: { status: sub.status, amountCents, testMode: payments.testMode }, ip: ctx.ip });
   });
   return {
@@ -430,7 +469,8 @@ export async function startCardUpdate(ctx: OrgContext): Promise<CheckoutResult> 
     amountCents,
     captureMode: "manual",
     simulated: false,
-    message: `Nouvelle carte : une autorisation de ${formatEuros(amountCents)} la vérifie puis est annulée aussitôt, rien n'est débité.${sub.status === "past_due" ? " Le paiement en retard sera retenté dans l'heure avec cette carte." : ""}${payments.testMode ? " (bac à sable Revolut)" : ""}`,
+    ...checkoutTarget(ctx.services, order.token),
+    message: `Nouvelle carte : une autorisation de ${formatEuros(amountCents)} la vérifie puis est annulée aussitôt, rien n'est débité.${sub.status === "past_due" ? " Le paiement en retard sera retenté dans l'heure avec cette carte." : ""}${testModeNote(ctx.services)}`,
   };
 }
 
@@ -452,8 +492,24 @@ export interface WebhookOutcome {
  * commande. Un traitement en échec relâche la réservation et répond 5xx : Revolut relivre.
  */
 export async function handleRevolutWebhook(services: Services, rawBody: string, headers: WebhookHeaders): Promise<WebhookOutcome> {
+  return handlePaymentWebhook(services, "revolut", rawBody, headers);
+}
+
+/** Webhook Stripe : même traitement que Revolut (signature `Stripe-Signature`, idempotence, commande retrouvée). */
+export async function handleStripeWebhook(services: Services, rawBody: string, headers: WebhookHeaders): Promise<WebhookOutcome> {
+  return handlePaymentWebhook(services, "stripe", rawBody, headers);
+}
+
+/**
+ * Webhook du prestataire `expected` : refusé (409) si un autre prestataire est actif, pour qu'une livraison ne
+ * soit jamais vérifiée avec le mauvais secret. Une livraison authentique mais sans effet pour Selio (événement
+ * Stripe non suivi) est accusée sans rien écrire.
+ */
+export async function handlePaymentWebhook(services: Services, expected: "revolut" | "stripe", rawBody: string, headers: WebhookHeaders): Promise<WebhookOutcome> {
   const payments = requirePayments(services);
+  if (providerName(services) !== expected) throw new AppError("payments_unconfigured", `Webhook ${expected} reçu alors que le prestataire actif est ${payments.name}.`, 409);
   const verified = payments.verifyWebhook(rawBody, headers, services.now());
+  if (!verified.ok && verified.acknowledge) return { handled: false, duplicate: false, ignored: true };
   if (!verified.ok) throw new AppError("unauthorized", `Webhook refusé : ${verified.reason}`, 400);
   const { event, orderId } = verified;
   const eventId = repos.paymentEvents.eventId(payments.name, orderId, event);
@@ -556,7 +612,7 @@ async function confirmCardAuthorisation(services: Services, orgId: string, po: P
   const payments = requirePayments(services);
   const now = services.now();
   const sub = await loadSubscription(services, orgId);
-  const method = await resolvePaymentMethod(services, sub.revolutCustomerId, po.orderId);
+  const method = await resolvePaymentMethod(services, customerIdOf(services, sub), po.orderId);
   let cancelled = false;
   try {
     await payments.cancelOrder(po.orderId);
@@ -567,7 +623,7 @@ async function confirmCardAuthorisation(services: Services, orgId: string, po: P
   const paymentMethodId = method?.id ?? sub.paymentMethodId;
   await services.db.withOrg(orgId, async (tx) => {
     await repos.paymentOrders.update(tx, po.id, { state: cancelled ? "cancelled" : "authorised", error: null });
-    const patch: Partial<Subscription> = { provider: "revolut", cardOnFile: paymentMethodId !== null, paymentMethodId, testMode: payments.testMode };
+    const patch: Partial<Subscription> = { provider: providerName(services), cardOnFile: paymentMethodId !== null, paymentMethodId, testMode: payments.testMode };
     if (po.kind === "trial_authorisation") Object.assign(patch, { pendingPlan: po.plan, cycle: po.cycle, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null });
     else if (method && sub.status === "past_due") patch.nextChargeAt = now.toISOString();
     await repos.subscriptions.upsert(tx, patch);
@@ -584,12 +640,12 @@ async function confirmCardAuthorisation(services: Services, orgId: string, po: P
  */
 async function settleUnexpectedCapture(services: Services, orgId: string, po: PaymentOrder): Promise<void> {
   const sub = await loadSubscription(services, orgId);
-  const method = await resolvePaymentMethod(services, sub.revolutCustomerId, po.orderId);
+  const method = await resolvePaymentMethod(services, customerIdOf(services, sub), po.orderId);
   const paymentMethodId = method?.id ?? sub.paymentMethodId;
   await services.db.withOrg(orgId, async (tx) => {
     const closed = await repos.paymentOrders.complete(tx, po.id);
     if (!closed) return;
-    const patch: Partial<Subscription> = { provider: "revolut", cardOnFile: paymentMethodId !== null, paymentMethodId };
+    const patch: Partial<Subscription> = { provider: providerName(services), cardOnFile: paymentMethodId !== null, paymentMethodId };
     if (po.kind === "trial_authorisation") Object.assign(patch, { pendingPlan: po.plan, cycle: po.cycle });
     await repos.subscriptions.upsert(tx, patch);
     await repos.audit.add(tx, { actorUserId: null, action: "billing.unexpected_capture", targetType: "subscription", meta: { kind: po.kind, orderId: po.orderId, amountCents: po.amountCents, method: methodMeta(method), toRefund: true } });
@@ -612,7 +668,7 @@ export async function completePaidOrder(services: Services, orgId: string, po: P
   if (po.state === "completed") return { invoice: null, subscription: before };
   const plan = isPaidPlan(po.plan) ? po.plan : null;
   if (!plan) throw new AppError("conflict", "Commande de paiement sans offre payante.", 409);
-  const method = po.kind === "checkout" ? await resolvePaymentMethod(services, before.revolutCustomerId, po.orderId) : null;
+  const method = po.kind === "checkout" ? await resolvePaymentMethod(services, customerIdOf(services, before), po.orderId) : null;
   const { vatRate, vatNotice } = vatFor(services);
   const done = await services.db.withOrg(orgId, async (tx) => {
     const closed = await repos.paymentOrders.complete(tx, po.id);
@@ -636,7 +692,7 @@ export async function completePaidOrder(services: Services, orgId: string, po: P
       plan,
       quotas: quotasForPlan(plan),
       status: "active",
-      provider: "revolut",
+      provider: providerName(services),
       currentPeriodEnd: end.toISOString(),
       cycle: po.cycle,
       pendingPlan: null,
@@ -816,7 +872,7 @@ export async function processSubscriptionRenewal(services: Services, orgId: stri
     if (isPaymentSimulated(services) && (await endBetaIfUnpaid(services, orgId, sub))) return { action: "trial_ended", reason: "beta_ended" };
     // Paiement simulé : jamais de débit ; le compte passe « en attente du paiement » (accès de base).
     if (isPaymentSimulated(services) && !sub.cancelAtPeriodEnd) return endTrialAwaitingPayment(services, orgId, sub);
-    if (!sub.paymentMethodId && sub.revolutCustomerId && services.payments && !sub.cancelAtPeriodEnd) {
+    if (!sub.paymentMethodId && customerIdOf(services, sub) && services.payments && !sub.cancelAtPeriodEnd) {
       const recovered = await recoverSavedCard(services, orgId, sub);
       if (recovered === null) return { action: "deferred", reason: "provider_unreachable" };
       sub = recovered;
@@ -828,7 +884,7 @@ export async function processSubscriptionRenewal(services: Services, orgId: stri
     }
     return chargeDue(services, orgId, sub);
   }
-  if (sub.provider !== "revolut") return { action: "skipped", reason: "not_revolut" };
+  if (!isCardProvider(sub.provider)) return { action: "skipped", reason: "not_revolut" };
   if (sub.status !== "active" && sub.status !== "past_due") return { action: "skipped", reason: `status_${sub.status}` };
   const dueAt = sub.status === "past_due" && sub.nextChargeAt ? new Date(sub.nextChargeAt) : sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
   if (!dueAt || dueAt > now) return { action: "skipped", reason: "not_due" };
@@ -847,13 +903,13 @@ export async function processSubscriptionRenewal(services: Services, orgId: stri
 async function recoverSavedCard(services: Services, orgId: string, sub: Subscription): Promise<Subscription | null> {
   let method: SavedPaymentMethod | null;
   try {
-    method = await resolvePaymentMethod(services, sub.revolutCustomerId, null);
+    method = await resolvePaymentMethod(services, customerIdOf(services, sub), null);
   } catch {
     return null;
   }
   if (!method) return sub;
   return services.db.withOrg(orgId, async (tx) => {
-    const updated = await repos.subscriptions.upsert(tx, { provider: "revolut", cardOnFile: true, paymentMethodId: method.id });
+    const updated = await repos.subscriptions.upsert(tx, { provider: providerName(services), cardOnFile: true, paymentMethodId: method.id });
     await repos.audit.add(tx, { actorUserId: null, action: "billing.card_recovered", targetType: "subscription", meta: { method: methodMeta(method) } });
     return updated;
   });
@@ -1011,7 +1067,9 @@ async function chargeDue(services: Services, orgId: string, sub: Subscription): 
     }
   }
 
-  if (!sub.paymentMethodId || !sub.revolutCustomerId) {
+  const customerId = customerIdOf(services, sub);
+  // Moyen enregistré chez un autre prestataire (passage de Revolut à Stripe) : inutilisable, le client en saisit un nouveau.
+  if (!sub.paymentMethodId || !customerId || sub.provider !== providerName(services)) {
     const r = await registerChargeFailure(services, orgId, "Aucun moyen de paiement enregistré");
     return { action: r.ended ? "ended" : "failed", reason: "no_payment_method", nextChargeAt: r.nextChargeAt };
   }
@@ -1033,7 +1091,7 @@ async function chargeDue(services: Services, orgId: string, sub: Subscription): 
   let orderId: string;
   try {
     const description = `Selio ${PLAN_LABELS[plan]} — renouvellement ${cycleLabel(cycle)}${discount ? ` (${discount.line.label})` : ""}${overageCents > 0 ? ` + photos portées au-delà du quota (${formatEuros(overageCents)})` : ""}`;
-    const order = await payments.createOrder({ orgId, plan, amountCents, currency: "EUR", customerId: sub.revolutCustomerId, captureMode: "automatic", description, metadata: { kind: "renewal", cycle, attempt: String(attempt), ...(overageCents > 0 ? { overageCents: String(overageCents) } : {}), ...(discount ? { discountCents: String(discount.line.amountCents) } : {}) }, merchantOrderRef: orgId });
+    const order = await payments.createOrder({ orgId, plan, amountCents, currency: "EUR", customerId, captureMode: "automatic", description, metadata: { kind: "renewal", cycle, attempt: String(attempt), ...(overageCents > 0 ? { overageCents: String(overageCents) } : {}), ...(discount ? { discountCents: String(discount.line.amountCents) } : {}) }, merchantOrderRef: orgId });
     orderId = order.orderId;
   } catch (err) {
     if (isTransient(err)) return { action: "deferred", reason: (err as PaymentApiError).code };
@@ -1144,6 +1202,6 @@ export function invoiceView(invoice: Invoice, customer: { orgName: string; email
           : { kind: "overage" as const, label: l.label, periodLabel: `produites avant le ${formatDateFr(start)}`, amountCents: l.amountCents, quantity: l.quantity, unitCents: l.unitCents }),
     ],
     totals: { ...totals, vatRate: invoice.vatRate },
-    paymentProvider: invoice.orderId ? "revolut" : null,
+    paymentProvider: invoice.orderId ? (/^(cs|pi)_/.test(invoice.orderId) ? "stripe" : "revolut") : null,
   };
 }

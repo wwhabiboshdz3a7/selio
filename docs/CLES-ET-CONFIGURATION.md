@@ -75,6 +75,20 @@ Le navigateur n'appelle jamais l'IA : seuls l'API et le worker parlent au serveu
 | `ALLOW_AI_FALLBACK` | Obligatoire | `false` | En production, jamais de texte simulé présenté comme venant du modèle. |
 | `AI_TIMEOUT_MS, AI_MAX_CONCURRENCY, AI_CONTEXT_LIMIT, AI_MAX_OUTPUT_TOKENS, AI_QUEUE_MAX_PENDING, AI_CIRCUIT_FAILURES, AI_CIRCUIT_COOLDOWN_MS` | Facultatif | `45000, 2, 8192, 700, 100, 3, 60000` | Réglages de performance : valeurs par défaut prudentes, à ajuster après « pnpm ai:bench » sur la machine (AI_MAX_CONCURRENCY aligné sur OLLAMA_NUM_PARALLEL). |
 
+## 5 bis. Paiement des abonnements par Stripe
+
+Stripe passe avant Revolut en `PAYMENT_MODE=auto` dès que `STRIPE_SECRET_KEY` est renseignée ; `PAYMENT_MODE=stripe` le force. Page de paiement hébergée par Stripe (redirection), moyen de paiement enregistré pour les renouvellements, webhooks signés. **Aucune donnée de carte ne transite par Selio.** Pas à pas : [TUTORIELS.md §23](TUTORIELS.md#23-brancher-stripe).
+
+| Variable | Statut | Exemple / format | À quoi elle sert |
+|---|---|---|---|
+| `STRIPE_SECRET_KEY` | Facultatif (vide = pas de Stripe) | `sk_test_…` puis `sk_live_…` | Clé **secrète** (Stripe › Développeurs › Clés API). Dans `deploy/.env` de l'API **et** du worker. Jamais la clé publique `pk_…` (refusée), jamais dans Netlify. |
+| `STRIPE_WEBHOOK_SECRET` | Obligatoire avec la clé (API) | `whsec_…` | Secret de signature du point de terminaison `https://<api>/api/billing/webhook/stripe`. Sans lui, les webhooks sont refusés. |
+| `STRIPE_LIVE_ALLOWED` | Facultatif | `false` | Garde-fou : une clé `sk_live_…` est **refusée au démarrage** tant que cette variable n'est pas `true`. |
+| `STRIPE_RETURN_URL` | Facultatif | `https://selio.fr/app/settings/billing` | Page où Stripe ramène le client ; défaut : `PUBLIC_WEB_URL` + `/app/settings/billing`. |
+| `STRIPE_API_VERSION` | Facultatif | `2024-06-20` | En-tête `Stripe-Version` envoyé à chaque appel. |
+
+Moyens de paiement proposés (carte avec Apple Pay et Google Pay, Link, PayPal, prélèvement SEPA) : **Selio Admin › Moyens de paiement**, après les avoir activés dans le tableau de bord Stripe.
+
 ## 5. Paiement des abonnements (Revolut Merchant API)
 
 Uniquement si vous facturez des abonnements. Le paiement passe par **Revolut Business** (compte marchand) : formulaire Revolut Checkout dans l'application (carte, Apple Pay, Google Pay, Revolut Pay), carte enregistrée « pour le marchand », débits de renouvellement par l'API depuis le worker, webhooks signés. **Aucun numéro de carte ne transite par Selio.** Sans `REVOLUT_SECRET_KEY`, le paiement est **simulé** (voir plus bas) : l'offre se choisit sans carte, rien n'est débité, les essais finissent « en attente du paiement ». Commencez toujours par le **bac à sable** (`REVOLUT_MODE=sandbox`, hôte `https://sandbox-merchant.revolut.com`).

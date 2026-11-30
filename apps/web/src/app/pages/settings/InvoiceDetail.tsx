@@ -61,7 +61,7 @@ export function InvoiceSheet({ view, issuer }: { view: InvoiceView; issuer: Invo
           <h2 id="invoice-title" className="text-xl font-semibold">Facture <span className="num">{invoice.number}</span></h2>
           <dl className="mt-2 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-sm">
             <dt className="text-text-muted">Date d'émission</dt><dd className="num">{formatDate(invoice.issuedAt, "long")}</dd>
-            <dt className="text-text-muted">Paiement</dt><dd>{view.paymentProvider === "revolut" ? "Carte bancaire via Revolut" : "Manuel"}</dd>
+            <dt className="text-text-muted">Paiement</dt><dd>{view.paymentProvider === "revolut" ? "Carte bancaire via Revolut" : view.paymentProvider === "stripe" ? "Paiement en ligne via Stripe" : "Manuel"}</dd>
             {invoice.orderId ? <><dt className="text-text-muted">Référence</dt><dd className="num break-all">{invoice.orderId}</dd></> : null}
           </dl>
         </div>
@@ -118,7 +118,7 @@ export function InvoiceSheet({ view, issuer }: { view: InvoiceView; issuer: Invo
 
       <footer className="mt-8 space-y-1 border-t border-border pt-4 text-xs text-text-muted">
         {vatNotice ? <p className="font-medium text-text">{vatNotice}</p> : null}
-        <p>Facture acquittée le {formatDate(invoice.issuedAt, "long")}{view.paymentProvider === "revolut" ? " par carte bancaire via Revolut" : ""}. Les frais du prestataire de paiement restent à la charge de {issuer.name} et ne sont jamais refacturés.</p>
+        <p>Facture acquittée le {formatDate(invoice.issuedAt, "long")}{view.paymentProvider === "revolut" ? " par carte bancaire via Revolut" : view.paymentProvider === "stripe" ? " par paiement en ligne via Stripe" : ""}. Les frais du prestataire de paiement restent à la charge de {issuer.name} et ne sont jamais refacturés.</p>
         <p>{issuer.name} — {issuer.addressLines.join(", ")} — SIREN {issuer.siren}. Document généré par Selio ; contact : {issuer.email}.</p>
       </footer>
     </article>

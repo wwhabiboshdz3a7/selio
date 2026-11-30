@@ -153,8 +153,9 @@ describe("gabarits de négociation par défaut", () => {
 describe("facturation : abonnement Revolut, factures, relances", () => {
   const base = { id: "sub-1", orgId: "org-1", quotas: PLAN_QUOTAS.pro, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z" };
 
-  it("l'abonnement porte les identifiants Revolut (jamais de carte), la périodicité et les relances ; seuls « none » et « revolut » sont des fournisseurs", () => {
-    expect(SUBSCRIPTION_PROVIDERS).toEqual(["none", "revolut"]);
+  it("l'abonnement porte les identifiants Revolut (jamais de carte), la périodicité et les relances ; seuls « none », « revolut » et « stripe » sont des fournisseurs", () => {
+    expect(SUBSCRIPTION_PROVIDERS).toEqual(["none", "revolut", "stripe"]);
+    expect(subscription.parse({ ...base, provider: "stripe", stripeCustomerId: "cus_S1" })).toMatchObject({ provider: "stripe", stripeCustomerId: "cus_S1" });
     expect(subscription.safeParse({ ...base, provider: "autre" }).success).toBe(false);
     const sub = subscription.parse(base);
     expect(sub).toMatchObject({ revolutCustomerId: null, paymentMethodId: null, cycle: "monthly", pendingPlan: null, chargeAttempts: 0, nextChargeAt: null, lastChargeError: null, dataRetentionUntil: null });

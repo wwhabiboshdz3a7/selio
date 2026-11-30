@@ -27,7 +27,7 @@ import { can } from "@selio/domain";
 import { botActionStatus, botForRuleKind, describeBots } from "@selio/domain";
 import { CLOUD_ACTIVE_HOURS_DEFAULT, PURCHASE_STATUS_LABELS, RULE_KIND_LABELS, type BotAction, type BotId, type BotSummary } from "@selio/contracts";
 import { normalizeReferralCode, type Photo } from "@selio/contracts";
-import { offerInvoiceLineLabel, offerMonthsPerInstallment, redemptionDiscountFor, type CommercialOffer, type InvoiceExtraLine, type OfferInput, type OfferRedemption, type OfferUpdate, type PromoCheckResult, type PublicOffer } from "@selio/contracts";
+import { PAYMENT_METHOD_KEYS, offerInvoiceLineLabel, offerMonthsPerInstallment, redemptionDiscountFor, type PaymentMethodKey, type PaymentMethodSettings, type CommercialOffer, type InvoiceExtraLine, type OfferInput, type OfferRedemption, type OfferUpdate, type PromoCheckResult, type PublicOffer } from "@selio/contracts";
 import type { OfferDeleteResult, PromoApplyResult } from "../data/types";
 import { LocalDemoOfferStore, createDemoOffer, demoBanners, demoCheckCode, updateDemoOffer, type DemoOfferStore } from "./offers";
 import type { HealthDetailsView, ReferralView } from "../data/types";
@@ -517,6 +517,20 @@ export class DemoClient implements DataClient {
   }
   private requireOffersOperator(): void {
     if (!this.s.user.isOperator) throw new DataError("forbidden", "Accès réservé aux opérateurs Selio.", 403);
+  }
+  /** Démonstration : réglage gardé en mémoire (rien n'est envoyé à un prestataire). */
+  private demoPaymentMethods: PaymentMethodSettings = { enabled: ["card"], provider: "revolut", updatedAt: null, updatedBy: null };
+  async adminGetPaymentMethods(): Promise<PaymentMethodSettings> {
+    this.requireOffersOperator();
+    return { ...this.demoPaymentMethods, enabled: [...this.demoPaymentMethods.enabled] };
+  }
+  async adminUpdatePaymentMethods(enabled: PaymentMethodKey[]): Promise<PaymentMethodSettings> {
+    await this.delay(120);
+    this.requireOffersOperator();
+    const kept = PAYMENT_METHOD_KEYS.filter((k) => enabled.includes(k));
+    if (kept.length === 0) throw new DataError("validation", "Gardez au moins un moyen de paiement.", 400);
+    this.demoPaymentMethods = { ...this.demoPaymentMethods, enabled: kept, updatedAt: this.now(), updatedBy: this.s.user.id };
+    return this.adminGetPaymentMethods();
   }
   async adminListOffers(): Promise<CommercialOffer[]> {
     this.requireOffersOperator();

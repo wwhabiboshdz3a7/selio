@@ -101,7 +101,7 @@ function GrantCard({ a }: { a: AdminAccountDetail }) {
   const team = a.qualification === "equipe";
   const grant = useAppMutation(() => client.adminGrantAccess(a.id, { plan, until: team && withoutEnd ? null : endOfDayIso(day) }), { invalidate: INVALIDATE, success: "Accès offert (aucun débit, action journalisée)" });
   const revoke = useAppMutation(() => client.adminRevokeAccess(a.id), { invalidate: INVALIDATE, success: "Accès offert retiré", onSuccess: () => setConfirmRevoke(false) });
-  const paidByCard = !a.grantedUntil && a.provider === "revolut" && (a.status === "active" || a.status === "past_due");
+  const paidByCard = !a.grantedUntil && (a.provider === "revolut" || a.provider === "stripe") && (a.status === "active" || a.status === "past_due");
   return (
     <Card>
       <h2 className="text-md font-semibold">Accès offert</h2>
@@ -135,7 +135,7 @@ function TrialCard({ a }: { a: AdminAccountDetail }) {
   const client = useClient();
   const [days, setDays] = useState(14);
   const extend = useAppMutation(() => client.adminExtendTrial(a.id, days), { invalidate: INVALIDATE, success: (d) => `Essai prolongé jusqu'au ${d.currentPeriodEnd ? formatDate(d.currentPeriodEnd) : "—"}` });
-  const blocked = Boolean(a.grantedUntil) || (a.provider === "revolut" && (a.status === "active" || a.status === "past_due"));
+  const blocked = Boolean(a.grantedUntil) || ((a.provider === "revolut" || a.provider === "stripe") && (a.status === "active" || a.status === "past_due"));
   return (
     <Card>
       <h2 className="text-md font-semibold">Prolonger l'essai</h2>
@@ -223,7 +223,7 @@ export default function AdminAccountDetail() {
                     { label: "Statut", value: <AccountStatus a={a} /> },
                     { label: a.status === "trialing" ? "Fin de l'essai" : "Fin de la période", value: a.grantedUntil ? grantEndLabel(a.grantedUntil, formatDate) : a.currentPeriodEnd ? formatDate(a.currentPeriodEnd) : "—" },
                     ...(a.awaitingPaymentSince ? [{ label: "En attente du paiement", value: `Essai terminé le ${formatDate(a.awaitingPaymentSince)} (paiement pas encore activé) : prolongez l'essai ou offrez l'accès.` }] : []),
-                    { label: "Paiement", value: a.grantedUntil ? "Aucun (accès offert)" : a.provider === "revolut" ? `Carte enregistrée · ${a.cycle === "yearly" ? "annuel" : "mensuel"}` : a.cardOnFile ? "Carte enregistrée" : "Aucune carte" },
+                    { label: "Paiement", value: a.grantedUntil ? "Aucun (accès offert)" : a.provider === "revolut" || a.provider === "stripe" ? `Carte enregistrée${a.provider === "stripe" ? " (Stripe)" : ""} · ${a.cycle === "yearly" ? "annuel" : "mensuel"}` : a.cardOnFile ? "Carte enregistrée" : "Aucune carte" },
                     ...(a.cancelAtPeriodEnd ? [{ label: "Résiliation", value: "Demandée (fin de période)" }] : []),
                   ]} />
                 </Card>

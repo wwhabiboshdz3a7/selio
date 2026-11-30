@@ -577,7 +577,7 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
  * (Merchant API). L'ancien adaptateur de test a été retiré ; la migration 0009 ramène les
  * lignes d'un fournisseur disparu à « none ».
  */
-export const SUBSCRIPTION_PROVIDERS = ["none", "revolut"] as const;
+export const SUBSCRIPTION_PROVIDERS = ["none", "revolut", "stripe"] as const;
 export const subscriptionProvider = z.enum(SUBSCRIPTION_PROVIDERS);
 export type SubscriptionProvider = z.infer<typeof subscriptionProvider>;
 
@@ -623,6 +623,8 @@ export const subscription = z.object({
   revolutCustomerId: z.string().max(120).nullable().default(null),
   /** Identifiant du moyen de paiement enregistré « pour le marchand » chez Revolut ; jamais le numéro de carte. */
   paymentMethodId: z.string().max(120).nullable().default(null),
+  /** Identifiant du client chez Stripe (`cus_…`, créé au premier paiement Stripe). Jamais une donnée de carte. */
+  stripeCustomerId: z.string().max(120).nullable().optional(),
   cycle: billingCycle.default("monthly"),
   /** Offre choisie pour le prochain renouvellement (changement d'offre, ou offre retenue pendant l'essai). */
   pendingPlan: plan.nullable().default(null),

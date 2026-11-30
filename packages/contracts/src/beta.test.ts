@@ -56,8 +56,8 @@ describe("bêta : dates", () => {
 });
 
 describe("paiement : emplacement Stripe", () => {
-  it("« stripe » est une valeur connue mais ne débite jamais rien tant que l'adaptateur n'existe pas", () => {
+  it("« stripe » est une valeur connue : Stripe choisi explicitement", () => {
     expect(PAYMENT_MODE_SETTINGS).toContain("stripe");
-    expect(effectivePaymentMode("stripe", true)).toBe("simulated");
+    expect(effectivePaymentMode("stripe", true)).toBe("stripe");
   });
 });
