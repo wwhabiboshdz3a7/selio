@@ -77,7 +77,9 @@ export async function sweepStaleProfiles(baseDir: string = tmpdir(), olderThanMs
     const dir = join(baseDir, name);
     try {
       const info = await stat(dir);
-      if (!info.isDirectory() || now.getTime() - info.mtimeMs < olderThanMs) continue;
+      // Seuil 0 (démarrage) : TOUS les dossiers, sans comparer les dates — l'horodatage d'un dossier tout juste
+      // créé peut dépasser l'horloge de quelques millisecondes (précision du système de fichiers).
+      if (!info.isDirectory() || (olderThanMs > 0 && now.getTime() - info.mtimeMs < olderThanMs)) continue;
       await removeProfileDir(dir);
       removed++;
     } catch {
