@@ -3,7 +3,7 @@ import {
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
   automationRuleCreate as automationRuleCreateSchema, inventoryItemCreate as inventoryItemCreateSchema, inventoryItemUpdate as inventoryItemUpdateSchema, customerCreate as customerCreateSchema, orderCreate as orderCreateSchema, radarSearchCreate as radarSearchCreateSchema, orgSettings as orgSettingsSchema, connectionCreate as connectionCreateSchema, connectionUpdate as connectionUpdateSchema, type ConnectionUpdate,
 } from "@selio/contracts";
-import { AI_BUSY_MESSAGE } from "@selio/contracts";
+import { AI_BUSY_MESSAGE, STUDIO_DROP_TTL_DAYS, studioDropCreate, type StudioDrop } from "@selio/contracts";
 import {
   PERSONAL_ACCOUNT_SKIP, computeAccountStats, countsTowardQuota, isAutomatable, resolvePurchaseAccount, type AccountStats,
   analyzeMarket, applyVariant, autoBuyDecision, buildDashboard, buildDressing, canStillCancel, cancelableUntil, comparablesFromMarket, daysOnline, granularityFor, periodLabel, priceListingDraft, purchaseCost, recordRepublication, republicationPlan, type Comparable,
@@ -2205,6 +2205,43 @@ export class DemoClient implements DataClient {
     if (!key.startsWith(`org/${this.s.org.id}/studio-photo/`)) throw new DataError("forbidden", "Cette photo n'appartient pas à votre espace.", 403);
     this.studioUploads.delete(key);
     return { deleted: true, key };
+  }
+  /** Démonstration : lots gardés dans cet onglet seulement (aucun stockage), photos en mémoire. */
+  private studioDrops: StudioDrop[] = [];
+  async listStudioDrops(): Promise<StudioDrop[]> {
+    const now = this.now();
+    this.studioDrops = this.studioDrops.filter((d) => d.expiresAt > now);
+    return [...this.studioDrops];
+  }
+  async createStudioDrop(input: { title: string; note?: string | null; photos: GeneratorPhoto[] }): Promise<StudioDrop> {
+    await this.delay(150);
+    if (!can(this.session().role, "studio.generate")) throw new DataError("forbidden", "Votre rôle ne permet pas de déposer des photos.", 403);
+    const parsed = studioDropCreate.safeParse({ title: input.title, note: input.note ?? null, keys: input.photos.map(() => `org/${this.s.org.id}/studio-photo/${newId()}.jpg`) });
+    if (!parsed.success) throw new DataError("validation", parsed.error.issues[0]?.message ?? "Lot invalide.", 400);
+    const keys: string[] = [];
+    for (const p of input.photos) keys.push((await this.uploadStudioPhoto(p)).key);
+    const created = new Date(this.now());
+    const drop: StudioDrop = { id: newId(), orgId: this.s.org.id, title: parsed.data.title, note: parsed.data.note, photoKeys: keys, createdBy: this.s.user.id, createdByName: this.s.user.displayName, createdAt: created.toISOString(), expiresAt: new Date(created.getTime() + STUDIO_DROP_TTL_DAYS * 86_400_000).toISOString(), usedAt: null, usedBy: null };
+    this.studioDrops.unshift(drop);
+    return drop;
+  }
+  async openStudioDrop(id: string): Promise<StudioDrop> {
+    const d = this.studioDrops.find((x) => x.id === id);
+    if (!d) throw new DataError("not_found", "Lot de photos introuvable (déjà effacé ?).", 404);
+    if (!d.usedAt) Object.assign(d, { usedAt: this.now(), usedBy: this.s.user.id });
+    return { ...d };
+  }
+  async deleteStudioDrop(id: string): Promise<{ deleted: true; photosDeleted: number }> {
+    const d = this.studioDrops.find((x) => x.id === id);
+    if (!d) throw new DataError("not_found", "Lot de photos introuvable (déjà effacé ?).", 404);
+    this.studioDrops = this.studioDrops.filter((x) => x.id !== id);
+    for (const k of d.photoKeys) this.studioUploads.delete(k);
+    return { deleted: true, photosDeleted: d.photoKeys.length };
+  }
+  async studioDropPhotoUrl(key: string): Promise<string> {
+    const url = this.studioUploads.get(key);
+    if (!url) throw new DataError("not_found", "Photo introuvable.", 404);
+    return url;
   }
   async requestWornPhoto(input: WornPhotoRequestInput): Promise<WornPhotoView> {
     const st = this.s;

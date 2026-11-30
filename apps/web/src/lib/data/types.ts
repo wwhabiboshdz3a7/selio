@@ -19,7 +19,7 @@ export interface MarkSoldOnResult {
 import type { BotSummary } from "@selio/contracts";
 import type { CloudAccount, CloudAction, CloudActionKind, CloudActionLevel, CloudActionStatus, CloudAvailability, CloudConsentView, CloudLoginTicket } from "@selio/contracts";
 import type { AutoBuySettings, PushSubscriptionInput, PushSubscriptionView, RadarAlertPayload, RadarMetrics, RadarReadOutcome, RadarSettings, RadarSettingsUpdate, RadarSourceKind } from "@selio/contracts";
-import type { GarmentKind, GeneratorPhoto, ItemCategory, LabelFieldName, MeasurementName, NamedMeasurementField, PhotoRole, PhotoRoleSource, SellerQuestion, StudioFields, StudioPrep, StudioPrepArticle, StudioSellerHints, WornPhotoJob } from "@selio/contracts";
+import type { GarmentKind, GeneratorPhoto, ItemCategory, LabelFieldName, MeasurementName, NamedMeasurementField, PhotoRole, PhotoRoleSource, SellerQuestion, StudioDrop, StudioFields, StudioPrep, StudioPrepArticle, StudioSellerHints, WornPhotoJob } from "@selio/contracts";
 import type { StudioSimulatorHints } from "@selio/ai";
 import type { TrackAdminStatus, TrackAlertRulesInput, TrackFilterAlerts, TrackManualPauseInput } from "@selio/contracts";
 import type { PriceEstimate, PriceEstimateInput, PriceModelStatus, TrackSource, TrackBrandShare, TrackFilter, TrackFilterCreate, TrackFilterUpdate, TrackPhotoSearch, TrackPhotoSearchInput, TrackSalesFeed, TrackScan, TrackScanInput, TrackTrends } from "@selio/contracts";
@@ -985,6 +985,15 @@ export interface DataClient {
   uploadStudioPhoto(photo: GeneratorPhoto): Promise<StoredStudioPhoto>;
   /** Efface une photo envoyée pour Studio (`studio-photo`) quand la demande qui devait l'utiliser a échoué : rien ne reste dans le stockage. */
   deleteStudioPhoto(key: string): Promise<{ deleted: true; key: string }>;
+  // Dépôt de photos (téléphone → PC) : lots de photos d'un article, effacés 7 jours après le dépôt
+  listStudioDrops(): Promise<StudioDrop[]>;
+  /** Envoie les photos (déjà réduites) au stockage de l'organisation puis crée le lot ; rien ne reste en cas d'échec. */
+  createStudioDrop(input: { title: string; note?: string | null; photos: GeneratorPhoto[] }): Promise<StudioDrop>;
+  /** Note le lot comme ouvert dans Studio. */
+  openStudioDrop(id: string): Promise<StudioDrop>;
+  deleteStudioDrop(id: string): Promise<{ deleted: true; photosDeleted: number }>;
+  /** Adresse d'affichage d'une photo du dépôt (signée et courte en mode connecté). */
+  studioDropPhotoUrl(key: string): Promise<string>;
   /** 402 au-delà du quota, sauf dépassement activé sur le serveur ET accord explicite (`acceptOverage`). */
   requestWornPhoto(input: WornPhotoRequestInput): Promise<WornPhotoView>;
   /** Annule une demande encore en file : place de quota rendue, rien n'est facturé. */

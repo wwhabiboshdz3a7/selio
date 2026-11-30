@@ -9,6 +9,7 @@ import {
 import { itemListing as itemListingSchema, stockSyncEvent as stockSyncEventSchema, type ConnectionListingCount, type ItemListing, type ItemListingView, type StockSyncEvent } from "@selio/contracts";
 
 import { stockEvent as stockEventSchema, type StockEvent, type StockEventQuery } from "@selio/contracts";
+import { studioDrop as studioDropSchema, type StudioDrop } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { AccountStats } from "@selio/domain";
 import { objectToColumns } from "./mapping";
@@ -3515,5 +3516,45 @@ export const paymentSettings = {
       [enabled, updatedBy, at],
     );
     return paymentSettings.get(tx);
+  },
+};
+
+/**
+ * Dépôt de photos de Studio (migration 0034, RLS de l'organisation) : lots de photos déposés depuis un téléphone,
+ * retrouvés par le PC. Le nom de qui a déposé est lu avec la liste (membre de l'organisation).
+ */
+type StudioDropRecord = StudioDrop;
+const toStudioDrop = (r: Record<string, unknown>): StudioDropRecord => parse(studioDropSchema, { ...r, photoKeys: r.photoKeys ?? [], createdByName: r.createdByName ?? null });
+export const studioDrops = {
+  async list(tx: Tx, now: string): Promise<StudioDropRecord[]> {
+    return (await tx.query<Record<string, unknown>>(
+      "select d.*, u.display_name as created_by_name from studio_drops d left join users u on u.id = d.created_by where d.org_id = $1 and d.expires_at > $2 order by d.created_at desc limit 200",
+      [tx.orgId, now],
+    )).map(toStudioDrop);
+  },
+  async byId(tx: Tx, id: string): Promise<StudioDropRecord | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>("select d.*, u.display_name as created_by_name from studio_drops d left join users u on u.id = d.created_by where d.org_id = $1 and d.id = $2", [tx.orgId, id]);
+    return r ? toStudioDrop(r) : null;
+  },
+  async create(tx: Tx, input: { title: string; note: string | null; photoKeys: string[]; createdBy: string | null; createdAt: string; expiresAt: string }): Promise<StudioDropRecord> {
+    const r = await tx.one<Record<string, unknown>>(
+      "insert into studio_drops (org_id, title, note, photo_keys, created_by, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7) returning *",
+      [tx.orgId, input.title, input.note, input.photoKeys, input.createdBy, input.createdAt, input.expiresAt],
+      "Lot de photos",
+    );
+    return toStudioDrop(r);
+  },
+  async markUsed(tx: Tx, id: string, userId: string, at: string): Promise<StudioDropRecord | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>("update studio_drops set used_at = coalesce(used_at, $3), used_by = coalesce(used_by, $4) where org_id = $1 and id = $2 returning *", [tx.orgId, id, at, userId]);
+    return r ? toStudioDrop(r) : null;
+  },
+  async remove(tx: Tx, id: string): Promise<StudioDropRecord | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>("delete from studio_drops where org_id = $1 and id = $2 returning *", [tx.orgId, id]);
+    return r ? toStudioDrop(r) : null;
+  },
+  /** Lots expirés de l'organisation, supprimés ; rend leurs clés de photos (à effacer du stockage). */
+  async purgeExpired(tx: Tx, now: string): Promise<{ drops: number; keys: string[] }> {
+    const rows = await tx.query<{ photoKeys: string[] }>("delete from studio_drops where org_id = $1 and expires_at <= $2 returning photo_keys", [tx.orgId, now]);
+    return { drops: rows.length, keys: rows.flatMap((r) => r.photoKeys ?? []) };
   },
 };

@@ -442,3 +442,39 @@ export const wornPhotoJob = z.object({
   createdAt: isoDate,
 });
 export type WornPhotoJob = z.infer<typeof wornPhotoJob>;
+
+// ---------------------------------------------------------------- dépôt de photos (téléphone → PC)
+
+/**
+ * Dépôt de photos : un LOT = les photos d'un article, prises et réduites sur un téléphone, envoyées dans le
+ * stockage de l'organisation ; le PC du même compte retrouve le lot et prépare l'annonce avec Studio. Temporaire :
+ * effacé (ligne et photos) `STUDIO_DROP_TTL_DAYS` jours après le dépôt.
+ */
+export const STUDIO_DROP_TTL_DAYS = 7;
+export const STUDIO_DROP_MAX_PHOTOS = 12;
+/** Clé d'une photo envoyée pour Studio : `org/<organisation>/studio-photo/<id>.<ext>`. */
+export const STUDIO_DROP_KEY_RE = /^org\/[A-Za-z0-9_-]+\/studio-photo\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/;
+
+export const studioDropCreate = z.object({
+  title: z.string().trim().min(1, "Donnez un nom au lot (ex. « Veste Levi's bleue »).").max(80, "Nom : 80 caractères au plus."),
+  note: z.string().trim().max(500, "Note : 500 caractères au plus.").nullable().default(null),
+  keys: z.array(z.string().regex(STUDIO_DROP_KEY_RE, "Photo du dépôt invalide.")).min(1, "Ajoutez au moins une photo.").max(STUDIO_DROP_MAX_PHOTOS, `${STUDIO_DROP_MAX_PHOTOS} photos au plus par lot.`),
+});
+export type StudioDropCreate = z.input<typeof studioDropCreate>;
+
+export const studioDrop = z.object({
+  id,
+  orgId: id,
+  title: z.string(),
+  note: z.string().nullable().default(null),
+  photoKeys: z.array(z.string()),
+  createdBy: z.string().nullable().default(null),
+  /** Nom affiché de qui a déposé le lot (lecture seulement). */
+  createdByName: z.string().nullable().optional(),
+  createdAt: isoDate,
+  expiresAt: isoDate,
+  /** Ouvert dans Studio (par le PC) : date et auteur ; le lot reste visible jusqu'à son effacement. */
+  usedAt: isoDate.nullable().default(null),
+  usedBy: z.string().nullable().default(null),
+});
+export type StudioDrop = z.infer<typeof studioDrop>;

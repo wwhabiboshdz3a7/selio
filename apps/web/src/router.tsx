@@ -196,6 +196,8 @@ export const router = createBrowserRouter(withHydrateFallback([
       { path: "performances", lazy: lazy(() => import("./app/spaces/pages/StudioInsights")) },
       // Photos portées : file de nuit, quota du mois, aucun fournisseur choisi (dit à l'écran).
       { path: "photos-portees", lazy: lazy(() => import("./app/spaces/pages/StudioWornPhotos")) },
+      // Dépôt de photos : le téléphone envoie les photos d'un article, le PC prépare l'annonce.
+      { path: "depot", lazy: lazy(() => import("./app/spaces/pages/StudioDrops")) },
       { path: "*", element: <Navigate to="/studio" replace /> },
     ]),
   },

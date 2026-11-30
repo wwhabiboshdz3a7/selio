@@ -3,7 +3,7 @@ import { z } from "zod";
 import { STUDIO_ACCURACY_TARGETS, STUDIO_ACCURACY_TO_MEASURE_LABEL, STUDIO_LABEL_MAX_PHOTOS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_JPEG_QUALITY, STUDIO_MODEL_MAX_BYTES, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, STUDIO_TAPE_MAX_PHOTOS, quotasForPlan } from "@selio/contracts";
 import { checkImageDimensions } from "@selio/domain";
 import { repos } from "@selio/db";
-import { AppError, dressing, items, market, requireAction, studio, studioVisionOf, withOrg, wornPhotos, type OrgContext, type Services } from "@selio/core";
+import { AppError, dressing, items, market, requireAction, studio, studioDrops, studioVisionOf, withOrg, wornPhotos, type OrgContext, type Services } from "@selio/core";
 
 /**
  * Selio Studio : préparation des annonces façon Kavis (§5.11), générateur d'annonces, photos portées,
@@ -267,6 +267,16 @@ export default async function studioRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string } }>("/api/studio/worn/:id", async (req) => wornPhotos.cancelWornPhoto(app.requireCtx(req), req.params.id));
 
   // ---------------------------------------------------------------- dressing et marché
+
+  // Dépôt de photos (téléphone → PC) : lots de photos d'un article, effacés 7 jours après le dépôt.
+  app.get("/api/studio/drops", async (req) => studioDrops.listDrops(app.requireCtx(req)));
+  app.post("/api/studio/drops", { config: { ...perUser("studio-drops", 30, "1 minute"), doubleSubmit: true } }, async (req, reply) => {
+    const drop = await studioDrops.createDrop(app.requireCtx(req), req.body);
+    reply.status(201);
+    return drop;
+  });
+  app.post<{ Params: { id: string } }>("/api/studio/drops/:id/open", async (req) => studioDrops.openDrop(app.requireCtx(req), req.params.id));
+  app.delete<{ Params: { id: string } }>("/api/studio/drops/:id", { config: perUser("studio-drops-delete", 60, "1 minute") }, async (req) => studioDrops.deleteDrop(app.requireCtx(req), req.params.id));
 
   app.get("/api/dressing", async (req) => dressing.getDressing(app.requireCtx(req), req.query as Record<string, unknown>));
   app.post<{ Params: { id: string } }>("/api/items/:id/republish", { config: { doubleSubmit: true } }, async (req) => dressing.republishItem(app.requireCtx(req), req.params.id, ((req.body ?? {}) as { variantId?: unknown } | null)?.variantId));

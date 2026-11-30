@@ -32,6 +32,7 @@ export * as comptes from "./services/comptes";
 export { referralConfigFromEnv } from "./services/referral";
 export * as admin from "./services/admin";
 export * as studio from "./services/studio";
+export * as studioDrops from "./services/studio-drops";
 export * as dressing from "./services/dressing";
 export * as stockAutopilot from "./services/stock-autopilot";
 export * as followUpEmails from "./services/follow-up-emails";

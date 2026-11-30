@@ -37,6 +37,10 @@ _Version du 7 novembre 2026._ Studio rédige une annonce à partir des photos (�
 
 En démonstration, le simulateur ne voit pas les photos : il ne « lit » que ce que décrivent les photos d'exemple ; pour une photo du vendeur, l'étiquette est illisible et aucun ruban n'est visible, et l'écran le dit (`simulated: true`).
 
+### Dépôt de photos (téléphone → PC)
+
+Pour une équipe où une personne photographie (au téléphone, rôle « contributeur photos » compris) et une autre fait les annonces au PC : **Studio › Dépôt de photos** (`/studio/depot`). Sur le téléphone, « Prendre une photo » ou « Choisir des photos » : chaque photo est **réduite sur le téléphone** (comme ci-dessus), envoyée dans le stockage du compte (`studio-photo`), puis regroupée en un **lot** nommé (un article, 12 photos au plus, note facultative pour la personne au PC). Au PC, la liste des lots du compte se met à jour toute seule ; « Préparer l'annonce » ouvre Studio avec les photos du lot (`/studio?depot=<id>`), le parcours habituel suit. **Temporaire** : un lot et ses photos sont effacés **7 jours** après le dépôt par la rétention du worker (ou à la main) ; une annonce déjà préparée n'est pas touchée. Table `studio_drops` (migration 0034, RLS de l'organisation), routes `GET/POST /api/studio/drops`, `POST /api/studio/drops/:id/open`, `DELETE /api/studio/drops/:id`, audit `studio.drop_*`. Demande le stockage des photos configuré (MinIO, [STOCKAGE.md](STOCKAGE.md)).
+
 ## 3. Les règles
 
 ### 3.1 Jamais de mesure inventée : la provenance

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BellRing, BookOpen, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Repeat, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera } from "lucide-react";
+import { BellRing, BookOpen, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Repeat, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera, Inbox } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -220,6 +220,7 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
       { to: "/studio", label: "Créer", icon: <Sparkles />, end: true, hint: "Vos photos → annonce, article après article" },
       { to: "/studio/annonces", label: "Annonces générées", icon: <FileStack />, hint: "Historique et note du dressing" },
       { to: "/studio/performances", label: "Ce qui performe", icon: <Lightbulb />, hint: "Ce que vos ventes apprennent" },
+      { to: "/studio/depot", label: "Dépôt de photos", icon: <Inbox />, hint: "Photos prises au téléphone, annonces faites au PC" },
       { to: "/studio/photos-portees", label: "Photos portées", icon: <MoonStar />, hint: "File de nuit et quota du mois" },
     ] },
     { title: "Dans Selio Manager", crossLinks: true, items: [

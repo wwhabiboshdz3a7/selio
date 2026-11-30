@@ -1,6 +1,7 @@
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
 import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 import type { MarkSoldOnResult } from "../data/types";
+import type { StudioDrop } from "@selio/contracts";
 import type {
   AiRequest, AiStatus, AuditLog, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
 } from "@selio/contracts";
@@ -363,6 +364,22 @@ export class ApiClient implements DataClient {
     return { key: presign.key, readUrl: presign.readUrl ?? null };
   }
   deleteStudioPhoto(key: string) { return this.del<{ deleted: true; key: string }>(`/api/uploads/object?key=${encodeURIComponent(key)}`); }
+  listStudioDrops() { return this.get<StudioDrop[]>("/api/studio/drops"); }
+  async createStudioDrop(input: { title: string; note?: string | null; photos: GeneratorPhoto[] }): Promise<StudioDrop> {
+    const keys: string[] = [];
+    try {
+      // Une photo à la fois : sur un téléphone en 4G, plusieurs envois simultanés échouent plus souvent.
+      for (const p of input.photos) keys.push((await this.uploadStudioPhoto(p)).key);
+      return await this.post<StudioDrop>("/api/studio/drops", { title: input.title, note: input.note ?? null, keys });
+    } catch (e) {
+      // Rien ne reste dans le stockage pour un lot qui n'a pas été créé.
+      await Promise.all(keys.map((k) => this.deleteStudioPhoto(k).catch(() => undefined)));
+      throw e;
+    }
+  }
+  openStudioDrop(id: string) { return this.post<StudioDrop>(`/api/studio/drops/${encodeURIComponent(id)}/open`); }
+  deleteStudioDrop(id: string) { return this.del<{ deleted: true; photosDeleted: number }>(`/api/studio/drops/${encodeURIComponent(id)}`); }
+  async studioDropPhotoUrl(key: string): Promise<string> { return (await this.get<{ url: string }>(`/api/uploads/read?key=${encodeURIComponent(key)}`)).url; }
   requestWornPhoto(input: WornPhotoRequestInput) { return this.post<WornPhotoView>("/api/studio/worn", input); }
   cancelWornPhoto(id: string) { return this.del<{ cancelled: true; id: string }>(`/api/studio/worn/${encodeURIComponent(id)}`); }
   getDressing(query: DressingQuery) { return this.get<DressingData>("/api/dressing", query as Query); }

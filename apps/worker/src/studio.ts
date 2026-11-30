@@ -1,5 +1,5 @@
 import { repos, type Db } from "@selio/db";
-import { studio, wornPhotos, type Services, type WornRunSummary } from "@selio/core";
+import { studio, studioDrops, wornPhotos, type Services, type WornRunSummary } from "@selio/core";
 import type { TaskLogger } from "./tasks";
 
 /**
@@ -46,14 +46,16 @@ export interface StudioRetentionSummary {
   preps: number;
   /** Demandes de photo portée terminées depuis plus de 30 jours supprimées. */
   worn: number;
-  /** Objets du stockage effacés avec elles (photo d'origine de Studio, résultat). */
+  /** Objets du stockage effacés avec elles (photo d'origine de Studio, résultat, photos du dépôt). */
   objectsDeleted: number;
+  /** Lots du dépôt de photos effacés (plus de 7 jours). */
+  drops: number;
   errors: number;
 }
 
 /** Rétention de Studio : brouillons de préparation et demandes de photo portée de plus de 30 jours, organisation par organisation. */
 export async function studioRetention(services: Services, log?: TaskLogger, now: Date = services.now()): Promise<StudioRetentionSummary> {
-  const summary: StudioRetentionSummary = { orgs: 0, preps: 0, worn: 0, objectsDeleted: 0, errors: 0 };
+  const summary: StudioRetentionSummary = { orgs: 0, preps: 0, worn: 0, objectsDeleted: 0, drops: 0, errors: 0 };
   for (const orgId of await allOrgIds(services.db)) {
     try {
       summary.preps += await studio.purgeStalePreps(services, orgId, now);
@@ -61,12 +63,16 @@ export async function studioRetention(services: Services, log?: TaskLogger, now:
       summary.worn += worn.jobs;
       summary.objectsDeleted += worn.objectsDeleted;
       if (worn.objectsFailed > 0) log?.warn({ orgId, objectsFailed: worn.objectsFailed }, "rétention studio : des objets du stockage n'ont pas pu être effacés");
+      const drops = await studioDrops.purgeExpiredDrops(services, orgId, now);
+      summary.drops += drops.drops;
+      summary.objectsDeleted += drops.objectsDeleted;
+      if (drops.objectsFailed > 0) log?.warn({ orgId, objectsFailed: drops.objectsFailed }, "rétention studio : des photos du dépôt n'ont pas pu être effacées");
       summary.orgs++;
     } catch (err) {
       summary.errors++;
       log?.error({ orgId, error: err instanceof Error ? err.name : "Error" }, "rétention studio : échec pour une organisation");
     }
   }
-  if (summary.preps > 0 || summary.worn > 0) log?.info({ preps: summary.preps, worn: summary.worn, objectsDeleted: summary.objectsDeleted }, "rétention studio : brouillons de préparation et demandes de photo portée supprimés");
+  if (summary.preps > 0 || summary.worn > 0 || summary.drops > 0) log?.info({ preps: summary.preps, worn: summary.worn, drops: summary.drops, objectsDeleted: summary.objectsDeleted }, "rétention studio : brouillons de préparation et demandes de photo portée supprimés");
   return summary;
 }

@@ -1,6 +1,6 @@
 import { can } from "@selio/domain";
-import { useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2 } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
@@ -103,6 +103,48 @@ export default function Studio() {
       setBusyPhotos(false);
     }
   };
+
+  // Lot du dépôt de photos (`/studio?depot=<id>`, ouvert depuis « Dépôt de photos ») : ses photos, déposées depuis
+  // un téléphone du compte, sont rechargées ici comme si elles venaient d'être ajoutées, puis le lot est noté ouvert.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const depotId = searchParams.get("depot");
+  const [depotNote, setDepotNote] = useState<{ title: string; note: string | null } | null>(null);
+  // Lot déjà pris en charge : retirer `?depot=` de l'adresse relance l'effet, qui ne doit pas annuler le chargement.
+  const depotHandled = useRef<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    if (!depotId || depotHandled.current === depotId) return;
+    depotHandled.current = depotId;
+    const next = new URLSearchParams(searchParams);
+    next.delete("depot");
+    setSearchParams(next, { replace: true });
+    void (async () => {
+      setPhotoError(null);
+      setBusyPhotos(true);
+      try {
+        const drop = (await client.listStudioDrops()).find((d) => d.id === depotId);
+        if (!drop) throw new Error("Lot de photos introuvable (déjà effacé ?).");
+        const out: StudioPhoto[] = [];
+        for (const [i, key] of drop.photoKeys.slice(0, MAX_PHOTOS).entries()) {
+          const res = await fetch(await client.studioDropPhotoUrl(key));
+          if (!res.ok) throw new Error("Une photo du lot n'a pas pu être relue : réessayez dans un instant.");
+          const blob = await res.blob();
+          // Déjà réduites par le téléphone ; relues par la même réduction (contrôle identique au serveur).
+          out.push(await reducePhoto(new File([blob], `${drop.title}-${i + 1}.jpg`, { type: blob.type || "image/jpeg" })));
+        }
+        if (!mounted.current) return;
+        changePhotos(() => out);
+        setDepotNote({ title: drop.title, note: drop.note });
+        await client.openStudioDrop(drop.id).catch(() => undefined);
+      } catch (e) {
+        if (mounted.current) setPhotoError(e instanceof Error ? e.message : "Lot de photos illisible.");
+      } finally {
+        if (mounted.current) setBusyPhotos(false);
+      }
+    })();
+    // Une seule lecture par lot demandé dans l'adresse.
+  }, [depotId]);
 
   const loadSamples = async () => {
     setPhotoError(null);
@@ -318,6 +360,7 @@ export default function Studio() {
                 <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Choisir des photos" />
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Prendre une photo" />
               </div>
+              {depotNote ? <Alert tone="info" className="mt-3" title={`Lot du dépôt : ${depotNote.title}`}>{depotNote.note ?? "Photos prises au téléphone, prêtes à être préparées."}</Alert> : null}
               {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : <p className="mt-2 text-xs text-text-muted">Réduites dans votre navigateur avant l'envoi ({STUDIO_MODEL_MAX_SIDE_PX.toLocaleString("fr-FR")} px de côté long, JPEG qualité 80) ; le modèle en reçoit {STUDIO_MODEL_MAX_PHOTOS} au plus à la fois. La première sert de couverture.</p>}
             </Card>
 
@@ -391,6 +434,7 @@ export default function Studio() {
             <div className="flex flex-wrap justify-center gap-2">
               <Link to={`/app/items/${saved.item.id}`}><Button variant="secondary">Voir l'article</Button></Link>
               {saved.published ? <Link to="/app/dressing"><Button variant="secondary">Ouvrir le dressing</Button></Link> : null}
+              <Link to="/studio/depot"><Button variant="secondary">Dépôt de photos</Button></Link>
               <Link to="/studio/photos-portees"><Button variant="secondary">Photos portées</Button></Link>
               <Button icon={<Sparkles />} onClick={next}>Article suivant</Button>
             </div>
