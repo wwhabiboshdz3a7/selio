@@ -203,7 +203,8 @@ export function validateHelpAnswer(out: HelpAnswerOutput, passages: { id: string
   if (sourceIds.length === 0) return { ok: false, code: "no_source", reason: "Aucun passage cité." };
 
   const known = numbersIn(corpus);
-  const invented = [...numbersIn(answer)].find((n) => !known.has(n));
+  // Numéros d'étapes (« 1. », « 2) ») : de la mise en forme, pas des faits.
+  const invented = [...numbersIn(answer.replace(/(^|\n)\s*\d{1,2}[.)]\s/g, "$1"))].find((n) => !known.has(n));
   if (invented) return { ok: false, code: "invented_number", reason: `Chiffre absent des passages : ${invented}.` };
 
   // Vocabulaire : au moins la moitié des mots porteurs de sens doivent venir des passages.

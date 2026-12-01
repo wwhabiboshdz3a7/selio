@@ -384,7 +384,7 @@ describe("Estimation des prix : lignes d'entraînement", () => {
 describe("Studio : prix par l'estimation (trois stratégies, plancher et prix d'achat gardés)", () => {
   const photo = { id: "p1", url: "data:image/jpeg;base64,QUJDRA==", alt: "pull-ralph-lauren-bleu-marine.jpg" };
 
-  it("propose les trois stratégies et l'explication, relève au plancher quand le prix d'achat l'impose", async () => {
+  it("propose les trois stratégies (sans explication en mots : un second appel à l'IA ralentissait Studio), relève au plancher quand le prix d'achat l'impose", async () => {
     if (!available) return;
     const ctx = await setupOrg("pro");
     for (const p of [3800, 4200, 4600]) await addSale(ctx, "Pull Ralph Lauren", "Ralph Lauren", p);
@@ -392,7 +392,7 @@ describe("Studio : prix par l'estimation (trois stratégies, plancher et prix d'
     expect(draft.pricing).not.toBeNull();
     expect(draft.pricing!.method).not.toBe("none");
     expect(draft).toMatchObject({ suggestedPriceCents: draft.pricing!.strategies!.standard, priceLowCents: draft.pricing!.strategies!.fast, priceHighCents: draft.pricing!.strategies!.max, comparableCount: 3 });
-    expect(draft.pricing!.explanation).toContain("€");
+    expect(draft.pricing!.explanation ?? null).toBeNull();
     // Prix d'achat élevé : plancher (achat + marge minimale) au-dessus des comparables.
     const high = await studio.generateListing(ctx, { photos: [photo], hints: { brand: "Ralph Lauren", size: "M", purchasePriceCents: 5000 } });
     expect(high.suggestedPriceCents).toBeGreaterThan(5000);

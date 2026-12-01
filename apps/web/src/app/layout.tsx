@@ -24,6 +24,7 @@ import { BetaBadge, BetaGate, BetaReminderBanner, useCardNotYetOpen } from "./be
 import type { BetaStatus } from "@selio/contracts";
 import { prefetchProps } from "./prefetch";
 import { ExtensionAutoPair } from "./components/extension-auto-pair";
+import { AssistantLauncher } from "./components/AssistantLauncher";
 
 export function RequireSession({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -379,6 +380,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           {/* Bêta : écran de bienvenue tant qu'il n'est pas vu ; mois terminé sans paiement → écran de blocage. */}
           <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>
         </main>
+        {admin ? null : <AssistantLauncher />}
       </div>
     </div>
   );

@@ -80,6 +80,11 @@ describe("aide : tutoriels pas à pas", () => {
     "tuto-inviter-agent",
     "tuto-installer-telephone",
     "tuto-code-promo-abonnement",
+    "tuto-bot-navigateur",
+    "tuto-changer-prix",
+    "tuto-verifier-page-vinted",
+    "tuto-depot-photos",
+    "tuto-mettre-a-jour-extension",
   ];
 
   it("une catégorie à part, juste après « Démarrer », avec les dix tutoriels demandés", () => {
@@ -94,7 +99,7 @@ describe("aide : tutoriels pas à pas", () => {
       const steps = e.answer.split(/\n{2,}/).filter((p) => /^\d+\. /.test(p)).map((p) => Number(p.split(".")[0]));
       expect(steps.length, id).toBeGreaterThanOrEqual(5);
       expect(steps, id).toEqual(steps.map((_, i) => i + 1));
-      expect(e.link?.href, id).toMatch(/^\/(app|track|bot)(\/|$)/);
+      expect(e.link?.href, id).toMatch(/^\/(app|track|bot|studio)(\/|$)/);
       expect(e.status, id).toBeUndefined();
     }
   });
@@ -123,6 +128,11 @@ describe("aide : tutoriels pas à pas", () => {
     expect(top("ajouter un collaborateur avec selio agent")).toBe("tuto-inviter-agent");
     expect(top("activer les relances et la republication")).toBe("tuto-relances-republication");
     expect(top("régler la négociation par l'ia")).toBe("tuto-negociation-ia");
+    expect(top("comment baisser le prix d'une annonce")).toBe("tuto-changer-prix");
+    expect(top("activer le bot pour répondre automatiquement")).toBe("tuto-bot-navigateur");
+    expect(top("envoyer les photos du téléphone au pc")).toBe("tuto-depot-photos");
+    expect(top("mettre à jour l'extension")).toBe("tuto-mettre-a-jour-extension");
+    expect(top("page vinted non reconnue")).toBe("tuto-verifier-page-vinted");
   });
 });
 

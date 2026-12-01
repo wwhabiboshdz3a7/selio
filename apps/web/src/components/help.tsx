@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { Link, useLocation } from "react-router";
 import { ArrowRight, BookOpen, Check, ChevronDown, Link2, Search, Sparkles, X } from "lucide-react";
 import { helpAskInput, type HelpAnswer } from "@selio/contracts";
-import { HELP_CATEGORIES, helpEntries, answerFromHelp, helpCategoryById, searchHelp, toHelpSource, type HelpCategoryId, type HelpEntry } from "@selio/domain/help";
+import { HELP_CATEGORIES, helpEntries, answerFromHelp, helpCategoryById, helpEntryById, searchHelp, toHelpSource, type HelpCategoryId, type HelpEntry } from "@selio/domain/help";
 import { Alert, Button, IconButton, Input, Tag, cn } from "@selio/ui";
 import { errorMessage } from "../lib/errors";
 
@@ -54,13 +54,20 @@ export interface HelpAskPanelProps {
   className?: string;
   /** Pied de panneau (lien vers le contact, l'aide de l'application…). */
   footer?: ReactNode;
+  /** Exemples de questions proposés (sinon ceux de la FAQ). */
+  suggestions?: readonly string[];
+  /** Bouton « Ouvrir … » vers la page où agir (application connectée seulement). */
+  actionLinks?: boolean;
+  /** Titre et sous-titre du panneau. */
+  title?: string;
+  intro?: string;
 }
 
 /**
  * « Poser une question » : la réponse est rédigée à partir des passages les plus pertinents
  * de la FAQ, avec les questions sources cliquables. L'origine de la réponse est toujours dite.
  */
-export function HelpAskPanel({ ask, engine, sourceHref, className, footer }: HelpAskPanelProps) {
+export function HelpAskPanel({ ask, engine, sourceHref, className, footer, suggestions = SUGGESTIONS, actionLinks = false, title = "Poser une question", intro }: HelpAskPanelProps) {
   const inputId = useId();
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
@@ -94,11 +101,11 @@ export function HelpAskPanel({ ask, engine, sourceHref, className, footer }: Hel
       <div className="flex items-start gap-3">
         <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden><Sparkles className="size-[18px]" /></span>
         <div className="min-w-0">
-          <h2 id={`${inputId}-titre`} className="text-md font-semibold text-text">Poser une question</h2>
+          <h2 id={`${inputId}-titre`} className="text-md font-semibold text-text">{title}</h2>
           <p className="mt-0.5 text-sm text-text-muted">
-            {engine === "ai"
+            {intro ?? (engine === "ai"
               ? "L'assistant IA rédige la réponse à partir des passages les plus pertinents de la FAQ, et cite ses sources."
-              : "La réponse est tirée de la FAQ : les passages les plus pertinents, avec leurs questions sources."}
+              : "La réponse est tirée de la FAQ : les passages les plus pertinents, avec leurs questions sources.")}
           </p>
         </div>
       </div>
@@ -109,21 +116,23 @@ export function HelpAskPanel({ ask, engine, sourceHref, className, footer }: Hel
       </form>
       {!result && !pending ? (
         <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Exemples de questions">
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <button key={s} type="button" onClick={() => { setQuestion(s); void submit(s); }} className="rounded-full border border-border px-3 py-1 text-xs text-text-muted transition-colors hover:border-accent/40 hover:text-text">{s}</button>
           ))}
         </div>
       ) : null}
       {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
       <div aria-live="polite">
-        {result ? <HelpAnswerView result={result} engine={engine} sourceHref={sourceHref} onClear={() => { setResult(null); setQuestion(""); inputRef.current?.focus(); }} /> : null}
+        {result ? <HelpAnswerView result={result} engine={engine} sourceHref={sourceHref} actionLinks={actionLinks} onClear={() => { setResult(null); setQuestion(""); inputRef.current?.focus(); }} /> : null}
       </div>
       {footer ? <div className="mt-4 border-t border-border pt-3 text-sm text-text-muted">{footer}</div> : null}
     </section>
   );
 }
 
-function HelpAnswerView({ result, engine, sourceHref, onClear }: { result: HelpAnswer; engine: "local" | "ai"; sourceHref: (id: string) => string; onClear: () => void }) {
+function HelpAnswerView({ result, engine, sourceHref, onClear, actionLinks = false }: { result: HelpAnswer; engine: "local" | "ai"; sourceHref: (id: string) => string; onClear: () => void; actionLinks?: boolean }) {
+  // Page où agir : celle de la première question source qui en indique une.
+  const action = actionLinks ? result.sources.map((s) => helpEntryById(s.id)?.link).find((l) => l && l.href.startsWith("/")) ?? null : null;
   const origin = !result.found
     ? "Aucune réponse dans la FAQ"
     : result.source === "ai"
@@ -142,6 +151,11 @@ function HelpAnswerView({ result, engine, sourceHref, onClear }: { result: HelpA
         <IconButton label="Effacer la réponse" size="sm" onClick={onClear}><X /></IconButton>
       </div>
       <Paragraphs text={result.answer} className="mt-3 max-w-prose text-base text-text" />
+      {action ? (
+        <Link to={action.href} className="press mt-3 inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white" data-testid="help-action">
+          {action.label} <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      ) : null}
       {engine === "ai" && result.found && result.source === "faq" && result.fallbackReason ? <p className="mt-2 text-xs text-text-muted">{result.fallbackReason}</p> : null}
       {result.sources.length ? (
         <div className="mt-4">

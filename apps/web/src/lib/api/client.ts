@@ -338,14 +338,14 @@ export class ApiClient implements DataClient {
    * Tâche longue de l'IA (Studio) : lancée en arrière-plan, puis résultat demandé toutes les 2 s (10 min au plus).
    * Le relais de Netlify coupe une requête au bout d'environ 26 s ; ainsi aucune requête ne dure plus de quelques secondes.
    */
-  private async backgroundTask<T>(path: string, input: unknown): Promise<T> {
+  private async backgroundTask<T>(path: string, input: unknown, tasksPath = "/api/studio/tasks"): Promise<T> {
     const started = await this.post<{ taskId?: string; status?: string } | T>(`${path}?background=1`, input);
     const taskId = started && typeof started === "object" && "taskId" in started && typeof started.taskId === "string" && (started as { status?: string }).status === "running" ? started.taskId : null;
     if (!taskId) return started as T;
     const until = Date.now() + BACKGROUND_TASK_MAX_MS;
     for (;;) {
       await new Promise((r) => setTimeout(r, BACKGROUND_TASK_POLL_MS));
-      const state = await this.get<{ status: "running" } | { status: "done"; result: T }>(`/api/studio/tasks/${encodeURIComponent(taskId)}`);
+      const state = await this.get<{ status: "running" } | { status: "done"; result: T }>(`${tasksPath}/${encodeURIComponent(taskId)}`);
       if (state.status === "done") return state.result;
       if (Date.now() > until) throw new DataError("timeout", "La génération prend trop de temps. Réessayez dans un instant.", 0);
     }
@@ -599,5 +599,5 @@ export class ApiClient implements DataClient {
     throw new DataError("conflict", "La réinitialisation n'existe qu'en mode démonstration.", 409);
   }
 
-  askHelp(question: string) { return this.post<HelpAnswer>("/api/help/ask", { question }); }
+  askHelp(question: string) { return this.backgroundTask<HelpAnswer>("/api/help/ask", { question }, "/api/help/tasks"); }
 }
