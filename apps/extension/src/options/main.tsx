@@ -115,7 +115,7 @@ function Options() {
       {status?.paired ? (
         <div className="card p-4 text-sm" aria-label="Automatisation complète dans ce navigateur">
           <h2 className="text-md font-semibold">Automatisation complète dans ce navigateur</h2>
-          <p className="mt-1 text-text-muted">Sans Selio Cloud : tant que ce Chrome est ouvert et connecté à Vinted, Selio lit votre messagerie et envoie les réponses et la négociation automatiques, sans validation (l'activation crée les règles de réponse IA et de négociation et coupe la validation avant envoi), dans un onglet en arrière-plan ouvert puis refermé. Le serveur décide du rythme (heures actives, quelques minutes entre deux actions, plafonds) ; au premier CAPTCHA ou avertissement de Vinted, tout s'arrête et vous êtes prévenu. Aucun cookie n'est lu.</p>
+          <p className="mt-1 text-text-muted">Sans Selio Cloud : tant que ce Chrome est ouvert et connecté à Vinted, Selio lit votre messagerie et envoie les réponses et la négociation automatiques, sans validation (l'activation crée les règles de réponse IA et de négociation et coupe la validation avant envoi), dans un onglet en arrière-plan ouvert puis refermé. Le serveur décide du rythme ; au premier CAPTCHA ou avertissement de Vinted, tout s'arrête et reprend tout seul après une pause. Les baisses et hausses de prix décidées sous vos annonces passent aussi par ici. Aucun cookie n'est lu.</p>
           {auto === null ? <p className="mt-2 text-text-muted">Chargement…</p> : !auto.consentCurrent ? (
             <Alert tone="info" className="mt-3">
               Acceptez d'abord l'accord pour l'automatisation complète (extension ou Cloud, version {auto.consentVersion}) dans Selio : il vaut pour l'extension quel que soit votre forfait. Puis revenez ici.
@@ -141,7 +141,7 @@ function Options() {
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-text-muted">Un seul compte Vinted par navigateur, et ce navigateur doit être connecté à CE compte Vinted : sinon rien n'est lu ni envoyé (« Mauvais compte Vinted connecté dans ce navigateur »). Lecture toutes les {auto?.intervalMinutes ?? 10} minutes environ ; chaque action est inscrite au journal de Selio (source « navigateur »).</p>
+          <p className="mt-2 text-xs text-text-muted">Un seul compte Vinted par navigateur, et ce navigateur doit être connecté à CE compte Vinted : sinon rien n'est lu ni envoyé (« Mauvais compte Vinted connecté dans ce navigateur »). Lecture régulière de la messagerie ; chaque action est inscrite au journal de Selio (source « navigateur »).</p>
           {autoMsg ? <Alert tone={autoMsg.tone} className="mt-3">{autoMsg.text}</Alert> : null}
         </div>
       ) : null}
