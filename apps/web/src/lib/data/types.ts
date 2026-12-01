@@ -864,6 +864,8 @@ export interface DataClient {
   listItemBrands(): Promise<string[]>;
   getItem(id: string): Promise<InventoryItem>;
   createItem(input: InventoryItemCreate): Promise<InventoryItem>;
+  /** Marques et catégories déjà vendues (filtres d'Articles et stock) ; aucune vente : celles du stock. */
+  listSoldFacets(): Promise<{ brands: string[]; categories: string[]; fromSales: boolean }>;
   /** « Publier sur Vinted » : une tâche par article, faite par l'extension ; refus avec la raison. */
   publishToVinted(itemIds: string[]): Promise<{ queued: number; refused: { itemId: string; reason: string }[] }>;
   /** Brouillon du générateur (« studio.generate ») : en stock, sans prix d'achat ni publication (contributeur photos compris). */

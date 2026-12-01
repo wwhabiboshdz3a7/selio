@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, Download, ImageOff, Layers, LayoutGrid, List, Percent, Plus, RefreshCw, Search, Sparkles, Tags, Trash2, Upload, X } from "lucide-react";
+import { Archive, Download, Layers, LayoutGrid, List, Percent, Plus, RefreshCw, Search, Sparkles, Tags, Trash2, Upload, X } from "lucide-react";
 import { ITEM_CATEGORY_LABELS, ITEM_CATEGORIES, ITEM_STATUS_LABELS, type BulkItemAction, type InventoryItem, type ItemStatus } from "@selio/contracts";
 import { can, parseEuroInput } from "@selio/domain";
 import { Button, Checkbox, EmptyState, FilterChip, Input, Kbd, PageHeader, Pagination, Select, StatStrip, Table, TableEmpty, TableWrap, Th, buttonClass, cn, formatCents, formatNumber, useToast } from "@selio/ui";
@@ -63,7 +63,8 @@ export default function Items() {
     const res = await Promise.all(statuses.map((st) => client.listItems({ status: st || undefined, pageSize: 1 })));
     return Object.fromEntries(statuses.map((st, i) => [st || "all", res[i]!.total])) as Record<string, number>;
   } });
-  const brands = useQuery({ queryKey: ["items", "brands"], queryFn: () => client.listItemBrands() });
+  // Catégories et marques déjà vendues (sinon celles du stock) : jamais une liste générique.
+  const facets = useQuery({ queryKey: ["items", "sold-facets"], queryFn: () => client.listSoldFacets() });
   const pageIds = (q.data?.items ?? []).map((i) => i.id);
   const channels = useQuery({ queryKey: ["item-channels", pageIds], queryFn: () => client.getItemChannels(pageIds), enabled: pageIds.length > 0, staleTime: 30_000 });
   const accounts = useQuery({ queryKey: ["connections"], queryFn: () => client.listConnections(), enabled: can(session.role, "connections.read") });
@@ -195,17 +196,17 @@ export default function Items() {
       <div className="mb-3 flex flex-col gap-2 xl:flex-row xl:items-center">
         <div role="group" aria-label="Filtres rapides" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 scrollbar-thin xl:flex-1 xl:pb-0">
           <FilterChip role="radio" active={params.get("online") === String(republishDays)} onClick={() => toggle("online", String(republishDays))} icon={<RefreshCw />} count={summary.data?.toRepublish ?? null}>À republier</FilterChip>
-          <FilterChip role="radio" active={params.get("photos") === "none"} onClick={() => toggle("photos", "none")} icon={<ImageOff />} count={summary.data?.withoutPhoto ?? null}>Sans photo</FilterChip>
-          {finances ? (["negative", "low", "good"] as const).map((m) => <FilterChip key={m} role="radio" active={params.get("margin") === m} onClick={() => toggle("margin", m)} icon={<Percent />}>{MARGIN_FILTER_LABELS[m]}</FilterChip>) : null}
+          {/* Marge projetée au prix affiché (prix − achat − frais) : sous 0 € ou au-dessus de 0 €. */}
+          {finances ? (["negative", "positive"] as const).map((m) => <FilterChip key={m} role="radio" active={params.get("margin") === m} onClick={() => toggle("margin", m)} icon={<Percent />}>{MARGIN_FILTER_LABELS[m]}{m === "negative" ? " (< 0 €)" : " (> 0 €)"}</FilterChip>) : null}
         </div>
         <div className={cn("grid shrink-0 gap-2 xl:flex", (accounts.data ?? []).length > 0 ? "grid-cols-3" : "grid-cols-2")}>
           <Select value={query.category ?? ""} onChange={(e) => set("category", e.target.value)} aria-label="Catégorie" className="min-w-0 xl:w-32">
-            <option value="">Catégorie</option>
-            {ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{ITEM_CATEGORY_LABELS[c]}</option>)}
+            <option value="">{facets.data?.fromSales ? "Catégorie vendue" : "Catégorie"}</option>
+            {(facets.data?.categories ?? []).filter((c): c is (typeof ITEM_CATEGORIES)[number] => (ITEM_CATEGORIES as readonly string[]).includes(c)).map((c) => <option key={c} value={c}>{ITEM_CATEGORY_LABELS[c]}</option>)}
           </Select>
           <Select value={query.brand ?? ""} onChange={(e) => set("brand", e.target.value)} aria-label="Marque" className="min-w-0 xl:w-32">
-            <option value="">Marque</option>
-            {(brands.data ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
+            <option value="">{facets.data?.fromSales ? "Marque vendue" : "Marque"}</option>
+            {(facets.data?.brands ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
           </Select>
           {(accounts.data ?? []).length > 0 ? (
             <Select value={query.connectionId ?? ""} onChange={(e) => set("account", e.target.value)} aria-label="Compte Vinted" className="min-w-0 xl:w-32">

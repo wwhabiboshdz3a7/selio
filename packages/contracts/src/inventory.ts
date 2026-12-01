@@ -177,7 +177,8 @@ export const inventoryQuery = z.object({
    * Marge projetée au prix affiché (finances : ignoré pour un rôle sans « finances.read ») : « negative »
    * (sous le coût), « low » (moins de 30 % du prix affiché), « good » (30 % ou plus).
    */
-  margin: z.enum(["negative", "low", "good"]).optional(),
+  /** « positive » : marge au-dessus de 0 € (« low » / « good » gardés pour les adresses existantes). */
+  margin: z.enum(["negative", "positive", "low", "good"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });

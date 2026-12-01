@@ -232,6 +232,7 @@ export class ApiClient implements DataClient {
 
   listItems(query: Partial<InventoryQuery>) { return this.get<Page<InventoryItem>>("/api/items", query as Query); }
   listItemBrands() { return this.get<string[]>("/api/items/brands"); }
+  listSoldFacets() { return this.get<{ brands: string[]; categories: string[]; fromSales: boolean }>("/api/items/sold-facets"); }
   getItem(id: string) { return this.get<InventoryItem>(`/api/items/${id}`); }
   createItem(input: InventoryItemCreate) { return this.post<InventoryItem>("/api/items", input); }
   publishToVinted(itemIds: string[]) { return this.post<{ queued: number; refused: { itemId: string; reason: string }[] }>("/api/items/publish-vinted", { itemIds }); }

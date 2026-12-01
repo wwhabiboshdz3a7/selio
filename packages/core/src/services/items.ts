@@ -32,6 +32,8 @@ export function itemSummary(ctx: OrgContext): Promise<ItemSummary> {
 }
 
 export const listBrands = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.items.brands(tx));
+/** Filtres « intelligents » : marques et catégories déjà vendues (sinon celles du stock). */
+export const listSoldFacets = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.items.soldFacets(tx));
 export const getItem = (ctx: OrgContext, id: string) => withOrg(ctx, (tx) => repos.items.byId(tx, id));
 export const itemHistory = (ctx: OrgContext, id: string): Promise<InventoryEvent[]> => withOrg(ctx, (tx) => repos.itemEvents.forItem(tx, id));
 

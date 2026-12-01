@@ -523,6 +523,7 @@ export const items = {
     // Marge projetée au prix affiché (hors port) : sous le coût, moins de 30 % du prix, 30 % ou plus.
     const projected = "(listed_price_cents - purchase_price_cents - purchase_fees_cents)";
     if (q.margin === "negative") where.push(`listed_price_cents is not null and ${projected} < 0`);
+    if (q.margin === "positive") where.push(`listed_price_cents is not null and ${projected} > 0`);
     if (q.margin === "low") where.push(`listed_price_cents > 0 and ${projected} >= 0 and ${projected} < listed_price_cents * 0.3`);
     if (q.margin === "good") where.push(`listed_price_cents > 0 and ${projected} >= listed_price_cents * 0.3`);
     const order = { updated_desc: "updated_at desc", created_desc: "created_at desc", title_asc: "title asc", price_asc: "listed_price_cents asc nulls first", price_desc: "listed_price_cents desc nulls last", margin_desc: "(coalesce(listed_price_cents, 0) - purchase_price_cents - purchase_fees_cents) desc", online_desc: `${onlineSince} asc nulls last` }[q.sort ?? "updated_desc"];
@@ -534,6 +535,13 @@ export const items = {
   },
   async all(tx: Tx): Promise<InventoryItem[]> {
     return (await tx.query("select * from inventory_items where org_id = $1", [tx.orgId])).map((r) => parse(inventoryItem, r));
+  },
+  /** Marques et catégories des articles déjà VENDUS (filtres d'Articles et stock) ; aucune vente : tout le stock. */
+  async soldFacets(tx: Tx): Promise<{ brands: string[]; categories: string[]; fromSales: boolean }> {
+    const sold = await tx.query<{ brand: string | null; category: string | null }>("select distinct brand, category from inventory_items where org_id = $1 and status = 'sold'", [tx.orgId]);
+    const rows = sold.length ? sold : await tx.query<{ brand: string | null; category: string | null }>("select distinct brand, category from inventory_items where org_id = $1", [tx.orgId]);
+    const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, "fr"));
+    return { brands: uniq(rows.map((r) => r.brand)), categories: uniq(rows.map((r) => r.category)), fromSales: sold.length > 0 };
   },
   async brands(tx: Tx): Promise<string[]> {
     return (await tx.query<{ brand: string }>("select distinct brand from inventory_items where org_id = $1 and brand is not null order by brand", [tx.orgId])).map((r) => r.brand);

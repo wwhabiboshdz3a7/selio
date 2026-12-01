@@ -596,6 +596,7 @@ export class DemoClient implements DataClient {
     if (query.margin && can(this.session().role, "finances.read")) {
       const m = (i: InventoryItem) => (i.listedPriceCents ?? 0) - i.purchasePriceCents - i.purchaseFeesCents;
       if (query.margin === "negative") list = list.filter((i) => i.listedPriceCents !== null && m(i) < 0);
+      if (query.margin === "positive") list = list.filter((i) => i.listedPriceCents !== null && m(i) > 0);
       if (query.margin === "low") list = list.filter((i) => (i.listedPriceCents ?? 0) > 0 && m(i) >= 0 && m(i) < i.listedPriceCents! * 0.3);
       if (query.margin === "good") list = list.filter((i) => (i.listedPriceCents ?? 0) > 0 && m(i) >= i.listedPriceCents! * 0.3);
     }
@@ -614,6 +615,12 @@ export class DemoClient implements DataClient {
       default: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     }
     return paginate(list, query.page, query.pageSize);
+  }
+  async listSoldFacets(): Promise<{ brands: string[]; categories: string[]; fromSales: boolean }> {
+    const sold = this.s.items.filter((i) => i.status === "sold");
+    const pool = sold.length ? sold : this.s.items;
+    const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, "fr"));
+    return { brands: uniq(pool.map((i) => i.brand)), categories: uniq(pool.map((i) => i.category)), fromSales: sold.length > 0 };
   }
   async listItemBrands(): Promise<string[]> {
     return [...new Set(this.s.items.map((i) => i.brand).filter((b): b is string => Boolean(b)))].sort((a, b) => a.localeCompare(b, "fr"));

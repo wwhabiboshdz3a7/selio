@@ -9,6 +9,7 @@ export const ITEMS_PAGE_SIZE = 24;
 
 export const MARGIN_FILTER_LABELS: Record<NonNullable<InventoryQuery["margin"]>, string> = {
   negative: "Marge négative",
+  positive: "Marge positive",
   low: "Marge faible",
   good: "Bonne marge",
 };
@@ -24,7 +25,7 @@ export function itemsQueryFromParams(params: URLSearchParams): Partial<Inventory
     brand: params.get("brand") || undefined,
     connectionId: params.get("account") || undefined,
     photos: params.get("photos") === "none" ? "none" : undefined,
-    margin: margin === "negative" || margin === "low" || margin === "good" ? margin : undefined,
+    margin: margin === "negative" || margin === "positive" || margin === "low" || margin === "good" ? margin : undefined,
     sort: (params.get("sort") as InventoryQuery["sort"]) || "updated_desc",
     minDaysOnline: online && Number.isFinite(Number(online)) ? Number(online) : undefined,
     page: Math.max(1, Number(params.get("page") ?? 1) || 1),
