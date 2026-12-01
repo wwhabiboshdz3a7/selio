@@ -16,6 +16,8 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
         timeoutMs: config.AI_TIMEOUT_MS,
         contextLimit: config.AI_CONTEXT_LIMIT,
         maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
+        keepAlive: config.OLLAMA_KEEP_ALIVE,
+        think: config.OLLAMA_THINK,
         fetchImpl: deps.fetchImpl,
         headers: { ...(config.OLLAMA_AUTH_HEADER ? { authorization: config.OLLAMA_AUTH_HEADER } : {}), ...(deps.headers ?? {}) },
       });

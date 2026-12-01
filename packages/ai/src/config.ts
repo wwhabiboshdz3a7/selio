@@ -29,6 +29,16 @@ export const aiConfigSchema = z.object({
    * et la santé n'est jamais dégradée.
    */
   OLLAMA_OCR_MODEL: z.string().default("").transform((v) => (v.trim() ? v.trim() : undefined)),
+  /**
+   * Durée pendant laquelle Ollama garde un modèle chargé après un appel (« 30m » par défaut, « -1 » : toujours).
+   * Sans elle, Ollama décharge au bout de 5 min et chaque génération Studio recharge le modèle (lent).
+   */
+  OLLAMA_KEEP_ALIVE: z.string().default("30m").transform((v) => v.trim() || "30m"),
+  /**
+   * « Réflexion » des modèles qui en ont une (qwen3, qwen3-vl…) : coupée par défaut (réponses bien plus rapides,
+   * sorties JSON identiques). « true » la remet.
+   */
+  OLLAMA_THINK: z.string().optional().transform((v) => /^(1|true|yes|oui|on)$/i.test((v ?? "").trim())),
   /** En-tête d'autorisation d'une passerelle placée devant Ollama (ex. « Bearer … »). */
   OLLAMA_AUTH_HEADER: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(45_000),

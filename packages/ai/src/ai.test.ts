@@ -96,6 +96,27 @@ describe("OllamaProvider (HTTP simulé)", () => {
     expect(res.data.intent).toBe("answer");
     expect(res.usage).toEqual({ promptTokens: 120, outputTokens: 30 });
   });
+  it("rapidité : modèle gardé chargé (keep_alive) et réflexion coupée (think:false), retirée si le serveur la refuse", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let refuseThink = false;
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      if (refuseThink && "think" in body) return jsonResponse({ error: '"qwen2.5:7b-instruct" does not support thinking' }, 400);
+      return jsonResponse({ response: "Bonjour", model: "qwen2.5:7b-instruct" });
+    }) as unknown as typeof fetch;
+    const p = new OllamaProvider({ ...base, keepAlive: "30m", fetchImpl });
+    await p.generate({ system: "s", prompt: "p" });
+    expect(bodies[0]).toMatchObject({ keep_alive: "30m", think: false });
+    refuseThink = true;
+    const old = new OllamaProvider({ ...base, keepAlive: "30m", fetchImpl });
+    await expect(old.generate({ system: "s", prompt: "p" })).resolves.toMatchObject({ text: "Bonjour" });
+    await old.generate({ system: "s", prompt: "p" });
+    expect(bodies.slice(1).map((b) => "think" in b)).toEqual([true, false, false]);
+    expect(loadAIConfig({}).OLLAMA_KEEP_ALIVE).toBe("30m");
+    expect(loadAIConfig({}).OLLAMA_THINK).toBe(false);
+    expect(loadAIConfig({ OLLAMA_THINK: "true" }).OLLAMA_THINK).toBe(true);
+  });
   it("signale un modèle manquant, une sortie invalide et un serveur en erreur", async () => {
     const p404 = new OllamaProvider({ ...base, fetchImpl: (async () => new Response("model 'x' not found", { status: 404 })) as typeof fetch });
     await expect(p404.generate({ system: "", prompt: "" })).rejects.toMatchObject({ code: "model_missing" });

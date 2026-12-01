@@ -10,7 +10,7 @@ import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { repos } from "@selio/db";
 import { AIError, providerCanSeeImages, type AIService } from "@selio/ai";
 import {
-  assembleStudioPrep, buildSellerQuestions, can, checkImageDimensions, comparablesFromSales, garmentKindFor, groupPhotosByArticle, matchSizeReference, mergeFields, mergeSortBatches, photosWithRole, planPhotoBatches, priceListingDraft, stripUnknownMeasurements, suggestFloorPrice,
+  assembleStudioPrep, buildSellerQuestions, checkImageDimensions, comparablesFromSales, garmentKindFor, groupPhotosByArticle, matchSizeReference, mergeFields, mergeSortBatches, photosWithRole, planPhotoBatches, priceListingDraft, stripUnknownMeasurements, suggestFloorPrice,
   type DraftPricing, type StudioArticleInput,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, requireOperatorCapability, withOrg, type OrgContext, type Services } from "../context";
@@ -995,8 +995,9 @@ async function runGeneration(ctx: OrgContext, org: Organization, plan: Generatio
   const purchase = plan.purchase;
   const estimate = await pricing.estimate(ctx, {
     title: data.title, brand: data.brand, category: data.category, size: data.size, material: data.material,
-    // Explication en mots seulement pour qui peut utiliser mon IA perso hors Studio (pas le contributeur photos).
-    color: data.colors[0] ?? null, condition: data.condition, photoCount: plan.photoCount, explain: can(ctx.role, "ai.use"),
+    // Pas d'explication en mots ici : un second appel à l'IA (autre modèle à charger) doublait l'attente de Studio.
+    // Elle reste disponible à la demande sur la fiche de l'article (« Expliquer en mots »).
+    color: data.colors[0] ?? null, condition: data.condition, photoCount: plan.photoCount, explain: false,
   }, { signal }).catch(() => null);
   return withOrg(ctx, async (tx) => {
     await repos.aiRequests.update(tx, req.id, { status: "succeeded", validated: true, promptTokens: result.usage.promptTokens, outputTokens: result.usage.outputTokens, latencyMs: Math.max(result.latencyMs, Date.now() - started), finishedAt: nowIso(ctx) });

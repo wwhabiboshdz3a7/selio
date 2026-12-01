@@ -1,6 +1,9 @@
 import { stripStudioSimulatorHints } from "../prompts";
 import { AIError, extractJson, toAIError, withTimeout, type AIProvider, type EmbedResult, type ExpectedModel, type GenerateOptions, type GenerateRequest, type GenerateResult, type HealthResult, type OcrRequest, type OcrResult, type StructuredRequest, type StructuredResult } from "../types";
 
+/** Délai minimal d'un appel avec photos (chargement du modèle de vision compris). */
+export const VISION_TIMEOUT_MS = 180_000;
+
 export interface OllamaOptions {
   baseUrl: string;
   /** « Mon IA perso » : modèle de texte. */
@@ -14,6 +17,10 @@ export interface OllamaOptions {
   timeoutMs: number;
   contextLimit: number;
   maxOutputTokens: number;
+  /** keep_alive envoyé à chaque appel (modèle gardé chargé) ; absent : réglage d'Ollama (5 min). */
+  keepAlive?: string;
+  /** Réflexion des modèles qui en ont une ; false par défaut (envoie think:false, retiré si le serveur le refuse). */
+  think?: boolean;
   /** Injectable pour les tests (HTTP simulé). */
   fetchImpl?: typeof fetch;
   /** En-têtes additionnels (ex. jeton d'une passerelle authentifiée devant Ollama). */
@@ -59,6 +66,8 @@ export class OllamaProvider implements AIProvider {
   readonly embedModel: string | null;
   readonly ocrModel: string | null;
   private readonly fetchImpl: typeof fetch;
+  /** Faux après un refus du paramètre « think » par le serveur Ollama (version ancienne) : plus jamais envoyé. */
+  private sendThink = true;
 
   constructor(private readonly opts: OllamaOptions) {
     this.model = opts.model;
@@ -132,7 +141,9 @@ export class OllamaProvider implements AIProvider {
   /** POST JSON vers Ollama avec délai, annulation et traduction des erreurs HTTP en AIError. */
   private async post<T extends { error?: string }>(path: string, body: Record<string, unknown>, opts?: GenerateOptions): Promise<{ data: T; latencyMs: number }> {
     const started = Date.now();
-    const t = withTimeout(opts?.timeoutMs ?? this.opts.timeoutMs, opts?.signal);
+    // Photos (Studio, lancé en arrière-plan) : jusqu'à 3 min, le temps de charger le modèle de vision s'il dormait.
+    const withImages = Array.isArray(body.images) && body.images.length > 0;
+    const t = withTimeout(opts?.timeoutMs ?? (withImages ? Math.max(this.opts.timeoutMs, VISION_TIMEOUT_MS) : this.opts.timeoutMs), opts?.signal);
     try {
       const res = await this.fetchImpl(this.url(path), { method: "POST", headers: this.headers(), body: JSON.stringify(body), signal: t.signal });
       if (res.status === 404) {
@@ -153,8 +164,19 @@ export class OllamaProvider implements AIProvider {
     }
   }
 
-  private call(body: Record<string, unknown>, opts?: GenerateOptions): Promise<{ data: OllamaGenerateResponse; latencyMs: number }> {
-    return this.post<OllamaGenerateResponse>("/api/generate", body, opts);
+  private async call(body: Record<string, unknown>, opts?: GenerateOptions): Promise<{ data: OllamaGenerateResponse; latencyMs: number }> {
+    const base = { ...body, ...(this.opts.keepAlive ? { keep_alive: this.opts.keepAlive } : {}) };
+    if (!this.sendThink) return this.post<OllamaGenerateResponse>("/api/generate", base, opts);
+    try {
+      return await this.post<OllamaGenerateResponse>("/api/generate", { ...base, think: this.opts.think ?? false }, opts);
+    } catch (err) {
+      // Serveur ou modèle qui ne connaît pas « think » : renvoyé une fois sans, puis plus jamais envoyé.
+      if (err instanceof AIError && /think/i.test(err.message)) {
+        this.sendThink = false;
+        return this.post<OllamaGenerateResponse>("/api/generate", base, opts);
+      }
+      throw err;
+    }
   }
 
   private options(req: GenerateRequest): Record<string, unknown> {
@@ -221,7 +243,7 @@ export class OllamaProvider implements AIProvider {
     if (!model) throw new AIError("config", "Aucun modèle d'embedding configuré (OLLAMA_EMBED_MODEL)", false);
     if (texts.length === 0) return { embeddings: [], dimensions: 0, usage: { promptTokens: 0, outputTokens: 0 }, latencyMs: 0, model, provider: this.name };
     if (texts.some((t) => typeof t !== "string" || t.trim().length === 0)) throw new AIError("config", "Chaque texte à vectoriser doit être non vide", false);
-    const { data, latencyMs } = await this.post<OllamaEmbedResponse>("/api/embed", { model, input: texts }, opts);
+    const { data, latencyMs } = await this.post<OllamaEmbedResponse>("/api/embed", { model, input: texts, ...(this.opts.keepAlive ? { keep_alive: this.opts.keepAlive } : {}) }, opts);
     const embeddings = data.embeddings;
     if (!Array.isArray(embeddings) || embeddings.length !== texts.length || !embeddings.every((v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number" && Number.isFinite(x)))) {
       throw new AIError("invalid_output", `Ollama n'a pas renvoyé ${texts.length} vecteur(s) numérique(s) pour « ${model} »`, false);
@@ -261,7 +283,7 @@ export class OllamaProvider implements AIProvider {
       const res = await this.fetchImpl(this.url("/api/generate"), {
         method: "POST",
         headers: this.headers(),
-        body: JSON.stringify({ model: this.model, system: req.system, prompt: req.prompt, stream: true, options: this.options(req) }),
+        body: JSON.stringify({ model: this.model, system: req.system, prompt: req.prompt, stream: true, options: this.options(req), ...(this.opts.keepAlive ? { keep_alive: this.opts.keepAlive } : {}) }),
         signal: t.signal,
       });
       if (!res.ok || !res.body) throw new AIError("http", `Ollama a répondu ${res.status}`, res.status >= 500);
