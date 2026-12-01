@@ -60,7 +60,10 @@ export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | un
   if (!expected) return null;
   const member = parseCurrentMember(minimal(env.doc));
   if (member.state === "logged_out") return { ok: false, code: "not_logged_in", sideEffects: "none" };
-  if (member.state !== "logged_in") return { ok: false, code: "selector_missing", sideEffects: "none" };
+  // Compte connecté illisible sur cette page (en-tête de Vinted rendu autrement) : on agit sur le compte connecté
+  // dans ce navigateur plutôt que de tout bloquer (décision d'Ibrahim du 1er décembre 2026). Un AUTRE compte
+  // reconnu reste refusé ci-dessous.
+  if (member.state !== "logged_in") return null;
   if (expected.memberId && member.memberId) return member.memberId === expected.memberId ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
   if (expected.handle) return member.handle.toLowerCase() === expected.handle.toLowerCase() ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
   // Rien de connu côté Selio (compte jamais relevé) : on agit sur le compte connecté, que le serveur retient

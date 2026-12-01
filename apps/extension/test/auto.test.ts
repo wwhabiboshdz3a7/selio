@@ -49,8 +49,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("0.3.2");
-    expect(pkg.version).toBe("0.3.2");
+    expect(manifest.version).toBe("0.3.3");
+    expect(pkg.version).toBe("0.3.3");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -231,10 +231,11 @@ describe("bon compte Vinted dans le navigateur (vérifié avant de lire ou d'env
     // Pseudo seulement (identifiant inconnu côté Selio) : comparé sans tenir compte de la casse.
     expect(memberCheck(good.env, { memberId: null, handle: "Vendeuse_Lea" })).toBeNull();
     expect(memberCheck(other.env, { memberId: null, handle: "vendeuse_lea" })).toMatchObject({ code: "wrong_account" });
-    // Déconnecté : « not_logged_in » ; membre non reconnu : page non reconnue (jamais d'action à l'aveugle).
+    // Déconnecté : « not_logged_in » ; membre illisible sur la page : on continue avec le compte connecté.
     const out = page("https://www.vinted.fr/inbox", `<!doctype html><html><body><header><a data-testid="header--login-button" href="/member/signup">Connexion</a></header></body></html>`);
     expect(memberCheck(out.env, MEMBER)).toMatchObject({ code: "not_logged_in" });
-    expect(memberCheck(page("https://www.vinted.fr/inbox", INBOX).env, MEMBER)).toMatchObject({ code: "selector_missing" });
+    expect(memberCheck(page("https://www.vinted.fr/inbox", INBOX).env, MEMBER)).toBeNull();
+    expect(await readInbox(page("https://www.vinted.fr/inbox", INBOX).env, 5, MEMBER)).toMatchObject({ ok: true, chosen: ["1001"] });
   });
 
   it("envoi sur le mauvais compte : rien n'est écrit ni cliqué", async () => {
