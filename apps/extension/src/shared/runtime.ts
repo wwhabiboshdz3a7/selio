@@ -28,3 +28,10 @@ export function sendToContent(tabId: number, msg: ToContent): Promise<{ ok: bool
     });
   });
 }
+
+/** Message lisible pour une erreur du runtime : après une mise à jour de l'extension, l'onglet doit être rechargé. */
+export function runtimeErrorMessage(raw: unknown): string {
+  const text = raw instanceof Error ? raw.message : String(raw ?? "");
+  if (/context invalidated|receiving end does not exist|message port closed/i.test(text)) return "Selio vient d'être mis à jour : rechargez cette page (touche F5).";
+  return text || "Erreur d'extension";
+}

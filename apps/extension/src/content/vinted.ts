@@ -1,3 +1,4 @@
+import { runtimeErrorMessage } from "../shared/runtime";
 import { COMPOSER_SELECTORS, detectPage, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
 import { toContent, type BackgroundResponse, type CapturedConversation, type CapturedItem, type ToBackground } from "../shared/messages";
@@ -21,11 +22,11 @@ function send(msg: ToBackground): Promise<BackgroundResponse> {
   return new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage(msg, (res: BackgroundResponse) => {
-        if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: chrome.runtime.lastError.message ?? "Erreur d'extension" });
+        if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(chrome.runtime.lastError.message) });
         else resolve(res ?? { ok: false, code: "no_response", message: "Pas de réponse du service worker" });
       });
     } catch (e) {
-      resolve({ ok: false, code: "runtime", message: String(e) });
+      resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(e) });
     }
   });
 }

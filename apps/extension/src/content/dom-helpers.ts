@@ -1,3 +1,4 @@
+import { runtimeErrorMessage } from "../shared/runtime";
 import type { BackgroundResponse, ToBackground } from "../shared/messages";
 
 /** Aides du panneau : texte seulement (`textContent`), jamais d'innerHTML avec des données de page ou du serveur. */
@@ -14,11 +15,11 @@ export function send(msg: ToBackground): Promise<BackgroundResponse> {
   return new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage(msg, (res: BackgroundResponse) => {
-        if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: chrome.runtime.lastError.message ?? "Erreur d'extension" });
+        if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(chrome.runtime.lastError.message) });
         else resolve(res ?? { ok: false, code: "no_response", message: "Pas de réponse du service worker" });
       });
     } catch (e) {
-      resolve({ ok: false, code: "runtime", message: String(e) });
+      resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(e) });
     }
   });
 }

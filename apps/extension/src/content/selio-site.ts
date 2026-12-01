@@ -1,3 +1,4 @@
+import { runtimeErrorMessage } from "../shared/runtime";
 import { EXT_SOURCE, PRESENCE_ATTRIBUTE, fromSelioPage, selioPatternsOf, urlMatchesAnyPattern, type SiteHello, type SitePairResult } from "../shared/site-bridge";
 import type { BackgroundResponse, ToBackground } from "../shared/messages";
 
@@ -22,11 +23,11 @@ function boot(): void {
     new Promise<BackgroundResponse>((resolve) => {
       try {
         chrome.runtime.sendMessage(msg, (res: BackgroundResponse) => {
-          if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: chrome.runtime.lastError.message ?? "Erreur d'extension" });
+          if (chrome.runtime.lastError) resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(chrome.runtime.lastError.message) });
           else resolve(res ?? { ok: false, code: "no_response", message: "Pas de réponse de l'extension" });
         });
       } catch (e) {
-        resolve({ ok: false, code: "runtime", message: String(e) });
+        resolve({ ok: false, code: "runtime", message: runtimeErrorMessage(e) });
       }
     });
 
