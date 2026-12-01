@@ -2,7 +2,7 @@ import { can } from "@selio/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2, Zap } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
 import { listingAccounts, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconButton, IconTile, Input, PageHeader, Select, cn } from "@selio/ui";
@@ -388,14 +388,31 @@ export default function Studio() {
                     {mode === "demo" ? <Button variant="ghost" size="sm" icon={<Shirt />} onClick={() => void loadSamples()} disabled={busyPhotos}>Essayer avec des photos d'exemple</Button> : null}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                     {photos.map((p, i) => (
-                      <figure key={p.id} className="group relative aspect-square overflow-hidden rounded-lg bg-surface">
-                        <img src={p.url} alt={p.alt || `Photo ${i + 1}`} className="size-full object-cover" />
-                        {i === 0 ? <span className="absolute top-1.5 left-1.5 rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-medium text-text shadow-sm">Couverture</span> : null}
-                        <div className="absolute inset-x-1.5 bottom-1.5 flex justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-                          {i > 0 ? <IconButton label="Mettre en couverture" size="sm" variant="secondary" onClick={() => changePhotos((ps) => [ps[i]!, ...ps.filter((_, j) => j !== i)])}><Star /></IconButton> : null}
+                      <figure
+                        key={p.id}
+                        draggable
+                        onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const from = Number(e.dataTransfer.getData("text/plain"));
+                          if (Number.isInteger(from) && from !== i) changePhotos((ps) => movePhoto(ps, from, i));
+                        }}
+                        className="group relative aspect-square cursor-grab overflow-hidden rounded-lg bg-surface active:cursor-grabbing"
+                        data-testid={`studio-photo-${i}`}
+                      >
+                        <img src={p.url} alt={p.alt || `Photo ${i + 1}`} className="pointer-events-none size-full object-cover" />
+                        {i === 0 ? <span className="absolute top-1.5 left-1.5 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">Couverture</span> : <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">{i + 1}</span>}
+                        {/* Toujours visibles (téléphone, tablette) : couverture et retrait en haut, ordre en bas. */}
+                        <div className="absolute top-1 right-1 flex gap-0.5">
+                          {i > 0 ? <IconButton label={`Mettre la photo ${i + 1} en couverture`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, 0))}><Star /></IconButton> : null}
                           <IconButton label={`Retirer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => ps.filter((x) => x.id !== p.id))}><Trash2 /></IconButton>
+                        </div>
+                        <div className="absolute inset-x-1 bottom-1 flex justify-between">
+                          {i > 0 ? <IconButton label={`Avancer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, i - 1))}><ChevronLeft /></IconButton> : <span />}
+                          {i < photos.length - 1 ? <IconButton label={`Reculer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, i + 1))}><ChevronRight /></IconButton> : <span />}
                         </div>
                       </figure>
                     ))}
@@ -549,4 +566,13 @@ function AiWait({ what, className }: { what: string; className?: string }) {
       </p>
     </div>
   );
+}
+
+/** Déplace la photo `from` à la place `to` (les autres glissent d'un cran). */
+export function movePhoto<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) return [...list];
+  const out = [...list];
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item!);
+  return out;
 }
