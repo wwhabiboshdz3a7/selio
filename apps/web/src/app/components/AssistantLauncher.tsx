@@ -82,25 +82,23 @@ export function AssistantLauncher() {
   if (pathname.startsWith("/app/help")) return null;
   return (
     <>
-      {open ? null : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Assistant Selio : poser une question"
-          data-testid="assistant-launcher"
-          className="press fixed right-4 z-40 inline-flex items-center gap-2 rounded-full bg-accent py-2.5 pr-4 pl-2.5 text-sm font-medium text-white shadow-lg md:right-6"
-          style={{ bottom: "calc(var(--dock-offset, 0px) + 1rem)" }}
-        >
-          <span className="inline-flex size-7 items-center justify-center rounded-full bg-white/15"><MessageCircleQuestion className="size-4" aria-hidden /></span>
-          <span className="max-sm:sr-only">Assistant</span>
-        </button>
-      )}
+      {/* Dans la barre du haut : jamais par-dessus les boutons des formulaires (barres « Enregistrer » collées en bas). */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Assistant Selio : poser une question"
+        aria-expanded={open}
+        data-testid="assistant-launcher"
+        className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-semibold text-white shadow-sm"
+      >
+        <MessageCircleQuestion className="size-4" aria-hidden />
+        <span className="max-sm:sr-only">Assistant</span>
+      </button>
       {open ? (
         <section
           aria-label="Assistant Selio"
           data-testid="assistant-panel"
-          className="fixed z-50 flex flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:top-16 sm:right-6 sm:h-[560px] sm:w-[390px]"
-          style={{ bottom: "calc(var(--dock-offset, 0px) + 1rem)" }}
+          className="fixed top-16 z-50 flex flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:bottom-[calc(var(--dock-offset,0px)+0.5rem)] sm:right-6 sm:h-[560px] sm:max-h-[calc(100dvh-5rem)] sm:w-[390px]"
         >
           <header className="bg-brand flex items-center gap-3 px-4 py-3 text-white">
             <Star3D size={30} />

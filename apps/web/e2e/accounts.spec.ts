@@ -84,10 +84,8 @@ test.describe("comptes", () => {
     await expect(added.getByRole("radio", { name: "Achat" })).toBeChecked();
     await expect(quotaLine(3)).toBeVisible();
 
-    // Jetons d'extension : repliés par défaut, accessibles dans « Avancé ».
-    await expect(page.getByRole("button", { name: "Créer un jeton" })).toBeHidden();
-    await page.getByText("Avancé — jetons de l'extension Selio").click();
-    await expect(page.getByRole("button", { name: "Créer un jeton" })).toBeVisible();
+    // Plus de jetons d'extension à l'écran : l'extension se relie toute seule (secours dans ses options).
+    await expect(page.getByText("Avancé — jetons de l'extension Selio")).toHaveCount(0);
   });
 
   test("le générateur d'annonces ne propose pas le compte Achat", async ({ page }) => {

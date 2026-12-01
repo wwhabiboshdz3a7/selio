@@ -372,6 +372,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           <BetaBadge beta={s.beta} className="max-[380px]:hidden [&>span]:hidden" />
           {admin ? <Tag>Admin</Tag> : null}
           {!standalone || standalone === "selio" || standalone === "studio" ? <Link to="/studio" aria-label="Générer une annonce" className="press bg-brand inline-flex size-11 items-center justify-center rounded-lg text-white"><Sparkles className="size-4 text-gold-300" aria-hidden /></Link> : null}
+          {admin ? null : <AssistantLauncher />}
           <IconButton label={resolved === "dark" ? "Mode clair" : "Mode sombre"} size="sm" onClick={() => setPreference(resolved === "dark" ? "light" : "dark")}>{resolved === "dark" ? <Sun /> : <Moon />}</IconButton>
         </header>
         <NavigationProgress />
@@ -381,7 +382,6 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           {/* Bêta : écran de bienvenue tant qu'il n'est pas vu ; mois terminé sans paiement → écran de blocage. */}
           <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>
         </main>
-        {admin ? null : <AssistantLauncher />}
         {admin ? null : <StarTour />}
       </div>
     </div>
