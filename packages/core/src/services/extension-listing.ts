@@ -7,11 +7,11 @@ import { createItemTx, updateItemTx } from "./items";
 
 /**
  * Actions MANUELLES sous chaque annonce de son propre dressing Vinted (extension 0.3.0, « Dressing intelligent ») :
- * - Republier, Hausse de prix, Baisse de prix, maintenant ou à une date (« Planifier ») : une tâche est enregistrée
- *   dans Selio. Republier ou changer un prix SUR VINTED est une action lourde : elle n'est exécutée que si le
- *   serveur autorise les actions lourdes (CLOUD_HEAVY_ACTIONS) ; sinon la tâche attend et l'écran dit « en attente
- *   d'activation ». L'extension n'exécute aujourd'hui aucune action lourde (aucun clic sur Vinted) : la tâche reste
- *   en file, visible dans Selio, jusqu'à ce qu'un exécuteur soit ouvert côté serveur.
+ * - Hausse de prix, Baisse de prix, maintenant ou à une date (« Planifier ») : FAITES PAR L'EXTENSION dans le Chrome
+ *   du vendeur (1er décembre 2026) — page de modification de l'annonce, nouveau prix, « Enregistrer », confirmation ;
+ *   le prix de l'article Selio suit. Jamais sous le prix plancher.
+ * - Republier : pas encore automatisé (il faudrait recréer l'annonce avec ses photos) ; la tâche est enregistrée et
+ *   l'écran le dit.
  * - « Enregistrer les modifications de l'annonce » : les champs lus sur la page Vinted (titre, description, prix,
  *   marque, taille, état) mettent à jour l'article du stock Selio (créé s'il n'existe pas encore).
  * Fichier séparé pour faciliter la fusion avec la « Gestion de stock intelligente » construite en parallèle.
@@ -61,6 +61,27 @@ export function planListingAction(ctx: OrgContext, raw: unknown): Promise<Listin
       if (a.action === "price_down" && item.floorPriceCents !== null && target < item.floorPriceCents) target = item.floorPriceCents;
     }
     const scheduledFor = a.runAt ?? nowIso(ctx);
+    // Hausse ou baisse de prix : faite PAR L'EXTENSION dans le Chrome du vendeur (page de modification de l'annonce,
+    // nouveau prix, « Enregistrer »), sans attendre d'activation (décision du 1er décembre 2026). Elle part avec la
+    // prochaine action de l'automatisation du compte Vinted de l'annonce.
+    if (a.action !== "republish" && target !== null) {
+      const vinted = (await repos.connections.list(tx)).filter((c) => c.provider === "vinted" && c.status !== "disconnected");
+      const connectionId = item.connectionId && vinted.some((c) => c.id === item.connectionId) ? item.connectionId : vinted.length === 1 ? vinted[0]!.id : null;
+      if (!connectionId) throw new AppError("validation", "Compte Vinted de l'annonce inconnu : reliez l'article à son compte Vinted dans le stock.", 400);
+      const job = await repos.jobs.create(tx, {
+        kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
+        dedupeKey: `ext.listing:${item.id}:${a.action}:${scheduledFor}`,
+        payload: { extAuto: true, connectionId, cloudKind: "edit_price", listingAction: a.action, heavy: true, itemId: item.id, externalRef: a.externalRef, ruleName: LISTING_ACTION_LABELS[a.action], targetPriceCents: target },
+        result: { awaitingBrowser: true, note: "Changement de prix fait par l'extension." },
+        scheduledFor, createdAt: nowIso(ctx),
+      });
+      await repos.audit.add(tx, { actorUserId: ctx.userId, action: "listing_action.planned", targetType: "inventory_item", targetId: item.id, meta: { action: a.action, targetPriceCents: target, browser: true }, ip: ctx.ip });
+      const when = a.runAt ? `le ${new Date(a.runAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "dans les prochaines minutes";
+      return {
+        jobId: job.id, state: "planned", scheduledFor, targetPriceCents: target,
+        message: `${LISTING_ACTION_LABELS[a.action]} : le prix passera à ${(target / 100).toFixed(2).replace(".", ",")} € sur Vinted ${when}, par l'extension (Chrome ouvert, automatisation du compte activée). Rien d'autre à faire.`,
+      };
+    }
     const job = await repos.jobs.create(tx, {
       kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
       dedupeKey: `ext.listing:${item.id}:${a.action}:${scheduledFor}`,

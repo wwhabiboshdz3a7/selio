@@ -4,7 +4,7 @@ import { toContent, type BackgroundResponse, type CapturedConversation, type Cap
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
-import { readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { editPrice, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
@@ -253,17 +253,17 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   const parsed = toContent.safeParse(raw);
   if (!parsed.success) return;
   // Automatisation complète : seulement depuis le service worker (jamais depuis une autre page ni un onglet).
-  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend") {
+  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend" || parsed.data.type === "autoEditPrice") {
     if (sender.tab) return;
     const m = parsed.data;
     // Un seul envoi par page : une seconde demande (jamais attendue) n'est pas exécutée.
-    if (m.type === "autoSend") {
+    if (m.type === "autoSend" || m.type === "autoEditPrice") {
       if (autoSendUsed) { sendResponse({ ok: false, code: "error", sideEffects: "unknown" }); return; }
       autoSendUsed = true;
     }
     // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
-    const run = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
-    run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoSend" ? "unknown" : "none" }));
+    const run = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
+    run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoSend" || m.type === "autoEditPrice" ? "unknown" : "none" }));
     return true;
   }
   if (parsed.data.type === "togglePanel") { open = !open; void render(); sendResponse({ ok: true }); return; }

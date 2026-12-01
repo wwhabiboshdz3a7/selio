@@ -7,6 +7,7 @@ import type { OrgContext, Services } from "../context";
 import * as automation from "./automation";
 import * as cloud from "./cloud";
 import * as ext from "./extension-auto";
+import { planListingAction } from "./extension-listing";
 
 /**
  * Automatisation complète par l'extension (D64) sur PostgreSQL : routage des tâches, décision de la prochaine
@@ -197,7 +198,7 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(job.payload.extAuto).toBeUndefined();
   });
 
-  it("CAPTCHA vu par l'extension : pause, email aux propriétaires, rien de retenté ; reprise acquittée seulement", async () => {
+  it("CAPTCHA vu par l'extension : pause, email aux propriétaires ; reprise en un clic, ou toute seule après 20 min", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
@@ -207,13 +208,54 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     const r = await ext.reportAction(ctx, { jobId: sync.jobId, code: "captcha" });
     expect(r).toMatchObject({ paused: true, inbox: null });
     expect(sent.at(-1)?.subject).toMatch(/automatisation complète en pause/);
-    advance(30);
+    advance(10);
     expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "paused" });
     // Un second compte rendu de la même action est refusé (rien n'est rejoué).
     await expect(ext.reportAction(ctx, { jobId: sync.jobId, code: "ok" })).rejects.toMatchObject({ code: "conflict" });
-    await expect(ext.resumeAuto(ctx, { connectionId })).rejects.toMatchObject({ code: "acknowledge_required" });
-    await ext.resumeAuto(ctx, { connectionId, acknowledge: true });
+    // Reprise en un clic, sans acquittement (décision du 1er décembre 2026).
+    await ext.resumeAuto(ctx, { connectionId });
+    const after = await ext.nextAction(ctx, DEV);
+    expect(after).not.toMatchObject({ reason: "paused" });
+    advance(30);
     expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
+  });
+
+  it("pause venue de Vinted levée toute seule après 20 min (le vendeur n'a rien à faire) ; pause du client jamais", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const sync = await ext.nextAction(ctx, DEV);
+    if (sync.action !== "sync_inbox") throw new Error("lecture attendue");
+    await ext.reportAction(ctx, { jobId: sync.jobId, code: "blocked" });
+    advance(5);
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "paused", retryInMinutes: 15 });
+    advance(16);
+    // Plus en pause : l'extension reprend (la messagerie est relue au rythme ralenti du compte après un signal).
+    expect(await ext.nextAction(ctx, DEV)).not.toMatchObject({ reason: "paused" });
+    expect((await ext.autoState(ctx, DEV)).connections.find((c) => c.connectionId === connectionId)).toMatchObject({ pausedReason: null });
+    // Pause demandée par le client : seule une reprise de sa part la lève.
+    await ctx.services.db.withOrg(ctx.orgId, (tx) => repos.extensionAutos.pauseForSignal(tx, connectionId, "client", clock.toISOString()));
+    advance(120);
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "paused" });
+  });
+
+  it("baisse de prix depuis le dressing : faite par l'extension (page de modification), prix Selio mis à jour, jamais sous le plancher", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Jean Levi's 501", status: "listed", listedPriceCents: 2500, floorPriceCents: 2100, externalRef: "778899", connectionId } as never));
+    const planned = await planListingAction(ctx, { externalRef: "778899", action: "price_down", percent: 20 });
+    // 20 % de 25 € = 20 €, mais jamais sous le plancher de 21 €.
+    expect(planned).toMatchObject({ state: "planned", targetPriceCents: 2100 });
+    expect(planned.message).toMatch(/21,00 € sur Vinted/);
+    const next = await ext.nextAction(ctx, DEV);
+    expect(next).toMatchObject({ action: "edit_price", editUrl: "https://www.vinted.fr/items/778899/edit", priceCents: 2100 });
+    if (next.action !== "edit_price") throw new Error("changement de prix attendu");
+    await ext.reportAction(ctx, { jobId: next.jobId, code: "ok", sideEffects: "unknown" });
+    expect(await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id))).toMatchObject({ listedPriceCents: 2100 });
+    expect(await jobOf(ctx, next.jobId)).toMatchObject({ status: "succeeded" });
   });
 
   it("envoi : clic sans confirmation → échec, jamais renvoyé ; rien cliqué → remis en file ; dernier message du vendeur → rien envoyé", async () => {
@@ -268,7 +310,13 @@ describe("automatisation complète : un seul navigateur, le bon compte Vinted (P
     // … et il ne fait pas passer l'extension pour « vue » (routage des tâches vers le navigateur).
     expect(await services.db.withOrg(ctx.orgId, (tx) => automation.extensionAutoConnectionsTx(tx, clock))).not.toContain(connectionId);
     const next = await ext.nextAction(ctx, DEV);
-    expect(next).toMatchObject({ action: "sync_inbox", member: { memberId: null, handle: "Vinted test" } });
+    // Le nom de la connexion n'est pas un pseudo Vinted : rien d'attendu tant que l'extension n'a pas relevé le compte.
+    expect(next).toMatchObject({ action: "sync_inbox", member: { memberId: null, handle: null } });
+    // Premier passage : le compte connecté sur Vinted est relevé, puis exigé aux actions suivantes.
+    if (next.action !== "sync_inbox") throw new Error("sync attendu");
+    await ext.reportAction(ctx, { jobId: next.jobId, code: "ok", seenMember: { memberId: "777", handle: "ma_boutique" } });
+    advance(31);
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ member: { memberId: "777", handle: "ma_boutique" } });
   });
 
   it("compte Vinted attendu remis avec l'action ; « wrong_account » : rien enregistré, lecture écartée, AUCUNE pause, nouvel essai dans 30 min", async () => {

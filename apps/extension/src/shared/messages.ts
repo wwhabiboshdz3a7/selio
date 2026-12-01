@@ -133,6 +133,7 @@ export const toContent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("autoReadInbox"), max: z.number().int().min(1).max(20), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoReadConversation"), ref: z.string().regex(/^\d{1,20}$/), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoSend"), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember }),
+  z.object({ type: z.literal("autoEditPrice"), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember }),
 ]);
 export type ToContent = z.infer<typeof toContent>;
 

@@ -884,7 +884,7 @@ describe("worker : configuration du Cloud", () => {
     expect(loadEnv({ ...base, CLOUD_ACTIVE_HOURS: "9-18" }).CLOUD_ACTIVE_HOURS).toEqual({ startHour: 9, endHour: 18 });
     expect(() => loadEnv({ ...base, CLOUD_ACTIVE_HOURS: "23-8" })).toThrow(/CLOUD_ACTIVE_HOURS/);
     expect(() => loadEnv({ ...base, CLOUD_PROFILE_DIR: "profils" })).toThrow(/CLOUD_PROFILE_DIR/);
-    expect(cloudServicesConfig(env)).toEqual({ cloudHeavyActions: false, cloudMaxAccountsPerOrg: 10, cloudMaxBrowsers: 5, cloudProOption: false, cloudActiveHours: { startHour: 8, endHour: 23 }, cloudLoginTimeoutMs: 300_000, cloudInboxSyncMinutes: 10, cloudInboxMaxConversations: 5 });
+    expect(cloudServicesConfig(env)).toEqual({ cloudHeavyActions: false, cloudMaxAccountsPerOrg: 10, cloudMaxBrowsers: 5, cloudProOption: false, cloudActiveHours: { startHour: 8, endHour: 23 }, cloudLoginTimeoutMs: 300_000, cloudInboxSyncMinutes: 10, cloudInboxMaxConversations: 5, extensionAutoResumeMinutes: 20 });
     // Lecture de la messagerie : 5 min au moins, 0 la coupe.
     expect(loadEnv({ ...base, CLOUD_INBOX_SYNC_MINUTES: "2" }).CLOUD_INBOX_SYNC_MINUTES).toBe(5);
     expect(loadEnv({ ...base, CLOUD_INBOX_SYNC_MINUTES: "0" }).CLOUD_INBOX_SYNC_MINUTES).toBe(0);

@@ -47,7 +47,8 @@ const minimal = (doc: Document) => doc as unknown as MinimalDocument;
 /** Signal de Vinted affiché dans la page (pour s'arrêter, jamais pour contourner). */
 export function pageSignal(env: AutoEnv): AutoFailure | null {
   const html = env.doc.documentElement?.outerHTML ?? "";
-  const signal = detectBlock(html, env.url());
+  // Strict : la page est celle du vendeur connecté ; messages, notifications et scripts de Vinted n'arrêtent rien.
+  const signal = detectBlock(html, env.url(), { strict: true });
   return signal ? { ok: false, code: signal.code, sideEffects: "none" } : null;
 }
 
@@ -62,8 +63,9 @@ export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | un
   if (member.state !== "logged_in") return { ok: false, code: "selector_missing", sideEffects: "none" };
   if (expected.memberId && member.memberId) return member.memberId === expected.memberId ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
   if (expected.handle) return member.handle.toLowerCase() === expected.handle.toLowerCase() ? null : { ok: false, code: "wrong_account", sideEffects: "none" };
-  // Rien pour comparer : on n'agit pas à l'aveugle.
-  return { ok: false, code: "wrong_account", sideEffects: "none" };
+  // Rien de connu côté Selio (compte jamais relevé) : on agit sur le compte connecté, que le serveur retient
+  // ensuite (`seenMember`) pour les vérifications suivantes.
+  return null;
 }
 
 /** Attend qu'un des éléments apparaisse (rendu côté client), au plus `timeoutMs`. */
@@ -82,7 +84,16 @@ export async function waitForAny(env: AutoEnv, selectors: readonly string[], tim
   }
 }
 
-export type InboxRead = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number> } | AutoFailure;
+export type InboxRead = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
+
+/** Membre Vinted connecté (identifiant, pseudo), pour que Selio retienne le compte relié ; null s'il n'est pas lisible. */
+export function seenMemberOf(env: AutoEnv): ExtensionExpectedMember | null {
+  const member = parseCurrentMember(minimal(env.doc));
+  if (member.state !== "logged_in") return null;
+  const memberId = member.memberId && /^\d{1,20}$/.test(member.memberId) ? member.memberId : null;
+  const handle = member.handle && member.handle.trim() ? member.handle.trim().slice(0, 100) : null;
+  return memberId || handle ? { memberId, handle } : null;
+}
 
 /** Liste des conversations : celles à ouvrir (non lues, sinon les 3 plus récentes), ou un diagnostic de structure. */
 export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionExpectedMember): Promise<InboxRead> {
@@ -93,11 +104,13 @@ export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionE
   if (again) return again;
   const who = memberCheck(env, expected);
   if (who) return who;
+  const seen = seenMemberOf(env);
+  const seenMember = seen ? { seenMember: seen } : {};
   const list = parseInboxDocumentLoose(minimal(env.doc), env.url());
   if (!list || list.entries.length === 0) {
-    return { ok: true, listSource: "none", listed: 0, chosen: [], diagnostic: inboxPageDiagnostic(env.doc.documentElement?.outerHTML ?? "", 0) };
+    return { ok: true, listSource: "none", listed: 0, chosen: [], diagnostic: inboxPageDiagnostic(env.doc.documentElement?.outerHTML ?? "", 0), ...seenMember };
   }
-  return { ok: true, listSource: "dom", listed: list.entries.length, chosen: selectConversationsToOpen(list.entries, max).map((e) => e.ref) };
+  return { ok: true, listSource: "dom", listed: list.entries.length, chosen: selectConversationsToOpen(list.entries, max).map((e) => e.ref), ...seenMember };
 }
 
 export type ConversationRead =
@@ -177,6 +190,105 @@ export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_C
     if (signal) return { ...signal, sideEffects: "unknown" };
     const now = parseConversationPage(minimal(env.doc), env.url());
     if (countSentCopies(now.data, text) > copiesBefore) return { ok: true, code: "ok" };
+  }
+  return { ok: false, code: "timeout", sideEffects: "unknown" };
+}
+
+// ---------------------------------------------------------------- changement de prix d'une annonce
+
+/**
+ * Champs de la page « Modifier l'annonce » de Vinted (`/items/<id>/edit`). STRUCTURE À VÉRIFIER sur une vraie page :
+ * plusieurs sélecteurs, du plus précis au plus large ; un sélecteur refusé par le moteur est ignoré.
+ */
+export const EDIT_PRICE_INPUT_SELECTORS = [
+  'input[data-testid="price-input--input"]',
+  'input[name="price"]',
+  "input#price",
+  'input[data-testid*="price" i]',
+  'input[id*="price" i]',
+  'input[name*="price" i]',
+] as const;
+export const EDIT_SAVE_BUTTON_SELECTORS = [
+  'button[data-testid="upload-form-save-button"]',
+  'button[data-testid*="save" i]',
+  'button[data-testid*="submit" i]',
+] as const;
+/** Libellé d'un bouton d'enregistrement (repli quand aucun sélecteur ne le trouve). */
+export const EDIT_SAVE_BUTTON_NAME = /^\s*(enregistrer|sauvegarder|mettre a jour|mettre à jour|valider|save|update)\b/i;
+
+function firstMatch<T extends Element>(doc: Document, selectors: readonly string[], ok: (el: Element) => boolean): T | null {
+  for (const s of selectors) {
+    try {
+      for (const el of Array.from(doc.querySelectorAll(s))) if (ok(el)) return el as T;
+    } catch {
+      // sélecteur refusé : suivant
+    }
+  }
+  return null;
+}
+
+function priceInputOf(doc: Document): HTMLInputElement | null {
+  return firstMatch<HTMLInputElement>(doc, EDIT_PRICE_INPUT_SELECTORS, (el) => el.tagName === "INPUT" && !(el as HTMLInputElement).disabled && (el as HTMLInputElement).type !== "hidden");
+}
+
+function saveButtonOf(doc: Document, input: HTMLInputElement): HTMLButtonElement | null {
+  const usable = (el: Element) => el.tagName === "BUTTON" && !(el as HTMLButtonElement).disabled;
+  const form = input.closest("form");
+  const scoped = form ? firstMatch<HTMLButtonElement>(form as unknown as Document, EDIT_SAVE_BUTTON_SELECTORS, usable) : null;
+  if (scoped) return scoped;
+  const global = firstMatch<HTMLButtonElement>(doc, EDIT_SAVE_BUTTON_SELECTORS, usable);
+  if (global) return global;
+  const submit = form?.querySelector('button[type="submit"]');
+  if (submit && usable(submit)) return submit as HTMLButtonElement;
+  for (const b of Array.from(doc.querySelectorAll("button"))) if (usable(b) && EDIT_SAVE_BUTTON_NAME.test(b.getAttribute("aria-label") ?? b.textContent ?? "")) return b;
+  return null;
+}
+
+/** Prix au format du champ (virgule si la page en utilise une, sinon point), sans décimales inutiles. */
+export function priceText(cents: number, current: string): string {
+  const v = (cents / 100).toFixed(2).replace(/\.00$/, "");
+  return current.includes(",") || !current.includes(".") ? v.replace(".", ",") : v;
+}
+
+function setInputValue(input: HTMLInputElement, value: string): void {
+  input.focus();
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
+  if (setter) setter.call(input, value);
+  else input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.blur();
+}
+
+export type EditPriceResult = { ok: true; code: "ok" } | AutoFailure;
+
+/**
+ * Change le prix de l'annonce affichée (`/items/<id>/edit`) : bon compte Vinted, champ du prix trouvé, nouveau prix
+ * tapé, « Enregistrer » cliqué ; réussi quand la page quitte la modification (retour à l'annonce) ou que le champ
+ * disparaît. Sans confirmation : effets « inconnus » (jamais refait automatiquement).
+ */
+export async function editPrice(env: AutoEnv, priceCents: number, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember): Promise<EditPriceResult> {
+  const first = pageSignal(env);
+  if (first) return first;
+  await waitForAny(env, EDIT_PRICE_INPUT_SELECTORS, AUTO_WAIT_MS);
+  const who = memberCheck(env, expected);
+  if (who) return who;
+  if (!/\/items\/\d{1,20}\/edit(?:[/?#]|$)/.test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  const input = priceInputOf(env.doc);
+  if (!input) return pageSignal(env) ?? { ok: false, code: "selector_missing", sideEffects: "none" };
+  const button = saveButtonOf(env.doc, input);
+  if (!button) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  const startUrl = env.url();
+  setInputValue(input, priceText(priceCents, input.value));
+  await env.wait(400);
+  button.click();
+  const until = env.now() + confirmMs;
+  while (env.now() < until) {
+    await env.wait(500);
+    const signal = pageSignal(env);
+    if (signal) return { ...signal, sideEffects: "unknown" };
+    if (env.url() !== startUrl && !/\/edit(?:[/?#]|$)/.test(env.url())) return { ok: true, code: "ok" };
+    if (!priceInputOf(env.doc)) return { ok: true, code: "ok" };
   }
   return { ok: false, code: "timeout", sideEffects: "unknown" };
 }

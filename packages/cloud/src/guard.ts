@@ -44,6 +44,13 @@ export interface DetectOptions {
    * article à soi) : une page de connexion veut alors dire « session expirée ».
    */
   expectMember?: boolean;
+  /**
+   * Mode strict (pages lues dans le navigateur du vendeur, où il est connecté et utilise Vinted normalement) :
+   * seuls comptent une vraie page de vérification (adresse, iframe de CAPTCHA), le titre, les titres h1 et les
+   * vraies boîtes de dialogue modales. Jamais les messages des conversations, les notifications ni les zones
+   * « aria-live » : une acheteuse qui écrit « je suis bloquée » ne doit pas arrêter l'automatisation.
+   */
+  strict?: boolean;
 }
 
 export const BLOCK_MESSAGES: Readonly<Record<BlockCode, string>> = Object.freeze({
@@ -141,14 +148,17 @@ const SHORT_PAGE_CHARS = 600;
 const REGION_CHARS = 600;
 const REGION_OPEN_RE = /<[a-z][a-z0-9-]*\b[^>]*\b(?:role\s*=\s*["']?(?:alert|alertdialog|dialog|status)\b|aria-live\s*=\s*["']?(?:assertive|polite)\b|aria-modal\s*=\s*["']?true\b)[^>]*>/gi;
 
-/** Texte « en évidence » (voir l'en-tête du fichier), normalisé. */
-export function prominentText(html: string): string {
+/** Mode strict : seulement les vraies boîtes de dialogue modales (jamais « alert », « status » ni « aria-live »). */
+const STRICT_REGION_OPEN_RE = /<[a-z][a-z0-9-]*\b[^>]*\b(?:role\s*=\s*["']?(?:alertdialog|dialog)\b|aria-modal\s*=\s*["']?true\b)[^>]*>/gi;
+
+/** Texte « en évidence » (voir l'en-tête du fichier), normalisé. `strict` : titre, h1 et dialogues modaux seulement. */
+export function prominentText(html: string, strict = false): string {
   const markup = visibleMarkup(html);
   const parts: string[] = [];
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(markup);
   if (title?.[1]) parts.push(title[1]);
-  for (const m of markup.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)) parts.push(stripTags(m[2] ?? ""));
-  for (const m of markup.matchAll(REGION_OPEN_RE)) {
+  for (const m of markup.matchAll(strict ? /<h(1)\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi : /<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)) parts.push(stripTags(m[2] ?? ""));
+  for (const m of markup.matchAll(strict ? STRICT_REGION_OPEN_RE : REGION_OPEN_RE)) {
     const start = (m.index ?? 0) + m[0].length;
     parts.push(stripTags(markup.slice(start, start + REGION_CHARS)));
   }
@@ -181,12 +191,15 @@ export function detectBlock(html: string, url: string, options: DetectOptions = 
   const expectMember = options.expectMember ?? true;
   const status = options.status ?? null;
   const { host, pathAndQuery } = urlTargets(url);
+  const strict = options.strict === true;
   const markup = visibleMarkup(html ?? "").toLowerCase();
-  const text = prominentText(html ?? "");
+  const text = prominentText(html ?? "", strict);
 
   const test = (m: BlockMotif): boolean => {
     if (m.memberOnly && !expectMember) return false;
     if (m.where === "url") return (host !== "" && m.re.test(host)) || (pathAndQuery !== "" && m.re.test(pathAndQuery));
+    // Strict : le service anti-robot de Vinted est référencé sur toutes ses pages ; seule son iframe de défi compte.
+    if (strict && m.id === "captcha.markup.datadome") return /<iframe\b[^>]*captcha-delivery\.com/.test(markup);
     if (m.where === "markup") return m.re.test(markup);
     return m.re.test(text);
   };

@@ -85,6 +85,8 @@ export const extensionAutoNext = z.discriminatedUnion("action", [
   z.object({ action: z.literal("wait"), reason: z.string().max(60), retryInMinutes: retry }),
   z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), member: extensionExpectedMember, retryInMinutes: retry }),
   z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember, retryInMinutes: retry }),
+  /** Changement de prix d'une annonce du vendeur (« Hausse de prix », « Baisse de prix ») : page de modification, prix, enregistrement. */
+  z.object({ action: z.literal("edit_price"), jobId: id, editUrl: z.string().url().max(300), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember, retryInMinutes: retry }),
 ]);
 export type ExtensionAutoNext = z.infer<typeof extensionAutoNext>;
 
@@ -97,6 +99,8 @@ export const extensionAutoReport = z
     sideEffects: z.enum(["none", "unknown"]).default("none"),
     durationMs: z.number().int().min(0).max(3_600_000).optional(),
     inbox: cloudInboxSnapshot.optional(),
+    /** Membre Vinted connecté vu par l'extension (identifiant, pseudo) : relevé quand le compte n'en a pas encore. */
+    seenMember: extensionExpectedMember.optional(),
   })
   .strict();
 export type ExtensionAutoReport = z.infer<typeof extensionAutoReport>;

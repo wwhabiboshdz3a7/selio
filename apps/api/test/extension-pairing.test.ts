@@ -214,13 +214,13 @@ describe("outils sur Vinted", () => {
     expect(typeof info.json[0].daysInStock).toBe("number");
     const down = await call("POST", "/api/ext/listing-actions", { bearer: token, body: { externalRef: "4242", action: "price_down", percent: 10 } });
     expect(down.status, down.text).toBe(201);
-    expect(down.json).toMatchObject({ state: "waiting_activation", targetPriceCents: 2520 });
-    expect(down.json.message).toMatch(/en attente d'activation/);
+    // Changement de prix : planifié tout de suite, l'extension l'exécute sur Vinted (plus d'attente d'activation).
+    expect(down.json).toMatchObject({ state: "planned", targetPriceCents: 2520 });
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const plan = await call("POST", "/api/ext/listing-actions", { bearer: token, body: { externalRef: "4242", action: "republish", runAt: later } });
     expect(plan.json.scheduledFor).toBe(later);
     expect((await call("POST", "/api/ext/listing-actions", { bearer: token, body: { externalRef: "1", action: "republish" } })).status).toBe(404);
-    // Le prix de Vinted n'a pas bougé dans Selio : rien n'est fait tant que les actions lourdes sont fermées.
+    // Le prix dans Selio ne bouge qu'une fois l'action faite sur Vinted.
     expect((await call("POST", "/api/ext/dressing", { bearer: token, body: { externalRefs: ["4242"] } })).json[0].title).toBe("Pull en laine mérinos");
     // Portée manquante / sans jeton.
     expect((await call("POST", "/api/ext/dressing", { who: "owner", body: { externalRefs: ["4242"] } })).status).toBe(401);

@@ -31,15 +31,15 @@ export interface AutoDeps {
   now(): number;
 }
 
-export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send"; code: CloudRunCode } | { kind: "error"; message: string };
+export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "edit_price"; code: CloudRunCode } | { kind: "error"; message: string };
 
 type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
-type InboxAnswer = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number> } | Failure;
+type InboxAnswer = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
 type SendAnswer = { ok: true; code: "ok" } | Failure;
 
-/** Adresse d'une page Vinted que l'extension accepte d'ouvrir : https, domaine pris en charge, messagerie ou conversation. */
-export function autoTargetAllowed(url: string, kind: "inbox" | "conversation"): boolean {
+/** Adresse d'une page Vinted que l'extension accepte d'ouvrir : https, domaine pris en charge, messagerie, conversation ou modification d'annonce. */
+export function autoTargetAllowed(url: string, kind: "inbox" | "conversation" | "edit"): boolean {
   if (!isSupportedUrl(url)) return false;
   let u: URL;
   try {
@@ -48,6 +48,7 @@ export function autoTargetAllowed(url: string, kind: "inbox" | "conversation"): 
     return false;
   }
   if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash) return false;
+  if (kind === "edit") return /^\/items\/\d{1,20}\/edit$/.test(u.pathname);
   return kind === "inbox" ? /^\/inbox\/?$/.test(u.pathname) : /^\/inbox\/\d{1,20}$/.test(u.pathname);
 }
 
@@ -79,7 +80,7 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
       }
       conversations.push(read.conversation);
     }
-    return done("ok", { inbox: { conversations, listSource: list.listSource, listed: list.listed, ...(list.diagnostic ? { diagnostic: list.diagnostic } : {}) } });
+    return done("ok", { inbox: { conversations, listSource: list.listSource, listed: list.listed, ...(list.diagnostic ? { diagnostic: list.diagnostic } : {}) }, ...(list.seenMember ? { seenMember: list.seenMember } : {}) });
   } finally {
     await deps.closeTab(tabId).catch(() => {});
   }
@@ -94,6 +95,21 @@ async function send(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "
   try {
     const res = await deps.ask<SendAnswer>(tabId, { type: "autoSend", text: next.text, member: next.member });
     // Pas de réponse du script : on ne sait pas si le clic a eu lieu, jamais renvoyé.
+    if (!res) return done("error", "unknown");
+    return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
+  } finally {
+    await deps.closeTab(tabId).catch(() => {});
+  }
+}
+
+/** Changement de prix d'une annonce du vendeur, dans l'onglet de sa page de modification. */
+async function editPriceAction(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "edit_price" }>, started: number): Promise<CloudRunCode> {
+  const done = (code: CloudRunCode, sideEffects: "none" | "unknown") => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)) }).then(() => code);
+  if (!autoTargetAllowed(next.editUrl, "edit")) return done("error", "none");
+  const tabId = await deps.openTab(next.editUrl);
+  if (tabId === null) return done("unavailable", "none");
+  try {
+    const res = await deps.ask<SendAnswer>(tabId, { type: "autoEditPrice", priceCents: next.priceCents, member: next.member });
     if (!res) return done("error", "unknown");
     return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
   } finally {
@@ -121,7 +137,7 @@ export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   }
   const started = deps.now();
   try {
-    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : await send(deps, next, started);
+    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : await send(deps, next, started);
     return { kind: next.action, code };
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : "Erreur" };

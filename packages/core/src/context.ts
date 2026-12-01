@@ -120,6 +120,8 @@ export interface Services {
 export interface ServicesConfig {
   /** CLOUD_HEAVY_ACTIONS : actions lourdes du Cloud (republier, modifier en masse). Faux par défaut, à décider par Ibrahim. */
   cloudHeavyActions?: boolean;
+  /** Reprise automatique (minutes) d'une automatisation de l'extension mise en pause par un signal de Vinted ; 0 : jamais. */
+  extensionAutoResumeMinutes?: number;
   /** CLOUD_MAX_ACCOUNTS_PER_ORG : comptes Cloud par organisation (10 par défaut, jamais au-delà des comptes de l'offre). */
   cloudMaxAccountsPerOrg?: number;
   /** CLOUD_MAX_BROWSERS : navigateurs ouverts en même temps (5 par défaut ; la cible de 50 est une hypothèse à mesurer). */

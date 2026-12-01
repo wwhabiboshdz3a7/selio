@@ -34,6 +34,17 @@ import { pacingForConnectionTx } from "./pacing";
  */
 
 const PAUSE_CODES: readonly CloudRunCode[] = ["captcha", "warning", "blocked", "rate_limited"];
+/**
+ * Pause venue d'un signal de Vinted (ou ancienne pause « interrompue ») : levée toute seule après ce délai, sans
+ * acquittement (décision d'Ibrahim du 1er décembre 2026 : le vendeur n'a rien à faire). Une vraie vérification
+ * réapparaît et remet en pause ; seule la pause demandée par le client (« client ») ne se lève jamais seule.
+ * Réglable par EXTENSION_AUTO_RESUME_MINUTES (0 : jamais de reprise automatique).
+ */
+export const EXTENSION_AUTO_RESUME_MINUTES_DEFAULT = 20;
+const autoResumeMinutes = (services: OrgContext["services"]): number => {
+  const v = services.config?.extensionAutoResumeMinutes;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : EXTENSION_AUTO_RESUME_MINUTES_DEFAULT;
+};
 const UNCERTAIN = "Résultat incertain : vérifiez dans Vinted avant de relancer.";
 
 /** URL d'une page Vinted que l'extension sait lire (son script n'est présent que sur ces domaines). */
@@ -53,7 +64,9 @@ export function deviceOf(raw: unknown): string | null {
 export function expectedMemberOf(connection: Pick<MarketplaceConnection, "label" | "config">): ExtensionExpectedMember {
   const cfg = (connection.config ?? {}) as Record<string, unknown>;
   const memberId = typeof cfg.vintedMemberId === "string" && /^\d{1,20}$/.test(cfg.vintedMemberId) ? cfg.vintedMemberId : null;
-  const handle = typeof cfg.displayHandle === "string" && cfg.displayHandle.trim() ? cfg.displayHandle.trim().slice(0, 100) : connection.label.trim().slice(0, 100) || null;
+  // Pseudo Vinted RÉEL seulement (relevé sur Vinted). Le nom du compte dans Selio n'est pas un pseudo : le comparer
+  // refusait tout (« mauvais compte ») quand il différait. Rien de connu : le premier passage relève le membre.
+  const handle = typeof cfg.displayHandle === "string" && cfg.displayHandle.trim() ? cfg.displayHandle.trim().slice(0, 100) : null;
   return { memberId, handle };
 }
 
@@ -120,7 +133,7 @@ export async function setAuto(ctx: OrgContext, raw: unknown): Promise<ExtensionA
   return autoState(ctx, parsed.data.deviceId);
 }
 
-/** Reprise après une pause : acquittement explicite exigé quand la pause vient de Vinted (rien ne reprend seul). */
+/** Reprise après une pause, en un clic (aucun acquittement exigé depuis le 1er décembre 2026). */
 export async function resumeAuto(ctx: OrgContext, raw: unknown, deviceRaw?: unknown): Promise<ExtensionAutoState> {
   requireAction(ctx, "cloud.manage");
   const parsed = extensionAutoResumeInput.safeParse(raw);
@@ -128,9 +141,6 @@ export async function resumeAuto(ctx: OrgContext, raw: unknown, deviceRaw?: unkn
   await withOrg(ctx, async (tx) => {
     const auto = await repos.extensionAutos.byConnection(tx, parsed.data.connectionId);
     if (!auto?.pausedReason) throw new AppError("conflict", "L'automatisation de ce compte n'est pas en pause.", 409);
-    if (isVintedPauseReason(auto.pausedReason) && !parsed.data.acknowledge) {
-      throw new AppError("acknowledge_required", `${CLOUD_PAUSE_REASON_LABELS[auto.pausedReason]} : vérifiez le compte dans Vinted, puis confirmez en avoir pris connaissance pour reprendre.`, 409, { pausedReason: auto.pausedReason });
-    }
     if (!(await hasValidConsent(tx))) throw new AppError("consent_required", "Acceptez d'abord les conditions de l'automatisation dans Selio.", 409, { version: CLOUD_CONSENT_VERSION });
     await repos.extensionAutos.upsert(tx, auto.connectionId, { pausedReason: null, pausedAt: null });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "extension.auto.resumed", targetType: "connection", targetId: auto.connectionId, meta: { previousReason: auto.pausedReason, acknowledged: isVintedPauseReason(auto.pausedReason) }, ip: ctx.ip });
@@ -142,7 +152,7 @@ export async function resumeAuto(ctx: OrgContext, raw: unknown, deviceRaw?: unkn
 
 const wait = (reason: string, retryInMinutes: number): ExtensionAutoNext => ({ action: "wait", reason, retryInMinutes: Math.min(240, Math.max(0.5, Math.round(retryInMinutes * 10) / 10)) });
 
-/** Passage interrompu (onglet fermé, navigateur quitté pendant une action) : jamais renvoyé, compte en pause. */
+/** Passage interrompu (onglet fermé, navigateur quitté pendant une action) : jamais renvoyé, AUCUNE pause (le vendeur n'a rien à faire). */
 async function recoverStaleTx(tx: Tx, auto: ExtensionAuto, now: Date): Promise<void> {
   const before = now.getTime() - CLOUD_LOCK_STALE_MINUTES * 60_000;
   for (const job of await repos.jobs.runningBrowserAuto(tx, auto.connectionId)) {
@@ -154,11 +164,7 @@ async function recoverStaleTx(tx: Tx, auto: ExtensionAuto, now: Date): Promise<v
     if (action?.status === "running") await repos.cloudActions.update(tx, action.id, { status: "failed", finishedAt: nowIso, detail: { ...action.detail, code: "error", sideEffects: sync ? "none" : "unknown", message: "passage interrompu" } });
     const messageId = typeof job.result?.messageId === "string" ? job.result.messageId : null;
     if (messageId) await repos.messages.update(tx, messageId, { status: "failed", error: UNCERTAIN }).catch(() => null);
-    // Un envoi a pu partir : pause prudente (Vinted a pu afficher un signal que personne n'a lu).
-    if (!sync && !auto.pausedReason) {
-      await repos.extensionAutos.pauseForSignal(tx, auto.connectionId, "interrupted", nowIso);
-      await repos.audit.add(tx, { actorUserId: null, action: "extension.auto.paused", targetType: "connection", targetId: auto.connectionId, meta: { reason: "interrupted", automatic: true, jobId: job.id } });
-    }
+    await repos.audit.add(tx, { actorUserId: null, action: "extension.auto.interrupted", targetType: "connection", targetId: auto.connectionId, meta: { jobId: job.id, sync } });
   }
 }
 
@@ -186,7 +192,14 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const fresh = (await repos.extensionAutos.lockedByConnection(tx, auto.connectionId))!;
     if ((await repos.automationState.get(tx)).globalPaused) return wait("global_pause", 15);
     if (!(await hasValidConsent(tx))) return wait("no_consent", 30);
-    if (fresh.pausedReason) return wait("paused", 30);
+    if (fresh.pausedReason) {
+      const resumeAfter = autoResumeMinutes(services);
+      const since = fresh.pausedAt ? (now.getTime() - new Date(fresh.pausedAt).getTime()) / 60_000 : Number.POSITIVE_INFINITY;
+      // Reprise automatique après un signal de Vinted (ou une interruption) : seule la pause du client attend un clic.
+      if (fresh.pausedReason === "client" || resumeAfter === 0 || since < resumeAfter) return wait("paused", fresh.pausedReason === "client" || resumeAfter === 0 ? 30 : Math.max(0.5, resumeAfter - since));
+      await repos.extensionAutos.upsert(tx, auto.connectionId, { pausedReason: null, pausedAt: null });
+      await repos.audit.add(tx, { actorUserId: null, action: "extension.auto.resumed", targetType: "connection", targetId: auto.connectionId, meta: { previousReason: fresh.pausedReason, automatic: true, afterMinutes: Math.round(since) } });
+    }
     if (machine) return wait("machine_paused", Math.max(1, (new Date(machine.until).getTime() - now.getTime()) / 60_000));
     // Compte actif dans Selio Cloud : le Cloud s'en charge (jamais deux automatisations sur le même compte).
     const cloud = await repos.cloudAccounts.byConnection(tx, auto.connectionId);
@@ -207,6 +220,12 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const dailyLimited = sentToday >= quotas.automationActionsPerDay;
     if (!dailyLimited) {
       for (const job of await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso)) {
+        // Changement de prix d'une annonce (dressing intelligent) : fait par l'extension sur la page de modification.
+        if (job.payload.cloudKind === "edit_price") {
+          const edit = await prepareEditPriceTx(tx, job, auto.connectionId, host, now);
+          if (edit === "skip") continue;
+          return { action: "edit_price", jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: 3 };
+        }
         const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now);
         if (prepared === "skip") continue;
         return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: 3 };
@@ -230,6 +249,24 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
     return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: 3 };
   });
+}
+
+/** Revérifie et prend un changement de prix : « skip » si l'annonce n'est plus en vente ou si le prix est illisible. */
+async function prepareEditPriceTx(tx: Tx, job: Job, connectionId: string, host: string, now: Date): Promise<"skip" | { url: string; priceCents: number }> {
+  const nowIso = now.toISOString();
+  const ref = typeof job.payload.externalRef === "string" && /^\d{1,20}$/.test(job.payload.externalRef) ? job.payload.externalRef : null;
+  const price = typeof job.payload.targetPriceCents === "number" && Number.isInteger(job.payload.targetPriceCents) && job.payload.targetPriceCents >= 100 ? job.payload.targetPriceCents : null;
+  const itemId = typeof job.payload.itemId === "string" ? job.payload.itemId : null;
+  const item = itemId ? await repos.items.byId(tx, itemId).catch(() => null) : null;
+  if (!ref || !price || !item || item.status === "sold" || item.status === "archived") {
+    await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), extAuto: true, reason: !item || item.status === "sold" || item.status === "archived" ? "item_not_listed" : "price_unknown" }, finishedAt: nowIso });
+    return "skip";
+  }
+  const claimed = await repos.jobs.claimBrowserAuto(tx, job.id, nowIso);
+  if (!claimed) return "skip";
+  const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId, kind: "bulk_edit", level: "heavy", status: "running", jobId: job.id, detail: { itemId: item.id, ...(typeof job.payload.ruleName === "string" ? { ruleName: job.payload.ruleName.slice(0, 120) } : {}) }, startedAt: nowIso, createdAt: nowIso });
+  await repos.jobs.update(tx, job.id, { result: { ...(job.result ?? {}), extAuto: true, cloudActionId: action.id } });
+  return { url: `https://${host}/items/${ref}/edit`, priceCents: price };
 }
 
 /** Revérifie et prend un envoi : « skip » s'il doit attendre ou a été écarté (journalisé). */
@@ -339,6 +376,11 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
       return;
     }
     if (code === "ok") {
+      // Prix changé sur Vinted : le prix affiché de l'article Selio suit.
+      if (ref.job.payload.cloudKind === "edit_price" && typeof ref.job.payload.itemId === "string" && typeof ref.job.payload.targetPriceCents === "number") {
+        await repos.items.update(tx, ref.job.payload.itemId, { listedPriceCents: ref.job.payload.targetPriceCents }).catch(() => null);
+        await repos.audit.add(tx, { actorUserId: null, action: "listing_action.done", targetType: "inventory_item", targetId: ref.job.payload.itemId, meta: { action: ref.job.payload.listingAction ?? "price", priceCents: ref.job.payload.targetPriceCents, browser: true } });
+      }
       if (messageId) {
         const sent = await repos.messages.update(tx, messageId, { status: "sent", sentAt: nowIso, error: null });
         const conv = await repos.conversations.byId(tx, sent.conversationId);
@@ -371,6 +413,16 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
     }
     await repos.extensionAutos.upsert(tx, ref.connectionId, pace);
   });
+  // Compte jamais relevé : le membre Vinted vu par l'extension devient celui du compte (vérifié ensuite à chaque action).
+  if (code === "ok" && r.seenMember && (r.seenMember.memberId || r.seenMember.handle)) {
+    await withOrg(ctx, async (tx) => {
+      const connection = (await repos.connections.list(tx)).find((c) => c.id === ref.connectionId);
+      const cfg = (connection?.config ?? {}) as Record<string, unknown>;
+      if (!connection || typeof cfg.vintedMemberId === "string" || typeof cfg.displayHandle === "string") return;
+      await repos.connections.update(tx, connection.id, { config: { ...cfg, ...(r.seenMember!.memberId ? { vintedMemberId: r.seenMember!.memberId } : {}), ...(r.seenMember!.handle ? { displayHandle: r.seenMember!.handle } : {}) } });
+      await repos.audit.add(tx, { actorUserId: null, action: "extension.auto.member_bound", targetType: "connection", targetId: connection.id, meta: { memberId: r.seenMember!.memberId } });
+    });
+  }
   let inbox: InboxProcessResult | null = null;
   if (sync && code === "ok") inbox = await processInboxSnapshot(services, ctx.orgId, { source: "browser", connectionId: ref.connectionId, jobId: ref.job.id }, r.inbox ?? { conversations: [], listSource: "none" });
   return { status: "recorded", code, paused: pause, inbox };

@@ -396,7 +396,7 @@ describe("base de données", () => {
       expect(await repos.radarAlerts.due(tx, now.toISOString())).toHaveLength(0);
       await repos.radarAlerts.markSent(tx, alert!.id, now.toISOString());
       expect(await repos.radarAlerts.byDedupeKey(tx, `opportunity:${opp.id}`)).toMatchObject({ status: "sent", sentAt: now.toISOString() });
-      expect(await repos.radarAlerts.purgeOlderThan(tx, 90, new Date("2027-03-01T00:00:00.000Z"))).toBe(1);
+      expect(await repos.radarAlerts.purgeOlderThan(tx, 90, new Date(Date.now() + 200 * 86_400_000))).toBe(1);
 
       // Cache des embeddings : un vecteur par (sorte, référence, modèle), mis à jour si le texte change.
       expect(await repos.embeddingsCache.put(tx, [{ kind: "sale", ref: "o1", model: "m1", textHash: "h1", vector: [0.1, 0.2] }, { kind: "sale", ref: "o2", model: "m1", textHash: "h2", vector: [] }])).toBe(1);

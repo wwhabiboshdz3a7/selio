@@ -112,6 +112,8 @@ export const apiEnvSchema = z
     CLOUD_MAX_ACCOUNTS_PER_ORG: z.coerce.number().int().min(1).max(100).default(10),
     /** Actions lourdes (republier, modifier en masse) sur l'adresse partagée : à décider par Ibrahim. */
     CLOUD_HEAVY_ACTIONS: bool,
+    /** Reprise automatique (minutes) de l'automatisation de l'extension après un signal de Vinted ; 0 : jamais (20 par défaut). */
+    EXTENSION_AUTO_RESUME_MINUTES: z.coerce.number().int().min(0).max(1440).default(20),
     /** Cloud en option avec Pro (prix à décider, rien n'est facturé). */
     CLOUD_PRO_OPTION: bool,
     /** Heures actives du Cloud (fuseau de l'organisation), « début-fin ». */
@@ -249,9 +251,10 @@ export function loadEnv(env: Record<string, string | undefined> = process.env): 
 }
 
 /** Réglages Cloud transmis au cœur (`services.config`) : tout ce qui ouvre davantage est faux par défaut. */
-export function cloudServicesConfig(cfg: Pick<ApiEnv, "CLOUD_HEAVY_ACTIONS" | "CLOUD_MAX_ACCOUNTS_PER_ORG" | "CLOUD_MAX_BROWSERS" | "CLOUD_PRO_OPTION" | "CLOUD_ACTIVE_HOURS" | "CLOUD_LOGIN_TIMEOUT_MS"> & Partial<Pick<ApiEnv, "CLOUD_INBOX_SYNC_MINUTES" | "CLOUD_INBOX_MAX_CONVERSATIONS">>) {
+export function cloudServicesConfig(cfg: Pick<ApiEnv, "CLOUD_HEAVY_ACTIONS" | "CLOUD_MAX_ACCOUNTS_PER_ORG" | "CLOUD_MAX_BROWSERS" | "CLOUD_PRO_OPTION" | "CLOUD_ACTIVE_HOURS" | "CLOUD_LOGIN_TIMEOUT_MS"> & Partial<Pick<ApiEnv, "CLOUD_INBOX_SYNC_MINUTES" | "CLOUD_INBOX_MAX_CONVERSATIONS" | "EXTENSION_AUTO_RESUME_MINUTES">>) {
   return {
     cloudHeavyActions: cfg.CLOUD_HEAVY_ACTIONS,
+    ...(cfg.EXTENSION_AUTO_RESUME_MINUTES !== undefined ? { extensionAutoResumeMinutes: cfg.EXTENSION_AUTO_RESUME_MINUTES } : {}),
     cloudMaxAccountsPerOrg: cfg.CLOUD_MAX_ACCOUNTS_PER_ORG,
     cloudMaxBrowsers: cfg.CLOUD_MAX_BROWSERS,
     cloudProOption: cfg.CLOUD_PRO_OPTION,
