@@ -3,6 +3,7 @@ import { z } from "zod";
 import { STUDIO_ACCURACY_TARGETS, STUDIO_ACCURACY_TO_MEASURE_LABEL, STUDIO_LABEL_MAX_PHOTOS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_JPEG_QUALITY, STUDIO_MODEL_MAX_BYTES, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, STUDIO_TAPE_MAX_PHOTOS, quotasForPlan } from "@selio/contracts";
 import { checkImageDimensions } from "@selio/domain";
 import { repos } from "@selio/db";
+import { readTask, startTask, wantsBackground } from "../lib/background-tasks";
 import { AppError, dressing, items, market, requireAction, studio, studioDrops, studioVisionOf, withOrg, wornPhotos, type OrgContext, type Services } from "@selio/core";
 
 /**
@@ -197,6 +198,10 @@ export default async function studioRoutes(app: FastifyInstance) {
     // Générateur : titulaire, administrateur, exécuteur et contributeur photos (« studio.generate »).
     requireAction(ctx, "studio.generate");
     precheckStudioPhotos(req.body, { strict: true, reducer: !!app.services.studio?.reducer });
+    if (wantsBackground(req.query)) {
+      reply.status(202);
+      return startTask(ctx, () => studio.prepareListing(ctx, req.body).catch((err: unknown) => { throw explicitPhotoError(err); }));
+    }
     try {
       const prep = await studio.prepareListing(ctx, req.body, abortOnClose(req));
       reply.status(201);
@@ -205,6 +210,9 @@ export default async function studioRoutes(app: FastifyInstance) {
       throw explicitPhotoError(err);
     }
   });
+
+  /** Tâche lancée en arrière-plan (génération, préparation) : « running », ou son résultat, ou son erreur. */
+  app.get<{ Params: { id: string } }>("/api/studio/tasks/:id", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req) => readTask(app.requireCtx(req), req.params.id));
 
   app.get("/api/studio/preps", async (req) => {
     const ctx = app.requireCtx(req);
@@ -221,10 +229,15 @@ export default async function studioRoutes(app: FastifyInstance) {
    * Générateur d'annonces : photos → annonce (une annonce = un « studio.listing »). Avec `prepId` (préparation
    * validée), marque, taille, matière et mesures viennent de la préparation, rien n'est relu.
    */
-  app.post("/api/studio/generate", { bodyLimit: STUDIO_PHOTOS_BODY_LIMIT, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
+  app.post("/api/studio/generate", { bodyLimit: STUDIO_PHOTOS_BODY_LIMIT, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const ctx = app.requireCtx(req);
     const fromPrep = !!req.body && typeof req.body === "object" && ((req.body ?? {}) as { prepId?: unknown }).prepId != null;
     precheckStudioPhotos(req.body, { strict: fromPrep, reducer: !!app.services.studio?.reducer });
+    // En arrière-plan (site derrière le relais de Netlify) : la génération n'est pas coupée au bout de 26 s.
+    if (wantsBackground(req.query)) {
+      reply.status(202);
+      return startTask(ctx, () => studio.generateListing(ctx, req.body).catch((err: unknown) => { throw explicitPhotoError(err); }));
+    }
     try {
       return await studio.generateListing(ctx, req.body, abortOnClose(req));
     } catch (err) {

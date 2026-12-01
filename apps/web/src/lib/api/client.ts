@@ -85,6 +85,9 @@ function qs(q: Query | undefined): string {
 
 /** Réponses d'une passerelle quand l'API ne répond pas (redémarrage, tunnel coupé). */
 const GATEWAY_STATUSES = new Set([502, 503, 504]);
+/** Tâches longues en arrière-plan (Studio) : intervalle de lecture du résultat et attente maximale. */
+export const BACKGROUND_TASK_POLL_MS = 2_000;
+export const BACKGROUND_TASK_MAX_MS = 10 * 60_000;
 /** Attentes avant de relancer une lecture quand le serveur est momentanément injoignable. */
 export const RETRY_DELAYS_MS = [800, 2500];
 export const SERVER_UNAVAILABLE_MESSAGE = "Le serveur Selio est momentanément injoignable (redémarrage ou maintenance). Réessayez dans quelques instants.";
@@ -327,9 +330,26 @@ export class ApiClient implements DataClient {
   removePushSubscription(id: string) { return this.request<{ removed: boolean }>("DELETE", `/api/push/subscriptions/${encodeURIComponent(id)}`); }
   testPush() { return this.post<PushTestResult>("/api/push/test"); }
   /** Générateur (POST /api/studio/generate) ; avec `prepId`, à partir d'une préparation validée. */
-  generateListing(input: ListingGenerationInput | StudioGenerateFromPrepInput) { return this.post<StudioDraft>("/api/studio/generate", input); }
+  generateListing(input: ListingGenerationInput | StudioGenerateFromPrepInput) { return this.backgroundTask<StudioDraft>("/api/studio/generate", input); }
   // Studio façon Kavis (apps/api/src/routes/studio.ts) : les indices du simulateur ne quittent jamais le navigateur.
-  prepareStudio(input: StudioPrepareRequest, _opts?: StudioPrepareOptions) { return this.post<StudioPrepResultView>("/api/studio/prepare", input); }
+  prepareStudio(input: StudioPrepareRequest, _opts?: StudioPrepareOptions) { return this.backgroundTask<StudioPrepResultView>("/api/studio/prepare", input); }
+
+  /**
+   * Tâche longue de l'IA (Studio) : lancée en arrière-plan, puis résultat demandé toutes les 2 s (10 min au plus).
+   * Le relais de Netlify coupe une requête au bout d'environ 26 s ; ainsi aucune requête ne dure plus de quelques secondes.
+   */
+  private async backgroundTask<T>(path: string, input: unknown): Promise<T> {
+    const started = await this.post<{ taskId?: string; status?: string } | T>(`${path}?background=1`, input);
+    const taskId = started && typeof started === "object" && "taskId" in started && typeof started.taskId === "string" && (started as { status?: string }).status === "running" ? started.taskId : null;
+    if (!taskId) return started as T;
+    const until = Date.now() + BACKGROUND_TASK_MAX_MS;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, BACKGROUND_TASK_POLL_MS));
+      const state = await this.get<{ status: "running" } | { status: "done"; result: T }>(`/api/studio/tasks/${encodeURIComponent(taskId)}`);
+      if (state.status === "done") return state.result;
+      if (Date.now() > until) throw new DataError("timeout", "La génération prend trop de temps. Réessayez dans un instant.", 0);
+    }
+  }
   getStudioPrep(prepId: string) { return this.get<StudioPrepView>(`/api/studio/preps/${encodeURIComponent(prepId)}`); }
   validateStudioPrep(prepId: string, answers: StudioPrepAnswersInput) { return this.post<ValidatePrepResultView>(`/api/studio/preps/${encodeURIComponent(prepId)}/validate`, answers); }
   /**

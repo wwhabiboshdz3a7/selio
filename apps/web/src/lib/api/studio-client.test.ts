@@ -26,10 +26,10 @@ describe("ApiClient : routes Studio façon Kavis et photos portées", () => {
     await api.cancelWornPhoto("job-1");
     await api.deleteStudioPhoto("org/o/studio-photo/p.jpg");
     expect(calls.map((c) => `${c.method} ${c.url.replace("https://api.selio.example", "")}`)).toEqual([
-      "POST /api/studio/prepare",
+      "POST /api/studio/prepare?background=1",
       "GET /api/studio/preps/prep-1",
       "POST /api/studio/preps/prep-1/validate",
-      "POST /api/studio/generate",
+      "POST /api/studio/generate?background=1",
       "POST /api/studio/worn",
       "DELETE /api/studio/worn/job-1",
       "DELETE /api/uploads/object?key=org%2Fo%2Fstudio-photo%2Fp.jpg",
@@ -39,6 +39,30 @@ describe("ApiClient : routes Studio façon Kavis et photos portées", () => {
     expect(calls[2]!.body).toEqual({ fields: { size: "M" }, measurements: { chest: 50 }, shareMeasurements: true });
     // L'accord de dépassement porte le prix affiché : le serveur le compare au sien (409 s'il a changé).
     expect(calls[4]!.body).toEqual({ photoKey: "org/o/studio-photo/p.jpg", pose: "back", acceptOverage: true, acceptedUnitCents: 25 });
+  });
+
+  it("génération en arrière-plan : lancée (202), résultat demandé jusqu'à « done » ; erreur de la tâche rendue telle quelle", async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      const calls = stubFetch((url) => {
+        if (url.endsWith("/api/studio/generate?background=1")) return new Response(JSON.stringify({ taskId: "t1", status: "running" }), { status: 202 });
+        if (url.endsWith("/api/studio/tasks/t1")) return new Response(JSON.stringify(++polls < 3 ? { status: "running" } : { status: "done", result: { title: "Veste Levi's" } }), { status: 200 });
+        if (url.endsWith("/api/studio/tasks/t2")) return new Response(JSON.stringify({ error: { code: "ai_unavailable", message: "L'IA est indisponible." } }), { status: 503 });
+        return new Response(JSON.stringify({ taskId: "t2", status: "running" }), { status: 202 });
+      });
+      const api = new ApiClient("https://api.selio.example");
+      const done = api.generateListing({ prepId: "prep-1", photos: [] });
+      await vi.advanceTimersByTimeAsync(7_000);
+      await expect(done).resolves.toEqual({ title: "Veste Levi's" });
+      expect(calls.filter((c) => c.url.includes("/tasks/t1"))).toHaveLength(3);
+      const failed = api.prepareStudio({ photos: [{ id: "a", url: "data:image/jpeg;base64,/9j/", role: "label" }], garmentKind: "top", hints: {} });
+      const check = expect(failed).rejects.toMatchObject({ message: expect.stringMatching(/indisponible|injoignable/) });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("photos portées : état construit depuis GET /api/studio/worn et l'abonnement (facturable = carte enregistrée, en cours, non résilié)", async () => {
