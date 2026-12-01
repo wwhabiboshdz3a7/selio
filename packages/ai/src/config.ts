@@ -1,7 +1,16 @@
 import { z } from "zod";
 
 export const aiConfigSchema = z.object({
-  AI_PROVIDER: z.enum(["mock", "ollama"]).default("mock"),
+  AI_PROVIDER: z.enum(["mock", "ollama", "openai"]).default("mock"),
+  /**
+   * IA en ligne au format OpenAI (AI_PROVIDER=openai) : Google Gemini par défaut (point d'accès compatible), ou Groq,
+   * OpenRouter, Mistral… La clé reste dans deploy/.env.
+   */
+  OPENAI_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com/v1beta/openai"),
+  OPENAI_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  OPENAI_MODEL: z.string().default("gemini-2.5-flash").transform((v) => v.trim() || "gemini-2.5-flash"),
+  OPENAI_VISION_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  OPENAI_EMBED_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   /**
    * « Mon IA perso », la voix : modèle de texte (réponses aux acheteurs,

@@ -1,6 +1,7 @@
 import { loadAIConfig, type AIConfig } from "./config";
 import { MockAIProvider } from "./providers/mock";
 import { OllamaProvider } from "./providers/ollama";
+import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { AIService, type QuotaGuard } from "./service";
 import type { AIProvider } from "./types";
 
@@ -20,6 +21,17 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
         think: config.OLLAMA_THINK,
         fetchImpl: deps.fetchImpl,
         headers: { ...(config.OLLAMA_AUTH_HEADER ? { authorization: config.OLLAMA_AUTH_HEADER } : {}), ...(deps.headers ?? {}) },
+      });
+    case "openai":
+      return new OpenAICompatibleProvider({
+        baseUrl: config.OPENAI_BASE_URL,
+        apiKey: config.OPENAI_API_KEY ?? "",
+        model: config.OPENAI_MODEL,
+        visionModel: config.OPENAI_VISION_MODEL,
+        embedModel: config.OPENAI_EMBED_MODEL,
+        timeoutMs: config.AI_TIMEOUT_MS,
+        maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
+        fetchImpl: deps.fetchImpl,
       });
     case "mock":
     default:

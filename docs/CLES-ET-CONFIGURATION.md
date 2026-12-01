@@ -380,3 +380,19 @@ Sans ces clés, aucun appel à Etsy : les retraits Etsy restent des tâches « �
 - Selio Radar : `RADAR_AUTO_ENABLED=false` et `RADAR_REAL_PURCHASE=false` (D11) ; Radar Auto n'est pas activable pour les clients sur l'adresse partagée tant qu'Ibrahim n'a pas tranché. Pour un test de l'équipe, `RADAR_AUTO_ORG_IDS` limite Radar Auto à ses organisations (obligatoire en production), puis tout revient à `false`.
 - Selio Studio : `WORN_PHOTO_PROVIDER=noop` tant qu'Ibrahim n'a pas choisi un fournisseur de photos portées (`mock` est refusé en production) et `WORN_OVERAGE_ENABLED=false` tant que le prix du dépassement n'est pas fixé ; `OLLAMA_OCR_MODEL` vide tant que le modèle OCR d'essai n'a pas été vérifié sur la machine. Aucun secret propre à Studio.
 - Une clé Stripe live (`sk_live_…`) sans `STRIPE_LIVE_ALLOWED=true` arrête le démarrage : impossible d'encaisser de l'argent réel par inadvertance.
+
+## IA en ligne (machine sans carte graphique)
+
+Sans carte graphique, Ollama écrit quelques mots par seconde. Une IA en ligne au format OpenAI répond en 1 à 3 s :
+
+```
+AI_PROVIDER=openai
+OPENAI_API_KEY=<clé du fournisseur>
+# Google Gemini (par défaut) : clé gratuite sur aistudio.google.com
+OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+OPENAI_MODEL=gemini-2.5-flash
+# Groq : OPENAI_BASE_URL=https://api.groq.com/openai/v1 ; OpenRouter : https://openrouter.ai/api/v1
+# OPENAI_VISION_MODEL=… (photos de Studio, par défaut le même modèle) ; OPENAI_EMBED_MODEL=… (facultatif)
+```
+
+Puis `docker compose -f deploy/docker-compose.prod.yml up -d` (API et worker relisent `deploy/.env`). Pour revenir à la machine : `AI_PROVIDER=ollama`. Attention : sur les offres gratuites, le fournisseur peut utiliser les données envoyées (photos, messages) pour améliorer ses produits.
