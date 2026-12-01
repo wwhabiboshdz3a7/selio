@@ -83,8 +83,8 @@ describe("publication sur la page « Vendre »", () => {
   it("« Vérifier cette page » contrôle la page « Vendre »", () => {
     const r = botPageCheck(page(SELL_URL, SELL_PAGE).env);
     expect(r.page).toBe("sell");
-    // Page synthétique sans en-tête de compte : seul le compte connecté n'est pas reconnu.
-    expect(r.checks.filter((c) => !c.ok).map((c) => c.label)).toEqual(["Compte Vinted connecté reconnu", "Liste « État » trouvée (après la catégorie)"]);
+    // En-tête réel (bouton du menu du compte) : compte connecté reconnu ; « État » n'apparaît qu'après la catégorie.
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.label)).toEqual(["Liste « État » trouvée (après la catégorie)"]);
     expect(r.checks.map((c) => c.label)).toEqual(expect.arrayContaining(["Champ des photos trouvé", "Liste « Catégorie » trouvée", "Bouton « Ajouter » trouvé"]));
     // « État » n'apparaît qu'après le choix de la catégorie : signalé comme tel.
   });
@@ -124,5 +124,29 @@ describe("service worker : publication décidée par le serveur", () => {
     expect(autoTargetAllowed(SELL_URL, "sell")).toBe(true);
     expect(autoTargetAllowed("https://www.vinted.fr/items/new?x=1", "sell")).toBe(false);
     expect(autoTargetAllowed("https://evil.example.com/items/new", "sell")).toBe(false);
+  });
+});
+
+describe("compte connecté : pseudo lu dans le menu du compte (vraie structure de l'en-tête)", () => {
+  it("menu ouvert le temps de lire le profil, puis refermé ; comparé au compte attendu", async () => {
+    const { win, env } = page("https://www.vinted.fr/inbox", `<html><body><header><button type="button" id="user-menu-button" data-testid="user-menu-button">Avatar</button></header><main></main></body></html>`);
+    const doc = win.document as unknown as Document;
+    let clicks = 0;
+    doc.querySelector("#user-menu-button")!.addEventListener("click", () => {
+      clicks++;
+      const open = doc.querySelector("#user-menu");
+      if (open) { open.remove(); return; }
+      const menu = doc.createElement("div");
+      menu.id = "user-menu";
+      menu.innerHTML = '<a href="/member/424242-vendeuse_lea">Mon profil</a>';
+      doc.querySelector("header")!.appendChild(menu);
+    });
+    const { revealMember, memberCheck } = await import("../src/content/auto");
+    const shown = await revealMember(env);
+    expect(shown).toMatchObject({ state: "logged_in", memberId: "424242" });
+    expect(clicks).toBe(2);
+    expect(doc.querySelector("#user-menu")).toBeNull();
+    expect(memberCheck(env, { memberId: "424242", handle: null }, shown)).toBeNull();
+    expect(memberCheck(env, { memberId: "777", handle: null }, shown)).toMatchObject({ code: "wrong_account" });
   });
 });

@@ -56,9 +56,9 @@ export function pageSignal(env: AutoEnv): AutoFailure | null {
  * Le navigateur est-il connecté au compte Vinted de l'automatisation ? Identifiant de membre comparé s'il est
  * connu des deux côtés, sinon le pseudo (sans tenir compte de la casse). null : c'est le bon compte.
  */
-export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | undefined): AutoFailure | null {
+export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | undefined, shown?: ReturnType<typeof parseCurrentMember>): AutoFailure | null {
   if (!expected) return null;
-  const member = parseCurrentMember(minimal(env.doc));
+  const member = shown ?? parseCurrentMember(minimal(env.doc));
   if (member.state === "logged_out") return { ok: false, code: "not_logged_in", sideEffects: "none" };
   // Compte connecté illisible sur cette page (en-tête de Vinted rendu autrement) : on agit sur le compte connecté
   // dans ce navigateur plutôt que de tout bloquer (décision d'Ibrahim du 1er décembre 2026). Un AUTRE compte
@@ -69,6 +69,35 @@ export function memberCheck(env: AutoEnv, expected: ExtensionExpectedMember | un
   // Rien de connu côté Selio (compte jamais relevé) : on agit sur le compte connecté, que le serveur retient
   // ensuite (`seenMember`) pour les vérifications suivantes.
   return null;
+}
+
+/** Bouton du menu du compte de l'en-tête de Vinted (présent seulement quand on est connecté ; relevé sur une vraie page). */
+export const USER_MENU_SELECTORS = ['button[data-testid="user-menu-button"]', "button#user-menu-button"] as const;
+
+/**
+ * Sur la vraie page de Vinted, le pseudo et le numéro de membre du compte connecté ne sont pas dans l'en-tête : ils
+ * sont dans le menu du compte. S'ils ne se lisent pas, ce menu est ouvert le temps de les lire, puis refermé
+ * (aucune autre action).
+ */
+export async function revealMember(env: AutoEnv): Promise<CurrentMemberRead | undefined> {
+  const before = parseCurrentMember(minimal(env.doc));
+  if (before.state !== "unknown") return before;
+  const button = USER_MENU_SELECTORS.map((sel) => env.doc.querySelector<HTMLButtonElement>(sel)).find((b) => b && !b.disabled) ?? null;
+  if (!button) return undefined;
+  button.click();
+  await env.wait(400);
+  const read = parseCurrentMember(minimal(env.doc));
+  // Menu refermé par un second clic : la page reste comme avant.
+  button.click();
+  await env.wait(150);
+  return read.state === "logged_in" ? read : undefined;
+}
+
+type CurrentMemberRead = ReturnType<typeof parseCurrentMember>;
+
+/** Connecté à Vinted d'après l'en-tête (menu du compte présent), même sans pseudo lisible. */
+export function hasUserMenu(doc: Document): boolean {
+  return USER_MENU_SELECTORS.some((sel) => doc.querySelector(sel) !== null);
 }
 
 /** Attend qu'un des éléments apparaisse (rendu côté client), au plus `timeoutMs`. */
@@ -90,8 +119,8 @@ export async function waitForAny(env: AutoEnv, selectors: readonly string[], tim
 export type InboxRead = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
 
 /** Membre Vinted connecté (identifiant, pseudo), pour que Selio retienne le compte relié ; null s'il n'est pas lisible. */
-export function seenMemberOf(env: AutoEnv): ExtensionExpectedMember | null {
-  const member = parseCurrentMember(minimal(env.doc));
+export function seenMemberOf(env: AutoEnv, shown?: ReturnType<typeof parseCurrentMember>): ExtensionExpectedMember | null {
+  const member = shown ?? parseCurrentMember(minimal(env.doc));
   if (member.state !== "logged_in") return null;
   const memberId = member.memberId && /^\d{1,20}$/.test(member.memberId) ? member.memberId : null;
   const handle = member.handle && member.handle.trim() ? member.handle.trim().slice(0, 100) : null;
@@ -105,9 +134,10 @@ export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionE
   await waitForAny(env, INBOX_WAIT_SELECTORS, AUTO_WAIT_MS);
   const again = pageSignal(env);
   if (again) return again;
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
-  const seen = seenMemberOf(env);
+  const seen = seenMemberOf(env, shown);
   const seenMember = seen ? { seenMember: seen } : {};
   const list = parseInboxDocumentLoose(minimal(env.doc), env.url());
   if (!list || list.entries.length === 0) {
@@ -127,7 +157,8 @@ export async function readConversation(env: AutoEnv, ref: string, expected?: Ext
   await waitForAny(env, CONVERSATION_WAIT_SELECTORS, AUTO_WAIT_MS);
   const again = pageSignal(env);
   if (again) return again;
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
   if (!new RegExp(`/inbox/${ref}(?:[/?#]|$)`).test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   const parsed = parseConversationPage(minimal(env.doc), env.url());
@@ -172,7 +203,8 @@ export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_C
   if (first) return first;
   await waitForAny(env, COMPOSER_SELECTORS, AUTO_WAIT_MS);
   // Bon compte Vinted avant d'écrire quoi que ce soit.
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
   const composer = composerOf(env.doc);
   if (!composer) return pageSignal(env) ?? { ok: false, code: "selector_missing", sideEffects: "none" };
@@ -274,7 +306,8 @@ export async function editPrice(env: AutoEnv, priceCents: number, confirmMs = AU
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, EDIT_PRICE_INPUT_SELECTORS, AUTO_WAIT_MS);
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
   if (!/\/items\/\d{1,20}\/edit(?:[/?#]|$)/.test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   const input = priceInputOf(env.doc);
@@ -453,7 +486,8 @@ export async function publishListing(env: AutoEnv, listing: PublishListingInput,
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, [...SELL_TITLE_SELECTORS, ...SELL_PHOTO_INPUT_SELECTORS], AUTO_WAIT_MS);
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
   if (!/\/items\/new(?:[/?#]|$)/.test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   const filled: string[] = [];
@@ -514,7 +548,8 @@ export async function deleteListing(env: AutoEnv, confirmMs = AUTO_CONFIRM_MS, e
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, [...DELETE_BUTTON_SELECTORS, "button"], AUTO_WAIT_MS);
-  const who = memberCheck(env, expected);
+  const shown = await revealMember(env);
+  const who = memberCheck(env, expected, shown);
   if (who) return who;
   const startUrl = env.url();
   if (!/\/items\/\d{1,20}(?:[-/?#]|$)/.test(startUrl)) return { ok: false, code: "selector_missing", sideEffects: "none" };
@@ -599,7 +634,7 @@ export function botPageCheck(env: AutoEnv): BotPageCheck {
   const block = pageSignal(env);
   checks.push({ label: "Aucun blocage ni captcha détecté", ok: !block || block.code === "not_logged_in" });
   const member = parseCurrentMember(minimal(doc));
-  checks.push({ label: "Compte Vinted connecté reconnu", ok: member.state === "logged_in" });
+  checks.push({ label: "Compte Vinted connecté reconnu", ok: member.state === "logged_in" || (member.state !== "logged_out" && hasUserMenu(doc)) });
   if (page === "inbox") {
     const list = parseInboxDocumentLoose(minimal(doc), env.url());
     checks.push({ label: `Liste des conversations lue (${list?.entries.length ?? 0} trouvée(s))`, ok: Boolean(list && list.entries.length > 0) });
