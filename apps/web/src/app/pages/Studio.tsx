@@ -2,8 +2,8 @@ import { can } from "@selio/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2 } from "lucide-react";
-import { GARMENT_KINDS, GARMENT_KIND_LABELS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
+import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2, Zap } from "lucide-react";
+import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
 import { listingAccounts, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconButton, IconTile, Input, PageHeader, Select, cn } from "@selio/ui";
 import { DataError, type DemoPhotoContent, type StudioDraft, type StudioPrepareRequest } from "../../lib/data/types";
@@ -14,6 +14,7 @@ import { assignmentFrom, coverFirst, groupsFrom, mergeUiPreps, toUiPrep, type So
 import { buildPrepAnswers, emptyEdits, type PrepEdits } from "../../lib/studio/prep";
 import { MoneyInput } from "../components/common";
 import { useAppMutation } from "../components/hooks";
+import { errorMessage } from "../../lib/errors";
 import { StudioStepper, type StudioStep } from "./studio/shared";
 import { SortStep } from "./studio/SortStep";
 import { LabelStep } from "./studio/LabelStep";
@@ -226,37 +227,77 @@ export default function Studio() {
   });
 
   const articlePhotoIds = ui ? coverFirst(ui.photoIds, ui.roles) : photos.map((p) => p.id);
-  const save = useAppMutation(async (publish: boolean) => {
-    if (!form) throw new Error("Aucune annonce générée");
+  /** Enregistre une annonce rédigée : article en vente (ou en stock), ou brouillon pour le contributeur photos. */
+  const persistListing = async (f: DraftForm, photoIds: readonly string[], publish: boolean, generatedBy: "manual" | "ai" | "fallback"): Promise<{ item: InventoryItem; published: boolean }> => {
     const purchase = hints.purchasePriceCents ?? 0;
-    const floor = form.priceCents ? Math.min(form.priceCents, suggestFloorPrice({ purchasePriceCents: purchase, purchaseFeesCents: 0 }, session.org.settings.margin)) : null;
-    const itemPhotos = articlePhotoIds.flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []));
-    const description = [form.description.trim(), form.hashtags.length ? form.hashtags.join(" ") : ""].filter(Boolean).join("\n\n");
-    const attributes = { colors: form.colors.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 3), material: form.material.trim() || null, generatedBy: draft?.source ?? "manual" };
+    const floor = f.priceCents ? Math.min(f.priceCents, suggestFloorPrice({ purchasePriceCents: purchase, purchaseFeesCents: 0 }, session.org.settings.margin)) : null;
+    const itemPhotos = photoIds.flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []));
+    const description = [f.description.trim(), f.hashtags.length ? f.hashtags.join(" ") : ""].filter(Boolean).join("\n\n");
+    const attributes = { colors: f.colors.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 3), material: f.material.trim() || null, generatedBy };
     if (!canPublish) {
       // Brouillon du générateur (POST /api/studio/drafts) : en stock, sans prix d'achat, sans compte, jamais publié.
-      const item = await client.createStudioDraft({ title: form.title.trim(), description, brand: form.brand.trim() || null, size: form.size.trim() || null, category: form.category, condition: form.condition, listedPriceCents: form.priceCents, photos: itemPhotos.map((p) => ({ id: p.id, url: p.url, alt: p.alt || form.title })), attributes });
+      const item = await client.createStudioDraft({ title: f.title.trim(), description, brand: f.brand.trim() || null, size: f.size.trim() || null, category: f.category, condition: f.condition, listedPriceCents: f.priceCents, photos: itemPhotos.map((p) => ({ id: p.id, url: p.url, alt: p.alt || f.title })), attributes });
       return { item, published: false };
     }
     const item = await client.createItem({
-      title: form.title.trim(),
-      description: [form.description.trim(), form.hashtags.length ? form.hashtags.join(" ") : ""].filter(Boolean).join("\n\n"),
-      brand: form.brand.trim() || null,
-      size: form.size.trim() || null,
-      category: form.category,
-      condition: form.condition,
-      photos: itemPhotos.map((p, position) => ({ id: p.id, url: p.url, alt: p.alt || form.title, position })),
+      title: f.title.trim(),
+      description,
+      brand: f.brand.trim() || null,
+      size: f.size.trim() || null,
+      category: f.category,
+      condition: f.condition,
+      photos: itemPhotos.map((p, position) => ({ id: p.id, url: p.url, alt: p.alt || f.title, position })),
       purchasePriceCents: purchase,
       purchaseFeesCents: 0,
-      listedPriceCents: form.priceCents,
+      listedPriceCents: f.priceCents,
       floorPriceCents: publish ? floor : null,
       status: publish ? "listed" : "in_stock",
       connectionId: account?.id ?? null,
       tags: ["générateur"],
-      attributes: { colors: form.colors.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 3), material: form.material.trim() || null, generatedBy: draft?.source ?? "manual" },
+      attributes,
     });
     return { item, published: publish };
+  };
+  const save = useAppMutation(async (publish: boolean) => {
+    if (!form) throw new Error("Aucune annonce générée");
+    return persistListing(form, articlePhotoIds, publish, draft?.source ?? "manual");
   }, { invalidate: ["items", "overview", "nav-counts", "dressing"], success: (r) => (r.published ? "Annonce mise en vente" : "Brouillon enregistré"), onSuccess: (r) => { setSaved(r); setSeries((s) => [r, ...s]); } });
+
+  // Mode rapide : tri des photos, puis pour CHAQUE article validation telle quelle, rédaction et enregistrement,
+  // sans aucun clic intermédiaire. Les valeurs incertaines restent vides (jamais devinées) : à relire dans le stock.
+  const [quick, setQuick] = useState<{ stage: string; total: number; results: { title: string; item: InventoryItem | null; error?: string }[] } | null>(null);
+  const quickRun = useAppMutation(async () => {
+    setQuick({ stage: "Tri des photos par article…", total: 0, results: [] });
+    const u = toUiPrep(await client.prepareStudio(prepareInput(photos), simulatorFor(photos)), photos.map((p) => p.id));
+    const results: { title: string; item: InventoryItem | null; error?: string }[] = [];
+    for (const [i, a] of u.articles.entries()) {
+      setQuick({ stage: `Article ${i + 1} sur ${u.articles.length} : rédaction de l'annonce…`, total: u.articles.length, results: [...results] });
+      try {
+        // Mode rapide : les lectures à confirmer sont acceptées telles quelles (le vendeur relit ensuite dans le stock).
+        const confirmAll = Object.fromEntries([...LABEL_FIELDS, ...MEASUREMENT_NAMES].map((k) => [k, true]));
+        const built = buildPrepAnswers(a.article, { ...emptyEdits(), confirmed: confirmAll });
+        if (a.article.status !== "validated") await client.validateStudioPrep(a.prepId, built.ok ? built.answers : { fields: {}, measurements: {} });
+        const descriptionIds = a.photoIds.filter((id) => a.roles[id]?.role !== "label" && a.roles[id]?.role !== "tape");
+        const d = await client.generateListing({
+          prepId: a.prepId,
+          photos: descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : [])),
+          connectionId: account?.id ?? null,
+          hints: { ...(hints.notes.trim() ? { notes: hints.notes.trim() } : {}), ...(hints.purchasePriceCents ? { purchasePriceCents: hints.purchasePriceCents } : {}) },
+        });
+        const f = toForm(d);
+        const r = await persistListing(f, coverFirst(a.photoIds, a.roles), true, d.source);
+        results.push({ title: f.title, item: r.item });
+        setSeries((s) => [r, ...s]);
+      } catch (e) {
+        results.push({ title: `Article ${i + 1}`, item: null, error: errorMessage(e) });
+      }
+    }
+    setQuick({ stage: "Terminé", total: u.articles.length, results });
+    return results;
+  }, {
+    invalidate: ["items", "overview", "nav-counts", "dressing", "ai-requests", "usage"],
+    success: (r) => `${r.filter((x) => x.item).length} annonce${r.filter((x) => x.item).length > 1 ? "s" : ""} créée${r.filter((x) => x.item).length > 1 ? "s" : ""} en mode rapide`,
+  });
 
   const reset = () => { changePhotos(() => []); setHints({ brand: "", size: "", notes: "", purchasePriceCents: null }); setKindHint(""); };
   const remaining = prep ? prep.articles.length - current - 1 : 0;
@@ -391,6 +432,25 @@ export default function Studio() {
               <Button variant="brand" size="lg" fullWidth className="mt-4" icon={<ScanSearch />} disabled={photos.length === 0 || !canWrite || busyPhotos} loading={prepare.isPending} onClick={() => prepare.mutate(undefined)}>
                 Préparer l'annonce
               </Button>
+              <Button variant="secondary" size="lg" fullWidth className="mt-2" icon={<Zap />} disabled={photos.length === 0 || !canWrite || busyPhotos || prepare.isPending} loading={quickRun.isPending} onClick={() => quickRun.mutate(undefined)} data-testid="studio-quick">
+                Mode rapide : tout faire
+              </Button>
+              <p className="mt-1 text-center text-xs text-text-muted">Toutes les photos d'un coup : tri par article, annonces rédigées et enregistrées, sans étape à valider. Vous relisez ensuite dans le stock.</p>
+              {quick ? (
+                <div className="mt-3 rounded-lg border border-border p-3 text-sm" data-testid="studio-quick-status">
+                  {quickRun.isPending ? <AiWait what={quick.stage} /> : <p className="font-medium text-text">{quick.results.filter((r) => r.item).length} annonce(s) créée(s) sur {quick.total}</p>}
+                  {quick.results.length ? (
+                    <ul className="mt-2 flex flex-col gap-1">
+                      {quick.results.map((r, i) => (
+                        <li key={i} className="flex items-center gap-2">
+                          {r.item ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <span className="size-4 shrink-0 text-center text-danger" aria-hidden>!</span>}
+                          {r.item ? <Link to={`/app/items/${r.item.id}`} className="truncate text-accent hover:underline">{r.title}</Link> : <span className="truncate text-text-muted">{r.title} : {r.error}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
               {photos.length === 0 ? <p className="mt-2 text-center text-xs text-text-muted">Ajoutez au moins une photo pour lancer la préparation.</p> : null}
               {prepare.error instanceof DataError && prepare.error.code === "ai_unavailable" ? <p className="mt-2 text-center text-xs text-text-muted">Lecture des photos indisponible : <Link to="/app/items/new" className="font-medium text-accent hover:underline">créer l'article à la main</Link>.</p> : null}
             </Card>

@@ -16,6 +16,7 @@ import { can, REVIEW_THRESHOLD } from "@selio/domain";
 import type { ShortcutId } from "@selio/contracts";
 import { useNavCounts } from "../layout";
 import { StockSyncBanner } from "../components/channels";
+import { DailyReportCard } from "../components/daily-report";
 
 type WidgetId = "sales" | "cumulative" | "goal" | "categoryMix" | "weekday" | "hours" | "stockAging" | "daysToSell" | "brandMargin" | "priceBands" | "buyVsSell" | "sellThrough" | "stockValue" | "marginRate" | "basket" | "dressing" | "orderStatus" | "stale";
 
@@ -132,6 +133,7 @@ export default function Overview() {
         actions={<><PeriodPicker value={period} onChange={setPeriod} /><Button variant="secondary" icon={<LayoutGrid />} onClick={() => setGallery(true)}>Personnaliser</Button></>}
       />
 
+      {can(session.role, "org.read") ? <DailyReportCard /> : null}
       <FinanceMaskedNote />
       <StockSyncBanner />
       <ShortcutTiles ids={shortcuts.ids} hints={shortcutHints} onEdit={() => setEditShortcuts(true)} />

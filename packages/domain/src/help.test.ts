@@ -133,6 +133,7 @@ describe("aide : tutoriels pas à pas", () => {
     expect(top("envoyer les photos du téléphone au pc")).toBe("tuto-depot-photos");
     expect(top("mettre à jour l'extension")).toBe("tuto-mettre-a-jour-extension");
     expect(top("page vinted non reconnue")).toBe("tuto-verifier-page-vinted");
+    expect(top("je veux ajouter un compte vinted")).toBe("tuto-relier-vinted");
   });
 });
 

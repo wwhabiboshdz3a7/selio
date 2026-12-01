@@ -221,7 +221,7 @@ function buildHelpEntries(): HelpEntry[] {
       "6. Ouvrez Vinted dans ce même navigateur, connecté à votre compte. La fenêtre de l'extension affiche « Associée », et dans Selio le compte passe à « Connecté ».",
       "Si le compte reste « Prêt » ou passe « Expiré », rouvrez Vinted dans ce navigateur et vérifiez que le jeton n'a pas été révoqué.",
     ].join("\n\n"),
-    keywords: ["tutoriel", "relier vinted", "lier mon compte", "associer l'extension", "jeton", "brancher vinted", "installer l'extension pas à pas"],
+    keywords: ["tutoriel", "relier vinted", "lier mon compte", "associer l'extension", "jeton", "brancher vinted", "installer l'extension pas à pas", "ajouter un compte", "ajouter un compte vinted", "ajouter mon compte", "connecter mon compte vinted", "nouveau compte vinted"],
     link: { label: "Comptes Vinted", href: "/app/accounts" },
   },
   {
@@ -447,7 +447,7 @@ function buildHelpEntries(): HelpEntry[] {
     categoryId: "comptes",
     question: "Puis-je connecter plusieurs comptes Vinted ?",
     answer: `Oui. Dans le menu Comptes › Comptes Vinted, chaque compte reçoit une catégorie : ${CONNECTION_USAGE_LABELS.sale}, ${CONNECTION_USAGE_LABELS.purchase} ou ${CONNECTION_USAGE_LABELS.personal}, modifiable en un clic. Le nombre de comptes dépend de l'offre : ${Q.starter.connections} compte avec ${P.starter}, jusqu'à ${Q.pro.connections} avec ${P.pro} (et pendant l'essai de ${TRIAL_DAYS} jours), jusqu'à ${Q.agence.connections} avec ${P.agence}. Aucun compte supplémentaire à la carte ; au-delà de ${Q.agence.connections} comptes, sur devis.`,
-    keywords: ["multicompte", "multi-comptes", "plusieurs boutiques", "deuxième compte", "ajouter un compte", "connecter"],
+    keywords: ["multicompte", "multi-comptes", "plusieurs boutiques", "deuxième compte", "un autre compte", "combien de comptes", "connecter plusieurs comptes"],
     link: { label: "Comptes Vinted", href: "/app/accounts" },
   },
   {
@@ -851,7 +851,7 @@ function buildHelpEntries(): HelpEntry[] {
     categoryId: "tarifs",
     question: "Puis-je acheter un compte Vinted supplémentaire à la carte ?",
     answer: `Non. Le nombre de comptes Vinted est fixé par l'offre : ${Q.starter.connections} avec ${P.starter}, ${Q.pro.connections} avec ${P.pro}, ${Q.agence.connections} avec ${P.agence}. Pour en ajouter, on change d'offre. Au-delà de ${Q.agence.connections} comptes, Selio établit un devis.`,
-    keywords: ["compte supplémentaire", "à la carte", "ajouter un compte", "plus de comptes", "devis", "onzième compte"],
+    keywords: ["compte supplémentaire", "à la carte", "acheter un compte", "plus de comptes", "devis", "onzième compte"],
     link: { label: "Voir les tarifs", href: "/tarifs" },
   },
   {
