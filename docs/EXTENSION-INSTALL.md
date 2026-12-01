@@ -42,7 +42,15 @@ Contrôles dans Chromium : `cd apps/extension && node scripts/check-extension.mj
   - **États** : « Recherche des ventes comparables… » ; **hors ligne** (Selio injoignable, bouton « Réessayer ») ; **non relié** (extension sans jeton : rien n'est envoyé) ; **« Track est compris à partir de Pro »** (offre Free ou Starter) ; erreur (trop de demandes, réponse inattendue) avec « Réessayer ».
 - Page **conversation** : « Règles de prix » (plancher, marge, vérification de l'offre détectée) et « Préparer une réponse » (brouillon validé par vos règles). **Insérer dans le champ de réponse** ne fait qu'insérer : vous relisez et cliquez vous-même sur Envoyer.
 - **Automatisation complète dans ce navigateur** (version 0.2.0, **désactivée par défaut**, D64) : voir la section suivante.
-- Popup : état de l'association, « Automatisation complète : active / en pause (raison) / désactivée », page prise en charge ou non, **Diagnostic** (adaptateur, champs reconnus/manquants) ; l'historique des diagnostics est visible dans les Options.
+- Popup : état de l'association, « Automatisation complète : active / en pause (raison) / désactivée », page prise en charge ou non, **Vérifier cette page** (adaptateur, champs reconnus/manquants, et ce que le bot trouve : compte connecté, liste des conversations, conversation, zone de réponse, bouton « Envoyer », champ du prix, bouton « Enregistrer ») ; l'historique des diagnostics est visible dans les Options.
+
+### Vérifier le bot sur le vrai Vinted (à faire par le vendeur, connecté)
+
+Rien n'est cliqué, saisi ni envoyé : l'extension regarde seulement la page.
+1. Ouvrir `vinted.fr/inbox` (la messagerie), cliquer sur l'icône Selio, puis **Vérifier cette page**.
+2. Ouvrir une conversation, **Vérifier cette page**.
+3. Ouvrir une de ses annonces, « Modifier l'annonce », **Vérifier cette page** (ne pas enregistrer).
+4. Pour chaque ligne « ✗ » : **Copier le rapport** et l'envoyer au développeur. Le rapport ne contient que la structure de la page (boutons, champs, identifiants techniques), jamais de message, pseudo ni prix.
 
 ## Automatisation complète dans ce navigateur (sans Selio Cloud)
 

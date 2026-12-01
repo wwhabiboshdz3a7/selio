@@ -4,7 +4,7 @@ import { toContent, type BackgroundResponse, type CapturedConversation, type Cap
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
-import { editPrice, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { botPageCheck, editPrice, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
@@ -274,7 +274,8 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     const result = kind === "item" ? parseItemPage(document as unknown as MinimalDocument, url) : kind === "conversation" ? parseConversationPage(document as unknown as MinimalDocument, url) : null;
     const report = { url, pageKind: kind, adapterVersion: ADAPTER_VERSION, ok: result?.ok ?? false, missing: result?.missing ?? ["page non prise en charge"], warnings: result?.warnings ?? [], at: new Date().toISOString() };
     void send({ type: "diagnostic", report });
-    sendResponse({ ok: true, data: report });
+    // Vérification du bot (affichée dans le popup seulement, jamais envoyée au serveur).
+    sendResponse({ ok: true, data: { ...report, bot: botPageCheck(autoEnv) } });
   }
 });
 

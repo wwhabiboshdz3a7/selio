@@ -292,3 +292,85 @@ export async function editPrice(env: AutoEnv, priceCents: number, confirmMs = AU
   }
   return { ok: false, code: "timeout", sideEffects: "unknown" };
 }
+
+// ---------------------------------------------------------------- vérification de la page par le vendeur
+
+export type BotPage = "inbox" | "conversation" | "edit" | "other";
+export interface BotCheck { label: string; ok: boolean }
+export interface BotPageCheck { page: BotPage; checks: BotCheck[]; structure: string[] }
+
+/** Type de page Vinted pour le bot (liste des conversations, conversation, modification d'annonce). */
+export function botPageOf(url: string): BotPage {
+  const path = (() => {
+    try {
+      return new URL(url).pathname;
+    } catch {
+      return "";
+    }
+  })();
+  if (/^\/inbox\/?$/.test(path)) return "inbox";
+  if (/^\/inbox\/\d{1,20}\/?$/.test(path)) return "conversation";
+  if (/^\/items\/\d{1,20}[^/]*\/edit\/?$/.test(path)) return "edit";
+  return "other";
+}
+
+const anon = (s: string, max = 40) => s.replace(/\d{4,}/g, "#").replace(/\s+/g, " ").trim().slice(0, max);
+
+/**
+ * Squelette anonyme de la page : attributs techniques des boutons, champs et éléments `data-testid` (jamais le
+ * texte des messages, ni les valeurs saisies ; longs nombres masqués). Sert à corriger un sélecteur à distance.
+ */
+export function pageSkeleton(doc: Document, max = 120): string[] {
+  const out = new Set<string>();
+  const describe = (el: Element) => {
+    const parts = [el.tagName.toLowerCase()];
+    for (const a of ["data-testid", "name", "id", "type", "role", "aria-label", "placeholder"]) {
+      const v = el.getAttribute(a);
+      if (v) parts.push(`${a}="${anon(v)}"`);
+    }
+    if (el.tagName === "BUTTON") {
+      const t = anon(el.textContent ?? "", 30);
+      if (t) parts.push(`texte="${t}"`);
+      if ((el as HTMLButtonElement).disabled) parts.push("désactivé");
+    }
+    if (el.closest("form")) parts.push("(formulaire)");
+    return parts.join(" ");
+  };
+  for (const el of Array.from(doc.querySelectorAll("button, input, textarea, select, form, [data-testid], [role='textbox']"))) {
+    if (el.tagName === "INPUT" && (el as HTMLInputElement).type === "hidden") continue;
+    out.add(describe(el));
+    if (out.size >= max) break;
+  }
+  return [...out];
+}
+
+/**
+ * Vérification lancée par le vendeur sur la page Vinted ouverte (bouton « Vérifier » du popup) : chaque élément
+ * dont le bot a besoin est-il trouvé ? Rien n'est cliqué, saisi ni envoyé.
+ */
+export function botPageCheck(env: AutoEnv): BotPageCheck {
+  const doc = env.doc;
+  const page = botPageOf(env.url());
+  const checks: BotCheck[] = [];
+  const block = pageSignal(env);
+  checks.push({ label: "Aucun blocage ni captcha détecté", ok: !block || block.code === "not_logged_in" });
+  const member = parseCurrentMember(minimal(doc));
+  checks.push({ label: "Compte Vinted connecté reconnu", ok: member.state === "logged_in" });
+  if (page === "inbox") {
+    const list = parseInboxDocumentLoose(minimal(doc), env.url());
+    checks.push({ label: `Liste des conversations lue (${list?.entries.length ?? 0} trouvée(s))`, ok: Boolean(list && list.entries.length > 0) });
+  }
+  if (page === "conversation") {
+    const parsed = parseConversationPage(minimal(doc), env.url());
+    checks.push({ label: `Conversation lue (${parsed.ok && parsed.data ? parsed.data.messages.length : 0} message(s))`, ok: Boolean(parsed.ok && parsed.data && parsed.data.messages.length > 0) });
+    const composer = composerOf(doc);
+    checks.push({ label: "Zone de réponse trouvée", ok: composer !== null });
+    checks.push({ label: "Bouton « Envoyer » trouvé", ok: composer !== null && sendButtonOf(doc, composer) !== null });
+  }
+  if (page === "edit") {
+    const input = priceInputOf(doc);
+    checks.push({ label: "Champ du prix trouvé", ok: input !== null });
+    checks.push({ label: "Bouton « Enregistrer » trouvé", ok: input !== null && saveButtonOf(doc, input) !== null });
+  }
+  return { page, checks, structure: pageSkeleton(doc) };
+}

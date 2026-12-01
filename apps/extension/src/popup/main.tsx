@@ -1,15 +1,17 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ExternalLink, RefreshCw, Settings } from "lucide-react";
+import { Check, Copy, ExternalLink, RefreshCw, Settings, X } from "lucide-react";
 import { Button, StatusBadge, Wordmark, formatRelative } from "@selio/ui";
 import { isSupportedUrl, type ExtensionStatus } from "../shared/messages";
 import { activeTab, getStatus, sendToBackground, sendToContent } from "../shared/runtime";
+import type { BotPageCheck } from "../content/auto";
 import "../styles.css";
 
 function Popup() {
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
   const [tab, setTab] = useState<chrome.tabs.Tab | null>(null);
-  const [diag, setDiag] = useState<{ pageKind: string; ok: boolean; missing: string[]; warnings: string[]; adapterVersion: string } | null>(null);
+  const [diag, setDiag] = useState<{ pageKind: string; ok: boolean; missing: string[]; warnings: string[]; adapterVersion: string; bot?: BotPageCheck } | null>(null);
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState<{ enabled: boolean; pausedLabel: string | null; lastOutcome: string | null; lastTickAt: string | null } | null>(null);
   useEffect(() => {
@@ -33,6 +35,7 @@ function Popup() {
   const runDiag = async () => {
     if (!tab?.id) return;
     setBusy(true);
+    setCopied(false);
     const res = await sendToContent(tab.id, { type: "runDiagnostic" });
     setDiag(res?.ok ? (res.data as typeof diag) : { pageKind: "unknown", ok: false, missing: ["content script injoignable : rechargez la page"], warnings: [], adapterVersion: "?" });
     setBusy(false);
@@ -68,7 +71,7 @@ function Popup() {
         <p className="mt-1 truncate text-xs text-text-muted">{tab?.url ?? "—"}</p>
         {supported ? (
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy}>Diagnostic</Button>
+            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy} data-testid="bot-check">Vérifier cette page</Button>
             <Button size="sm" variant="secondary" onClick={() => tab?.id && void sendToContent(tab.id, { type: "togglePanel" })}>Panneau</Button>
           </div>
         ) : <p className="mt-2 text-xs text-text-muted">Ouvrez une page article ou une conversation sur vinted.fr.</p>}
@@ -77,6 +80,18 @@ function Popup() {
             <p>Page : {diag.pageKind} · adaptateur {diag.adapterVersion} · {diag.ok ? "structure reconnue" : "structure NON reconnue"}</p>
             {diag.missing.length ? <p className="text-danger">Manquant : {diag.missing.join(", ")}</p> : null}
             {diag.warnings.length ? <p className="text-text-muted">{diag.warnings.join(" · ")}</p> : null}
+            {diag.bot ? (
+              <div className="mt-2 border-t border-border pt-2" data-testid="bot-checks">
+                <p className="font-medium">Ce que le bot trouve sur cette page{diag.bot.page === "other" ? " (ouvrez la messagerie, une conversation ou « Modifier l'annonce »)" : ""} :</p>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {diag.bot.checks.map((c) => (
+                    <li key={c.label} className={`flex items-center gap-1 ${c.ok ? "text-success" : "text-danger"}`}>{c.ok ? <Check className="size-3" aria-hidden /> : <X className="size-3" aria-hidden />}{c.label}</li>
+                  ))}
+                </ul>
+                <Button size="sm" variant="ghost" className="mt-1" icon={<Copy />} onClick={() => void navigator.clipboard.writeText(botReport(tab?.url ?? "", diag.bot!)).then(() => setCopied(true))}>{copied ? "Rapport copié" : "Copier le rapport"}</Button>
+                <p className="text-[11px] text-text-muted">Le rapport ne contient que la structure de la page : aucun message, pseudo ni prix.</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -84,6 +99,18 @@ function Popup() {
       {status?.siteUrl ?? status?.apiBaseUrl ? <a className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text" href={(status.siteUrl ?? status.apiBaseUrl ?? "").replace(/\/api.*$/, "")} target="_blank" rel="noreferrer"><ExternalLink className="size-3" /> Ouvrir Selio</a> : null}
     </div>
   );
+}
+
+/** Rapport à coller au développeur : résultats et squelette anonyme de la page. */
+function botReport(url: string, bot: BotPageCheck): string {
+  const path = (() => {
+    try {
+      return new URL(url).pathname.replace(/\d{4,}/g, "#");
+    } catch {
+      return "?";
+    }
+  })();
+  return [`Selio — vérification de page (${bot.page}) ${path}`, `Extension ${chrome.runtime.getManifest().version}`, "", ...bot.checks.map((c) => `${c.ok ? "OK " : "NON"} ${c.label}`), "", "Structure :", ...bot.structure].join("\n");
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><Popup /></StrictMode>);
