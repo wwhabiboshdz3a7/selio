@@ -12,9 +12,11 @@ function Popup() {
   const [tab, setTab] = useState<chrome.tabs.Tab | null>(null);
   const [diag, setDiag] = useState<{ pageKind: string; ok: boolean; missing: string[]; warnings: string[]; adapterVersion: string; bot?: BotPageCheck } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [update, setUpdate] = useState<{ latest: string; downloadUrl: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState<{ enabled: boolean; pausedLabel: string | null; lastOutcome: string | null; lastTickAt: string | null } | null>(null);
   useEffect(() => {
+    void chrome.storage.local.get("update").then((r) => setUpdate((r.update as typeof update) ?? null)).catch(() => undefined);
     void getStatus().then((s) => {
       setStatus(s);
       if (s.paired) void sendToBackground({ type: "autoState" }).then((r) => {
@@ -46,6 +48,13 @@ function Popup() {
         <Wordmark size={22} />
         <Button size="sm" variant="ghost" icon={<Settings />} onClick={() => chrome.runtime.openOptionsPage()}>Options</Button>
       </div>
+      {update ? (
+        <div className="card border-accent p-3 text-sm" data-testid="update-banner">
+          <p className="font-medium">Nouvelle version {update.latest} disponible</p>
+          <p className="mt-1 text-xs text-text-muted">Téléchargez-la, décompressez-la dans le dossier actuel de l'extension (remplacer les fichiers), puis cliquez sur ↻ dans chrome://extensions et rechargez vos onglets Vinted.</p>
+          <a className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent underline" href={update.downloadUrl} target="_blank" rel="noreferrer">Télécharger la version {update.latest}</a>
+        </div>
+      ) : null}
       <div className="card p-3 text-sm">
         <div className="flex items-center justify-between">
           <span className="text-text-muted">Compte</span>

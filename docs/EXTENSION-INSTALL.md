@@ -20,6 +20,14 @@ Dans l'application : **Démarrage** (`/app/onboarding`, étape « Extension et c
 3. **Ajouter les comptes Vinted** : ouvrir vinted.fr (.be, .com) connecté au compte, cliquer le logo Selio (pièce de puzzle › Selio ; autoriser l'accès au site si Chrome le demande) : le panneau Selio s'ouvre sur la page, « Connectez votre compte Vinted à Selio » › **« Oui, me connecter »** › « Compte connecté ». Déjà relié : rien n'est demandé. Pas connecté à Vinted : « Connectez-vous d'abord à Vinted ». Plusieurs comptes : se connecter à chacun tour à tour. **Aucun mot de passe Vinted n'est jamais demandé.**
 4. (Comptes Vinted) **Configuration de départ** : marges et négociation, automatisations, Studio.
 
+## Publier une nouvelle version pour les clients
+
+1. Monter la version dans `apps/extension/package.json` et `apps/extension/manifest.json` (le test `auto.test.ts` la vérifie), pousser sur `main`.
+2. Netlify (relié au dépôt GitHub, branche `main`) reconstruit le site **et le zip** : `/extension/selio-extension.zip` et `/extension/selio-extension.json` donnent la nouvelle version.
+3. Chaque extension installée lit `selio-extension.json` au démarrage de Chrome et toutes les 6 h : pastille « ↑ » sur l'icône et, dans le popup, « Nouvelle version x.y.z disponible » avec le lien du zip. Le client remplace les fichiers du dossier de l'extension puis clique sur ↻.
+
+Une extension installée depuis un zip (mode développeur) ne peut pas se remplacer seule : c'est une règle de Chrome. Pour des mises à jour 100 % automatiques chez les clients, publier sur le Chrome Web Store (même en « non répertoriée ») : `pnpm --filter @selio/extension store:pack`, fiches dans `apps/extension/store/`.
+
 ## Association automatique : fonctionnement et sécurité
 - **Script du site** (`selio-site.js`) déclaré dans le manifeste **seulement** pour l'origine HTTPS du site Selio (`VITE_SELIO_SITE_URL`, sinon `URL` de Netlify, au build du zip) et, en développement seulement, `localhost` / `127.0.0.1` (retirés du zip d'un site HTTPS et du paquet du Chrome Web Store). Cadre principal seulement. Il marque la page (`data-selio-extension`) et répond au `ping` de l'application par un `hello` (version, reliée ou non, organisation, jeton refusé) — **jamais de jeton**.
 - **Application** (`apps/web/src/lib/extension-bridge.ts`, monté dans la mise en page) : personne connectée, rôle autorisé (`tokens.manage`), extension non reliée à **cette** organisation ou jeton refusé → `POST /api/extension-tokens/auto` (session par cookie, `SameSite=Lax`, refus de `Sec-Fetch-Site: cross-site`, corps JSON obligatoire, 20 par heure, réponse `no-store`) → jeton remis par `window.postMessage(…, location.origin)`. Jamais affiché, jamais dans `localStorage`/`sessionStorage` ; une tentative par organisation et par page. En démonstration : jamais.

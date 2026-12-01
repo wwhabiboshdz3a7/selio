@@ -8,6 +8,7 @@ import { comparablesFailure, fetchComparables, isQuietComparablesError } from ".
 import { CLOUD_RUN_CODE_LABELS, extensionAutoState, type ExtensionAutoState } from "@selio/contracts";
 import { AUTO_ALARM, autoTick, chromeAutoDeps } from "./auto";
 import { SELF_UPDATE_ALARM, chromeSelfUpdateDeps, reloadIfRebuilt } from "./self-update";
+import { UPDATE_CHECK_ALARM, checkForUpdate } from "./update-check";
 
 /**
  * Service worker : seul détenteur du jeton. Il valide l'expéditeur et le
@@ -84,6 +85,22 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   })();
   if (alarm.name === SELF_UPDATE_ALARM && !ticking) void reloadIfRebuilt(chromeSelfUpdateDeps(chrome));
 });
+/** Nouvelle version publiée sur le site : pastille sur l'icône et bandeau dans le popup (clé « update » du stockage local). */
+async function runUpdateCheck(): Promise<void> {
+  const c = await readConfig();
+  const info = await checkForUpdate(c.siteUrl ?? BUILD_SITE_URL, chrome.runtime.getManifest().version);
+  await chrome.storage.local.set({ update: info });
+  await chrome.action.setBadgeText({ text: info ? "↑" : "" });
+  if (info) await chrome.action.setBadgeBackgroundColor({ color: "#7c3aed" });
+}
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === UPDATE_CHECK_ALARM) void runUpdateCheck();
+});
+void chrome.alarms.get(UPDATE_CHECK_ALARM).then((a) => {
+  if (!a) chrome.alarms.create(UPDATE_CHECK_ALARM, { delayInMinutes: 1, periodInMinutes: 360 });
+});
+void runUpdateCheck();
+
 /** Vérifie toutes les 5 min si l'extension a été reconstruite sur le disque (installation non empaquetée). */
 function ensureSelfUpdateAlarm(): void {
   void chrome.alarms.get(SELF_UPDATE_ALARM).then((a) => {
