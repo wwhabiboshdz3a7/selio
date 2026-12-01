@@ -117,7 +117,7 @@ describe("code de la bêta créé par la migration", () => {
     for (const code of ["beta2026selio", "BETA-2026-SELIO", " Beta 2026 Selio "]) {
       const ok = await json(null, "POST", "/api/offers/check-signup", { code });
       expect(ok.status).toBe(200);
-      expect(ok.body).toMatchObject({ valid: true, beta: { days: 30, plan: "pro" } });
+      expect(ok.body).toMatchObject({ valid: true, beta: { days: 30, plan: "agence" } });
       expect(ok.body.message).toMatch(/sans carte bancaire/);
     }
     const bad = await json(null, "POST", "/api/offers/check-signup", { code: "BETA2025SELIO" });
@@ -127,18 +127,18 @@ describe("code de la bêta créé par la migration", () => {
 });
 
 describe("inscription avec le code", () => {
-  it("accès bêta de 30 jours à Pro, sans carte, compte qualifié « Bêta », facture à 0,00 € numérotée", async () => {
+  it("accès bêta de 30 jours à Agence (tout débloqué), sans carte, compte qualifié « Bêta », facture à 0,00 € numérotée", async () => {
     if (!available) return;
     const body = await register("alice", "beta2026selio");
-    expect(body.promo).toMatchObject({ applied: true, beta: { days: 30, plan: "pro" } });
+    expect(body.promo).toMatchObject({ applied: true, beta: { days: 30, plan: "agence" } });
     expect(body.promo.message).toMatch(/Bienvenue dans la bêta.*30\/12\/2026.*sans carte bancaire/);
-    expect(body.beta).toMatchObject({ code: BETA_CODE, plan: "pro", state: "running", blocked: false, daysLeft: 30, reminder: null, paymentReady: false, welcomeSeen: false, endsAt: new Date(start.getTime() + 30 * DAY).toISOString() });
+    expect(body.beta).toMatchObject({ code: BETA_CODE, plan: "agence", state: "running", blocked: false, daysLeft: 30, reminder: null, paymentReady: false, welcomeSeen: false, endsAt: new Date(start.getTime() + 30 * DAY).toISOString() });
     expect(body.beta.invoiceNumber).toMatch(INVOICE_NUMBER_RE);
     const sub = await json("alice", "GET", "/api/billing/subscription");
-    expect(sub.body).toMatchObject({ plan: "pro", status: "trialing", provider: "none", cardOnFile: false, currentPeriodEnd: body.beta.endsAt });
+    expect(sub.body).toMatchObject({ plan: "agence", status: "trialing", provider: "none", cardOnFile: false, currentPeriodEnd: body.beta.endsAt });
     const invoices = await json("alice", "GET", "/api/billing/invoices");
     expect(invoices.body).toHaveLength(1);
-    expect(invoices.body[0]).toMatchObject({ number: body.beta.invoiceNumber, amountCents: 0, plan: "pro", orderId: null, extraLines: [{ kind: "discount", product: "beta_access", label: BETA_INVOICE_LINE_LABEL }] });
+    expect(invoices.body[0]).toMatchObject({ number: body.beta.invoiceNumber, amountCents: 0, plan: "agence", orderId: null, extraLines: [{ kind: "discount", product: "beta_access", label: BETA_INVOICE_LINE_LABEL }] });
     const view = await json("alice", "GET", `/api/billing/invoices/${invoices.body[0].id}`);
     expect(view.body.totals.inclVatCents).toBe(0);
     expect(view.body.lines.map((l: { label: string }) => l.label)).toContain(BETA_INVOICE_LINE_LABEL);

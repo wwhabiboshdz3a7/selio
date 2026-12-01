@@ -20,9 +20,9 @@ describe("bêta : normalisation du code", () => {
     expect(compactOfferCode(normalizeOfferCode("beta 2026 selio"))).toBe(BETA_CODE);
   });
 
-  it("forfait : celui de l'essai (Pro), 30 jours", () => {
-    expect(BETA_PLAN).toBe(TRIAL_PLAN);
-    expect(BETA_PLAN).toBe("pro");
+  it("forfait : Agence, tout débloqué (l'essai sans code reste en Pro), 30 jours", () => {
+    expect(TRIAL_PLAN).toBe("pro");
+    expect(BETA_PLAN).toBe("agence");
     expect(BETA_DAYS).toBe(30);
   });
 });

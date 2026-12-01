@@ -1,4 +1,4 @@
-import { TRIAL_PLAN, type PaidPlan } from "./org";
+import type { PaidPlan } from "./org";
 
 /**
  * Bêta Selio (ouverture le lundi 30 novembre 2026) : « les gens ne mettent pas leur carte bleue, mais ils mettent
@@ -8,7 +8,7 @@ import { TRIAL_PLAN, type PaidPlan } from "./org";
  * - Le code (BETA2026SELIO) est une offre commerciale de sorte « beta » (migration 0024), visible et modifiable
  *   dans Selio Admin › Offres (nom, code, durée de l'accès, période, maximum d'utilisations, activation).
  * - Saisi à l'inscription (sans tenir compte de la casse, des espaces ni des tirets) : accès bêta de 30 jours au
- *   forfait de l'essai (Pro, `TRIAL_PLAN`), SANS carte, compte qualifié « Bêta », et une facture à 0,00 €
+ *   forfait Agence (`BETA_PLAN`), SANS carte, compte qualifié « Bêta », et une facture à 0,00 €
  *   « Selio — accès bêta, 1 mois offert » numérotée comme les autres. Une seule fois par compte.
  * - À la fin du mois sans moyen de paiement : « accès bêta terminé ». L'application affiche un écran de blocage
  *   (sauf Abonnement, Factures, Export de données et déconnexion) et l'API refuse les actions métier (402
@@ -22,10 +22,10 @@ export const BETA_CODE = "BETA2026SELIO";
 export const BETA_DAYS = 30;
 export const BETA_DAYS_MAX = 90;
 /**
- * Forfait de l'accès bêta : celui de l'essai (Pro). Agence n'est pas ouvert : l'essai lui-même donne Pro, et
- * Agence (10 comptes, équipe) se décide avec l'équipe Selio.
+ * Forfait de l'accès bêta : Agence, tout débloqué (décision d'Ibrahim du 1er décembre 2026 : les bêta-testeurs
+ * essaient tout). L'essai sans code reste en Pro (`TRIAL_PLAN`).
  */
-export const BETA_PLAN: PaidPlan = TRIAL_PLAN as PaidPlan;
+export const BETA_PLAN: PaidPlan = "agence";
 /** Libellé de la ligne de la facture à 0 € émise à l'ouverture de l'accès bêta. */
 export const BETA_INVOICE_LINE_LABEL = "Selio — accès bêta, 1 mois offert";
 /** Code d'erreur de l'API quand une action métier est refusée après la fin du mois de bêta (HTTP 402). */

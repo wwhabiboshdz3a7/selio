@@ -1,4 +1,4 @@
-import { BETA_DAYS, CONNECTION_USAGE_LABELS, PACING_ADJUST_DAYS, PLAN_LABELS, PLAN_QUOTAS, RULE_KIND_LABELS, TRIAL_DAYS, VINTED_OFFER_MAX_DISCOUNT_RATE, autoBuySettings, buyerFees, orgSettings, ruleLimits, schedule } from "@selio/contracts";
+import { BETA_DAYS, BETA_PLAN, CONNECTION_USAGE_LABELS, PACING_ADJUST_DAYS, PLAN_LABELS, PLAN_QUOTAS, RULE_KIND_LABELS, TRIAL_DAYS, VINTED_OFFER_MAX_DISCOUNT_RATE, autoBuySettings, buyerFees, orgSettings, ruleLimits, schedule } from "@selio/contracts";
 import { REVIEW_THRESHOLD, SCORE_BANDS } from "./buying";
 import { helpTokens, normalizeHelpText } from "./help-text";
 import { DEFAULT_REPUBLISH_AFTER_DAYS } from "./online";
@@ -1012,7 +1012,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "beta-selio",
     categoryId: "tarifs",
     question: "Comment fonctionne la bêta de Selio ?",
-    answer: `Avec le code bêta saisi à l'inscription, vous avez ${BETA_DAYS === 30 ? "un mois" : `${BETA_DAYS} jours`} d'accès à l'offre ${P.pro}, sans carte bancaire. Une facture à 0 € est créée. Vous êtes prévenu une semaine avant la fin, puis la veille. À la fin du mois, si aucun moyen de paiement n'est ajouté, l'application se bloque (sauf l'abonnement, les factures et l'export de vos données) ; vos données sont conservées et tout se débloque dès que vous ajoutez un moyen de paiement.`,
+    answer: `Avec le code bêta saisi à l'inscription, vous avez ${BETA_DAYS === 30 ? "un mois" : `${BETA_DAYS} jours`} d'accès à l'offre ${P[BETA_PLAN]} (tout est débloqué), sans carte bancaire. Une facture à 0 € est créée. Vous êtes prévenu une semaine avant la fin, puis la veille. À la fin du mois, si aucun moyen de paiement n'est ajouté, l'application se bloque (sauf l'abonnement, les factures et l'export de vos données) ; vos données sont conservées et tout se débloque dès que vous ajoutez un moyen de paiement.`,
     keywords: ["bêta", "beta", "code", "gratuit", "un mois", "carte bancaire", "bloqué", "fin de la bêta"],
     link: { label: "Abonnement", href: "/app/settings/billing" },
   },
