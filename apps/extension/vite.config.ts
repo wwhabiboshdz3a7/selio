@@ -2,10 +2,21 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
+import type { Plugin } from "vite";
+
+/** Identifiant de ce build : intégré au service worker et écrit dans dist/build-id.json (rechargement automatique). */
+const BUILD_ID = process.env.SELIO_BUILD_ID?.trim() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const buildIdFile = (): Plugin => ({
+  name: "selio-build-id",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "build-id.json", source: JSON.stringify({ id: BUILD_ID }) });
+  },
+});
 
 /** Popup, options et service worker (modules ES). Le content script est construit séparément (IIFE). */
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), buildIdFile()],
+  define: { __SELIO_BUILD_ID__: JSON.stringify(BUILD_ID) },
   root: "src",
   base: "./",
   build: {

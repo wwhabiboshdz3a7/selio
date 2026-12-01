@@ -1,0 +1,13 @@
+[Unit]
+Description=Selio : mise à jour automatique depuis GitHub
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Remplacés par deploy/install-auto-update.sh (utilisateur du dépôt, membre du groupe docker).
+User=__USER__
+WorkingDirectory=__REPO__
+Environment=PATH=__PATH__
+ExecStart=__REPO__/deploy/auto-update.sh
+TimeoutStartSec=45min

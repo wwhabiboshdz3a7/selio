@@ -28,7 +28,7 @@ for (const file of walk(dist).filter((f) => f.endsWith(".js"))) {
     process.exit(1);
   }
 }
-for (const f of ["popup.html", "options.html", "background.js", "content.js", "selio-site.js", "manifest.json", "icons/icon-128.png"]) {
+for (const f of ["popup.html", "options.html", "background.js", "content.js", "selio-site.js", "manifest.json", "build-id.json", "icons/icon-128.png"]) {
   if (!existsSync(join(dist, f))) {
     console.error(`Fichier manquant dans dist : ${f}`);
     process.exit(1);

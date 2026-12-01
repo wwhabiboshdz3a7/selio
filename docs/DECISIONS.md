@@ -247,3 +247,8 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 
 - `EXTENSION_AUTO_FULL_SPEED` (vrai par défaut, `false` remet le rythme prudent) : plus de plafond horaire (12/h) ni du jour de l'offre, plus de délai humain entre deux actions ni de délai minimal avant réponse, plus d'heures actives. L'extension revient toutes les 30 s (minimum de `chrome.alarms`) et relit la messagerie toutes les minutes.
 - Restent : une action à la fois, l'arrêt global, le coupe-circuit, la pause sur un vrai signal de Vinted (levée seule après `EXTENSION_AUTO_RESUME_MINUTES`) et les délais réglés par l'utilisateur dans ses règles.
+
+## D76 — Mise à jour automatique de la machine (1er décembre 2026, Ibrahim)
+
+- `deploy/auto-update.sh`, lancé toutes les 5 min par `selio-update.timer` (installé par `deploy/install-auto-update.sh`) : si `main` a avancé, avance rapide du dépôt, `docker compose up -d --build` (migrations par le service `migrate`), puis build de l'extension si elle ou ses paquets ont changé. Un échec de build laisse l'ancienne version en ligne et n'est pas retenté pour la même version. Le dépôt doit être propre et sur `main`.
+- L'extension non empaquetée se recharge seule (`chrome.runtime.reload`) quand `dist/build-id.json` ne correspond plus au build qui tourne (vérifié toutes les 5 min et avant chaque action automatique) ; jamais pour une extension du Store.

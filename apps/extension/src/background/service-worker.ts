@@ -7,6 +7,7 @@ import { pairFromSite, pairWithToken, type PairDeps } from "./pairing";
 import { comparablesFailure, fetchComparables, isQuietComparablesError } from "./comparables";
 import { CLOUD_RUN_CODE_LABELS, extensionAutoState, type ExtensionAutoState } from "@selio/contracts";
 import { AUTO_ALARM, autoTick, chromeAutoDeps } from "./auto";
+import { SELF_UPDATE_ALARM, chromeSelfUpdateDeps, reloadIfRebuilt } from "./self-update";
 
 /**
  * Service worker : seul détenteur du jeton. Il valide l'expéditeur et le
@@ -76,8 +77,20 @@ async function onAutoAlarm(): Promise<void> {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === AUTO_ALARM) void onAutoAlarm();
+  if (alarm.name === AUTO_ALARM) void (async () => {
+    // Nouveau build sur le disque (mise à jour automatique de la machine) : rechargement avant toute action.
+    if (!ticking && (await reloadIfRebuilt(chromeSelfUpdateDeps(chrome)))) return;
+    await onAutoAlarm();
+  })();
+  if (alarm.name === SELF_UPDATE_ALARM && !ticking) void reloadIfRebuilt(chromeSelfUpdateDeps(chrome));
 });
+/** Vérifie toutes les 5 min si l'extension a été reconstruite sur le disque (installation non empaquetée). */
+function ensureSelfUpdateAlarm(): void {
+  void chrome.alarms.get(SELF_UPDATE_ALARM).then((a) => {
+    if (!a) chrome.alarms.create(SELF_UPDATE_ALARM, { periodInMinutes: 5 });
+  });
+}
+ensureSelfUpdateAlarm();
 
 /** Au démarrage du navigateur : réveil reprogrammé si l'automatisation complète est active. */
 async function ensureAutoAlarm(): Promise<void> {

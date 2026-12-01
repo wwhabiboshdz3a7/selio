@@ -70,6 +70,20 @@ curl -s http://127.0.0.1:8787/api/health
 
 Le service `migrate` applique les migrations 0001 à 0031 tout seul. Les photos (MinIO) : voir DEPLOYMENT.md, partie « Photos ».
 
+### Mise à jour automatique (à installer une fois)
+
+```bash
+bash deploy/install-auto-update.sh
+```
+
+Toutes les 5 minutes, la machine regarde `main` sur GitHub. S'il y a du nouveau : elle récupère le code, reconstruit et redémarre l'API et le worker (migrations comprises), puis reconstruit l'extension, qui se recharge toute seule dans Chrome (installation non empaquetée depuis `apps/extension/dist`). Une version qui ne se construit pas n'est pas mise en ligne : l'ancienne continue de tourner.
+
+- Voir ce qui s'est passé : `journalctl -u selio-update -n 50`
+- Forcer une mise à jour : `deploy/auto-update.sh --force`
+- Arrêter : `sudo systemctl disable --now selio-update.timer`
+
+Le dépôt de la machine doit rester sur `main`, sans modification locale (les fichiers non versionnés comme `deploy/.env` ne comptent pas).
+
 ## 5. Adresse publique et vitrine
 
 - Exposer l'API en HTTPS (Caddy, fichier `deploy/Caddyfile`) sur un sous-domaine, par exemple `api.<domaine>`.

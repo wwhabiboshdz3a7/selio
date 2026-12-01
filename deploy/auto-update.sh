@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Mise à jour automatique de la machine Selio (D76) : lancé toutes les 5 min par selio-update.timer.
+# Si la branche suivie (main par défaut) a avancé sur GitHub : récupère le code, reconstruit et redémarre les
+# conteneurs (les migrations passent toutes seules par le service « migrate »), puis reconstruit l'extension
+# (elle se recharge seule dans Chrome). Ne touche jamais aux fichiers non versionnés (.env, sauvegardes).
+# Rien à faire si rien n'a changé. Usage manuel : deploy/auto-update.sh [--force]
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BRANCH="${SELIO_UPDATE_BRANCH:-main}"
+COMPOSE=(docker compose -f "$REPO/deploy/docker-compose.prod.yml")
+STATE_DIR="$REPO/.git/selio-update"
+FORCE=0
+[[ "${1:-}" == "--force" ]] && FORCE=1
+
+log() { echo "[selio-update] $*"; }
+
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || { log "une mise à jour est déjà en cours"; exit 0; }
+
+cd "$REPO"
+git fetch --quiet origin "$BRANCH"
+LOCAL="$(git rev-parse HEAD)"
+REMOTE="$(git rev-parse "origin/$BRANCH")"
+# Dernière version mise en ligne avec succès (à la première exécution : celle du dépôt).
+DEPLOYED="$(cat "$STATE_DIR/deployed" 2>/dev/null || echo "$LOCAL")"
+
+if [[ "$DEPLOYED" == "$REMOTE" && $FORCE -eq 0 ]]; then exit 0; fi
+# Une version qui n'a pas pu être construite n'est pas retentée toutes les 5 min (une nouvelle version, si).
+if [[ $FORCE -eq 0 && -f "$STATE_DIR/failed" && "$(cat "$STATE_DIR/failed")" == "$REMOTE" ]]; then exit 0; fi
+
+if [[ "$(git rev-parse --abbrev-ref HEAD)" != "$BRANCH" ]]; then
+  log "le dépôt n'est pas sur la branche $BRANCH : mise à jour ignorée"; exit 1
+fi
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  log "modifications locales dans le dépôt : mise à jour ignorée (git status pour les voir)"; exit 1
+fi
+
+CHANGED="$(git diff --name-only "$DEPLOYED" "$REMOTE" 2>/dev/null || echo "apps/extension/")"
+[[ $FORCE -eq 1 ]] && CHANGED="apps/extension/"
+if [[ "$LOCAL" != "$REMOTE" ]]; then
+  git merge --ff-only --quiet "origin/$BRANCH" || { log "historique divergent : mise à jour ignorée"; exit 1; }
+  log "code mis à jour : ${LOCAL:0:7} → ${REMOTE:0:7}"
+fi
+
+# Serveur : construit d'abord ; en cas d'échec, les anciens conteneurs continuent de tourner.
+if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
+  echo "$REMOTE" > "$STATE_DIR/failed"
+  log "ÉCHEC de la reconstruction : l'ancienne version continue de tourner"; exit 1
+fi
+rm -f "$STATE_DIR/failed"
+echo "$REMOTE" > "$STATE_DIR/deployed"
+log "serveur redémarré sur ${REMOTE:0:7}"
+
+# Extension (installation non empaquetée depuis apps/extension/dist) : reconstruite si elle ou ses paquets ont changé.
+if grep -qE '^(apps/extension/|packages/|pnpm-lock.yaml)' <<<"$CHANGED"; then
+  if command -v pnpm >/dev/null 2>&1; then
+    # Adresses de l'API et du site fixées au build, lues dans deploy/.env si elles y sont.
+    for key in VITE_DEFAULT_API_BASE_URL VITE_SELIO_SITE_URL; do
+      val="$(grep -E "^${key}=" "$REPO/deploy/.env" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+      [[ -n "$val" ]] && export "$key=$val"
+    done
+    if pnpm install --frozen-lockfile --silent && pnpm --filter @selio/extension build >/dev/null; then
+      log "extension reconstruite (Chrome la recharge tout seul dans les 5 min)"
+    else
+      log "ÉCHEC de la reconstruction de l'extension"
+    fi
+  else
+    log "pnpm absent : extension non reconstruite"
+  fi
+fi
