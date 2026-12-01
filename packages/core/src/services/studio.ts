@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z, type ZodType, type ZodTypeDef } from "zod";
 import {
-  LABEL_FIELDS, LABEL_FIELD_LABELS, MEASUREMENT_LABELS, MEASUREMENT_NAMES, PRICE_METHOD_LABELS, STUDIO_LABEL_MAX_PHOTOS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_JPEG_QUALITY, STUDIO_MODEL_MAX_BYTES, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, STUDIO_TAPE_MAX_PHOTOS, STUDIO_TRUSTED_CONFIDENCE,
+  LABEL_FIELDS, LABEL_FIELD_LABELS, MEASUREMENT_LABELS, MEASUREMENT_NAMES, PRICE_METHOD_LABELS, STUDIO_LABEL_MAX_PHOTOS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_JPEG_QUALITY, STUDIO_MODEL_MAX_BYTES, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, STUDIO_LISTING_MAX_PHOTOS, STUDIO_TAPE_MAX_PHOTOS, STUDIO_TRUSTED_CONFIDENCE,
   garmentKind, generatorPhoto, id, itemCategory, labelReadOutput, listingGenerationInput, measurementName, measurementValues, measurementsOutput, namedMeasurementField, nonNegCents, photoRole, photoRoleSource, photoSortOutput, quotasForPlan, sellerQuestion, sizeReference, studioFields, studioSellerHints,
   type GarmentKind, type ItemCategory, type LabelFieldName, type LabelReadOutput, type ListingDraft, type ListingGenerationOutput, type MeasurementName, type MeasurementsOutput, type NamedMeasurementField, type Organization, type PhotoRole, type PhotoRoleSource, type PhotoSortOutput,
   type PriceEstimate, type SellerQuestion, type SizeReference, type SortedPhoto, type StudioFields, type StudioPrep, type StudioPrepArticle,
@@ -853,13 +853,13 @@ export async function generateListing(ctx: OrgContext, raw: unknown, signal?: Ab
   const { photos, hints } = parsed.data;
   // Jamais 12 photos en pleine taille : les 6 premières au plus (la première est la couverture), vérifiées et
   // réduites si besoin. Une image dont les dimensions ne se lisent pas passe telle quelle (compatibilité).
-  const selected = photos.slice(0, STUDIO_MODEL_MAX_PHOTOS);
+  const selected = photos.slice(0, STUDIO_LISTING_MAX_PHOTOS);
   const images: string[] = [];
   for (const p of selected) {
     const src = dataUrlBytes(p.url);
     images.push((await checkStudioPhoto(ctx.services, p.id, src.data, src.contentType, { lenient: true })).base64);
   }
-  const warnings = photos.length > selected.length ? [`${selected.length} photos sur ${photos.length} envoyées au modèle (${STUDIO_MODEL_MAX_PHOTOS} au plus par appel).`] : [];
+  const warnings = photos.length > selected.length ? [`${selected.length} photos sur ${photos.length} envoyées au modèle (${STUDIO_LISTING_MAX_PHOTOS} au plus pour rédiger l'annonce, la première en couverture).`] : [];
   return runGeneration(ctx, org, {
     images,
     fileNames: selected.map((p) => p.alt),

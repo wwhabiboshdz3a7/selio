@@ -90,6 +90,8 @@ export type MarketObservation = z.infer<typeof marketObservation>;
 export const STUDIO_MAX_PHOTOS = 12;
 /** Photos envoyées au modèle par appel : 4 à 6 photos réduites, jamais 12 en pleine taille (mémoire de la carte). */
 export const STUDIO_MODEL_MAX_PHOTOS = 6;
+/** Photos envoyées au modèle pour RÉDIGER l'annonce (la première = couverture) : 4, pour une réponse plus rapide. */
+export const STUDIO_LISTING_MAX_PHOTOS = 4;
 /** Côté long maximal d'une photo envoyée au modèle (px), après réduction côté navigateur. */
 export const STUDIO_MODEL_MAX_SIDE_PX = 1024;
 /** Qualité JPEG de la réduction côté navigateur (≈ 80). */

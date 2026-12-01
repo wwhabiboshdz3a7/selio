@@ -25,6 +25,7 @@ import type { BetaStatus } from "@selio/contracts";
 import { prefetchProps } from "./prefetch";
 import { ExtensionAutoPair } from "./components/extension-auto-pair";
 import { AssistantLauncher } from "./components/AssistantLauncher";
+import { StarTour } from "./components/star-tour";
 
 export function RequireSession({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -381,6 +382,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>
         </main>
         {admin ? null : <AssistantLauncher />}
+        {admin ? null : <StarTour />}
       </div>
     </div>
   );

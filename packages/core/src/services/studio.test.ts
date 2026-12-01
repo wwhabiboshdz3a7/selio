@@ -442,14 +442,14 @@ describe("Studio façon Kavis : photos, tri, étiquette, mètre ruban, provenanc
     expect((await getPrep(ctx, prep.articles[0]!.prepId)).photos.map((p) => p.roleSource)).toEqual(["model", "seller"]);
   });
 
-  it("générateur sans préparation : 6 photos au plus envoyées au modèle, pleine taille refusée", async () => {
+  it("générateur sans préparation : 4 photos au plus envoyées au modèle (réponse plus rapide), pleine taille refusée", async () => {
     if (!available) return;
     const ctx = await setupOrg();
     const provider = new ScriptedProvider(listingOut());
     services.ai = scriptedAi(provider);
     const draft = await generateListing(ctx, { photos: Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, url: dataUrl(png(1024, 768)), alt: `photo-${i}.jpg` })) });
-    expect(provider.requests[0]!.images).toHaveLength(6);
-    expect(draft.warnings.join(" ")).toMatch(/6 photos sur 12/);
+    expect(provider.requests[0]!.images).toHaveLength(4);
+    expect(draft.warnings.join(" ")).toMatch(/4 photos sur 12/);
     expect((await counts(ctx)).listings).toBe(1);
     await expectAppError(generateListing(ctx, { photos: [{ id: "grande", url: dataUrl(png(4032, 3024)), alt: "" }] }), 400, "photo_rejected");
     expect(provider.requests).toHaveLength(1);

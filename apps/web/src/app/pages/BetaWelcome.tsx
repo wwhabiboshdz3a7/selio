@@ -5,6 +5,7 @@ import { PLAN_LABELS, betaDateLabel } from "@selio/contracts";
 import { Logo } from "../../components/Logo";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { useAppMutation } from "../components/hooks";
+import { Star3D, TOUR_PENDING_KEY } from "../components/star-tour";
 
 /** Page suivante : le démarrage (installation de l'extension). */
 export const AFTER_WELCOME_PATH = "/app/onboarding";
@@ -25,6 +26,8 @@ const CSS = `
 .bw-spark { transform-box: fill-box; transform-origin: center; animation: bw-spark 700ms 1050ms cubic-bezier(.2,.9,.3,1.2) both; }
 .bw-halo { transform-box: fill-box; transform-origin: center; animation: bw-halo 1400ms 1100ms ease-out both; }
 .bw-rise { animation: bw-rise 600ms cubic-bezier(.2,0,0,1) both; }
+.bw-fly { animation: bw-fly 1500ms 250ms cubic-bezier(.25,.9,.3,1) both; }
+@keyframes bw-fly { 0% { opacity: 0; transform: translate(-180px, 140px) scale(.3) rotate(-120deg); } 45% { opacity: 1; transform: translate(120px, -40px) scale(.8) rotate(40deg); } 75% { transform: translate(-30px, 12px) scale(1.1) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
 .bw-twinkle { animation: bw-twinkle 3.2s 1.8s ease-in-out infinite; }
 @keyframes bw-pop { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
 @keyframes bw-draw { to { stroke-dashoffset: 0; } }
@@ -33,6 +36,7 @@ const CSS = `
 @keyframes bw-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes bw-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) {
+  .bw-fly { animation: none !important; }
   .bw-star, .bw-line, .bw-spark, .bw-rise, .bw-twinkle { animation: none !important; opacity: 1 !important; transform: none !important; stroke-dashoffset: 0 !important; }
   .bw-halo { animation: none !important; opacity: 0 !important; }
 }
@@ -40,7 +44,7 @@ const CSS = `
 
 function Constellation() {
   return (
-    <svg viewBox="0 0 400 200" className="mx-auto h-auto w-full max-w-[420px]" role="img" aria-label="Une constellation s'allume, une étincelle d'or au centre">
+    <svg viewBox="0 0 400 200" className="mx-auto h-auto w-full max-w-[420px]" role="img" aria-label="Une constellation s'allume">
       <g stroke="var(--violet-300)" strokeOpacity="0.55" strokeWidth="1" fill="none" strokeLinecap="round">
         {LINKS.map(([a, b], i) => (
           <line key={`${a}-${b}`} className="bw-line" pathLength={1} x1={STARS[a]![0]} y1={STARS[a]![1]} x2={STARS[b]![0]} y2={STARS[b]![1]} style={{ animationDelay: `${180 + i * 95}ms` }} />
@@ -49,8 +53,6 @@ function Constellation() {
       {STARS.map(([x, y, r], i) => (
         <circle key={i} className="bw-star bw-twinkle" cx={x} cy={y} r={r} fill={i === 3 ? "var(--gold-200)" : "#fff"} style={{ animationDelay: `${i * 80}ms, ${1800 + i * 240}ms` }} />
       ))}
-      <circle className="bw-halo" cx="200" cy="46" r="18" fill="var(--gold-300)" opacity="0" />
-      <path className="bw-spark" d="M200 22 C202 38 206 42 222 46 C206 50 202 54 200 70 C198 54 194 50 178 46 C194 42 198 38 200 22 Z" fill="var(--gold-300)" />
     </svg>
   );
 }
@@ -66,6 +68,12 @@ export default function BetaWelcome() {
   const navigate = useNavigate();
   const start = useAppMutation(async () => (client.markBetaWelcomeSeen ? client.markBetaWelcomeSeen() : null), {
     onSuccess: async () => {
+      // Visite guidée : l'étoile montre les menus essentiels à l'arrivée sur l'application.
+      try {
+        sessionStorage.setItem(TOUR_PENDING_KEY, "1");
+      } catch {
+        // stockage indisponible : pas de visite
+      }
       await qc.invalidateQueries({ queryKey: ["session"] });
       // Le message d'inscription (« Bienvenue dans la bêta… ») vient d'être dit ici : le démarrage ne le répète pas.
       navigate(AFTER_WELCOME_PATH, { replace: true });
@@ -79,7 +87,11 @@ export default function BetaWelcome() {
       <style>{CSS}</style>
       <div className="absolute top-5 left-1/2 -translate-x-1/2 opacity-90"><Logo height={22} inverse /></div>
       <div className="relative w-full max-w-xl text-center">
-        <Constellation />
+        <div className="relative">
+          <Constellation />
+          {/* L'étoile d'or arrive en tournoyant, puis tourne sur elle-même en 3D au-dessus de la constellation. */}
+          <div className="bw-fly absolute left-1/2 top-[2%]"><div className="-translate-x-1/2"><Star3D size={96} /></div></div>
+        </div>
         <p className="bw-rise mt-2 text-xs font-semibold tracking-[0.18em] text-gold-300 uppercase" style={{ animationDelay: "900ms" }}>Bêta privée</p>
         <h1 className="bw-rise mt-3 text-3xl font-semibold tracking-[-0.025em] md:text-[2.6rem] md:leading-tight" style={{ animationDelay: "1000ms" }}>Bienvenue dans la bêta Selio</h1>
         <p className="bw-rise mx-auto mt-4 max-w-md text-base text-white/80" style={{ animationDelay: "1150ms" }}>

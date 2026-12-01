@@ -405,7 +405,7 @@ export default function Studio() {
               <li>3. <span className="text-text">Mesures</span> : lues sur le mètre ruban, retrouvées par la référence, ou indiquées par vous. Jamais estimées à l'œil.</li>
               <li>4. <span className="text-text">Annonce</span> : rédigée à partir de ce que vous avez validé, prix conseillé en trois stratégies.</li>
             </ul>
-            {prepare.isPending ? <p className="text-sm font-medium text-accent">Tri et lecture des photos en cours…</p> : null}
+            {prepare.isPending ? <AiWait what="Tri et lecture des photos en cours…" /> : null}
           </Card>
         </div>
       ) : null}
@@ -418,6 +418,7 @@ export default function Studio() {
         <LabelStep ui={ui} prep={prep} photos={byId} edits={articleEdits} onEdits={(e) => setEdits({ ...edits, [ui.prepId]: e })} onBack={() => setStep("sort")} onNext={() => setStep("measures")} nav={articleNav} canWrite={canWrite} />
       ) : null}
 
+      {step === "measures" && generate.isPending ? <AiWait what="Rédaction de l'annonce en cours…" className="mb-4" /> : null}
       {step === "measures" && prep && ui ? (
         <MeasuresStep ui={ui} edits={articleEdits} onEdits={(e) => setEdits({ ...edits, [ui.prepId]: e })} onBack={() => setStep("label")} onGenerate={() => generate.mutate(undefined)} generating={generate.isPending} nav={articleNav} canWrite={canWrite} errors={measureErrors} demo={mode === "demo"} />
       ) : null}
@@ -451,5 +452,26 @@ export default function Studio() {
 
       {saved ? null : <p className="mt-3 text-xs text-text-muted">Rien n'est publié sans votre clic. <button type="button" className="underline underline-offset-2" onClick={() => navigate("/app/settings/ai")}>Réglages de l'IA</button></p>}
     </>
+  );
+}
+
+/**
+ * Attente d'une réponse de l'IA (Studio) : ce qui se passe, combien de temps, et pourquoi ça peut attendre.
+ * L'IA tourne sur le serveur de Selio et traite les demandes à tour de rôle : avec plusieurs vendeurs en même temps,
+ * la demande attend son tour (rien n'est perdu ; la page peut rester ouverte en arrière-plan).
+ */
+function AiWait({ what, className }: { what: string; className?: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div role="status" aria-live="polite" className={cn("rounded-lg border border-accent/30 bg-accent-soft/40 p-3 text-sm", className)} data-testid="ai-wait">
+      <p className="font-medium text-accent">{what} <span className="num text-text-muted">({seconds} s)</span></p>
+      <p className="mt-1 text-text-muted">
+        En général moins d'une minute. L'IA traite les demandes des vendeurs à tour de rôle : si d'autres génèrent en même temps, la vôtre attend son tour, sans rien perdre. Vous pouvez continuer ailleurs et revenir.
+      </p>
+    </div>
   );
 }
