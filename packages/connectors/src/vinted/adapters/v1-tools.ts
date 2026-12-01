@@ -88,6 +88,35 @@ function findUserObject(value: unknown, depth: number, budget: { n: number }, pa
   return null;
 }
 
+const INLINE_SCRIPT_MAX_CHARS = 3_000_000;
+const INLINE_USER_KEY = /"(current_?user|currentUser|viewer|logged_?in_?user|session_?user|user)"\s*:\s*\{/g;
+
+/** Utilisateur connecté dans le texte des scripts en ligne (JSON échappé ou non). */
+export function memberFromInlineScripts(doc: MinimalDocument): { id: string; login: string } | null {
+  for (const s of safe(doc, "script:not([src])")) {
+    let raw = s.textContent ?? "";
+    if (raw.length < 20 || raw.length > INLINE_SCRIPT_MAX_CHARS) continue;
+    if (!/login|current_?user|currentUser/i.test(raw)) continue;
+    raw = raw.replace(/\\\\"/g, '"').replace(/\\"/g, '"');
+    INLINE_USER_KEY.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    let guard = 0;
+    while ((m = INLINE_USER_KEY.exec(raw)) && guard++ < 200) {
+      const key = m[1]!;
+      // « user » seul est trop courant (vendeur d'une annonce, acheteur) : seulement avec un indice de session.
+      const chunk = raw.slice(m.index, m.index + 1500);
+      if (key === "user" && !/"(is_?current|isCurrent|is_?logged_?in|email)"/.test(chunk)) continue;
+      const depthEnd = chunk.indexOf("}");
+      const head = depthEnd > 0 ? chunk.slice(0, Math.max(depthEnd, 400)) : chunk;
+      const id = /"id"\s*:\s*"?(\d{1,20})"?/.exec(head)?.[1];
+      const login = /"(?:login|username)"\s*:\s*"([^"\\]{1,120})"/.exec(head)?.[1];
+      const handle = login ? cleanHandle(login) : null;
+      if (id && handle) return { id, login: handle };
+    }
+  }
+  return null;
+}
+
 /** Membre connecté sur la page affichée. */
 export function parseCurrentMember(doc: MinimalDocument): CurrentMember {
   for (const sel of MEMBER_JSON_SELECTORS) {
@@ -105,10 +134,27 @@ export function parseCurrentMember(doc: MinimalDocument): CurrentMember {
       if (u && handle) return { state: "logged_in", memberId: u.id, handle, source: "json" };
     }
   }
+  // Données de rendu en ligne (flux des pages Next.js « self.__next_f.push(…) », états sérialisés) : lues comme du
+  // texte, jamais exécutées. On cherche l'objet de l'utilisateur connecté (current_user, currentUser, viewer…).
+  const inline = memberFromInlineScripts(doc);
+  if (inline) return { state: "logged_in", memberId: inline.id, handle: inline.login, source: "json" };
   for (const a of all(doc, MEMBER_MENU_SELECTORS)) {
     const m = memberFromHref(attr(a, "href"));
     const handle = m?.slug ? m.handle : cleanHandle(text(a));
     if (m && handle) return { state: "logged_in", memberId: m.memberId, handle, source: "dom" };
+  }
+  // En-tête : un seul profil membre lié (avatar / « Mon profil »), jamais le corps de la page (vendeurs d'annonces).
+  const headerMembers = new Map<string, { memberId: string; handle: string }>();
+  for (const a of all(doc, ['header a[href*="/member/"]', 'nav a[href*="/member/"]', '[role="banner"] a[href*="/member/"]'])) {
+    const href = attr(a, "href") ?? "";
+    if (/\/member\/(signup|login|general|settings)/.test(href)) continue;
+    const m = memberFromHref(href);
+    const handle = m?.slug ? m.handle : cleanHandle(text(a));
+    if (m && handle) headerMembers.set(m.memberId, { memberId: m.memberId, handle });
+  }
+  if (headerMembers.size === 1) {
+    const only = [...headerMembers.values()][0]!;
+    return { state: "logged_in", memberId: only.memberId, handle: only.handle, source: "dom" };
   }
   if (first(doc, LOGGED_OUT_SELECTORS)) return { state: "logged_out" };
   return { state: "unknown", diagnostic: toolsPageDiagnostic(doc) };

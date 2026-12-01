@@ -62,9 +62,8 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
     return { member, account: null };
   }
   if (member.state === "unknown") {
-    box.append(msg("Compte Vinted non reconnu sur cette page (structure inattendue). Ouvrez la page d'accueil de Vinted puis réessayez.", "warn"));
     reportStructure("account", ["member"]);
-    return { member, account: null };
+    return renderManualLink(box, member);
   }
   const res = await send({ type: "vintedAccounts" });
   if (!res.ok) {
@@ -95,6 +94,45 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
     setMsg(out, "Compte connecté. Catégorie « Vente » par défaut, modifiable dans Selio › Comptes Vinted.", "ok");
   });
   box.append(el("div", { className: "actions" }, [yes]), out);
+  return ctx;
+}
+
+/**
+ * Repli : le compte connecté n'a pas été reconnu sur la page. Le vendeur tape son pseudo Vinted (celui de son
+ * profil) et le relie lui-même ; rien n'est lu ni envoyé à Vinted.
+ */
+function renderManualLink(box: HTMLElement, member: CurrentMember): ToolsContext {
+  const ctx: ToolsContext = { member, account: null };
+  box.append(
+    el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }),
+    msg("Selio n'a pas reconnu automatiquement le compte connecté sur cette page. Tapez votre pseudo Vinted (celui affiché sur votre profil) :"),
+  );
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 60;
+  input.placeholder = "Votre pseudo Vinted";
+  input.setAttribute("aria-label", "Votre pseudo Vinted");
+  input.className = "input";
+  const go = button("Relier ce compte", "btn primary");
+  const out = msg("");
+  go.addEventListener("click", async () => {
+    const handle = input.value.trim().replace(/^@+/, "");
+    const host = HOSTS.find((h) => h === location.hostname);
+    if (!host) return setMsg(out, "Domaine Vinted non pris en charge.", "err");
+    if (!/^[\p{L}\p{N}._-]{2,60}$/u.test(handle)) return setMsg(out, "Pseudo invalide : lettres, chiffres, point, tiret ou tiret bas.", "err");
+    go.disabled = true;
+    setMsg(out, "Connexion du compte…");
+    const r = await send({ type: "linkVintedAccount", memberId: null, handle, host });
+    if (!r.ok) {
+      go.disabled = false;
+      return setMsg(out, r.message, "err");
+    }
+    ctx.account = (r.data as { account: VintedAccount }).account;
+    go.remove();
+    input.disabled = true;
+    setMsg(out, `Compte ${handle} connecté. Catégorie « Vente » par défaut, modifiable dans Selio › Comptes.`, "ok");
+  });
+  box.append(input, el("div", { className: "actions" }, [go]), out);
   return ctx;
 }
 

@@ -102,6 +102,13 @@ describe("compte Vinted en un clic", () => {
     expect(diag).toBeTruthy();
     const json = JSON.stringify(diag);
     for (const forbidden of ["Veste", "Levi", "vendeur_demo", "Ignore"]) expect(json).not.toContain(forbidden);
+    // Repli : le pseudo se tape à la main et relie le compte (sans numéro de membre).
+    const input = t.shadows.map((sh) => sh.querySelector('input[aria-label="Votre pseudo Vinted"]')).find(Boolean) as HTMLInputElement | undefined;
+    expect(input).toBeTruthy();
+    input!.value = "@ma_boutique";
+    t.byText("Relier ce compte")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "linkVintedAccount")).toEqual({ type: "linkVintedAccount", memberId: null, handle: "ma_boutique", host: "www.vinted.fr" });
   });
 });
 
