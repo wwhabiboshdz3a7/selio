@@ -112,6 +112,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 /** Nouvelle version publiée sur le site : pastille sur l'icône et bandeau dans le popup (clé « update » du stockage local). */
 async function runUpdateCheck(): Promise<void> {
+  // Installée depuis le Chrome Web Store : Chrome la met à jour lui-même, aucun bandeau.
+  if ("update_url" in chrome.runtime.getManifest()) {
+    await chrome.storage.local.set({ update: null });
+    await chrome.action.setBadgeText({ text: "" });
+    return;
+  }
   const c = await readConfig();
   const info = await checkForUpdate(c.siteUrl ?? BUILD_SITE_URL, chrome.runtime.getManifest().version);
   await chrome.storage.local.set({ update: info });

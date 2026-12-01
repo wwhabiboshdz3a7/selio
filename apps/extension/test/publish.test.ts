@@ -26,7 +26,7 @@ const LISTING = { title: "Jean Levi's 501", description: "Très bon état.", pri
 describe("publication sur la page « Vendre »", () => {
   it("vraie structure : photos, titre, description, catégorie (recherchée par le titre), « Pour qui ? », marque, état, couleur, prix, « Ajouter »", async () => {
     const { win, env } = page(SELL_URL, SELL_PAGE);
-    const doc = win.document;
+    const doc = win.document as unknown as Document;
     const chosen: string[] = [];
     let photosSent = 0;
     // happy-dom ne garde pas `input.files` ; Chrome, si : on vérifie que le champ des photos reçoit l'événement « change ».
@@ -44,7 +44,7 @@ describe("publication sur la page « Vendre »", () => {
         cell.className = "web_ui__Cell__cell";
         cell.setAttribute("role", "button");
         cell.textContent = o;
-        cell.addEventListener("click", () => { chosen.push(o); (input as unknown as HTMLInputElement).value = o; box.remove(); after?.(); });
+        cell.addEventListener("click", () => { chosen.push(o); (input as HTMLInputElement).value = o; box.remove(); after?.(); });
         box.appendChild(cell);
       }
       li.appendChild(box);
