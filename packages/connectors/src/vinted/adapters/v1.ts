@@ -1,6 +1,6 @@
 import type { ItemCondition } from "@selio/contracts";
 import { sanitizeUntrustedText } from "@selio/domain";
-import { all, attr, first, text, type MinimalDocument } from "./dom";
+import { all, attr, first, text, type MinimalDocument, type MinimalElement } from "./dom";
 
 /**
  * Adaptateur DOM Vinted — version 1 (construit sur fixtures, NON VÉRIFIÉ EN RÉEL).
@@ -102,19 +102,36 @@ export function parseItemPage(doc: MinimalDocument, url: string): AdapterResult<
   const priceEl = first(doc, ['[data-testid="item-price"]', '[data-testid="item-page-summary-plugin"] [data-testid*="price"]', "[itemprop='price']", ".item-price"]);
   const priceCents = parsePriceCents(text(priceEl) || attr(priceEl, "content"));
   if (priceCents === null) missing.push("price");
-  const detailRows = all(doc, ['[data-testid="item-attributes"] [data-testid$="--content"]', '[data-testid^="item-attributes-"]', ".details-list__item", "[itemprop]"]);
+  // Lignes de détail ; jamais les boutons de menu ou d'aide (« Menu relatif à la marque », lien vers la FAQ des tailles).
+  const detailRows = all(doc, ['[data-testid="item-attributes"] [data-testid$="--content"]', '[data-testid^="item-attributes-"]', ".details-list__item", "[itemprop]"]).filter((r) => !/-(menu-button|faq-link)$|button/i.test(attr(r, "data-testid") ?? ""));
+  /** Texte d'une valeur sans celui de ses boutons (lien d'aide collé à la taille, etc.). */
+  const valueText = (el: MinimalElement | null): string => {
+    if (!el) return "";
+    let t = text(el);
+    for (const b of Array.from(el.querySelectorAll("button, a"))) {
+      const bt = text(b);
+      if (bt) t = t.replace(bt, "");
+    }
+    return t.replace(/\s+/g, " ").trim();
+  };
   let brand: string | null = null;
   let size: string | null = null;
   let condition: ItemCondition | null = null;
   const byTestId = (suffix: string) => first(doc, [`[data-testid="item-attributes-${suffix}"] [data-testid$="--content"]`, `[data-testid="item-attributes-${suffix}"]`, `[itemprop="${suffix}"]`]);
-  brand = sanitizeUntrustedText(text(byTestId("brand")), 80) || null;
-  size = sanitizeUntrustedText(text(byTestId("size")), 40) || null;
+  // Marque : lien vers la page de la marque (`/brand/53-nike`), jamais celui du fil d'Ariane (`/catalog/…/brand/…`).
+  const brandLink = all(doc, ['[data-testid="item-attributes-brand"] a[href]', '[data-testid="item-page-summary-plugin"] a[href]', 'a[href*="brand/"]']).find((a) => {
+    const href = attr(a, "href") ?? "";
+    return /(^|\/)brand\/\d+/.test(href) && !/catalog\//.test(href);
+  });
+  brand = sanitizeUntrustedText(text(brandLink ?? null) || text(first(doc, ['[data-testid="item-attributes-brand"] [itemprop="name"]', '[itemprop="brand"] [itemprop="name"]'])) || text(byTestId("brand")), 80) || null;
+  // Taille : la valeur (`itemprop="size"`), sans le libellé « Taille » ni le lien d'aide.
+  size = sanitizeUntrustedText(valueText(first(doc, ['[data-testid="item-attributes-size"] [itemprop="size"]', '[itemprop="size"]'])) || valueText(byTestId("size")).replace(/^taille\s*:?\s*/i, ""), 40) || null;
   condition = parseCondition(text(byTestId("status")) || text(byTestId("condition")));
   if (!brand || !size || !condition) {
     for (const row of detailRows) {
       const t = text(row);
-      if (!brand && /marque/i.test(t)) brand = sanitizeUntrustedText(t.replace(/marque\s*:?/i, ""), 80) || null;
-      if (!size && /taille/i.test(t)) size = sanitizeUntrustedText(t.replace(/taille\s*:?/i, ""), 40) || null;
+      if (!brand && /^\s*marque/i.test(t)) brand = sanitizeUntrustedText(t.replace(/^\s*marque\s*:?/i, ""), 80) || null;
+      if (!size && /^\s*taille/i.test(t)) size = sanitizeUntrustedText(valueText(row).replace(/^\s*taille\s*:?/i, ""), 40) || null;
       if (!condition && /état/i.test(t)) condition = parseCondition(t);
     }
   }
@@ -123,7 +140,7 @@ export function parseItemPage(doc: MinimalDocument, url: string): AdapterResult<
   if (!condition) warnings.push("État non reconnu");
   const descEl = first(doc, ['[data-testid="item-description"]', "[itemprop='description']", ".item-description"]);
   const description = sanitizeUntrustedText(text(descEl), 2000);
-  const photoEls = all(doc, ['[data-testid^="item-photo-"] img', ".item-photos img", "figure img"]);
+  const photoEls = all(doc, ['img[data-testid^="item-photo-"]', '[data-testid^="item-photo-"] img', '[class*="item-photos"] img', ".item-photos img", "figure img"]);
   const photoUrls = photoEls
     .map((img) => attr(img, "src") ?? attr(img, "data-src"))
     .filter((u): u is string => Boolean(u) && /^https:\/\//.test(u!))
