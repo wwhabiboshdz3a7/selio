@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BellRing, BookOpen, Bot, Boxes, Calculator, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Repeat, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Store, TrendingUp, UserPlus, Users, Workflow, Camera, Inbox } from "lucide-react";
+import { BellRing, BookOpen, Bot, Boxes, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, TrendingUp, UserPlus, Users, Workflow, Camera, Inbox } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -128,9 +128,7 @@ export const MANAGER_FEATURES: readonly FeatureDef[] = [
     does: ["Administrateur, équipes et rôles", "Accès délégués et journal d'audit", "Boutiques clientes et marque blanche (aperçu)"],
     nav: [
       { to: "/agents", label: "Équipe et accès", icon: <Users />, end: true, hint: "Membres, rôles et invitations" },
-      { to: "/agents/clients", label: "Boutiques clientes", icon: <Store />, hint: "Aperçu : exemples fictifs" },
       { to: "/agents/marque-blanche", label: "Marque blanche", icon: <Palette />, hint: "Nom, logo texte et couleur" },
-      { to: "/agents/facturation", label: "Facturation des clients", icon: <Calculator />, hint: "Aperçu : rien n'est encaissé" },
     ],
   },
 ];
@@ -187,7 +185,6 @@ export const MANAGER_GROUPS: NavGroup[] = [
   ] },
   { title: "Piloter", items: [
     { to: "/app/accounts", label: "Comptes", icon: <CircleUser />, hint: "Vos comptes par plateforme : Vinted, Leboncoin, Etsy…" },
-    { to: "/app/stock-sync", label: "Synchronisation du stock", icon: <Repeat />, hint: "Vendu sur une plateforme : annonces à retirer ailleurs" },
     { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
     { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
     { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },

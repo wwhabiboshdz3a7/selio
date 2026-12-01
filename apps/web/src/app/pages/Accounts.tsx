@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Copy, Ellipsis, KeyRound, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
-import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type Capability, type ConnectionListingCount, type ConnectionUsage, type ExtensionToken, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
+import { ChevronDown, Ellipsis, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
+import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type Capability, type ConnectionListingCount, type ConnectionUsage, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
 import { can, countByUsage, resolvePurchaseAccount, type AccountStats } from "@selio/domain";
-import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, StatusBadge, Table, TableWrap, Tabs, Tag, Td, Th, Tr, cn, formatCents, formatDateTime, formatRelative, useToast } from "@selio/ui";
+import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, Tabs, Tag, cn, formatCents, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { ConnectorStatusBadge, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
@@ -170,7 +170,6 @@ export default function Accounts() {
       {quota ? <p className="num mt-6 text-xs text-text-muted">{quota.used} compte{quota.used > 1 ? "s" : ""} connecté{quota.used > 1 ? "s" : ""} sur {quota.max} inclus dans votre abonnement (les canaux manuels Leboncoin, Vestiaire Collective et eBay ne comptent pas) · <Link to="/app/settings/billing" className="underline-offset-2 hover:text-text hover:underline">voir l'abonnement</Link>.{mode === "demo" ? " Le simulateur de démonstration n'est pas compté." : ""}</p> : null}
       {manage && connections.data && !connections.data.some((c) => c.provider === "demo") ? <SimulatorShortcut /> : null}
 
-      <ExtensionLink />
 
       {adding ? <AddAccountDialog initialUsage={adding} initialPlatform={platform === "all" ? "vinted" : platform} quota={quota} onClose={() => setAdding(null)} /> : null}
     </>
@@ -494,78 +493,5 @@ function InstallGuideSection({ firstTime }: { firstTime: boolean }) {
       </summary>
       <div className="border-t border-border p-4 md:p-5">{open ? <ExtensionInstallGuide showSetup /> : null}</div>
     </details>
-  );
-}
-
-/**
- * Jetons d'extension : nécessaires pour relier l'extension, mais techniques.
- * Repliés par défaut dans une section « Avancé ».
- */
-function ExtensionLink() {
-  const client = useClient();
-  const session = useRequiredSession();
-  const { mode } = useData();
-  const { toast } = useToast();
-  const [open, setOpen] = useState(false);
-  const tokens = useQuery({ queryKey: ["tokens"], queryFn: () => client.listExtensionTokens(), enabled: open });
-  const [tokenLabel, setTokenLabel] = useState("");
-  const [issued, setIssued] = useState<{ token: ExtensionToken; secret: string } | null>(null);
-  const [revoking, setRevoking] = useState<ExtensionToken | null>(null);
-  const createToken = useAppMutation(() => client.createExtensionToken({ label: tokenLabel.trim() || "Extension" }), { invalidate: ["tokens"], onSuccess: (r) => { setIssued(r); setTokenLabel(""); } });
-  const revoke = useAppMutation((id: string) => client.revokeExtensionToken(id), { invalidate: ["tokens"], success: "Jeton révoqué", onSuccess: () => setRevoking(null) });
-  const canTokens = can(session.role, "tokens.manage");
-  const active = (tokens.data ?? []).filter((t) => !t.revokedAt && new Date(t.expiresAt) > new Date()).length;
-
-  return (
-    <>
-    <details className="card group mt-8" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 md:p-5 [&::-webkit-details-marker]:hidden">
-        <KeyRound className="size-4 shrink-0 text-text-muted" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-text">Avancé — jetons de l'extension Selio</span>
-          <span className="block text-xs text-text-muted">En secours seulement : l'extension se relie d'elle-même quand vous ouvrez Selio dans le même navigateur. Ici : liste des jetons, révocation, jeton manuel.</span>
-        </span>
-        <ChevronDown className="size-4 shrink-0 text-text-muted transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      <div className="flex flex-col gap-4 border-t border-border p-4 md:p-5">
-        <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-text-muted">
-          <li>Seulement si la liaison automatique est impossible : créez un jeton ci-dessous (nommez l'appareil, par exemple « Chrome — PC bureau »).</li>
-          <li>Collez-le dans les options de l'extension Selio (section « Avancé »). Il n'est affiché qu'une fois.</li>
-          <li>Ouvrez Vinted dans ce navigateur : vos comptes passent à « Connecté ».</li>
-        </ol>
-        <p className="text-xs text-text-muted">Droits limités (capture d'articles, lecture des règles, brouillons), expiration après 90 jours, révocation immédiate.{mode === "demo" ? " En démonstration, le jeton est fictif." : ""}</p>
-        {canTokens ? (
-          <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); createToken.mutate(undefined); }}>
-            <Field label="Nom du jeton" className="flex-1">{(p) => <Input id={p.id} value={tokenLabel} onChange={(e) => setTokenLabel(e.target.value)} placeholder="ex. Chrome — PC bureau" maxLength={80} />}</Field>
-            <Button type="submit" icon={<KeyRound />} loading={createToken.isPending}>Créer un jeton</Button>
-          </form>
-        ) : null}
-        {open ? (
-          <QueryBoundary query={tokens}>
-            {(list) => list.length === 0 ? <p className="text-sm text-text-muted">Aucun jeton pour l'instant.</p> : (
-              <TableWrap>
-                <Table stack dense>
-                  <caption className="sr-only">Jetons d'extension ({active} actif{active > 1 ? "s" : ""})</caption>
-                  <thead><tr><Th>Nom</Th><Th>Préfixe</Th><Th>Statut</Th><Th className="hide-mobile">Dernier usage</Th><Th className="hide-mobile">Expire</Th><Th className="text-right">Actions</Th></tr></thead>
-                  <tbody>{list.map((t) => <Tr key={t.id}><Td className="font-medium">{t.label}</Td><Td className="font-mono text-xs">{t.prefix}…</Td><Td>{t.revokedAt ? <StatusBadge tone="muted">Révoqué</StatusBadge> : new Date(t.expiresAt) < new Date() ? <StatusBadge tone="danger">Expiré</StatusBadge> : <StatusBadge tone="success">Actif</StatusBadge>}</Td><Td className="hide-mobile text-text-muted">{t.lastUsedAt ? formatRelative(t.lastUsedAt) : "jamais"}</Td><Td className="hide-mobile text-text-muted">{formatDateTime(t.expiresAt)}</Td><Td className="text-right">{canTokens && !t.revokedAt ? <Button size="sm" variant="danger" onClick={() => setRevoking(t)}>Révoquer</Button> : null}</Td></Tr>)}</tbody>
-                </Table>
-              </TableWrap>
-            )}
-          </QueryBoundary>
-        ) : null}
-      </div>
-    </details>
-      <Dialog open={issued !== null} onClose={() => setIssued(null)} title="Jeton créé" description="Copiez ce secret maintenant : il ne sera plus affiché." size="sm" footer={<Button onClick={() => setIssued(null)}>J'ai copié le jeton</Button>}>
-        {issued ? (
-          <div className="flex flex-col gap-2">
-            <code className="block rounded-md bg-surface-muted p-3 font-mono text-xs break-all select-all">{issued.secret}</code>
-            <Button variant="secondary" size="sm" icon={<Copy />} onClick={() => { void navigator.clipboard?.writeText(issued.secret); toast({ tone: "success", title: "Jeton copié" }); }}>Copier</Button>
-            <p className="text-xs text-text-muted">Collez-le dans la page Options de l'extension Selio. Portées : {issued.token.scopes.join(", ")}.</p>
-            <Tag>Expire le {formatDateTime(issued.token.expiresAt)}</Tag>
-          </div>
-        ) : null}
-      </Dialog>
-      <ConfirmDialog open={revoking !== null} onClose={() => setRevoking(null)} onConfirm={() => revoking && revoke.mutate(revoking.id)} loading={revoke.isPending} danger title={`Révoquer « ${revoking?.label} » ?`} description="L'extension associée perd immédiatement l'accès. Créez un nouveau jeton pour la relier à nouveau." confirmLabel="Révoquer" />
-    </>
   );
 }
