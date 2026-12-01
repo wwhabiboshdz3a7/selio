@@ -5,7 +5,7 @@ import { toContent, type BackgroundResponse, type CapturedConversation, type Cap
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
-import { botPageCheck, editPrice, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
@@ -254,17 +254,17 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   const parsed = toContent.safeParse(raw);
   if (!parsed.success) return;
   // Automatisation complète : seulement depuis le service worker (jamais depuis une autre page ni un onglet).
-  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend" || parsed.data.type === "autoEditPrice") {
+  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend" || parsed.data.type === "autoEditPrice" || parsed.data.type === "autoPublish" || parsed.data.type === "autoDeleteListing") {
     if (sender.tab) return;
     const m = parsed.data;
     // Un seul envoi par page : une seconde demande (jamais attendue) n'est pas exécutée.
-    if (m.type === "autoSend" || m.type === "autoEditPrice") {
+    if (m.type === "autoSend" || m.type === "autoEditPrice" || m.type === "autoPublish" || m.type === "autoDeleteListing") {
       if (autoSendUsed) { sendResponse({ ok: false, code: "error", sideEffects: "unknown" }); return; }
       autoSendUsed = true;
     }
     // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
-    const run = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
-    run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoSend" || m.type === "autoEditPrice" ? "unknown" : "none" }));
+    const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
+    run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoReadInbox" || m.type === "autoReadConversation" ? "none" : "unknown" }));
     return true;
   }
   if (parsed.data.type === "togglePanel") { open = !open; void render(); sendResponse({ ok: true }); return; }

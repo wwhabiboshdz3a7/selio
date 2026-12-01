@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><title>Vends ton article | Vinted</title></head>
+<body>
+<!-- Structure de la vraie page « Vendre » de Vinted (relevée le 1er décembre 2026 : data-testid, id, name, classes),
+     sans aucun contenu personnel. Les listes ne sont rendues qu'une fois ouvertes : le test les simule. -->
+<header>
+  <input id="search_text" placeholder="Rechercher des articles" data-testid="search-text--input" name="search_text" value="">
+  <nav data-testid="nav-tabs"><span data-testid="first-category-1904">Femmes</span><span data-testid="first-category-5">Hommes</span></nav>
+  <button type="button" id="user-menu-button" data-testid="user-menu-button">Menu</button>
+</header>
+<main>
+  <div data-testid="media-upload" id="photos">
+    <input data-testid="add-photos-input" accept="image/jpeg,image/gif,image/png,image/webp" multiple type="file" name="photos">
+    <input data-testid="add-main-photo-input" accept="image/jpeg,image/gif,image/png,image/webp" type="file">
+    <div data-testid="media-upload-grid"></div>
+  </div>
+  <div data-testid="title-and-description-card">
+    <label for="title" class="web_ui__Input__input" data-testid="title"><div class="web_ui__Input__content"><input class="web_ui__Input__value" id="title" placeholder="Dis aux acheteurs ce que tu vends" data-testid="title--input" type="text" value="" name="title"></div></label>
+    <label for="description" data-testid="description"><div class="web_ui__Input__content"><textarea class="web_ui__Input__value" name="description" id="description" placeholder="Ajoute des informations utiles" data-testid="description--input"></textarea></div></label>
+  </div>
+  <div class="web_ui__Card__card"><ul class="web_ui__List__list" id="details">
+    <li class="web_ui__Item__item"><div class="m4PZBq_input-dropdown"><label for="category" class="m4PZBq_input-dropdown__title">Catégorie</label><div class="m4PZBq_input-dropdown__content"><input data-testid="catalog-select-dropdown-input" class="m4PZBq_input-dropdown__value" id="category" readonly placeholder="Sélectionne une catégorie" value="" name="category"><div role="button"><span data-testid="catalog-select-dropdown-chevron-down"></span></div></div></div></li>
+    <li class="web_ui__Item__item"><div class="m4PZBq_input-dropdown"><label for="brand" class="m4PZBq_input-dropdown__title">Marque</label><div class="m4PZBq_input-dropdown__content"><input data-testid="brand-select-dropdown-input" class="m4PZBq_input-dropdown__value" id="brand" readonly placeholder="Sélectionne une marque" value="" name="brand"></div></div></li>
+    <li class="web_ui__Item__item"><div class="m4PZBq_input-dropdown"><label for="color" class="m4PZBq_input-dropdown__title">Couleur</label><div class="m4PZBq_input-dropdown__content"><input data-testid="color-select-dropdown-input" class="m4PZBq_input-dropdown__value" id="color" readonly placeholder="Sélectionne 2 couleurs maximum" value="" name="color"></div></div></li>
+  </ul></div>
+  <label for="price" data-testid="price-input"><input id="price" placeholder="0,00 €" data-testid="price-input--input" type="text" value="" name="price"></label>
+  <div data-testid="form-actions-offset">
+    <button type="button" data-testid="upload-form-save-draft-button">Sauvegarder le brouillon</button>
+    <button type="button" data-testid="upload-form-save-button">Ajouter</button>
+  </div>
+</main>
+</body></html>

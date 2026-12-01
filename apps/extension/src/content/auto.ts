@@ -296,9 +296,249 @@ export async function editPrice(env: AutoEnv, priceCents: number, confirmMs = AU
   return { ok: false, code: "timeout", sideEffects: "unknown" };
 }
 
+// ---------------------------------------------------------------- publication d'une annonce (page « Vendre »)
+
+/**
+ * Page « Vendre » de Vinted (`/items/new`). STRUCTURE À VÉRIFIER sur une vraie page (« Vérifier cette page ») :
+ * plusieurs sélecteurs, du plus précis au plus large.
+ */
+// Relevés sur la vraie page « Vendre » de Vinted (1er décembre 2026).
+export const SELL_PHOTO_INPUT_SELECTORS = ['input[data-testid="add-photos-input"]', 'input[type="file"][name="photos"]', 'input[type="file"][multiple][accept*="image"]', 'input[type="file"][accept*="image"]'] as const;
+export const SELL_TITLE_SELECTORS = ['input[name="title"]', 'input[data-testid="title--input"]', "input#title", 'input[data-testid*="title" i]'] as const;
+export const SELL_DESCRIPTION_SELECTORS = ['textarea[name="description"]', 'textarea[data-testid="description--input"]', "textarea#description", 'textarea[data-testid*="description" i]'] as const;
+export const SELL_PRICE_SELECTORS = ['input[name="price"]', 'input[data-testid="price-input--input"]', "input#price", 'input[data-testid*="price" i]'] as const;
+export const SELL_SUBMIT_SELECTORS = ['button[data-testid="upload-form-save-button"]', 'button[data-testid*="submit" i]', 'button[data-testid*="upload" i][type="submit"]', 'form button[type="submit"]'] as const;
+export const SELL_SUBMIT_NAME = /^\s*(ajouter|publier|mettre en ligne|mettre en vente|upload|add)\b/i;
+/**
+ * Listes de choix de Vinted (champs en lecture seule qui ouvrent une liste) : data-testid exacts relevés sur la vraie
+ * page, puis mots-clés de secours. Les champs propres à une catégorie s'appellent `category-<champ>-single-list-input`.
+ */
+export const SELL_PICKERS: Record<"category" | "brand" | "size" | "condition" | "color" | "department", { exact: string[]; words: string[] }> = {
+  category: { exact: ['input[data-testid="catalog-select-dropdown-input"]', "input#category"], words: ["catalog"] },
+  brand: { exact: ['input[data-testid="brand-select-dropdown-input"]', "input#brand"], words: ["brand"] },
+  size: { exact: ['input[data-testid="size-select-dropdown-input"]', 'input[data-testid="category-size-single-list-input"]', "input#size"], words: ["size"] },
+  condition: { exact: ['input[data-testid="category-condition-single-list-input"]', 'input[data-testid="condition-select-dropdown-input"]', "input#condition"], words: ["condition", "status"] },
+  color: { exact: ['input[data-testid="color-select-dropdown-input"]', "input#color"], words: ["color"] },
+  department: { exact: ['input[data-testid$="_department-single-list-input"]', 'input[id$="_department"]'], words: ["department"] },
+};
+
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Fichier depuis une data URL (photos téléchargées par le service worker). */
+function fileFromDataUrl(dataUrl: string, name: string, W: typeof globalThis = globalThis): File | null {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+  if (!m) return null;
+  const bin = atob(m[2]!);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new W.File([bytes], name, { type: m[1]! });
+}
+
+/** Met les photos dans le champ de fichiers de la page, comme un dépôt de fichiers par la personne. */
+function attachPhotos(doc: Document, photos: readonly string[]): number {
+  const input = firstMatch<HTMLInputElement>(doc, SELL_PHOTO_INPUT_SELECTORS, (el) => el.tagName === "INPUT" && !(el as HTMLInputElement).disabled);
+  if (!input) return 0;
+  // Constructeurs de la fenêtre de la page (DataTransfer, File) : ceux du navigateur, ou du document de test.
+  const W = (doc.defaultView ?? globalThis) as unknown as typeof globalThis;
+  const files = photos.flatMap((p, i) => {
+    const f = fileFromDataUrl(p, `photo-${i + 1}.${p.startsWith("data:image/png") ? "png" : p.startsWith("data:image/webp") ? "webp" : "jpg"}`, W);
+    return f ? [f] : [];
+  });
+  if (files.length === 0) return 0;
+  const dt = new W.DataTransfer();
+  for (const f of input.multiple ? files : files.slice(0, 1)) dt.items.add(f);
+  input.files = dt.files;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return dt.files.length;
+}
+
+function fillText(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  el.focus();
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
+  if (setter) setter.call(el, value);
+  else el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.blur();
+}
+
+/** Déclencheur d'une liste de choix : data-testid exact, sinon élément du formulaire dont le data-testid, l'id ou le nom contient le mot. */
+function pickerTrigger(doc: Document, picker: { exact: string[]; words: string[] }): HTMLElement | null {
+  for (const sel of picker.exact) {
+    try {
+      const el = doc.querySelector<HTMLElement>(sel);
+      if (el) return el;
+    } catch {
+      // sélecteur refusé : suivant
+    }
+  }
+  // Jamais l'en-tête de Vinted (catégories du menu, barre de recherche) : seulement le formulaire.
+  const candidates = Array.from(doc.querySelectorAll<HTMLElement>("main [data-testid], form [data-testid], main input[id], form input[id]"));
+  for (const w of picker.words) {
+    const hit = candidates.find((el) => {
+      const keys = `${el.getAttribute("data-testid") ?? ""} ${el.getAttribute("name") ?? ""} ${el.id}`.toLowerCase();
+      return keys.includes(w) && !/photo|price|title|description|search|chevron/.test(keys);
+    });
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Barres de recherche de Vinted à ne jamais remplir (recherche d'articles, liste des fournisseurs de cookies). */
+const FOREIGN_SEARCH = /^(search_text|vendor-search-handler)$/;
+const OPTION_SELECTORS = '[role="option"], [role="menuitem"], [role="radio"], .web_ui__Cell__cell, [class*="Cell__cell"], [data-testid*="option" i], li[role="option"], li button';
+
+/** Option visible dont le texte correspond à la valeur (égal, puis commence par, puis contient), dans la liste ouverte. */
+function findOption(doc: Document, value: string, scope?: Element | null): HTMLElement | null {
+  const want = norm(value);
+  if (!want) return null;
+  const pool = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>(OPTION_SELECTORS)).filter((o) => !o.closest("header, nav, #onetrust-consent-sdk"));
+  const text = (el: HTMLElement) => norm(el.textContent ?? "");
+  const pick = (options: HTMLElement[]) => options.find((o) => text(o) === want) ?? options.find((o) => text(o).startsWith(want)) ?? options.find((o) => want.length >= 3 && text(o).includes(want)) ?? null;
+  return (scope ? pick(pool(scope)) : null) ?? pick(pool(doc));
+}
+
+/** Première option proposée par la liste ouverte (résultat de recherche le plus pertinent selon Vinted). */
+function firstOption(doc: Document, scope?: Element | null): HTMLElement | null {
+  const pool = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>(OPTION_SELECTORS)).filter((o) => !o.closest("header, nav, #onetrust-consent-sdk") && !o.querySelector("input") && norm(o.textContent ?? "").length > 0);
+  return (scope ? pool(scope)[0] : undefined) ?? pool(doc)[0] ?? null;
+}
+
+/**
+ * Choisit une valeur dans une liste de Vinted : ouvre la liste, tape dans SA recherche s'il y en a une (jamais celle
+ * de l'en-tête), clique l'option. `search` : texte à chercher (catégorie : un mot du titre) ; `firstIfNone` : à défaut
+ * d'option portant la valeur, la première proposée (catégorie trouvée par la recherche de Vinted).
+ */
+async function choose(env: AutoEnv, picker: { exact: string[]; words: string[] }, value: string | null, opts: { search?: string; firstIfNone?: boolean } = {}): Promise<boolean> {
+  if (!value) return false;
+  const trigger = pickerTrigger(env.doc, picker);
+  if (!trigger) return false;
+  trigger.click();
+  await env.wait(600);
+  // La liste s'ouvre dans le bloc du champ (élément de liste du formulaire) : on y cherche d'abord.
+  const scope = trigger.closest("li") ?? trigger.parentElement?.closest("div[class*='input-dropdown']") ?? trigger.parentElement?.parentElement ?? null;
+  const searches = Array.from(env.doc.querySelectorAll<HTMLInputElement>('input[type="search"], input[placeholder*="echerch" i], input[placeholder*="earch" i], input[data-testid*="search" i]')).filter((i) => !i.disabled && !i.readOnly && !FOREIGN_SEARCH.test(i.id) && !i.closest("header, nav, #onetrust-consent-sdk"));
+  const search = (scope ? searches.find((i) => scope.contains(i)) : undefined) ?? searches[0];
+  if (search) {
+    fillText(search, opts.search ?? value);
+    await env.wait(900);
+  }
+  const option = findOption(env.doc, value, scope) ?? (opts.firstIfNone ? firstOption(env.doc, scope) : null);
+  if (!option) {
+    trigger.click();
+    return false;
+  }
+  option.click();
+  await env.wait(500);
+  return true;
+}
+
+/** Mot de recherche de la catégorie : le premier nom du titre (« Jean », « Pull », « Robe »…). */
+export function categorySearchTerm(title: string): string {
+  const word = title.split(/[\s,/–-]+/).find((w) => /^[A-Za-zÀ-ÿ]{3,}$/.test(w));
+  return word ?? title.slice(0, 20);
+}
+
+export type PublishListingInput = { title: string; description: string; priceCents: number; brand: string | null; size: string | null; condition: string | null; category: string | null; colors: string[]; photos: string[] };
+export type PublishResult = { ok: true; code: "ok"; publishedRef: string | null } | (AutoFailure & { handOver?: boolean; filled?: string[]; missing?: string[] });
+
+/**
+ * Publie une annonce sur la page « Vendre » : bon compte, photos déposées dans le champ de fichiers, titre, description,
+ * prix, puis catégorie, marque, taille, état et couleur choisis dans les listes de Vinted, et « Ajouter ». Réussi quand
+ * la page devient celle d'une annonce (`/items/<numéro>`). Sinon (champ obligatoire que la page n'a pas pu choisir) :
+ * l'onglet est rendu au vendeur pour qu'il termine (`handOver`), rien n'est refait automatiquement.
+ */
+export async function publishListing(env: AutoEnv, listing: PublishListingInput, confirmMs = 25_000, expected?: ExtensionExpectedMember): Promise<PublishResult> {
+  const first = pageSignal(env);
+  if (first) return first;
+  await waitForAny(env, [...SELL_TITLE_SELECTORS, ...SELL_PHOTO_INPUT_SELECTORS], AUTO_WAIT_MS);
+  const who = memberCheck(env, expected);
+  if (who) return who;
+  if (!/\/items\/new(?:[/?#]|$)/.test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  const filled: string[] = [];
+  const missing: string[] = [];
+  const photos = attachPhotos(env.doc, listing.photos);
+  (photos > 0 ? filled : missing).push("photos");
+  if (photos > 0) await env.wait(Math.min(12_000, 1_500 * photos));
+  const text = <T extends HTMLInputElement | HTMLTextAreaElement>(selectors: readonly string[], value: string, label: string) => {
+    const el = firstMatch<T>(env.doc, selectors, (e) => (e.tagName === "INPUT" || e.tagName === "TEXTAREA") && !(e as T).disabled);
+    if (el && value) {
+      fillText(el, value);
+      filled.push(label);
+    } else missing.push(label);
+  };
+  text(SELL_TITLE_SELECTORS, listing.title, "titre");
+  text(SELL_DESCRIPTION_SELECTORS, listing.description || listing.title, "description");
+  // Catégorie d'abord (elle fait apparaître « Pour qui ? », taille, état…) : recherchée par un mot du titre dans la liste de
+  // Vinted, l'option qui porte la catégorie Selio (Femmes, Hommes…) de préférence, sinon la première proposée.
+  ((await choose(env, SELL_PICKERS.category, listing.category ?? categorySearchTerm(listing.title), { search: categorySearchTerm(listing.title), firstIfNone: true })) ? filled : missing).push("catégorie");
+  await env.wait(600);
+  for (const [key, value, label] of [["department", listing.category, "pour qui"], ["brand", listing.brand, "marque"], ["size", listing.size, "taille"], ["condition", listing.condition, "état"], ["color", listing.colors[0] ?? null, "couleur"]] as const) {
+    if (!value || !pickerTrigger(env.doc, SELL_PICKERS[key])) continue;
+    ((await choose(env, SELL_PICKERS[key], value)) ? filled : missing).push(label);
+  }
+  const priceEl = firstMatch<HTMLInputElement>(env.doc, SELL_PRICE_SELECTORS, (e) => e.tagName === "INPUT" && !(e as HTMLInputElement).disabled);
+  if (priceEl) {
+    fillText(priceEl, priceText(listing.priceCents, priceEl.value));
+    filled.push("prix");
+  } else missing.push("prix");
+  const submit = firstMatch<HTMLButtonElement>(env.doc, SELL_SUBMIT_SELECTORS, (e) => e.tagName === "BUTTON" && !(e as HTMLButtonElement).disabled)
+    ?? Array.from(env.doc.querySelectorAll("button")).find((b) => !b.disabled && SELL_SUBMIT_NAME.test(b.getAttribute("aria-label") ?? b.textContent ?? "")) ?? null;
+  if (!submit || photos === 0) return { ok: false, code: "selector_missing", sideEffects: photos > 0 ? "unknown" : "none", handOver: true, filled, missing };
+  await env.wait(500);
+  submit.click();
+  const until = env.now() + confirmMs;
+  while (env.now() < until) {
+    await env.wait(700);
+    const signal = pageSignal(env);
+    if (signal) return { ...signal, sideEffects: "unknown" };
+    const ref = /\/items\/(\d{1,20})(?:[-/?#]|$)/.exec(env.url())?.[1] ?? null;
+    if (ref && !/\/items\/new/.test(env.url()) && !/\/edit(?:[/?#]|$)/.test(env.url())) return { ok: true, code: "ok", publishedRef: ref };
+  }
+  // Toujours sur le formulaire (champ obligatoire manquant, erreur affichée par Vinted) : le vendeur termine.
+  return { ok: false, code: "selector_missing", sideEffects: "unknown", handOver: true, filled, missing };
+}
+
+// ---------------------------------------------------------------- suppression d'une annonce (republication)
+
+export const DELETE_BUTTON_SELECTORS = ['button[data-testid*="delete" i]', '[data-testid*="item-delete" i] button', 'button[data-testid*="remove" i]'] as const;
+export const DELETE_BUTTON_NAME = /^\s*(supprimer|delete|retirer)\b/i;
+export const DELETE_CONFIRM_NAME = /^\s*(supprimer|confirmer|oui|delete|confirm|yes)\b/i;
+
+/**
+ * Supprime l'annonce affichée (`/items/<numéro>`) : bon compte, bouton « Supprimer », confirmation. Réussi quand la
+ * page quitte l'annonce ou que le bouton disparaît. Sans confirmation : effets « inconnus ».
+ */
+export async function deleteListing(env: AutoEnv, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember): Promise<SendResult> {
+  const first = pageSignal(env);
+  if (first) return first;
+  await waitForAny(env, [...DELETE_BUTTON_SELECTORS, "button"], AUTO_WAIT_MS);
+  const who = memberCheck(env, expected);
+  if (who) return who;
+  const startUrl = env.url();
+  if (!/\/items\/\d{1,20}(?:[-/?#]|$)/.test(startUrl)) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  const usable = (el: Element) => el.tagName === "BUTTON" && !(el as HTMLButtonElement).disabled;
+  const button = firstMatch<HTMLButtonElement>(env.doc, DELETE_BUTTON_SELECTORS, usable) ?? Array.from(env.doc.querySelectorAll("button")).find((b) => usable(b) && DELETE_BUTTON_NAME.test(b.getAttribute("aria-label") ?? b.textContent ?? "")) ?? null;
+  if (!button) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  button.click();
+  await env.wait(800);
+  const confirm = Array.from(env.doc.querySelectorAll<HTMLButtonElement>('[role="dialog"] button, [data-testid*="modal" i] button, dialog button')).find((b) => usable(b) && b !== button && DELETE_CONFIRM_NAME.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+  if (confirm) confirm.click();
+  const until = env.now() + confirmMs;
+  while (env.now() < until) {
+    await env.wait(500);
+    const signal = pageSignal(env);
+    if (signal) return { ...signal, sideEffects: "unknown" };
+    if (env.url() !== startUrl) return { ok: true, code: "ok" };
+    if (!button.isConnected) return { ok: true, code: "ok" };
+  }
+  return { ok: false, code: "timeout", sideEffects: "unknown" };
+}
+
 // ---------------------------------------------------------------- vérification de la page par le vendeur
 
-export type BotPage = "inbox" | "conversation" | "edit" | "other";
+export type BotPage = "inbox" | "conversation" | "edit" | "sell" | "other";
 export interface BotCheck { label: string; ok: boolean }
 export interface BotPageCheck { page: BotPage; checks: BotCheck[]; structure: string[] }
 
@@ -314,6 +554,7 @@ export function botPageOf(url: string): BotPage {
   if (/^\/inbox\/?$/.test(path)) return "inbox";
   if (/^\/inbox\/\d{1,20}\/?$/.test(path)) return "conversation";
   if (/^\/items\/\d{1,20}[^/]*\/edit\/?$/.test(path)) return "edit";
+  if (/^\/items\/new\/?$/.test(path)) return "sell";
   return "other";
 }
 
@@ -374,6 +615,14 @@ export function botPageCheck(env: AutoEnv): BotPageCheck {
     const input = priceInputOf(doc);
     checks.push({ label: "Champ du prix trouvé", ok: input !== null });
     checks.push({ label: "Bouton « Enregistrer » trouvé", ok: input !== null && saveButtonOf(doc, input) !== null });
+  }
+  if (page === "sell") {
+    checks.push({ label: "Champ des photos trouvé", ok: firstMatch(doc, SELL_PHOTO_INPUT_SELECTORS, (e) => e.tagName === "INPUT") !== null });
+    checks.push({ label: "Titre trouvé", ok: firstMatch(doc, SELL_TITLE_SELECTORS, (e) => e.tagName === "INPUT") !== null });
+    checks.push({ label: "Description trouvée", ok: firstMatch(doc, SELL_DESCRIPTION_SELECTORS, (e) => e.tagName === "TEXTAREA") !== null });
+    checks.push({ label: "Prix trouvé", ok: firstMatch(doc, SELL_PRICE_SELECTORS, (e) => e.tagName === "INPUT") !== null });
+    for (const [key, label] of [["category", "Liste « Catégorie » trouvée"], ["brand", "Liste « Marque » trouvée"], ["condition", "Liste « État » trouvée (après la catégorie)"]] as const) checks.push({ label, ok: pickerTrigger(doc, SELL_PICKERS[key]) !== null });
+    checks.push({ label: "Bouton « Ajouter » trouvé", ok: firstMatch(doc, SELL_SUBMIT_SELECTORS, (e) => e.tagName === "BUTTON") !== null || Array.from(doc.querySelectorAll("button")).some((b) => SELL_SUBMIT_NAME.test(b.getAttribute("aria-label") ?? b.textContent ?? "")) });
   }
   return { page, checks, structure: pageSkeleton(doc) };
 }

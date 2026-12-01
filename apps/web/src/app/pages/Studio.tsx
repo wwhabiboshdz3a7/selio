@@ -265,7 +265,8 @@ export default function Studio() {
 
   // Mode rapide : tri des photos, puis pour CHAQUE article validation telle quelle, rédaction et enregistrement,
   // sans aucun clic intermédiaire. Les valeurs incertaines restent vides (jamais devinées) : à relire dans le stock.
-  const [quick, setQuick] = useState<{ stage: string; total: number; results: { title: string; item: InventoryItem | null; error?: string }[] } | null>(null);
+  const [quick, setQuick] = useState<{ stage: string; total: number; results: { title: string; item: InventoryItem | null; error?: string }[]; published?: { queued: number; refused: { itemId: string; reason: string }[] } | null } | null>(null);
+  const [quickPublish, setQuickPublish] = useState(true);
   const quickRun = useAppMutation(async () => {
     setQuick({ stage: "Tri des photos par article…", total: 0, results: [] });
     const u = toUiPrep(await client.prepareStudio(prepareInput(photos), simulatorFor(photos)), photos.map((p) => p.id));
@@ -292,7 +293,14 @@ export default function Studio() {
         results.push({ title: `Article ${i + 1}`, item: null, error: errorMessage(e) });
       }
     }
-    setQuick({ stage: "Terminé", total: u.articles.length, results });
+    // Publication sur Vinted par l'extension (si demandée) : une tâche par annonce créée.
+    const created = results.flatMap((r) => (r.item ? [r.item.id] : []));
+    let published: { queued: number; refused: { itemId: string; reason: string }[] } | null = null;
+    if (quickPublish && canPublish && created.length) {
+      setQuick({ stage: "Mise en file pour Vinted…", total: u.articles.length, results: [...results] });
+      published = await client.publishToVinted(created).catch(() => null);
+    }
+    setQuick({ stage: "Terminé", total: u.articles.length, results, published });
     return results;
   }, {
     invalidate: ["items", "overview", "nav-counts", "dressing", "ai-requests", "usage"],
@@ -436,9 +444,16 @@ export default function Studio() {
                 Mode rapide : tout faire
               </Button>
               <p className="mt-1 text-center text-xs text-text-muted">Toutes les photos d'un coup : tri par article, annonces rédigées et enregistrées, sans étape à valider. Vous relisez ensuite dans le stock.</p>
+              {canPublish ? (
+                <label className="mt-2 flex items-center justify-center gap-2 text-xs text-text">
+                  <input type="checkbox" checked={quickPublish} onChange={(e) => setQuickPublish(e.target.checked)} data-testid="studio-quick-publish" />
+                  Puis publier sur Vinted automatiquement (extension, Chrome ouvert)
+                </label>
+              ) : null}
               {quick ? (
                 <div className="mt-3 rounded-lg border border-border p-3 text-sm" data-testid="studio-quick-status">
                   {quickRun.isPending ? <AiWait what={quick.stage} /> : <p className="font-medium text-text">{quick.results.filter((r) => r.item).length} annonce(s) créée(s) sur {quick.total}</p>}
+                  {!quickRun.isPending && quick.published ? <p className="mt-1 text-xs text-text-muted">{quick.published.queued} en file pour Vinted : l'extension les publie une par une dans les prochaines minutes.{quick.published.refused.length ? ` ${quick.published.refused.length} non publiée(s) : ${quick.published.refused[0]!.reason}` : ""}</p> : null}
                   {quick.results.length ? (
                     <ul className="mt-2 flex flex-col gap-1">
                       {quick.results.map((r, i) => (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, Lightbulb, Pencil, RotateCcw, Trash2, ArrowLeft } from "lucide-react";
+import { Archive, Lightbulb, Pencil, RotateCcw, Trash2, ArrowLeft, Send } from "lucide-react";
 import { ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, ITEM_STATUS_LABELS, type InventoryItem, type ItemStatus, type PriceEstimate, type PriceStrategies } from "@selio/contracts";
 import { ITEM_TRANSITIONS, can, daysInStock, projectedMargin } from "@selio/domain";
 import { Button, Card, ConfirmDialog, DescriptionList, Menu, Money, PageHeader, Tag, cn, formatDate, formatDateTime, formatPercent } from "@selio/ui";
@@ -30,6 +30,10 @@ export default function ItemDetail() {
   const [typed, setTyped] = useState("");
   const setStatus = useAppMutation((status: ItemStatus) => client.setItemStatus(id, status), { invalidate: ["item", "items", "overview"], success: "Statut mis à jour" });
   const del = useAppMutation(() => client.deleteItem(id), { invalidate: ["items", "overview"], success: "Article supprimé", onSuccess: () => navigate("/app/items") });
+  const publish = useAppMutation(() => client.publishToVinted([id]), {
+    invalidate: ["item", "items"],
+    success: (r) => (r.queued ? "Publication sur Vinted lancée : l'extension la fait dans les prochaines minutes (Chrome ouvert)." : `Pas de publication : ${r.refused[0]?.reason ?? "article non prêt"}`),
+  });
   const canWrite = can(session.role, "items.write");
   const rules = session.org.settings.margin;
   return (
@@ -49,6 +53,7 @@ export default function ItemDetail() {
                     trigger={({ toggle, open, id: mid }) => <Button variant="secondary" onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-controls={mid}>Changer le statut</Button>}
                     items={transitions.map((s) => ({ label: ITEM_STATUS_LABELS[s], onSelect: () => setStatus.mutate(s), icon: s === "archived" ? <Archive /> : s === "in_stock" && it.status === "archived" ? <RotateCcw /> : undefined }))}
                   />
+                  {!it.externalRef && it.status !== "sold" && it.status !== "archived" ? <Button variant="accent" icon={<Send />} loading={publish.isPending} onClick={() => publish.mutate(undefined)} data-testid="publish-vinted">Publier sur Vinted</Button> : null}
                   <Link to={`/app/items/${id}/edit`}><Button icon={<Pencil />}>Modifier</Button></Link>
                   {can(session.role, "items.delete") ? <Button variant="danger" icon={<Trash2 />} onClick={() => setConfirmDelete(true)}>Supprimer</Button> : null}
                 </>

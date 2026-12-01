@@ -1,7 +1,7 @@
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
-  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost,
-  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type ExtensionExpectedMember, type Job, type MarketplaceConnection,
+  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost,
+  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { checkMessageDelay, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
@@ -225,6 +225,20 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     if (!dailyLimited) {
       for (const job of await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso)) {
         // Changement de prix d'une annonce (dressing intelligent) : fait par l'extension sur la page de modification.
+        // Publication (ou republication) d'une annonce : page « Vendre » ouverte par l'extension.
+        if (job.payload.cloudKind === "publish_listing") {
+          const pub = await preparePublishTx(tx, job, auto.connectionId, host, now);
+          if (pub === "skip") continue;
+          return { action: "publish", jobId: job.id, sellUrl: `https://${host}/items/new`, listing: pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+        }
+        // Suppression de l'ancienne annonce (seconde moitié d'une republication).
+        if (job.payload.cloudKind === "delete_listing") {
+          const ref = typeof job.payload.externalRef === "string" && /^\d{1,20}$/.test(job.payload.externalRef) ? job.payload.externalRef : null;
+          if (!ref || !(await repos.jobs.claimBrowserAuto(tx, job.id, nowIso))) continue;
+          const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: auto.connectionId, kind: "hide_listing", level: "heavy", status: "running", jobId: job.id, detail: { ruleName: "Republication : ancienne annonce" }, startedAt: nowIso, createdAt: nowIso });
+          await repos.jobs.update(tx, job.id, { result: { ...(job.result ?? {}), extAuto: true, cloudActionId: action.id } });
+          return { action: "delete_listing", jobId: job.id, itemUrl: `https://${host}/items/${ref}`, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+        }
         if (job.payload.cloudKind === "edit_price") {
           const edit = await prepareEditPriceTx(tx, job, auto.connectionId, host, now);
           if (edit === "skip") continue;
@@ -254,6 +268,35 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
     return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
   });
+}
+
+/** Revérifie et prend une publication : « skip » si l'article est vendu, archivé, sans photo ou sans prix. */
+async function preparePublishTx(tx: Tx, job: Job, connectionId: string, host: string, now: Date): Promise<"skip" | ExtensionPublishListing> {
+  const nowIso = now.toISOString();
+  const itemId = typeof job.payload.itemId === "string" ? job.payload.itemId : null;
+  const item = itemId ? await repos.items.byId(tx, itemId).catch(() => null) : null;
+  const reason = !item ? "item_unknown" : item.status === "sold" || item.status === "archived" ? "item_not_for_sale" : item.photos.length === 0 ? "no_photo" : !item.listedPriceCents || item.listedPriceCents < 100 ? "no_price" : null;
+  if (!item || reason) {
+    await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), extAuto: true, reason: reason ?? "item_unknown" }, finishedAt: nowIso });
+    return "skip";
+  }
+  if (!(await repos.jobs.claimBrowserAuto(tx, job.id, nowIso))) return "skip";
+  const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId, kind: "republish", level: "heavy", status: "running", jobId: job.id, detail: { itemId: item.id, ruleName: job.payload.republishOf ? "Republication" : "Publication" }, startedAt: nowIso, createdAt: nowIso });
+  await repos.jobs.update(tx, job.id, { result: { ...(job.result ?? {}), extAuto: true, cloudActionId: action.id } });
+  const attrs = (item.attributes ?? {}) as { colors?: unknown };
+  void host;
+  return {
+    itemId: item.id,
+    title: item.title.slice(0, 200),
+    description: (item.description ?? "").slice(0, 5000),
+    priceCents: item.listedPriceCents!,
+    brand: item.brand ?? null,
+    size: item.size ?? null,
+    condition: item.condition ? ITEM_CONDITION_LABELS[item.condition] : null,
+    category: item.category ? ITEM_CATEGORY_LABELS[item.category] : null,
+    colors: Array.isArray(attrs.colors) ? attrs.colors.filter((c): c is string => typeof c === "string").slice(0, 3) : [],
+    photoUrls: [...item.photos].sort((a, b) => a.position - b.position).slice(0, 20).map((p) => p.url),
+  };
 }
 
 /** Revérifie et prend un changement de prix : « skip » si l'annonce n'est plus en vente ou si le prix est illisible. */
@@ -385,6 +428,27 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
       if (ref.job.payload.cloudKind === "edit_price" && typeof ref.job.payload.itemId === "string" && typeof ref.job.payload.targetPriceCents === "number") {
         await repos.items.update(tx, ref.job.payload.itemId, { listedPriceCents: ref.job.payload.targetPriceCents }).catch(() => null);
         await repos.audit.add(tx, { actorUserId: null, action: "listing_action.done", targetType: "inventory_item", targetId: ref.job.payload.itemId, meta: { action: ref.job.payload.listingAction ?? "price", priceCents: ref.job.payload.targetPriceCents, browser: true } });
+      }
+      // Annonce publiée sur Vinted : l'article Selio porte sa référence et passe « en vente ». Republication : l'ancienne
+      // annonce est supprimée ensuite (tâche suivante de l'extension).
+      if (ref.job.payload.cloudKind === "publish_listing" && typeof ref.job.payload.itemId === "string") {
+        const connection = await repos.connections.byId(tx, ref.connectionId).catch(() => null);
+        const host = extensionHost(connection?.config.vintedHost) ?? "www.vinted.fr";
+        const item = await repos.items.byId(tx, ref.job.payload.itemId).catch(() => null);
+        if (item && r.publishedRef) {
+          await repos.items.update(tx, item.id, { externalRef: r.publishedRef, externalUrl: `https://${host}/items/${r.publishedRef}`, status: "listed", connectionId: ref.connectionId, listedAt: nowIso }).catch(() => null);
+        }
+        const oldRef = typeof ref.job.payload.republishOf === "string" ? ref.job.payload.republishOf : null;
+        if (oldRef && oldRef !== r.publishedRef) {
+          await repos.jobs.create(tx, {
+            kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
+            dedupeKey: `ext.delete:${oldRef}`,
+            payload: { extAuto: true, connectionId: ref.connectionId, cloudKind: "delete_listing", heavy: true, itemId: ref.job.payload.itemId, externalRef: oldRef, ruleName: "Republication : suppression de l'ancienne annonce" },
+            result: { awaitingBrowser: true },
+            scheduledFor: nowIso, createdAt: nowIso,
+          });
+        }
+        await repos.audit.add(tx, { actorUserId: null, action: oldRef ? "listing_action.republished" : "listing_action.published", targetType: "inventory_item", targetId: ref.job.payload.itemId, meta: { browser: true, ref: r.publishedRef ?? null, oldRef } });
       }
       if (messageId) {
         const sent = await repos.messages.update(tx, messageId, { status: "sent", sentAt: nowIso, error: null });

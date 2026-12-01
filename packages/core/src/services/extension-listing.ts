@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { itemCondition, type InventoryItem } from "@selio/contracts";
-import { repos } from "@selio/db";
+import { repos, type Tx } from "@selio/db";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { cloudSettings } from "./cloud";
 import { createItemTx, updateItemTx } from "./items";
@@ -82,6 +82,16 @@ export function planListingAction(ctx: OrgContext, raw: unknown): Promise<Listin
         message: `${LISTING_ACTION_LABELS[a.action]} : le prix passera à ${(target / 100).toFixed(2).replace(".", ",")} € sur Vinted ${when}, par l'extension (Chrome ouvert, automatisation du compte activée). Rien d'autre à faire.`,
       };
     }
+    // Republier : FAIT PAR L'EXTENSION (1er décembre 2026) — la copie est publiée sur Vinted (page « Vendre »), puis
+    // l'ancienne annonce est supprimée.
+    if (a.action === "republish") {
+      const connectionId = connectionOfItem(await repos.connections.list(tx), item.connectionId);
+      if (!connectionId) throw new AppError("validation", "Compte Vinted de l'annonce inconnu : reliez l'article à son compte Vinted dans le stock.", 400);
+      const job = await queuePublishTx(tx, item.id, connectionId, scheduledFor, a.externalRef);
+      await repos.audit.add(tx, { actorUserId: ctx.userId, action: "listing_action.planned", targetType: "inventory_item", targetId: item.id, meta: { action: a.action, browser: true }, ip: ctx.ip });
+      const when = a.runAt ? `le ${new Date(a.runAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : "dans les prochaines minutes";
+      return { jobId: job.id, state: "planned", scheduledFor, targetPriceCents: null, message: `Republication : l'annonce sera publiée de nouveau sur Vinted ${when}, puis l'ancienne supprimée, par l'extension (Chrome ouvert, automatisation du compte activée).` };
+    }
     const job = await repos.jobs.create(tx, {
       kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
       dedupeKey: `ext.listing:${item.id}:${a.action}:${scheduledFor}`,
@@ -131,5 +141,55 @@ export function syncListing(ctx: OrgContext, raw: unknown): Promise<{ item: Inve
     }
     const item = await createItemTx(ctx, tx, { ...fields, condition: l.condition ?? "good", externalRef: l.externalRef, externalUrl: l.url, status: "listed", purchasePriceCents: 0, tags: ["capture-extension"], ...(l.connectionId ? { connectionId: l.connectionId } : {}) }, "Capture via l'extension");
     return { item, created: true };
+  });
+}
+
+// ---------------------------------------------------------------- publication sur Vinted par l'extension
+
+/** Compte Vinted de l'article, sinon le seul compte Vinted relié ; null si on ne peut pas choisir. */
+function connectionOfItem(connections: { id: string; provider: string; status: string }[], itemConnectionId: string | null): string | null {
+  const vinted = connections.filter((c) => c.provider === "vinted" && c.status !== "disconnected");
+  return itemConnectionId && vinted.some((c) => c.id === itemConnectionId) ? itemConnectionId : vinted.length === 1 ? vinted[0]!.id : null;
+}
+
+/** Tâche « publier sur Vinted » (republication : `republishOf` = ancienne annonce, supprimée après la publication). */
+async function queuePublishTx(tx: Tx, itemId: string, connectionId: string, scheduledFor: string, republishOf: string | null = null) {
+  return repos.jobs.create(tx, {
+    kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
+    dedupeKey: `ext.publish:${itemId}:${republishOf ?? "new"}:${scheduledFor}`,
+    payload: { extAuto: true, connectionId, cloudKind: "publish_listing", heavy: true, itemId, ...(republishOf ? { republishOf, listingAction: "republish" } : {}), ruleName: republishOf ? "Republication" : "Publication" },
+    result: { awaitingBrowser: true, note: "Publication faite par l'extension." },
+    scheduledFor, createdAt: scheduledFor,
+  });
+}
+
+export const publishItemInput = z.object({ itemIds: z.array(z.string().min(1).max(64)).min(1).max(50) }).strict();
+
+/**
+ * « Publier sur Vinted » (un ou plusieurs articles) : une tâche par article, faite par l'extension dans le Chrome du
+ * vendeur (automatisation du compte activée). Articles sans photo ou sans prix : refusés avec la raison.
+ */
+export function publishItems(ctx: OrgContext, raw: unknown): Promise<{ queued: number; refused: { itemId: string; reason: string }[] }> {
+  requireAction(ctx, "items.write");
+  const parsed = publishItemInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Articles invalides", 400, parsed.error.flatten());
+  const now = nowIso(ctx);
+  return withOrg(ctx, async (tx) => {
+    const connections = await repos.connections.list(tx);
+    let queued = 0;
+    const refused: { itemId: string; reason: string }[] = [];
+    for (const id of parsed.data.itemIds) {
+      const item = await repos.items.byId(tx, id).catch(() => null);
+      const connectionId = item ? connectionOfItem(connections, item.connectionId) : null;
+      const reason = !item ? "Article introuvable." : item.status === "sold" || item.status === "archived" ? "Article vendu ou archivé." : item.photos.length === 0 ? "Ajoutez au moins une photo." : !item.listedPriceCents || item.listedPriceCents < 100 ? "Indiquez un prix de vente." : item.externalRef ? "Déjà publié sur Vinted (utilisez « Republier »)." : !connectionId ? "Reliez l'article à son compte Vinted." : null;
+      if (reason || !item || !connectionId) {
+        refused.push({ itemId: id, reason: reason ?? "Article introuvable." });
+        continue;
+      }
+      await queuePublishTx(tx, item.id, connectionId, now);
+      await repos.audit.add(tx, { actorUserId: ctx.userId, action: "listing_action.planned", targetType: "inventory_item", targetId: item.id, meta: { action: "publish", browser: true }, ip: ctx.ip });
+      queued++;
+    }
+    return { queued, refused };
   });
 }

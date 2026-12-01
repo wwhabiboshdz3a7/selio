@@ -40,6 +40,31 @@ async function withToken<T>(fn: (base: string, token: string) => Promise<T>, opt
 
 const api = <T>(method: "GET" | "POST", path: string, body?: unknown) => withToken((base, token) => apiRequest<T>(base, token, method, path, body));
 
+/**
+ * Photo d'un article en data URL, pour la page « Vendre » : téléchargée sur l'API Selio (adresse relative ou de la
+ * même origine) avec le jeton de l'extension ; jamais ailleurs. 8 Mo au plus.
+ */
+async function fetchPhoto(url: string): Promise<string | null> {
+  const c = await readConfig();
+  if (!c.apiBaseUrl || !c.token) return null;
+  let target: URL;
+  try {
+    target = new URL(url, c.apiBaseUrl);
+  } catch {
+    return null;
+  }
+  if (target.origin !== new URL(c.apiBaseUrl).origin) return null;
+  const res = await fetch(target.toString(), { headers: { authorization: `Bearer ${c.token}` } });
+  if (!res.ok) return null;
+  const type = (res.headers.get("content-type") ?? "image/jpeg").split(";")[0]!.trim();
+  if (!/^image\/(jpeg|png|webp)$/.test(type)) return null;
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > 8_000_000) return null;
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
 // ---------------------------------------------------------------- automatisation complète (D64)
 
 /**
@@ -66,10 +91,10 @@ async function onAutoAlarm(): Promise<void> {
   if (!c.auto.enabled || !c.token || !c.apiBaseUrl || ticking) return;
   ticking = true;
   try {
-    const deps = chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId() });
+    const deps = { ...chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId() }), fetchPhoto };
     const outcome = await autoTick(deps);
     // Autre compte Vinted connecté dans ce navigateur : message clair, rien n'a été lu ni envoyé (pas de pause).
-    const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${outcome.kind === "send" ? "envoi" : "lecture"} : ${outcome.code}`;
+    const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${({ send: "envoi", sync_inbox: "lecture", edit_price: "prix", publish: "publication", delete_listing: "suppression" } as const)[outcome.kind]} : ${outcome.code}`;
     const fresh = await readConfig();
     await writeConfig({ auto: { ...fresh.auto, lastTickAt: new Date().toISOString(), lastOutcome: label, pausedLabel: outcome.kind === "wait" && outcome.reason === "paused" ? fresh.auto.pausedLabel ?? "en pause" : outcome.kind === "wait" ? fresh.auto.pausedLabel : null } });
   } finally {

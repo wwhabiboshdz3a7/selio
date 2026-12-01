@@ -7,7 +7,7 @@ import type { OrgContext, Services } from "../context";
 import * as automation from "./automation";
 import * as cloud from "./cloud";
 import * as ext from "./extension-auto";
-import { planListingAction } from "./extension-listing";
+import { planListingAction, publishItems } from "./extension-listing";
 
 /**
  * Automatisation complète par l'extension (D64) sur PostgreSQL : routage des tâches, décision de la prochaine
@@ -283,6 +283,36 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     await ext.reportAction(ctx, { jobId: next.jobId, code: "ok", sideEffects: "unknown" });
     expect(await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id))).toMatchObject({ listedPriceCents: 2100 });
     expect(await jobOf(ctx, next.jobId)).toMatchObject({ status: "succeeded" });
+  });
+
+  it("publication sur Vinted par l'extension : référence relevée, article « en vente » ; republication : copie publiée puis ancienne supprimée", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const photo = { id: "11111111-1111-4111-8111-111111111111", url: "data:image/jpeg;base64,/9j/4AAQ", alt: "", position: 0 };
+    const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Jean Levi's 501", status: "in_stock", listedPriceCents: 2500, brand: "Levi's", condition: "very_good", category: "women", photos: [photo], connectionId } as never));
+    const bare = await services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Sans photo", status: "in_stock", listedPriceCents: 1000, connectionId } as never));
+    const queued = await publishItems(ctx, { itemIds: [item.id, bare.id] });
+    expect(queued).toMatchObject({ queued: 1, refused: [{ itemId: bare.id, reason: "Ajoutez au moins une photo." }] });
+    const next = await ext.nextAction(ctx, DEV);
+    expect(next).toMatchObject({ action: "publish", sellUrl: "https://www.vinted.fr/items/new", listing: { itemId: item.id, title: "Jean Levi's 501", priceCents: 2500, brand: "Levi's", condition: "Très bon état", category: "Femmes", photoUrls: [photo.url] } });
+    if (next.action !== "publish") throw new Error("publication attendue");
+    await ext.reportAction(ctx, { jobId: next.jobId, code: "ok", sideEffects: "unknown", publishedRef: "4455667" });
+    expect(await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id))).toMatchObject({ externalRef: "4455667", externalUrl: "https://www.vinted.fr/items/4455667", status: "listed" });
+    // Déjà publié : « Publier » refusé, « Republier » publie la copie puis supprime l'ancienne.
+    expect((await publishItems(ctx, { itemIds: [item.id] })).refused[0]!.reason).toMatch(/Déjà publié/);
+    const planned = await planListingAction(ctx, { externalRef: "4455667", action: "republish" });
+    expect(planned).toMatchObject({ state: "planned" });
+    advance(10);
+    const again = await ext.nextAction(ctx, DEV);
+    expect(again).toMatchObject({ action: "publish" });
+    if (again.action !== "publish") throw new Error("republication attendue");
+    await ext.reportAction(ctx, { jobId: again.jobId, code: "ok", sideEffects: "unknown", publishedRef: "4455999" });
+    expect(await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id))).toMatchObject({ externalRef: "4455999" });
+    advance(10);
+    const del = await ext.nextAction(ctx, DEV);
+    expect(del).toMatchObject({ action: "delete_listing", itemUrl: "https://www.vinted.fr/items/4455667" });
   });
 
   it("envoi : clic sans confirmation → échec, jamais renvoyé ; rien cliqué → remis en file ; dernier message du vendeur → rien envoyé", async () => {

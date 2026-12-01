@@ -864,6 +864,8 @@ export interface DataClient {
   listItemBrands(): Promise<string[]>;
   getItem(id: string): Promise<InventoryItem>;
   createItem(input: InventoryItemCreate): Promise<InventoryItem>;
+  /** « Publier sur Vinted » : une tâche par article, faite par l'extension ; refus avec la raison. */
+  publishToVinted(itemIds: string[]): Promise<{ queued: number; refused: { itemId: string; reason: string }[] }>;
   /** Brouillon du générateur (« studio.generate ») : en stock, sans prix d'achat ni publication (contributeur photos compris). */
   createStudioDraft(input: StudioDraftInput): Promise<InventoryItem>;
   updateItem(id: string, input: InventoryItemUpdate): Promise<InventoryItem>;

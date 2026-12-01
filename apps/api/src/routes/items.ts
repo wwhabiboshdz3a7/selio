@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { ItemStatus } from "@selio/contracts";
-import { items, seesFinances } from "@selio/core";
+import { extensionListing, items, seesFinances } from "@selio/core";
 
 export default async function itemRoutes(app: FastifyInstance) {
   // Le tri « par marge » révélerait l'ordre des marges : sans « finances.read », ramené au tri par défaut.
@@ -23,6 +23,8 @@ export default async function itemRoutes(app: FastifyInstance) {
   app.post("/api/items/bulk", async (req) => items.bulkItems(app.requireCtx(req), req.body));
   app.post("/api/items/import", { bodyLimit: 8 * 1024 * 1024 }, async (req) => items.importItems(app.requireCtx(req), req.body));
   app.get<{ Params: { id: string } }>("/api/items/:id", async (req) => items.getItem(app.requireCtx(req), req.params.id));
+  /** « Publier sur Vinted » : une tâche par article, faite par l'extension (automatisation du compte activée). */
+  app.post("/api/items/publish-vinted", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => extensionListing.publishItems(app.requireCtx(req), req.body ?? {}));
   app.get<{ Params: { id: string } }>("/api/items/:id/history", async (req) => items.itemHistory(app.requireCtx(req), req.params.id));
   app.patch<{ Params: { id: string } }>("/api/items/:id", { bodyLimit: 20 * 1024 * 1024 }, async (req) => items.updateItemChecked(app.requireCtx(req), req.params.id, req.body));
   /** Contrôle d'une annonce sans l'enregistrer (scores de netteté calculés par le navigateur, facultatifs). */

@@ -621,6 +621,11 @@ export class DemoClient implements DataClient {
   async getItem(id: string): Promise<InventoryItem> {
     return this.itemById(id);
   }
+  /** Démonstration : rien n'est publié sur Vinted ; les articles prêts sont comptés comme « en file ». */
+  async publishToVinted(itemIds: string[]): Promise<{ queued: number; refused: { itemId: string; reason: string }[] }> {
+    return { queued: itemIds.length, refused: [] };
+  }
+
   async createItem(input: InventoryItemCreate): Promise<InventoryItem> {
     const st = this.s;
     const parsed = inventoryItemCreateSchema.safeParse(input);

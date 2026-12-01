@@ -252,3 +252,10 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 
 - `deploy/auto-update.sh`, lancé toutes les 5 min par `selio-update.timer` (installé par `deploy/install-auto-update.sh`) : si `main` a avancé, avance rapide du dépôt, `docker compose up -d --build` (migrations par le service `migrate`), puis build de l'extension si elle ou ses paquets ont changé. Un échec de build laisse l'ancienne version en ligne et n'est pas retenté pour la même version. Le dépôt doit être propre et sur `main`.
 - L'extension non empaquetée se recharge seule (`chrome.runtime.reload`) quand `dist/build-id.json` ne correspond plus au build qui tourne (vérifié toutes les 5 min et avant chaque action automatique) ; jamais pour une extension du Store.
+
+## D77 — Publication et republication automatiques sur Vinted par l'extension (1er décembre 2026, Ibrahim)
+
+- « Publier sur Vinted » (fiche article, Studio en mode rapide) met une tâche `publish_listing` dans la file de l'automatisation du compte. L'extension ouvre `/items/new` dans un onglet en arrière-plan, dépose les photos dans `add-photos-input` (téléchargées par le service worker sur l'API Selio avec son jeton), remplit titre, description et prix, choisit la catégorie (recherche de Vinted avec un mot du titre), « Pour qui ? », la marque, l'état et la couleur, puis clique « Ajouter » (`upload-form-save-button`). Réussi quand la page devient `/items/<numéro>` : l'article Selio prend cette référence et passe « en vente ».
+- Un champ que la page n'a pas pu choisir : l'onglet est laissé ouvert au premier plan, le vendeur termine ; rien n'est refait automatiquement.
+- « Republier » : la copie est publiée, puis une tâche `delete_listing` supprime l'ancienne annonce (bouton « Supprimer », confirmation).
+- Sélecteurs relevés sur la vraie page « Vendre » envoyée par Ibrahim (`apps/extension/test/fixtures/vinted-sell-page.real-structure.html`, structure seule). Le contenu des listes ouvertes, la page de l'annonce et sa suppression restent à vérifier en réel (« Vérifier cette page »).

@@ -234,6 +234,7 @@ export class ApiClient implements DataClient {
   listItemBrands() { return this.get<string[]>("/api/items/brands"); }
   getItem(id: string) { return this.get<InventoryItem>(`/api/items/${id}`); }
   createItem(input: InventoryItemCreate) { return this.post<InventoryItem>("/api/items", input); }
+  publishToVinted(itemIds: string[]) { return this.post<{ queued: number; refused: { itemId: string; reason: string }[] }>("/api/items/publish-vinted", { itemIds }); }
   createStudioDraft(input: StudioDraftInput) { return this.post<InventoryItem>("/api/studio/drafts", input); }
   updateItem(id: string, input: InventoryItemUpdate) { return this.patch<InventoryItem>(`/api/items/${id}`, input); }
   setItemStatus(id: string, status: InventoryItem["status"]) { return this.post<InventoryItem>(`/api/items/${id}/status`, { status }); }

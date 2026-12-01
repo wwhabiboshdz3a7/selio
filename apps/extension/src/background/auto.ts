@@ -26,20 +26,25 @@ export interface AutoDeps {
   /** Question au content script de l'onglet (null : pas de réponse). */
   ask<T>(tabId: number, msg: ToContent): Promise<T | null>;
   closeTab(tabId: number): Promise<void>;
+  /** Laisse l'onglet ouvert et le met au premier plan (publication à terminer par le vendeur). */
+  handOver?(tabId: number): Promise<void>;
+  /** Photo de l'article en data URL (data URL rendue telle quelle ; sinon téléchargée sur l'API Selio avec le jeton). */
+  fetchPhoto?(url: string): Promise<string | null>;
   /** Prochain réveil, en minutes. */
   schedule(minutes: number): void;
   now(): number;
 }
 
-export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "edit_price"; code: CloudRunCode } | { kind: "error"; message: string };
+export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "edit_price" | "publish" | "delete_listing"; code: CloudRunCode } | { kind: "error"; message: string };
 
 type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
 type InboxAnswer = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
 type SendAnswer = { ok: true; code: "ok" } | Failure;
+type PublishAnswer = { ok: true; code: "ok"; publishedRef: string | null } | (Failure & { handOver?: boolean });
 
 /** Adresse d'une page Vinted que l'extension accepte d'ouvrir : https, domaine pris en charge, messagerie, conversation ou modification d'annonce. */
-export function autoTargetAllowed(url: string, kind: "inbox" | "conversation" | "edit"): boolean {
+export function autoTargetAllowed(url: string, kind: "inbox" | "conversation" | "edit" | "sell" | "item"): boolean {
   if (!isSupportedUrl(url)) return false;
   let u: URL;
   try {
@@ -49,6 +54,8 @@ export function autoTargetAllowed(url: string, kind: "inbox" | "conversation" | 
   }
   if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash) return false;
   if (kind === "edit") return /^\/items\/\d{1,20}\/edit$/.test(u.pathname);
+  if (kind === "sell") return /^\/items\/new$/.test(u.pathname);
+  if (kind === "item") return /^\/items\/\d{1,20}$/.test(u.pathname);
   return kind === "inbox" ? /^\/inbox\/?$/.test(u.pathname) : /^\/inbox\/\d{1,20}$/.test(u.pathname);
 }
 
@@ -117,6 +124,51 @@ async function editPriceAction(deps: AutoDeps, next: Extract<ExtensionAutoNext, 
   }
 }
 
+/**
+ * Publication d'une annonce : photos téléchargées ici (data URL), page « Vendre » remplie par le script de la page,
+ * « Ajouter ». Champ que la page ne sait pas remplir : l'onglet est laissé ouvert au premier plan pour que le vendeur
+ * termine (rien n'est republié ensuite).
+ */
+async function publishAction(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "publish" }>, started: number): Promise<CloudRunCode> {
+  const done = (code: CloudRunCode, sideEffects: "none" | "unknown", extra: Record<string, unknown> = {}) => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)), ...extra }).then(() => code);
+  if (!autoTargetAllowed(next.sellUrl, "sell")) return done("error", "none");
+  const photos: string[] = [];
+  for (const url of next.listing.photoUrls.slice(0, 20)) {
+    const data = url.startsWith("data:image/") ? url : deps.fetchPhoto ? await deps.fetchPhoto(url).catch(() => null) : null;
+    if (data) photos.push(data);
+  }
+  if (photos.length === 0) return done("error", "none");
+  const tabId = await deps.openTab(next.sellUrl);
+  if (tabId === null) return done("unavailable", "none");
+  let handOver = false;
+  try {
+    const { photoUrls: _urls, itemId: _id, ...fields } = next.listing;
+    const res = await deps.ask<PublishAnswer>(tabId, { type: "autoPublish", listing: { ...fields, photos }, member: next.member });
+    if (!res) return done("error", "unknown");
+    if (res.ok) return done("ok", "unknown", res.publishedRef ? { publishedRef: res.publishedRef } : {});
+    handOver = res.handOver === true && Boolean(deps.handOver);
+    return done(res.code, res.sideEffects ?? "unknown");
+  } finally {
+    if (handOver) await deps.handOver!(tabId).catch(() => {});
+    else await deps.closeTab(tabId).catch(() => {});
+  }
+}
+
+/** Suppression d'une annonce du vendeur (ancienne annonce d'une republication). */
+async function deleteAction(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "delete_listing" }>, started: number): Promise<CloudRunCode> {
+  const done = (code: CloudRunCode, sideEffects: "none" | "unknown") => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)) }).then(() => code);
+  if (!autoTargetAllowed(next.itemUrl, "item")) return done("error", "none");
+  const tabId = await deps.openTab(next.itemUrl);
+  if (tabId === null) return done("unavailable", "none");
+  try {
+    const res = await deps.ask<SendAnswer>(tabId, { type: "autoDeleteListing", member: next.member });
+    if (!res) return done("error", "unknown");
+    return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
+  } finally {
+    await deps.closeTab(tabId).catch(() => {});
+  }
+}
+
 /** Un réveil : une action au plus, puis le prochain réveil au délai donné par le serveur. */
 export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   let next: ExtensionAutoNext;
@@ -137,7 +189,7 @@ export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   }
   const started = deps.now();
   try {
-    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : await send(deps, next, started);
+    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : next.action === "publish" ? await publishAction(deps, next, started) : next.action === "delete_listing" ? await deleteAction(deps, next, started) : await send(deps, next, started);
     return { kind: next.action, code };
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : "Erreur" };
@@ -150,7 +202,7 @@ export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
 export interface ChromeLike {
   tabs: {
     create(props: { url: string; active: boolean }): Promise<{ id?: number; status?: string }>;
-    update(tabId: number, props: { url: string }): Promise<unknown>;
+    update(tabId: number, props: { url?: string; active?: boolean }): Promise<unknown>;
     get(tabId: number): Promise<{ status?: string; url?: string }>;
     remove(tabId: number): Promise<void>;
     sendMessage(tabId: number, msg: unknown): Promise<unknown>;
@@ -222,6 +274,11 @@ export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { devi
         await sleep(500);
       }
       return null;
+    },
+    async handOver(tabId) {
+      if (!owned.has(tabId)) return;
+      owned.delete(tabId);
+      await c.tabs.update(tabId, { active: true });
     },
     async closeTab(tabId) {
       if (!owned.has(tabId)) return;
