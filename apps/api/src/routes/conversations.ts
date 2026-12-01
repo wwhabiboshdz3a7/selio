@@ -11,6 +11,7 @@ export default async function conversationRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/conversations/:id", async (req) => messaging.getConversation(app.requireCtx(req), req.params.id));
   app.post<{ Params: { id: string } }>("/api/conversations/:id/read", async (req, reply) => { await messaging.markRead(app.requireCtx(req), req.params.id); reply.status(204); });
   app.post<{ Params: { id: string } }>("/api/conversations/:id/status", async (req, reply) => { await messaging.setConversationStatus(app.requireCtx(req), req.params.id, ((req.body ?? {}) as { status: Conversation["status"] }).status); reply.status(204); });
+  app.post<{ Params: { id: string } }>("/api/conversations/:id/bot", async (req) => messaging.setConversationBot(app.requireCtx(req), req.params.id, ((req.body ?? {}) as { paused?: unknown }).paused));
   app.post<{ Params: { id: string } }>("/api/conversations/:id/drafts", async (req, reply) => { reply.status(201); return messaging.createDraft(app.requireCtx(req), req.params.id, req.body); });
   app.post<{ Params: { id: string } }>("/api/conversations/:id/suggest", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
     const ac = new AbortController();

@@ -260,6 +260,7 @@ export class ApiClient implements DataClient {
   getConversation(id: string) { return this.get<ConversationDetail>(`/api/conversations/${id}`); }
   markConversationRead(id: string) { return this.post<void>(`/api/conversations/${id}/read`); }
   setConversationStatus(id: string, status: Conversation["status"]) { return this.post<void>(`/api/conversations/${id}/status`, { status }); }
+  setConversationBot(id: string, paused: boolean) { return this.post<Conversation>(`/api/conversations/${encodeURIComponent(id)}/bot`, { paused }); }
   createDraft(input: { conversationId: string; body: string; offerCents?: number | null }) { return this.post<Message>(`/api/conversations/${input.conversationId}/drafts`, { body: input.body, offerCents: input.offerCents ?? null }); }
   updateDraft(messageId: string, body: string) { return this.patch<Message>(`/api/messages/${messageId}`, { body }); }
   deleteDraft(messageId: string) { return this.del<void>(`/api/messages/${messageId}`); }

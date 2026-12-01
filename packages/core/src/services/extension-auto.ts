@@ -334,6 +334,7 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   if (!conv || !conv.externalRef || !/^\d{1,20}$/.test(conv.externalRef)) return skipJob("conversation_unknown");
   if (conv.connectionId !== connectionId) return skipJob("account_mismatch");
   if (conv.status === "archived") return skipJob("conversation_archived");
+  if (conv.botPaused) return skipJob("bot_paused");
   const msgs = await repos.messages.forConversation(tx, conv.id);
   const draftId = typeof job.payload.draftMessageId === "string" ? job.payload.draftMessageId : null;
   const prepared = draftId ? msgs.find((m) => m.id === draftId && (m.status === "draft" || m.status === "failed")) ?? null : null;

@@ -896,6 +896,8 @@ export interface DataClient {
   getConversation(id: string): Promise<ConversationDetail>;
   markConversationRead(id: string): Promise<void>;
   setConversationStatus(id: string, status: Conversation["status"]): Promise<void>;
+  /** « Je réponds moi-même » : met le bot en pause (ou le réactive) dans cette conversation. */
+  setConversationBot(id: string, paused: boolean): Promise<Conversation>;
   createDraft(input: { conversationId: string; body: string; offerCents?: number | null }): Promise<Message>;
   updateDraft(messageId: string, body: string): Promise<Message>;
   deleteDraft(messageId: string): Promise<void>;

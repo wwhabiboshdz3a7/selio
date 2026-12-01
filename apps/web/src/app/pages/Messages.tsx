@@ -82,6 +82,8 @@ function ConversationView({ id }: { id: string }) {
   const [simText, setSimText] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const invalidate = ["conversation", "conversations", "nav-counts", "overview"];
+  const botPaused = q.data?.conversation.botPaused === true;
+  const toggleBot = useAppMutation(() => client.setConversationBot(id, !botPaused), { invalidate, success: (c) => (c.botPaused ? "Bot en pause : vous répondez vous-même dans cette conversation" : "Bot réactivé dans cette conversation") });
 
   useEffect(() => {
     if (q.data?.conversation.unreadCount) void client.markConversationRead(id);
@@ -184,6 +186,16 @@ function ConversationView({ id }: { id: string }) {
                   <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin" aria-label="Réponses rapides">
                     <button type="button" onClick={() => suggest.mutate(undefined)} disabled={!session.org.settings.ai.enabled || suggest.isPending} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-accent-soft px-3 text-xs font-semibold text-accent disabled:opacity-50"><Sparkles className="size-3.5" aria-hidden />{suggest.isPending ? "Rédaction…" : "Réponse IA"}</button>
                     {quick.map((qr) => <button key={qr.label} type="button" onClick={() => insert(qr.text)} className="h-7 shrink-0 rounded-full border border-border bg-surface px-3 text-xs font-medium text-text-muted hover:text-text">{qr.label}</button>)}
+                  </div>
+                  {/* Interrupteur du bot pour cette conversation, juste au-dessus du champ de message. */}
+                  <div className={cn("mb-2 flex items-center justify-between gap-3 rounded-xl px-3 py-2", botPaused ? "bg-warning-soft" : "bg-accent-soft")} data-testid="bot-toggle-bar">
+                    <p className="flex min-w-0 items-center gap-2 text-sm">
+                      <Bot className={cn("size-4 shrink-0", botPaused ? "text-warning" : "text-accent")} aria-hidden />
+                      <span className="min-w-0"><strong className="font-semibold text-text">{botPaused ? "Vous répondez vous-même" : "Le bot répond pour vous"}</strong><span className="hidden text-text-muted sm:inline"> · {botPaused ? "rien d'automatique ne part ici" : "réponses, relances et négociation"}</span></span>
+                    </p>
+                    <button type="button" role="switch" aria-checked={!botPaused} aria-label="Bot actif dans cette conversation" onClick={() => toggleBot.mutate(undefined)} disabled={toggleBot.isPending} data-testid="bot-toggle" className={cn("relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors", botPaused ? "bg-border-strong" : "bg-accent")}>
+                      <span className={cn("inline-block size-5 rounded-full bg-white shadow transition-transform", botPaused ? "translate-x-1" : "translate-x-6")} />
+                    </button>
                   </div>
                   <label className="sr-only" htmlFor="draft">Brouillon de réponse</label>
                   <div className="flex items-end gap-2">

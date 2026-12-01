@@ -16,6 +16,8 @@ export const conversation = z.object({
   unreadCount: z.number().int().min(0).default(0),
   /** Nombre de contre-propositions déjà envoyées à cet acheteur. */
   negotiationRounds: z.number().int().min(0).default(0),
+  /** « Je réponds moi-même » : le bot n'envoie rien dans cette conversation (réponses, relances, négociation). */
+  botPaused: z.boolean().default(false),
   lastMessageAt: isoDate.nullable().default(null),
   lastMessagePreview: z.string().max(200).default(""),
   createdAt: isoDate,

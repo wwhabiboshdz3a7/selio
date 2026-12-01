@@ -211,6 +211,8 @@ async function preSendCheckTx(ctx: OrgContext, tx: Tx, job: Job, rule: Automatio
     await dropPreparedDraftTx(tx, job);
     return repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), reason, ...extra }, finishedAt: nowIso(ctx) });
   };
+  // « Je réponds moi-même » : rien d'automatique dans cette conversation (une réponse validée à la main part quand même).
+  if (conv.botPaused && job.status !== "awaiting_approval") return skipWith("Bot en pause dans cette conversation : le vendeur répond lui-même.", { code: "bot_paused" });
   if (job.payload.followUp === true) {
     const delivered = deliveredMessages(msgs);
     const lastDelivered = delivered[delivered.length - 1];

@@ -79,6 +79,17 @@ export function setConversationStatus(ctx: OrgContext, id: string, status: Conve
   return withOrg(ctx, async (tx) => { await repos.conversations.update(tx, id, { status }); });
 }
 
+/** Bot actif ou en pause pour cette conversation (« je réponds moi-même »). */
+export function setConversationBot(ctx: OrgContext, id: string, paused: unknown): Promise<Conversation> {
+  requireAction(ctx, "messages.draft");
+  if (typeof paused !== "boolean") throw new AppError("validation", "Indiquez si le bot est en pause (vrai ou faux).", 400);
+  return withOrg(ctx, async (tx) => {
+    const conv = await repos.conversations.update(tx, id, { botPaused: paused });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: paused ? "conversation.bot_paused" : "conversation.bot_resumed", targetType: "conversation", targetId: id, meta: {}, ip: ctx.ip });
+    return conv;
+  });
+}
+
 export function createDraft(ctx: OrgContext, conversationId: string, raw: unknown): Promise<Message> {
   requireAction(ctx, "messages.draft");
   const parsed = draftCreate.safeParse({ ...(raw as object), conversationId });

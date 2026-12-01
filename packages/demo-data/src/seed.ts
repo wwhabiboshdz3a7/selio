@@ -281,6 +281,7 @@ export function buildDemoState(now = new Date()): DemoState {
       status: plan.hoursAgo > 250 ? "archived" : "open",
       unreadCount: plan.unread ? plan.thread.filter((t) => t.dir === "inbound").length : 0,
       negotiationRounds: rounds,
+      botPaused: false,
       lastMessageAt: iso(lastAt),
       lastMessagePreview: last.body.slice(0, 120),
       createdAt: iso(start),

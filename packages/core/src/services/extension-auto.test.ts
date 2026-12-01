@@ -7,6 +7,7 @@ import type { OrgContext, Services } from "../context";
 import * as automation from "./automation";
 import * as cloud from "./cloud";
 import * as ext from "./extension-auto";
+import * as messaging from "./messaging";
 import { planListingAction, publishItems } from "./extension-listing";
 
 /**
@@ -193,6 +194,24 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     } finally {
       services.config = { cloudInboxSyncMinutes: 10 };
     }
+  });
+
+  it("« je réponds moi-même » : bot en pause dans la conversation → la réponse automatique n'est jamais envoyée", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await addReplyRule(ctx);
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const first = await ext.nextAction(ctx, DEV);
+    if (first.action !== "sync_inbox") throw new Error("lecture attendue");
+    await ext.reportAction(ctx, { jobId: first.jobId, code: "ok", inbox: inbox("8901", "Bonjour, toujours dispo ?", "2026-11-27T08:55:00.000Z") }, { rng: rng0 });
+    const conv = await services.db.withOrg(ctx.orgId, async (tx) => (await repos.conversations.byExternalRef(tx, "vinted", "8901"))!);
+    await messaging.setConversationBot(ctx, conv.id, true);
+    advance(10);
+    const next = await ext.nextAction(ctx, DEV);
+    expect(next.action).not.toBe("send");
+    const reply = (await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.list(tx, {}))).items.find((j) => j.kind === "automation.send_message")!;
+    expect(reply).toMatchObject({ status: "skipped", result: expect.objectContaining({ reason: "bot_paused" }) });
   });
 
   it("barrières du serveur : arrêt global, heures actives, coupe-circuit, et extension absente depuis longtemps (routage normal)", async () => {

@@ -917,6 +917,13 @@ export class DemoClient implements DataClient {
     for (const m of this.s.messages) if (m.conversationId === id && m.direction === "inbound" && !m.readAt) m.readAt = now;
     this.persist();
   }
+  async setConversationBot(id: string, paused: boolean): Promise<Conversation> {
+    const c = this.convById(id);
+    c.botPaused = paused;
+    c.updatedAt = this.now();
+    this.persist();
+    return { ...c };
+  }
   async setConversationStatus(id: string, status: Conversation["status"]): Promise<void> {
     const c = this.convById(id);
     c.status = status;
@@ -1054,7 +1061,7 @@ export class DemoClient implements DataClient {
         customer = { id: newId(), orgId: st.org.id, displayName: ext?.buyerHandle ?? "Acheteur", handle: ext?.buyerHandle ?? null, provider: "demo", externalRef: null, notes: "", tags: [], city: null, firstContactAt: now, lastContactAt: now, createdAt: now, updatedAt: now };
         st.customers.unshift(customer);
       }
-      conv = { id: newId(), orgId: st.org.id, customerId: customer.id, itemId: item?.id ?? null, connectionId: "conn-demo", provider: "demo", externalRef: ext?.externalRef ?? null, status: "open", unreadCount: 0, negotiationRounds: 0, lastMessageAt: null, lastMessagePreview: "", createdAt: now, updatedAt: now };
+      conv = { id: newId(), orgId: st.org.id, customerId: customer.id, itemId: item?.id ?? null, connectionId: "conn-demo", provider: "demo", externalRef: ext?.externalRef ?? null, status: "open", unreadCount: 0, negotiationRounds: 0, botPaused: false, lastMessageAt: null, lastMessagePreview: "", createdAt: now, updatedAt: now };
       st.conversations.unshift(conv);
       body = body ?? ext?.messages[0]?.body ?? "Bonjour, est-ce toujours disponible ?";
     }
