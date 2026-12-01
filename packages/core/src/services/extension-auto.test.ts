@@ -168,6 +168,33 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
   });
 
+  it("à fond (EXTENSION_AUTO_FULL_SPEED) : envoi tout de suite après la lecture, aucune heure active, l'extension revient toutes les 30 s", async () => {
+    if (!available) return;
+    services.config = { ...services.config, extensionAutoFullSpeed: true };
+    try {
+      clock = new Date("2026-11-28T02:00:00.000Z"); // 3 h à Paris : hors des heures actives habituelles
+      const { ctx, connectionId } = await setupOrg();
+      await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+      await addReplyRule(ctx);
+      await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+      const first = await ext.nextAction(ctx, DEV);
+      expect(first).toMatchObject({ action: "sync_inbox", retryInMinutes: 0.5 });
+      if (first.action !== "sync_inbox") return;
+      await ext.reportAction(ctx, { jobId: first.jobId, code: "ok", inbox: inbox("8811", "Bonjour, il est encore dispo ?", "2026-11-28T01:55:00.000Z") }, { rng: rng0 });
+      // Aucun délai humain : la réponse part immédiatement.
+      const send = await ext.nextAction(ctx, DEV);
+      expect(send).toMatchObject({ action: "send", conversationUrl: "https://www.vinted.fr/inbox/8811", retryInMinutes: 0.5 });
+      if (send.action !== "send") return;
+      await ext.reportAction(ctx, { jobId: send.jobId, code: "ok", sideEffects: "unknown", durationMs: 1000 }, { rng: rng0 });
+      // Lecture suivante une minute après la précédente.
+      expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "idle" });
+      advance(1);
+      expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
+    } finally {
+      services.config = { cloudInboxSyncMinutes: 10 };
+    }
+  });
+
   it("barrières du serveur : arrêt global, heures actives, coupe-circuit, et extension absente depuis longtemps (routage normal)", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();

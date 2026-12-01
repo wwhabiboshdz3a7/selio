@@ -122,6 +122,8 @@ export interface ServicesConfig {
   cloudHeavyActions?: boolean;
   /** Reprise automatique (minutes) d'une automatisation de l'extension mise en pause par un signal de Vinted ; 0 : jamais. */
   extensionAutoResumeMinutes?: number;
+  /** Automatisation de l'extension « à fond » : ni plafonds (heure, jour), ni délai entre actions, ni heures actives. */
+  extensionAutoFullSpeed?: boolean;
   /** CLOUD_MAX_ACCOUNTS_PER_ORG : comptes Cloud par organisation (10 par défaut, jamais au-delà des comptes de l'offre). */
   cloudMaxAccountsPerOrg?: number;
   /** CLOUD_MAX_BROWSERS : navigateurs ouverts en même temps (5 par défaut ; la cible de 50 est une hypothèse à mesurer). */

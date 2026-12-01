@@ -45,6 +45,9 @@ const autoResumeMinutes = (services: OrgContext["services"]): number => {
   const v = services.config?.extensionAutoResumeMinutes;
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : EXTENSION_AUTO_RESUME_MINUTES_DEFAULT;
 };
+/** « À fond » (EXTENSION_AUTO_FULL_SPEED) : aucun plafond ni délai humain ; l'extension revient toutes les 30 s. */
+const fullSpeed = (services: OrgContext["services"]): boolean => services.config?.extensionAutoFullSpeed === true;
+const FULL_SPEED_RETRY_MINUTES = 0.5;
 const UNCERTAIN = "Résultat incertain : vérifiez dans Vinted avant de relancer.";
 
 /** URL d'une page Vinted que l'extension sait lire (son script n'est présent que sur ces domaines). */
@@ -204,11 +207,12 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     // Compte actif dans Selio Cloud : le Cloud s'en charge (jamais deux automatisations sur le même compte).
     const cloud = await repos.cloudAccounts.byConnection(tx, auto.connectionId);
     if (cloud?.status === "active" && cloud.hasSession) return wait("cloud_active", 30);
+    const fast = fullSpeed(services);
     const org = await repos.orgs.byId(tx, ctx.orgId);
-    if (!isWithinSchedule(cloudActiveHours(org.settings.timezone, services.config?.cloudActiveHours), now)) return wait("outside_active_hours", 30);
+    if (!fast && !isWithinSchedule(cloudActiveHours(org.settings.timezone, services.config?.cloudActiveHours), now)) return wait("outside_active_hours", 30);
     if ((await repos.jobs.runningBrowserAuto(tx, auto.connectionId)).length > 0) return wait("busy", 2);
-    if ((await repos.cloudActions.countBrowserSince(tx, new Date(now.getTime() - 3_600_000).toISOString(), auto.connectionId)) >= CLOUD_MAX_ACTIONS_PER_HOUR) return wait("hourly_limit", 10);
-    if (fresh.nextActionAt && new Date(fresh.nextActionAt).getTime() > now.getTime()) return wait("too_soon", (new Date(fresh.nextActionAt).getTime() - now.getTime()) / 60_000);
+    if (!fast && (await repos.cloudActions.countBrowserSince(tx, new Date(now.getTime() - 3_600_000).toISOString(), auto.connectionId)) >= CLOUD_MAX_ACTIONS_PER_HOUR) return wait("hourly_limit", 10);
+    if (!fast && fresh.nextActionAt && new Date(fresh.nextActionAt).getTime() > now.getTime()) return wait("too_soon", (new Date(fresh.nextActionAt).getTime() - now.getTime()) / 60_000);
     const host = extensionHost(connection.config.vintedHost);
     if (!host) return wait("host_unsupported", 60);
 
@@ -217,18 +221,18 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const dayStart = cloudDayStart(now);
     // Plafond du jour de l'offre : envois du Cloud et de l'extension confondus (lectures non comprises).
     const sentToday = await repos.cloudActions.countSince(tx, dayStart, undefined, { excludeKinds: NOT_IN_DAILY_QUOTA });
-    const dailyLimited = sentToday >= quotas.automationActionsPerDay;
+    const dailyLimited = !fast && sentToday >= quotas.automationActionsPerDay;
     if (!dailyLimited) {
       for (const job of await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso)) {
         // Changement de prix d'une annonce (dressing intelligent) : fait par l'extension sur la page de modification.
         if (job.payload.cloudKind === "edit_price") {
           const edit = await prepareEditPriceTx(tx, job, auto.connectionId, host, now);
           if (edit === "skip") continue;
-          return { action: "edit_price", jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: 3 };
+          return { action: "edit_price", jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
-        const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now);
+        const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now, fast);
         if (prepared === "skip") continue;
-        return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: 3 };
+        return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
       }
     }
     if (dailyLimited) return wait("daily_limit", 60);
@@ -237,17 +241,18 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const baseInterval = cloudSettings(services).inboxSyncMinutes;
     if (baseInterval === 0) return wait("sync_disabled", 30);
     // Au rythme du compte : intervalle doublé après un avertissement de Vinted (D66).
-    const interval = pacedDelay(baseInterval, await pacingForConnectionTx(tx, auto.connectionId, now));
+    // À fond : une lecture par minute au plus (sinon au rythme du compte, doublé après un avertissement, D66).
+    const interval = fast ? 1 : pacedDelay(baseInterval, await pacingForConnectionTx(tx, auto.connectionId, now));
     const last = await repos.jobs.lastBrowserSyncAt(tx, auto.connectionId);
     const dueIn = last ? interval - (now.getTime() - new Date(last).getTime()) / 60_000 : 0;
-    if (dueIn > 0) return wait("idle", Math.min(dueIn, 5));
+    if (dueIn > 0) return wait("idle", fast ? Math.max(FULL_SPEED_RETRY_MINUTES, dueIn) : Math.min(dueIn, 5));
     const job = await repos.jobs.create(tx, {
       kind: "connector.sync", status: "running", dedupeKey: `ext.sync_inbox:${auto.connectionId}:${nowIso}`, ruleId: null, runsIn: "browser", maxAttempts: 1,
       payload: { extAuto: true, connectionId: auto.connectionId, cloudKind: "sync_inbox" }, scheduledFor: nowIso, startedAt: nowIso, createdAt: nowIso,
     });
     const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: auto.connectionId, kind: "sync_inbox", level: "light", status: "running", jobId: job.id, startedAt: nowIso, createdAt: nowIso });
     await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
-    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: 3 };
+    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
   });
 }
 
@@ -270,7 +275,7 @@ async function prepareEditPriceTx(tx: Tx, job: Job, connectionId: string, host: 
 }
 
 /** Revérifie et prend un envoi : « skip » s'il doit attendre ou a été écarté (journalisé). */
-async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: string, host: string, now: Date): Promise<"skip" | { url: string; text: string }> {
+async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: string, host: string, now: Date, fast = false): Promise<"skip" | { url: string; text: string }> {
   const nowIso = now.toISOString();
   const skipJob = async (reason: string) => {
     await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), extAuto: true, reason }, finishedAt: nowIso });
@@ -294,7 +299,7 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   if (delivered[delivered.length - 1]?.direction === "outbound") return skipJob("already_answered");
   const org = await repos.orgs.byId(tx, ctx.orgId);
   const limits = (await effectiveLimitsTx(tx, org, { connectionId, now })).limits;
-  if (!checkMessageDelay(limitsContextFor(msgs, limits, now)).allowed) return "skip";
+  if (!fast && !checkMessageDelay(limitsContextFor(msgs, limits, now)).allowed) return "skip";
   const rule = job.ruleId ? await repos.rules.byId(tx, job.ruleId).catch(() => null) : null;
   const hasBody = typeof job.payload.body === "string" && job.payload.body.trim().length > 0;
   const templateRule = rule?.kind === "reply_on_new_message";
@@ -366,7 +371,7 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
     };
     // Délai humain au rythme du compte : doublé après un avertissement de Vinted (D66).
     const pacing = await pacingForConnectionTx(tx, ref.connectionId, now);
-    const pace = { lastActionAt: nowIso, nextActionAt: new Date(now.getTime() + pacedDelay(CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + rng() * CLOUD_JITTER_MAX_MINUTES, pacing) * 60_000).toISOString() };
+    const pace = { lastActionAt: nowIso, nextActionAt: fullSpeed(services) ? nowIso : new Date(now.getTime() + pacedDelay(CLOUD_MIN_MINUTES_BETWEEN_ACTIONS + rng() * CLOUD_JITTER_MAX_MINUTES, pacing) * 60_000).toISOString() };
     if (!launched) {
       // Aucun onglet n'a pu s'ouvrir : rien n'a touché Vinted.
       await settleMessage(CLOUD_RUN_CODE_LABELS[code]);

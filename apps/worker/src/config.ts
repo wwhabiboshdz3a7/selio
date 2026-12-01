@@ -209,6 +209,8 @@ export const workerEnvSchema = z
     /** Actions lourdes (republier, modifier en masse) : à décider par Ibrahim. */
     CLOUD_HEAVY_ACTIONS: bool,
     /** Reprise automatique (minutes) de l'automatisation de l'extension après un signal de Vinted ; 0 : jamais (20 par défaut). */
+    /** Automatisation de l'extension « à fond » (décision d'Ibrahim du 1er décembre 2026) : ni plafond horaire ou du jour, ni délai entre actions, ni heures actives. « false » remet le rythme prudent. Vrai par défaut. */
+    EXTENSION_AUTO_FULL_SPEED: z.string().optional().transform((v) => (v === undefined || v.trim() === "" ? true : !/^(0|false|no|non|off)$/i.test(v.trim()))),
     EXTENSION_AUTO_RESUME_MINUTES: z.coerce.number().int().min(0).max(1440).default(20),
     /** Cloud en option avec Pro (prix à décider, rien n'est facturé). */
     CLOUD_PRO_OPTION: bool,
@@ -298,10 +300,11 @@ export const workerEnvSchema = z
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
 /** Réglages Cloud transmis au cœur (`services.config`) : tout ce qui ouvre davantage est faux par défaut. */
-export function cloudServicesConfig(cfg: Pick<WorkerEnv, "CLOUD_HEAVY_ACTIONS" | "CLOUD_MAX_ACCOUNTS_PER_ORG" | "CLOUD_MAX_BROWSERS" | "CLOUD_PRO_OPTION" | "CLOUD_ACTIVE_HOURS" | "CLOUD_LOGIN_TIMEOUT_MS"> & Partial<Pick<WorkerEnv, "CLOUD_INBOX_SYNC_MINUTES" | "CLOUD_INBOX_MAX_CONVERSATIONS" | "EXTENSION_AUTO_RESUME_MINUTES">>) {
+export function cloudServicesConfig(cfg: Pick<WorkerEnv, "CLOUD_HEAVY_ACTIONS" | "CLOUD_MAX_ACCOUNTS_PER_ORG" | "CLOUD_MAX_BROWSERS" | "CLOUD_PRO_OPTION" | "CLOUD_ACTIVE_HOURS" | "CLOUD_LOGIN_TIMEOUT_MS"> & Partial<Pick<WorkerEnv, "CLOUD_INBOX_SYNC_MINUTES" | "CLOUD_INBOX_MAX_CONVERSATIONS" | "EXTENSION_AUTO_RESUME_MINUTES" | "EXTENSION_AUTO_FULL_SPEED">>) {
   return {
     cloudHeavyActions: cfg.CLOUD_HEAVY_ACTIONS,
     ...(cfg.EXTENSION_AUTO_RESUME_MINUTES !== undefined ? { extensionAutoResumeMinutes: cfg.EXTENSION_AUTO_RESUME_MINUTES } : {}),
+    ...(cfg.EXTENSION_AUTO_FULL_SPEED !== undefined ? { extensionAutoFullSpeed: cfg.EXTENSION_AUTO_FULL_SPEED } : {}),
     cloudMaxAccountsPerOrg: cfg.CLOUD_MAX_ACCOUNTS_PER_ORG,
     cloudMaxBrowsers: cfg.CLOUD_MAX_BROWSERS,
     cloudProOption: cfg.CLOUD_PRO_OPTION,

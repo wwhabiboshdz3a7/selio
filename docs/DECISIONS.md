@@ -242,3 +242,8 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - Compte Vinted : le nom de la connexion n'est plus pris pour un pseudo Vinted. Tant que rien n'est connu, l'extension agit sur le compte connecté et Selio retient son identifiant et son pseudo (`seenMember`, audit `extension.auto.member_bound`), exigés ensuite.
 - Baisse / hausse de prix acceptée : tâche planifiée tout de suite, exécutée par l'extension (`edit_price` : page `/items/{id}/edit`, prix saisi, enregistrement), le prix Selio mis à jour seulement après succès. Plus d'« attente d'activation ».
 **Limites** : les sélecteurs de la page d'édition de Vinted sont vérifiés sur des pages synthétiques, pas sur Vinted réel ; republier et le transfert restent comme avant.
+
+## D75 — Automatisation de l'extension « à fond » (1er décembre 2026, Ibrahim)
+
+- `EXTENSION_AUTO_FULL_SPEED` (vrai par défaut, `false` remet le rythme prudent) : plus de plafond horaire (12/h) ni du jour de l'offre, plus de délai humain entre deux actions ni de délai minimal avant réponse, plus d'heures actives. L'extension revient toutes les 30 s (minimum de `chrome.alarms`) et relit la messagerie toutes les minutes.
+- Restent : une action à la fois, l'arrêt global, le coupe-circuit, la pause sur un vrai signal de Vinted (levée seule après `EXTENSION_AUTO_RESUME_MINUTES`) et les délais réglés par l'utilisateur dans ses règles.
