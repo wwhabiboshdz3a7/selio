@@ -17,6 +17,45 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "favoris-en-lot",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Favoris : un seul message de lot quand on aime plusieurs articles",
+    summary: "Un acheteur met deux de vos articles en favori ? Au lieu de deux messages, il reçoit un message de lot : « je vous fais les 2 à 42 €, une seule livraison ». Le prix ne descend jamais sous vos planchers.",
+    steps: [
+      "Ouvrez Automatisation › Messages aux favoris.",
+      "Étape 3 : laissez « Regrouper en un message de lot » activé et choisissez la remise de lot.",
+      "Personnalisez le message avec {articles}, {nombre} et {prix}.",
+    ],
+    link: { label: "Régler les favoris", href: "/app/automatisation/favoris" },
+  },
+  {
+    id: "activite-equipe",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Activité de l'équipe et rôles simplifiés",
+    summary: "Dans Paramètres › Comptes et accès, voyez ce que chaque membre a fait en 7 jours : photos, annonces Studio, articles, messages, commandes. L'invitation ne propose plus que les rôles utiles.",
+    steps: [
+      "Ouvrez Paramètres › Comptes et accès.",
+      "Le tableau « Activité de l'équipe » est sous la liste des membres.",
+      "Pour inviter : Administrateur, Exécuteur ou Contributeur photos.",
+    ],
+    link: { label: "Voir l'équipe", href: "/app/settings/access" },
+  },
+  {
+    id: "recap-semaine",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Votre semaine en chiffres, comparée à votre moyenne",
+    summary: "Sur la vue d'ensemble, « Votre semaine » montre vos ventes, réponses, offres et republications des 7 derniers jours, en gras, avec la tendance face à vos 3 semaines d'avant. Le lundi matin, le récap arrive aussi en notification et par e-mail.",
+    steps: [
+      "Ouvrez la Vue d'ensemble : la carte « Votre semaine » est sous le rapport du jour.",
+      "Flèche verte : au-dessus de votre moyenne ; rouge : en dessous.",
+      "Le récap du lundi se coupe dans Paramètres › Notifications.",
+    ],
+    link: { label: "Ouvrir la vue d'ensemble", href: "/app" },
+  },
+  {
     id: "commandes-et-retours",
     date: "2026-12-02",
     tag: "nouveau",

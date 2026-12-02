@@ -27,6 +27,7 @@ export default function Notifications() {
           <Toggle label="Nouveau message acheteur" checked={n.newMessage} onChange={(v) => setN({ ...n, newMessage: v })} disabled={!editable} />
           <Toggle label="Échec d'une automatisation" checked={n.automationFailure} onChange={(v) => setN({ ...n, automationFailure: v })} disabled={!editable} />
           <Toggle label="Connexion expirée ou dégradée" checked={n.connectionExpired} onChange={(v) => setN({ ...n, connectionExpired: v })} disabled={!editable} />
+          <Toggle label="Récap de la semaine" description="Le lundi matin : ventes, réponses, offres, relances et republications de la semaine, comparées à votre moyenne. Sur vos appareils abonnés et par e-mail." checked={n.weeklyRecap} onChange={(v) => setN({ ...n, weeklyRecap: v })} disabled={!editable} />
           <Toggle label="Retour d'une commande" description="Sur vos appareils abonnés (téléphone compris) et par e-mail aux titulaires, à chaque commande retournée ou remboursée." checked={n.orderReturn} onChange={(v) => setN({ ...n, orderReturn: v })} disabled={!editable} />
           <Toggle label="Article vendu : annonces à retirer à la main sur les autres plateformes" checked={n.stockSync} onChange={(v) => setN({ ...n, stockSync: v })} disabled={!editable} />
           {editable ? <div><Button onClick={() => save.mutate()} loading={save.isPending}>Enregistrer</Button></div> : null}

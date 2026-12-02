@@ -52,7 +52,20 @@ export default function Favorites() {
           ]} />}>
           <Sentence>Je propose <PercentInput label="Remise proposée (%)" value={Math.min(f.offerRate, VINTED_OFFER_MAX_DISCOUNT_RATE)} min={0} max={Math.round(VINTED_OFFER_MAX_DISCOUNT_RATE * 100)} disabled={!editable} onChange={(v) => patch({ offerRate: Math.min(v, VINTED_OFFER_MAX_DISCOUNT_RATE) })} /> de remise avec le message.</Sentence>
         </JourneyStep>
-        <JourneyStep n={3} level="Avancé" title="Le message" last done intro={<>Court, chaleureux, avec le prénom et l'article. L'IA adapte la tournure ; <strong className="text-text">le prix vient de vos réglages</strong>.</>}
+        <JourneyStep n={3} level="Intermédiaire" title="Plusieurs articles aimés : un message de lot" done intro={<>Un acheteur aime <strong className="text-text">plusieurs</strong> de vos articles avant que le message parte ? Il reçoit <strong className="text-text">un seul message</strong> pour tous, avec un prix de lot et une seule livraison : c'est là que les paniers se font.</>}
+          illustration={<ChatMock priceCents={PRICE} caption={`Lot de 2 : ${formatCents(Math.round(((offer * 2) * (1 - f.lot.extraRate)) / 10) * 10)} au lieu de ${formatCents(PRICE * 2)}.`} lines={[
+            { from: "event", text: `${BUYER} a ajouté 2 articles à ses favoris`, tone: "accent", time: "12:10" },
+            { from: "seller", text: f.lot.message.replace("{prenom}", BUYER).replace("{articles}", `« ${SAMPLE.title} » et « Chemise Oxford »`).replace("{nombre}", "2").replace("{prix}", formatCents(Math.round(((offer * 2) * (1 - f.lot.extraRate)) / 10) * 10)), time: "12:15", auto: true },
+          ]} />}>
+          <Toggle label="Regrouper en un message de lot" description="Jusqu'à 5 articles par lot ; le prix du lot ne descend jamais sous la somme des prix planchers." checked={f.lot.enabled} onChange={(v) => patch({ lot: { ...f.lot, enabled: v } })} disabled={!editable} />
+          {f.lot.enabled ? (
+            <>
+              <Sentence hint="En plus de la remise de chaque article.">Je retire encore <PercentInput label="Remise de lot en plus (%)" value={f.lot.extraRate} min={0} max={30} disabled={!editable} onChange={(v) => patch({ lot: { ...f.lot, extraRate: v } })} /> sur le total du lot.</Sentence>
+              <TemplateField label="Message de lot" hint="{articles} : les titres ; {nombre} : combien ; {prix} : le prix du lot." value={f.lot.message} vars={["{prenom}", "{articles}", "{nombre}", "{prix}"]} onChange={(v) => patch({ lot: { ...f.lot, message: v } })} disabled={!editable} />
+            </>
+          ) : null}
+        </JourneyStep>
+        <JourneyStep n={4} level="Avancé" title="Le message" last done intro={<>Court, chaleureux, avec le prénom et l'article. L'IA adapte la tournure ; <strong className="text-text">le prix vient de vos réglages</strong>.</>}
           illustration={<ChatMock priceCents={PRICE} caption={`Exemple avec « ${SAMPLE.title} ».`} lines={[{ from: "seller", text: sample(f.message, offer, PRICE), time: "12:15", auto: true }]} />}>
           <TemplateField label="Message aux favoris" value={f.message} onChange={(v) => patch({ message: v })} disabled={!editable} />
         </JourneyStep>

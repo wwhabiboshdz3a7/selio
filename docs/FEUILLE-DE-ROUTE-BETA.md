@@ -26,8 +26,8 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ✅ Messagerie : **interrupteur « bot actif / je réponds moi-même »** par conversation, à côté du champ de message.
 - ✅ Commandes : « Commandes et retours », vue « Retours », **notification à chaque retour** (téléphone + e-mail), article revenu en stock. ⏳ liées au compte Vinted.
 - ⏳ Clients : meilleurs clients avec leurs noms (CRM), récompenses.
-- ⏳ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 ») ; police plus grande, chiffres en gras.
-- ⏳ **Données** : favoris envoyés / convertis / discussions ; négociations (pourquoi ça n'a pas marché, délai) ; **récap hebdomadaire** à l'ouverture + notification, comparé à la moyenne.
+- ✅ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 »), remise de lot, planchers respectés.
+- 🔧 **Données** : ✅ **récap hebdomadaire** (carte « Votre semaine » + notification et e-mail le lundi, comparé à la moyenne, taux d'offres acceptées) ; ⏳ favoris envoyés / convertis ; négociations (pourquoi ça n'a pas marché, délai).
 - ⏳ Après-vente : interrupteur « générer les bordereaux » ; plus d'étapes sans interrupteur.
 - ⏳ Notifications téléphone (PWA) : messages, ventes, retours, annonces publiées, pauses.
 
@@ -36,7 +36,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ⏳ **État du compte / shadow ban** : détection par l'IA (baisse de vues, restrictions), message rassurant et ralentissement automatique.
 - ⏳ Accord signé **une seule fois** au début.
 - ⏳ Comptes : 10 comptes au plus (vente / achat), choix « pris en compte par le Cloud ».
-- ⏳ Équipe : activité par membre (photos prises, annonces publiées, temps Studio) ; table des contrôles ; moins de rôles (retirer « client lecture seule »).
+- 🔧 Équipe : ✅ activité par membre sur 7 jours (photos, annonces Studio, articles, messages, commandes) ; ✅ « Lecture seule » plus proposé à l'invitation ; ⏳ temps passé dans Studio.
 - ⏳ Boutons « info » qui expliquent chaque fonction.
 
 ## P4 — Studio, Track, aide

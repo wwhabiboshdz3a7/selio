@@ -328,6 +328,15 @@ export const automationSettings = z.object({
     /** Un seul message par acheteur, quel que soit le nombre d'articles mis en favori. */
     onlyOncePerBuyer: z.boolean().default(false),
     maxMessagesPerBuyerPer24h: z.number().int().min(1).max(FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H).default(FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H),
+    /**
+     * Message de LOT : un acheteur qui aime plusieurs articles (message pas encore parti) reçoit UN message pour
+     * tous, avec un prix de lot (somme des prix remisés, moins `extraRate`) et une seule livraison.
+     */
+    lot: z.object({
+      enabled: z.boolean().default(true),
+      extraRate: z.number().min(0).max(0.3).default(0.05),
+      message: message("Bonjour {prenom} ! Je vois que vous aimez {articles} : je vous fais les {nombre} à {prix}, en une seule livraison (un seul port à payer)."),
+    }).default({}),
   }).default({}),
   autoReply: z.object({
     enabled: z.boolean().default(true),
@@ -376,6 +385,8 @@ export const notificationSettings = z.object({
   stockSync: z.boolean().default(true),
   /** Commande retournée ou remboursée : notification sur les appareils abonnés et email aux titulaires. */
   orderReturn: z.boolean().default(true),
+  /** Récap de la semaine (lundi matin) : notification sur les appareils abonnés et e-mail aux titulaires. */
+  weeklyRecap: z.boolean().default(true),
   /**
    * E-mails de suivi (bêta), activés par défaut, désactivables ici : résumé du jour (envoyé seulement s'il
    * s'est passé quelque chose), alertes de réglage manquant (une par sujet et par 7 jours au plus),

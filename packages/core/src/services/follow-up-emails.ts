@@ -5,6 +5,7 @@ import { sendEmail, webLink, type Services } from "../context";
 import { cloudSettings } from "./cloud";
 import { localDayStart } from "./alerts";
 import { emailDeliverable } from "./beta";
+import { notifyTeam } from "./notifications";
 
 /**
  * E-mails de suivi (bêta), pour toutes les automatisations, aux propriétaires de l'organisation :
@@ -20,8 +21,11 @@ import { emailDeliverable } from "./beta";
 export const DIGEST_HOUR = 20;
 export const ALERT_HOUR = 10;
 export const ALERT_EVERY_DAYS = 7;
+/** Récap de la semaine : le lundi, à partir de 9 h (heure de l'organisation). */
+export const WEEKLY_HOUR = 9;
 
 export interface FollowUpSummary {
+  weekly?: boolean;
   digest: boolean;
   alerts: number;
   planned: boolean;
@@ -65,7 +69,6 @@ async function deliver(services: Services, orgId: string, kind: string, topic: s
 /** Passage horaire pour une organisation (worker). */
 export async function followUpTick(services: Services, orgId: string): Promise<FollowUpSummary> {
   const out: FollowUpSummary = { digest: false, alerts: 0, planned: false, done: false };
-  if (!emailDeliverable(services)) return out;
   const now = services.now();
   const org = await services.db.withGlobal((tx) => repos.orgs.byId(tx, orgId));
   const tz = org.settings.timezone;
@@ -73,6 +76,12 @@ export async function followUpTick(services: Services, orgId: string): Promise<F
   const hour = localParts(now, tz).hour;
   const dayKey = localDayKey(now, tz);
   const preferencesLink = webLink(services, "/app/settings/notifications");
+
+  // Récap de la semaine (lundi matin) : notification ET e-mail, même sans service d'e-mail (notification seule).
+  if (prefs.weeklyRecap && hour >= WEEKLY_HOUR && new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(now) === "Mon") {
+    out.weekly = await sendWeeklyRecap(services, orgId, org.name, dayKey, now);
+  }
+  if (!emailDeliverable(services)) return out;
 
   // Résumé du jour.
   if (prefs.dailyDigestEmail && hour >= DIGEST_HOUR) {
@@ -156,4 +165,60 @@ export async function followUpTick(services: Services, orgId: string): Promise<F
     }
   }
   return out;
+}
+
+/** Chiffres de la semaine (7 jours glissants) et moyenne des 3 semaines d'avant. */
+export async function weeklyNumbers(services: Services, orgId: string, now: Date): Promise<{ sales: [number, number]; replies: [number, number]; negotiations: [number, number]; followUps: [number, number]; republished: [number, number] }> {
+  const d = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+  return services.db.withOrg(orgId, async (tx) => {
+    const sales = async (from: string, to: string) => (await tx.one<{ n: number }>("select count(*)::int as n from orders where org_id = $1 and created_at >= $2 and created_at < $3 and status not in ('cancelled','refunded')", [tx.orgId, from, to], "Ventes")).n;
+    const republished = async (from: string, to: string) => (await tx.one<{ n: number }>("select count(*)::int as n from stock_events where org_id = $1 and kind = 'republish' and status = 'done' and coalesce(executed_at, created_at) >= $2 and coalesce(executed_at, created_at) < $3", [tx.orgId, from, to], "Republications")).n;
+    const week = await automationCountsTx(tx, d(7));
+    const month = await automationCountsTx(tx, d(28));
+    const avg = (all: number, cur: number) => Math.round(((all - cur) / 3) * 10) / 10;
+    const s7 = await sales(d(7), now.toISOString());
+    const s28 = await sales(d(28), d(7));
+    const r7 = await republished(d(7), now.toISOString());
+    const r28 = await republished(d(28), d(7));
+    return {
+      sales: [s7, Math.round((s28 / 3) * 10) / 10],
+      replies: [week.autoReplies, avg(month.autoReplies, week.autoReplies)],
+      negotiations: [week.negotiations, avg(month.negotiations, week.negotiations)],
+      followUps: [week.followUps, avg(month.followUps, week.followUps)],
+      republished: [r7, Math.round((r28 / 3) * 10) / 10],
+    };
+  });
+}
+
+const fr = (n: number) => String(n).replace(".", ",");
+
+/** Récap de la semaine : une fois par semaine (période = date du lundi), notification + e-mail. Rend vrai si envoyé. */
+async function sendWeeklyRecap(services: Services, orgId: string, orgName: string, mondayKey: string, now: Date): Promise<boolean> {
+  const claimed = await services.db.withOrg(orgId, (tx) => repos.emailLog.claim(tx, "weekly_recap", "weekly", mondayKey, now.toISOString()));
+  if (!claimed) return false;
+  const n = await weeklyNumbers(services, orgId, now);
+  const line = (label: string, [cur, avg]: [number, number]) => `${label} : ${cur} (moyenne ${fr(avg)})`;
+  const lines = [
+    line("Ventes", n.sales),
+    line("Réponses automatiques", n.replies),
+    line("Offres négociées", n.negotiations),
+    line("Relances", n.followUps),
+    line("Annonces republiées", n.republished),
+  ];
+  const trend = n.sales[0] > n.sales[1] ? "au-dessus de votre moyenne" : n.sales[0] < n.sales[1] ? "sous votre moyenne" : "dans votre moyenne";
+  const res = await notifyTeam(services, orgId, {
+    title: `Votre semaine : ${n.sales[0]} vente${n.sales[0] > 1 ? "s" : ""}, ${trend}`,
+    body: `${orgName} — ${lines.join(" · ")}.`,
+    url: "/app",
+    action: "org.read",
+    email: false,
+  });
+  let emailed = 0;
+  if (emailDeliverable(services)) {
+    const rendered = followUpEmail({ subject: `Votre semaine sur Selio : ${n.sales[0]} vente${n.sales[0] > 1 ? "s" : ""}`, title: `Votre semaine : ${trend}`, lines, link: webLink(services, "/app"), linkLabel: "Voir le récap", preferencesLink: webLink(services, "/app/settings/notifications") });
+    for (const to of await ownerEmails(services, orgId)) if ((await sendEmail(services, { to, ...rendered })).sent) emailed++;
+  }
+  const sent = emailed + res.pushSent;
+  await services.db.withOrg(orgId, (tx) => (sent > 0 ? repos.emailLog.setRecipients(tx, "weekly_recap", "weekly", mondayKey, sent) : repos.emailLog.release(tx, "weekly_recap", "weekly", mondayKey)));
+  return sent > 0;
 }

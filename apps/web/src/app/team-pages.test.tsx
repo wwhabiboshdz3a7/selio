@@ -84,7 +84,7 @@ describe("Paramètres › Comptes et accès", () => {
     expect(screen.queryByText("Tout ce que fait « Lecture seule », et :")).toBeNull();
     const invite = screen.getByRole("heading", { name: "Inviter un membre" }).closest(".card") as HTMLElement;
     const options = within(within(invite).getByLabelText("Rôle")).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Administrateur", "Exécuteur", "Contributeur photos", "Lecture seule"]);
+    expect(options).toEqual(["Administrateur", "Exécuteur", "Contributeur photos"]);
   });
 });
 

@@ -3,7 +3,7 @@ import {
   type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos } from "@selio/db";
-import { can, daysInStock, daysOnline, endToEndMargin, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
+import { can, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { createConnection } from "./connections";
 
@@ -122,10 +122,34 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     const auto = await repos.extensionAutos.byConnection(tx, connection.id);
     if (!auto?.enabled) return { status: "auto_off" as const, message: "L'automatisation complète n'est pas activée pour ce compte (options de l'extension) : copiez le message et envoyez-le vous-même.", text, scheduledFor: null };
 
+    // Lot : un message aux favoris pour ce membre attend encore de partir (autre article) → un SEUL message pour
+    // tous ses articles aimés, prix du lot et une seule livraison, au lieu de deux messages.
+    if (fav.lot.enabled && item && offer !== null) {
+      const memberPrefix = `ext.favorites:${connection.id}:${norm(r.buyerHandle)}:`;
+      const waiting = await tx.maybeOne<{ id: string }>(
+        "select id from jobs where org_id = $1 and status = 'queued' and dedupe_key like $2 || '%' and dedupe_key not like $3 || '%' and created_at >= $4 order by created_at desc limit 1",
+        [tx.orgId, memberPrefix, keyPrefix, since],
+      );
+      if (waiting) {
+        const prev = await repos.jobs.byId(tx, waiting.id);
+        const p = prev.payload as Record<string, unknown>;
+        type LotItem = { ref: string | null; title: string; priceCents: number; floorCents: number };
+        const lotItems: LotItem[] = Array.isArray(p.lotItems) ? (p.lotItems as LotItem[]) : typeof p.offerCents === "number" && typeof p.itemTitle === "string" ? [{ ref: (p.itemExternalRef as string | null) ?? null, title: p.itemTitle, priceCents: p.offerCents, floorCents: Number(p.floorCents ?? 0) }] : [];
+        if (lotItems.length > 0 && lotItems.length < 5 && !lotItems.some((l) => l.ref === r.itemExternalRef)) {
+          lotItems.push({ ref: r.itemExternalRef, title: item.title, priceCents: offer, floorCents: floor });
+          const lot = favoriteLotMessage({ template: fav.lot.message, buyer: r.buyerHandle, items: lotItems, extraRate: fav.lot.extraRate, format: euros });
+          const { offerCents: _single, ...rest } = p;
+          await repos.jobs.update(tx, prev.id, { payload: { ...rest, body: lot.text.slice(0, 2000), lotItems, lotTotalCents: lot.totalCents, ruleName: "Messages aux favoris (lot)" } });
+          await repos.audit.add(tx, { actorUserId: ctx.userId, action: "favorites.lot_merged", targetType: "job", targetId: prev.id, meta: { connectionId: connection.id, items: lotItems.length }, ip: ctx.ip });
+          return { status: "queued" as const, message: `Regroupé : ce membre aime ${lotItems.length} de vos articles, il recevra un seul message de lot (${euros(lot.totalCents)}, une seule livraison).`, text: lot.text, scheduledFor: prev.scheduledFor ?? null };
+        }
+      }
+    }
+
     const scheduledFor = new Date(now.getTime() + fav.delayMinutes * 60_000).toISOString();
     const job = await repos.jobs.create(tx, {
       kind: "automation.send_message", status: "queued", dedupeKey, ruleId: null, runsIn: "browser", maxAttempts: 1,
-      payload: { extAuto: true, connectionId: connection.id, conversationId: conv.id, customerId: conv.customerId, cloudKind: "reply", body: text, ruleName: "Messages aux favoris", favorites: true, ...(offer !== null ? { offerCents: offer } : {}) },
+      payload: { extAuto: true, connectionId: connection.id, conversationId: conv.id, customerId: conv.customerId, cloudKind: "reply", body: text, ruleName: "Messages aux favoris", favorites: true, ...(offer !== null ? { offerCents: offer } : {}), itemTitle: item?.title ?? r.itemTitle ?? null, itemExternalRef: r.itemExternalRef, floorCents: floor },
       // Jamais exécutée par le worker : seule l'extension la prend (`/api/ext/auto/next`), au moment décidé par le serveur.
       result: { awaitingBrowser: true, note: "À envoyer par l'automatisation complète de l'extension." },
       scheduledFor, createdAt: nowIso(ctx),

@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Eye, Lock, Minus } from "lucide-react";
-import { ROLES, ROLE_LABELS, type InviteOutcome, type Role } from "@selio/contracts";
+import { ROLES, ROLE_LABELS, type ActivityEntry, type InviteOutcome, type Role } from "@selio/contracts";
 import { ACTIONS, ACTION_LABELS, PERMISSION_GROUPS, ROLES_BY_RANK, actionsUnlockedAt, baseRoleOf, can, canAssignRole, type Action } from "@selio/domain";
 import { Alert, Avatar, Button, Card, ConfirmDialog, Field, Input, PageHeader, Select, Table, TableWrap, Tag, Td, Th, Tr, cn, formatDate } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
+import { TEAM_METRICS, teamActivity } from "../../../lib/team-activity";
 
 /** À qui s'adresse chaque rôle, en une phrase, et ce qu'il fait au quotidien. */
 export const ROLE_GUIDE: Record<Role, { forWhom: string; summary: string }> = {
@@ -47,7 +48,9 @@ export default function Access() {
   // Même règle que le serveur : le titulaire attribue tous les rôles, un administrateur tous sauf titulaire.
   const assignable = ROLES.filter((r) => canAssignRole(session.role, r));
   // Le titulaire ne s'attribue jamais par invitation (on invite, puis on change le rôle).
-  const invitable = ROLES.filter((r) => r !== "owner" && canAssignRole(session.role, r));
+  // « Lecture seule » n'est plus proposé à l'invitation (moins de rôles, retour des bêta-testeurs) ; les membres qui
+  // l'ont déjà le gardent, et il reste attribuable depuis la liste des membres.
+  const invitable = ROLES.filter((r) => r !== "owner" && r !== "viewer" && canAssignRole(session.role, r));
   // Même page dans Paramètres et dans Selio Admin (en-tête propre à l'administration).
   const location = useLocation();
   // En-tête propre à l'administration : seulement sur le site Selio Admin (absent du bundle public).
@@ -120,6 +123,8 @@ export default function Access() {
           )}
         </QueryBoundary>
       </Card>
+
+      {manage && q.data && q.data.length > 1 ? <TeamActivityCard members={q.data.map((m) => ({ userId: m.userId, name: m.user.displayName }))} /> : null}
 
       {manage ? (
         <Card>
@@ -255,5 +260,52 @@ function MatrixGroup({ title, actions, focus, current }: { title: string; action
         </Tr>
       ))}
     </>
+  );
+}
+
+/** Activité de l'équipe sur 7 jours : photos, annonces Studio, articles, messages et commandes de chaque membre. */
+function TeamActivityCard({ members }: { members: { userId: string; name: string }[] }) {
+  const client = useClient();
+  const q = useQuery({
+    queryKey: ["activity", "team", members.map((m) => m.userId).join(",")],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const from = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      const all: ActivityEntry[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const page = await client.listActivity({ from, limit: 100, ...(cursor ? { cursor } : {}) });
+        all.push(...page.entries);
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      return teamActivity(all, members);
+    },
+  });
+  return (
+    <Card padding="none" data-testid="team-activity">
+      <div className="px-4 pt-4 md:px-5">
+        <h2 className="text-md font-semibold">Activité de l'équipe</h2>
+        <p className="mt-0.5 text-sm text-text-muted">7 derniers jours, d'après le journal. Les actions automatiques de Selio ne comptent pour personne.</p>
+      </div>
+      <QueryBoundary query={q}>
+        {(rows) => (
+          <TableWrap className="mt-3 rounded-none border-0 border-t">
+            <Table stack>
+              <thead><tr><Th>Membre</Th>{TEAM_METRICS.map((t) => <Th key={t.key} numeric>{t.label}</Th>)}<Th className="hide-mobile">Dernière action</Th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <Tr key={r.userId}>
+                    <Td><span className="font-medium">{r.name}</span></Td>
+                    {TEAM_METRICS.map((t) => <Td key={t.key} numeric><span className={cn("num", r.counts[t.key] ? "font-bold text-text" : "text-text-muted")}>{r.counts[t.key] ?? 0}</span></Td>)}
+                    <Td className="hide-mobile text-text-muted">{r.lastAt ? formatDate(r.lastAt) : "—"}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </QueryBoundary>
+    </Card>
   );
 }

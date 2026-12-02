@@ -101,3 +101,17 @@ export function bandLabels(bands: readonly PriceBand[], format: (cents: number) 
     return i === 0 ? `Jusqu'à ${format(b.upToCents)}` : `${format(from)} à ${format(b.upToCents)}`;
   });
 }
+
+/**
+ * Message de lot aux favoris : plusieurs articles aimés par le même acheteur → un seul message, prix du lot =
+ * somme des prix (déjà remisés) moins `extraRate`, arrondi aux 10 centimes, jamais sous la somme des planchers.
+ */
+export function favoriteLotMessage(input: { template: string; buyer: string; items: readonly { title: string; priceCents: number; floorCents: number }[]; extraRate: number; format: (cents: number) => string }): { text: string; totalCents: number } {
+  const sum = input.items.reduce((s, i) => s + i.priceCents, 0);
+  const floors = input.items.reduce((s, i) => s + i.floorCents, 0);
+  const totalCents = Math.max(floors, Math.round((sum * (1 - input.extraRate)) / 10) * 10);
+  const titles = input.items.map((i) => `« ${i.title} »`);
+  const articles = titles.length > 1 ? `${titles.slice(0, -1).join(", ")} et ${titles[titles.length - 1]}` : titles[0] ?? "";
+  const text = input.template.replace(/\{(prenom|articles|nombre|prix)\}/g, (_, k: string) => (k === "prenom" ? input.buyer : k === "articles" ? articles : k === "nombre" ? String(input.items.length) : input.format(totalCents)));
+  return { text, totalCents };
+}

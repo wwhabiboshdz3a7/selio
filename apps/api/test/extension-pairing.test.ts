@@ -186,6 +186,27 @@ describe("outils sur Vinted", () => {
     expect((await call("POST", "/api/ext/favorites/relance", { bearer: token, body })).json.status).toBe("already_sent");
   });
 
+  it("favoris en lot : un membre qui aime deux articles reçoit UN message de lot (prix du lot, une seule livraison)", async () => {
+    if (!available) return;
+    for (const [ref, title, price] of [["7001", "Pull Ralph Lauren", 3000], ["7002", "Chemise Ralph Lauren", 2000]] as const) {
+      const r = await call("POST", "/api/ext/listing-sync", { bearer: token, body: { externalRef: ref, url: `https://www.vinted.fr/items/${ref}-x`, title, description: "Très bon état", priceCents: price, brand: "Ralph Lauren", size: "M", condition: "very_good", connectionId } });
+      expect(r.status, r.text).toBe(200);
+    }
+    const draft = await call("POST", "/api/ext/draft", { bearer: token, body: { conversationRef: "5552", buyerHandle: "fan_lot", messages: [{ direction: "inbound", body: "Bonjour !" }], url: "https://www.vinted.fr/inbox/5552", adapterVersion: "vinted-dom-v1" } });
+    expect(draft.status, draft.text).toBe(200);
+    const first = await call("POST", "/api/ext/favorites/relance", { bearer: token, body: { connectionId, buyerHandle: "fan_lot", buyerMemberId: "43", itemExternalRef: "7001", itemTitle: "Pull Ralph Lauren" } });
+    expect(first.json.status, first.text).toBe("queued");
+    const second = await call("POST", "/api/ext/favorites/relance", { bearer: token, body: { connectionId, buyerHandle: "fan_lot", buyerMemberId: "43", itemExternalRef: "7002", itemTitle: "Chemise Ralph Lauren" } });
+    expect(second.json.status).toBe("queued");
+    expect(second.json.message).toContain("un seul message de lot");
+    const jobs = await built.services.db.withOrg(orgId, (tx) => tx.query<{ payload: Record<string, unknown> }>("select payload from jobs where org_id = $1 and dedupe_key like 'ext.favorites:%:fan_lot:%'", [orgId]));
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.payload.body).toContain("« Pull Ralph Lauren » et « Chemise Ralph Lauren »");
+    expect(jobs[0]!.payload.body).toContain("les 2");
+    expect(jobs[0]!.payload.offerCents).toBeUndefined();
+    expect((jobs[0]!.payload.lotItems as unknown[]).length).toBe(2);
+  });
+
   it("transfert : créé, sans doublon pour la même annonce, listé, clôturé", async () => {
     if (!available) return;
     const item = { sourceConnectionId: connectionId, sourceMemberId: "123456", externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste en jean", description: "Très bon état", priceCents: 3500, brand: "Levi's", size: "M", condition: "very_good", photoUrls: ["https://images.example.invalid/1.jpg"] };

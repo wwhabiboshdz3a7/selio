@@ -193,6 +193,23 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     expect((await followUp.followUpTick(services, ctx.orgId)).digest).toBe(false);
   });
 
+  it("récap de la semaine : le lundi dès 9 h, une fois par semaine, avec la moyenne des 3 semaines d'avant", async () => {
+    if (!available) return;
+    const ctx = await setupOrg();
+    sent.length = 0;
+    clock = new Date("2026-11-30T07:30:00.000Z"); // lundi 8 h 30 à Paris : trop tôt
+    expect((await followUp.followUpTick(services, ctx.orgId)).weekly).toBeUndefined();
+    clock = new Date("2026-11-30T08:30:00.000Z"); // lundi 9 h 30
+    const it = await addItem(ctx, { title: "Doudoune" });
+    await services.db.withOrg(ctx.orgId, (tx) => repos.stockEvents.add(tx, { kind: "republish", status: "done", itemId: it.id, title: "Republication : Doudoune", executedAt: new Date(clock.getTime() - 86_400_000).toISOString() }));
+    expect((await followUp.followUpTick(services, ctx.orgId)).weekly).toBe(true);
+    const recap = sent.find((m) => m.subject.includes("Votre semaine sur Selio"));
+    expect(recap?.text).toContain("Annonces republiées : 1 (moyenne 0)");
+    expect((await followUp.followUpTick(services, ctx.orgId)).weekly).toBe(false);
+    clock = new Date("2026-12-01T08:30:00.000Z"); // mardi : rien
+    expect((await followUp.followUpTick(services, ctx.orgId)).weekly).toBeUndefined();
+  });
+
   it("alerte de réglage manquant : une par sujet et par 7 jours au plus", async () => {
     if (!available) return;
     const ctx = await setupOrg();
