@@ -136,7 +136,10 @@ describe("commandes et retours", () => {
     await transition(withPush, order.id, { status: "refunded", note: "Taille trop petite" });
     expect(sent.some((m) => m.subject.includes("Retour : « Veste en jean Levi's »") && m.text.includes("Taille trop petite") && m.text.includes("25,00 €"))).toBe(true);
     expect(sent[0]!.to).toBe(`cliente${seq}@conseil.test`);
-    expect(pushed).toEqual([expect.objectContaining({ title: "Retour : « Veste en jean Levi's »", url: `/app/orders/${order.id}` })]);
+    expect(pushed).toEqual([
+      expect.objectContaining({ title: "Vendu : « Veste en jean Levi's »", url: `/app/orders/${order.id}` }),
+      expect.objectContaining({ title: "Retour : « Veste en jean Levi's »", url: `/app/orders/${order.id}` }),
+    ]);
     const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, ids.item));
     expect(item.status).toBe("in_stock");
   });

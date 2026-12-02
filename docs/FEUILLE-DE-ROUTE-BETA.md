@@ -29,7 +29,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ✅ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 »), remise de lot, planchers respectés.
 - 🔧 **Données** : ✅ **récap hebdomadaire** (carte « Votre semaine » + notification et e-mail le lundi, comparé à la moyenne, taux d'offres acceptées) ; ⏳ favoris envoyés / convertis ; négociations (pourquoi ça n'a pas marché, délai).
 - ⏳ Après-vente : interrupteur « générer les bordereaux » ; plus d'étapes sans interrupteur.
-- ⏳ Notifications téléphone (PWA) : messages, ventes, retours, annonces publiées, pauses.
+- 🔧 Notifications téléphone (PWA) : ✅ messages (récents, une par lecture), ventes, retours, pauses, récap du lundi ; ⏳ annonces publiées.
 
 ## P3 — confiance, comptes, équipe
 

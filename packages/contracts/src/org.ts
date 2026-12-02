@@ -385,6 +385,8 @@ export const notificationSettings = z.object({
   stockSync: z.boolean().default(true),
   /** Commande retournée ou remboursée : notification sur les appareils abonnés et email aux titulaires. */
   orderReturn: z.boolean().default(true),
+  /** Vente (commande créée) : notification sur les appareils abonnés. */
+  sale: z.boolean().default(true),
   /** Récap de la semaine (lundi matin) : notification sur les appareils abonnés et e-mail aux titulaires. */
   weeklyRecap: z.boolean().default(true),
   /**

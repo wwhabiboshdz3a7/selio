@@ -1,3 +1,4 @@
+import { notifyTeam } from "./notifications";
 import { createHash } from "node:crypto";
 import {
   CLOUD_ACTION_KINDS, CLOUD_ACTION_LEVEL_BY_KIND, CLOUD_ACTIVE_HOURS_DEFAULT, CLOUD_CIRCUIT_BREAKER_MINUTES, CLOUD_CONSENT_TEXT, CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS,
@@ -646,7 +647,7 @@ export async function pauseFromSystem(
     return { account, label: connection?.label ?? "Compte Vinted" };
   });
   const circuitUntil = input.code === "rate_limited" || input.code === "blocked" ? await tripCircuit(services, input.code, now) : null;
-  await notifyPaused(services, input.orgId, result.label, input.code);
+  await notifyPaused(services, input.orgId, result.label, input.code, "cloud", { push: false });
   return { ...result, circuitUntil };
 }
 
@@ -923,7 +924,7 @@ async function ownerEmails(services: Services, orgId: string): Promise<string[]>
 }
 
 /** Email aux propriétaires : compte mis en pause par un signal de Vinted (Cloud ou extension). */
-export async function notifyPaused(services: Services, orgId: string, label: string, code: CloudRunCode, where: "cloud" | "browser" = "cloud"): Promise<void> {
+export async function notifyPaused(services: Services, orgId: string, label: string, code: CloudRunCode, where: "cloud" | "browser" = "cloud", opts: { push?: boolean } = {}): Promise<void> {
   const what = { captcha: "un CAPTCHA", warning: "un avertissement", blocked: "un blocage", rate_limited: "un message « trop de requêtes »" }[code as "captcha"] ?? "un signal";
   const rendered = where === "browser"
     ? alertEmail({
@@ -939,6 +940,9 @@ export async function notifyPaused(services: Services, orgId: string, label: str
         linkLabel: "Ouvrir Selio Cloud",
       });
   for (const to of await ownerEmails(services, orgId)) await sendEmail(services, { to, ...rendered });
+  // Et sur les téléphones abonnés : une pause se règle vite (CAPTCHA à résoudre). Selio Radar a déjà sa propre
+  // alerte pour une pause du compte Achat : pas de doublon (`push: false`).
+  if (opts.push !== false) await notifyTeam(services, orgId, { title: `Pause sur « ${label} »`, body: `Vinted a affiché ${what}. Selio a mis ce compte en pause et n'a rien retenté : vérifiez le compte dans Vinted.`, url: where === "browser" ? "/app/accounts" : "/cloud", action: "org.read", email: false });
 }
 
 const isSyncJob = (job: Job): boolean => job.payload.cloudKind === "sync_inbox";

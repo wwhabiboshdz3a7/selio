@@ -17,6 +17,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "notifications-telephone",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Notifications sur votre téléphone : messages, ventes, pauses",
+    summary: "Nouveau message d'un acheteur, article vendu, compte mis en pause par Vinted, retour d'une commande, récap du lundi : Selio vous prévient sur votre téléphone ou votre ordinateur.",
+    steps: [
+      "Ouvrez Paramètres › Notifications et activez les notifications sur cet appareil (sur iPhone : ajoutez d'abord Selio à l'écran d'accueil).",
+      "Choisissez ce que vous voulez recevoir : messages, ventes, retours, récap de la semaine.",
+      "Touchez une notification : elle ouvre directement la bonne page.",
+    ],
+    link: { label: "Régler les notifications", href: "/app/settings/notifications" },
+  },
+  {
     id: "etat-du-compte",
     date: "2026-12-02",
     tag: "nouveau",

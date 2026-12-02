@@ -19,12 +19,13 @@ export function getOrder(ctx: OrgContext, id: string) {
   });
 }
 
-export function createOrder(ctx: OrgContext, raw: unknown): Promise<{ order: Order; created: boolean }> {
+export async function createOrder(ctx: OrgContext, raw: unknown): Promise<{ order: Order; created: boolean }> {
   requireAction(ctx, "orders.write");
   const parsed = orderCreate.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Commande invalide", 400, parsed.error.flatten());
   const input = parsed.data;
-  return withOrg(ctx, async (tx) => {
+  let sold: { title: string; cents: number } | null = null;
+  const out = await withOrg(ctx, async (tx) => {
     const item = await repos.items.byId(tx, input.itemId);
     await repos.customers.byId(tx, input.customerId);
     const org = await repos.orgs.byId(tx, ctx.orgId);
@@ -44,8 +45,13 @@ export function createOrder(ctx: OrgContext, raw: unknown): Promise<{ order: Ord
     const target = itemStatusForOrder(status);
     if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target }, { sale: { source: "order", connectionId: item.connectionId } });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "order.created", targetType: "order", targetId: order.id, meta: { status }, ip: ctx.ip });
+    if (org.settings.notifications.sale) sold = { title: item.title, cents: order.salePriceCents };
     return { order, created: true };
   });
+  // Vente : l'équipe qui suit les commandes est prévenue sur ses appareils abonnés (pas d'e-mail).
+  const s = sold as { title: string; cents: number } | null;
+  if (s) await notifyTeam(ctx.services, ctx.orgId, { title: `Vendu : « ${s.title.slice(0, 80)} »`, body: `${(s.cents / 100).toFixed(2).replace(".", ",")} €. Pensez à préparer le colis.`, url: `/app/orders/${out.order.id}`, action: "orders.read", email: false });
+  return out;
 }
 
 export function updateOrder(ctx: OrgContext, id: string, raw: unknown): Promise<Order> {

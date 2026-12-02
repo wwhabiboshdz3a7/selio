@@ -130,6 +130,35 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     await expect(ext.setAuto({ ...ctx, role: "viewer" }, { connectionId, enabled: true, deviceId: DEV })).rejects.toBeTruthy();
   });
 
+  it("nouveau message d'acheteur : une notification sur les appareils abonnés, jamais pour un vieux message", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    await services.db.withOrg(ctx.orgId, (tx) => repos.pushSubscriptions.upsert(tx, { userId: ctx.userId, endpoint: "https://push.test/ext", p256dh: "k", auth: "a", userAgent: null }));
+    const pushed: { title: string; url: string }[] = [];
+    services.push = { send: async (_t: unknown, p: { title: string; url: string }) => { pushed.push(p); return { ok: true, statusCode: 201 }; } } as unknown as Services["push"];
+    try {
+      const first = await ext.nextAction(ctx, DEV);
+      if (first.action !== "sync_inbox") throw new Error("lecture attendue");
+      await ext.reportAction(ctx, { jobId: first.jobId, code: "ok", inbox: inbox("8701", "Il est encore dispo ?", "2026-11-26T08:00:00.000Z") }, { rng: rng0 });
+      expect(pushed).toHaveLength(0);
+      advance(60);
+      let second = await ext.nextAction(ctx, DEV);
+      // Réponse automatique au premier message d'abord (règle par défaut), puis la lecture suivante.
+      for (let i = 0; i < 5 && second.action !== "sync_inbox"; i++) {
+        if (second.action === "send") await ext.reportAction(ctx, { jobId: second.jobId, code: "ok", sideEffects: "unknown", durationMs: 1000 }, { rng: rng0 });
+        advance(60);
+        second = await ext.nextAction(ctx, DEV);
+      }
+      if (second.action !== "sync_inbox") throw new Error(`lecture attendue : ${JSON.stringify(second)}`);
+      await ext.reportAction(ctx, { jobId: second.jobId, code: "ok", inbox: inbox("8702", "Bonjour, vous faites un prix ?", new Date(clock.getTime() - 60_000).toISOString()) }, { rng: rng0 });
+      expect(pushed).toEqual([expect.objectContaining({ title: "Nouveau message de acheteur_ext", url: "/app/messages" })]);
+    } finally {
+      delete services.push;
+    }
+  });
+
   it("de bout en bout : lecture (navigateur), réponse en file pour l'extension, envoi confirmé, rythme humain, journal « navigateur » sans texte", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();

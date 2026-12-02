@@ -1,3 +1,4 @@
+import { notifyTeam } from "./notifications";
 import { cloudInboxSnapshot, type CloudInboxConversation, type CloudInboxSnapshot, type Job, type Message } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { isAutomatable, sanitizeUntrustedText, scanForInjection } from "@selio/domain";
@@ -71,6 +72,9 @@ async function alreadyKnownTx(tx: Tx, conversationId: string, direction: "inboun
 
 interface ConversationCounts {
   messagesIn: number;
+  /** Messages d'acheteur récents (moins de 30 min) : seuls ceux-là déclenchent une notification. */
+  freshIn: number;
+  buyer: string | null;
   messagesOut: number;
   read: boolean;
 }
@@ -80,7 +84,7 @@ interface ConversationCounts {
  * (ordre de la page) juste avant `now`, pour que l'ordre dans Selio reste celui de Vinted.
  */
 async function ingestConversationTx(ctx: OrgContext, tx: Tx, connectionId: string, c: CloudInboxConversation, now: Date): Promise<ConversationCounts> {
-  const counts: ConversationCounts = { messagesIn: 0, messagesOut: 0, read: false };
+  const counts: ConversationCounts = { messagesIn: 0, freshIn: 0, buyer: null, messagesOut: 0, read: false };
   let conv = await repos.conversations.byExternalRef(tx, "vinted", c.ref);
   // Isolation : jamais une conversation rattachée à un autre compte Vinted.
   if (conv && conv.connectionId && conv.connectionId !== connectionId) return counts;
@@ -102,6 +106,7 @@ async function ingestConversationTx(ctx: OrgContext, tx: Tx, connectionId: strin
       if (conv && (await alreadyKnownTx(tx, conv.id, "inbound", body, at))) continue;
       conv = await ingestInboundTx(ctx, tx, { connectionId, provider: "vinted", conversationRef: c.ref, buyerHandle, itemExternalRef: c.itemExternalRef ?? null, body, externalRef: key, at: createdAt, offerCents: m.offerCents ?? null });
       counts.messagesIn++;
+      if (now.getTime() - new Date(createdAt).getTime() < 30 * 60_000) { counts.freshIn++; counts.buyer = buyerHandle; }
       continue;
     }
     // Message du vendeur : seulement dans une conversation déjà connue (créée par un message de l'acheteur).
@@ -159,6 +164,8 @@ export async function processInboxSnapshot(services: Services, orgId: string, ta
   const now = services.now();
 
   // 1. Messages, dans une transaction (tout ou rien).
+  let fresh = 0;
+  const freshBuyers = new Set<string>();
   await services.db.withOrg(orgId, async (tx) => {
     const connection = await repos.connections.byId(tx, target.connectionId).catch(() => null);
     if (!connection || !isAutomatable(connection)) return;
@@ -172,11 +179,28 @@ export async function processInboxSnapshot(services: Services, orgId: string, ta
     }
     for (const c of parsed.data.conversations) {
       const counts = await ingestConversationTx(ctx, tx, target.connectionId, c, now);
+      if (counts.freshIn > 0) { fresh += counts.freshIn; if (counts.buyer) freshBuyers.add(counts.buyer); }
       result.messagesIn += counts.messagesIn;
       result.messagesOut += counts.messagesOut;
       if (counts.read) result.conversationsRead++;
     }
   });
+
+  // Notification « nouveau message » (réglage « Nouveau message acheteur ») : une seule par lecture, pour les
+  // messages récents seulement (une première lecture de tout l'historique ne sonne pas).
+  if (fresh > 0) {
+    const org = await services.db.withGlobal((tx) => repos.orgs.byId(tx, orgId));
+    if (org.settings.notifications.newMessage) {
+      const who = [...freshBuyers];
+      await notifyTeam(services, orgId, {
+        title: fresh > 1 ? `${fresh} nouveaux messages d'acheteurs` : `Nouveau message de ${who[0] ?? "un acheteur"}`,
+        body: who.length > 1 ? `De ${who.slice(0, 3).join(", ")}${who.length > 3 ? "…" : ""}. Le bot répond selon vos réglages.` : "Le bot répond selon vos réglages ; ouvrez la messagerie pour répondre vous-même.",
+        url: "/app/messages",
+        action: "conversations.read",
+        email: false,
+      });
+    }
+  }
 
   // 2. Règles de conversation, seulement s'il y a du nouveau de la part d'un acheteur.
   if (result.messagesIn > 0) {
