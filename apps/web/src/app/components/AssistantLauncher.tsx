@@ -245,6 +245,10 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                   <button type="button" onClick={startWeb} disabled={webStatus.data.remaining === 0} data-testid="assistant-web" className="inline-flex items-center gap-1.5 font-semibold text-accent hover:underline disabled:text-text-muted disabled:no-underline">
                     <Globe className="size-3.5" aria-hidden />Internet ({webStatus.data.remaining}/{webStatus.data.limit})
                   </button>
+                ) : webStatus.data ? (
+                  <span className="inline-flex items-center gap-1.5 text-text-muted" data-testid="assistant-web-soon" title="Recherche sur internet en cours de développement">
+                    <Globe className="size-3.5" aria-hidden />Internet : bientôt
+                  </span>
                 ) : null}
               </span>
             )}
