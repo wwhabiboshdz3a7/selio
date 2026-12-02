@@ -75,4 +75,17 @@ test.describe("aide de l'application", () => {
     await expect(panel.getByText(/Démonstration : rien n'est envoyé/)).toBeVisible();
     await expect(panel.getByTestId("assistant-advisor")).toBeVisible();
   });
+
+  test("assistant : recherche sur internet, compteur du jour (démonstration)", async ({ page }) => {
+    await openDemo(page);
+    await page.getByTestId(isMobile(page) ? "assistant-launcher-mobile" : "assistant-launcher").click();
+    const panel = page.getByTestId("assistant-panel");
+    await expect(panel.getByTestId("assistant-web")).toHaveText(/3\/3/);
+    await panel.getByTestId("assistant-web").click();
+    await panel.getByRole("textbox", { name: "Votre demande" }).fill("Quelles marques se vendent en décembre ?");
+    await panel.getByRole("button", { name: "Rechercher sur internet" }).click();
+    await expect(panel.getByText(/Rien n'a été recherché/)).toBeVisible();
+    await expect(panel.getByText("2 recherches sur internet restantes aujourd'hui.")).toBeVisible();
+    await expect(panel.getByTestId("assistant-web")).toHaveText(/2\/3/);
+  });
 });

@@ -684,6 +684,8 @@ export const USAGE_EVENT_KINDS = [
   "studio.listing",
   "studio.worn_photo",
   "track.scan",
+  /** Recherche sur internet de l'assistant (Groq, quota par jour). */
+  "web.search",
   "track.photo_search",
   /**
    * Empreinte de filtre Track retirée (filtre supprimé, ou critères changés) : sert au rythme des

@@ -37,6 +37,19 @@ export const helpAnswer = z.object({
 });
 export type HelpAnswer = z.infer<typeof helpAnswer>;
 
+/** Recherche sur internet (assistant) : question de recherche, réponse sourcée, recherches restantes aujourd'hui. */
+export const webSearchInput = z.object({
+  question: z.string().trim().min(5, "Posez une question d'au moins cinq caractères.").max(400, "Question trop longue (400 caractères au plus)."),
+});
+export const webSearchAnswer = z.object({
+  answer: z.string(),
+  sources: z.array(z.object({ title: z.string(), url: z.string() })).max(8),
+  remaining: z.number().int().min(0),
+  limit: z.number().int().min(0),
+  simulated: z.boolean(),
+});
+export type WebSearchAnswer = z.infer<typeof webSearchAnswer>;
+
 /**
  * « Parler à un conseiller » (assistant) : message transmis à l'équipe Selio, qui répond par email à l'adresse
  * du compte. `page` : l'écran d'où la demande part (aide au diagnostic), jamais affiché au client.

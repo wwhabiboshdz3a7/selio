@@ -116,6 +116,11 @@ export interface Services {
   operators?: { tech: string[]; business: string[] };
   /** « Parler à un conseiller » : destinataires des emails (SUPPORT_EMAILS, sinon OPERATOR_EMAILS) et adresse de Selio Admin. */
   support?: { emails: string[]; adminUrl: string | null };
+  /**
+   * Recherche sur internet de l'assistant (Groq, modèle « compound » qui cherche lui-même sur le web) :
+   * GROQ_API_KEY, WEB_SEARCH_MODEL, WEB_SEARCH_DAILY_LIMIT (par organisation). Absent : fonction indisponible.
+   */
+  webSearch?: { apiKey: string; model: string; baseUrl: string; dailyLimit: number; fetch?: typeof fetch };
 }
 
 /** Réglages serveur des fonctions risquées : tout ce qui ouvre davantage est désactivé par défaut. */

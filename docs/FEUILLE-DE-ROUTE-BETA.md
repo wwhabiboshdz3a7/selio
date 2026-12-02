@@ -45,5 +45,5 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ⏳ Track : graphes plus parlants, explications (scans de niche, filtres suivis, recherche par photo, flux des ventes, vendeurs concurrents).
 - 🔧 Chatbot : ✅ plus rapide (réponse de l'aide immédiate, l'IA affine) ; ✅ « parler à un conseiller » (demande enregistrée, email à l'équipe : SUPPORT_EMAILS, Selio Admin › Conseiller).
 - ✅ **Changelog** à chaque nouvelle fonction (page Nouveautés + entrée de la FAQ), guide, centre d'aide.
-- ⏳ IA avec accès à internet pour les questions de recherche (quelles annonces booster).
+- ✅ IA avec accès à internet pour les questions de recherche (Groq, modèle « compound », 3 par jour et par espace en bêta, sources citées ; GROQ_API_KEY sur la machine).
 - ⏳ Interface plus « vivante » partout : gras, contrastes, moins de gris sur blanc (relances, favoris, comptes).

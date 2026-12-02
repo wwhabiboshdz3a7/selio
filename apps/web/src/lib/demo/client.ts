@@ -1,3 +1,4 @@
+import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
 import { accountHealth } from "@selio/domain";
 import {
@@ -3144,6 +3145,18 @@ export class DemoClient implements DataClient {
 
   /** Démonstration : la demande reste dans cette page (rien n'est envoyé), visible dans Selio Admin › Conseiller. */
   private demoAdvisorRequests: AdvisorRequest[] = [];
+  /** Démonstration : 3 recherches par jour, réponse fictive signalée (aucun appel à internet). */
+  private demoWebUsed = 0;
+  async webSearchStatus(): Promise<{ enabled: boolean; remaining: number; limit: number }> {
+    return { enabled: true, remaining: Math.max(0, 3 - this.demoWebUsed), limit: 3 };
+  }
+  async webSearch(question: string): Promise<WebSearchAnswer> {
+    if (question.trim().length < 5) throw new DataError("validation", "Posez une question d'au moins cinq caractères.", 400);
+    if (this.demoWebUsed >= 3) throw new DataError("quota_exceeded", "Vous avez utilisé vos 3 recherches sur internet du jour : de nouvelles demain.", 429);
+    await this.delay(600);
+    this.demoWebUsed++;
+    return { answer: "Démonstration : en ligne, Selio cherche ici la réponse sur internet (tendances, marques, prix du moment) et cite ses sources. Rien n'a été recherché.", sources: [], remaining: 3 - this.demoWebUsed, limit: 3, simulated: true };
+  }
   async requestAdvisor(input: AdvisorRequestInput): Promise<AdvisorRequestResult> {
     const parsed = advisorRequestInput.safeParse(input);
     if (!parsed.success) throw new DataError("validation", parsed.error.issues[0]?.message ?? "Demande invalide", 400);

@@ -6,6 +6,7 @@ import { AppError, type OrgContext, type Services } from "../context";
 import { ADVISOR_MAX_PER_HOUR, adminListAdvisorRequests, adminSetAdvisorHandled, requestAdvisor } from "./help";
 import { createOrder, transition } from "./orders";
 import { accountsHealth } from "./connections";
+import { webSearch, webSearchStatus } from "./web-search";
 
 /**
  * « Parler à un conseiller », sur une base dédiée selio_test_core_notices (créée si besoin) : demande enregistrée,
@@ -158,6 +159,32 @@ describe("état des comptes Vinted", () => {
     const h = (await accountsHealth(ctx))[0]!;
     expect(h.level).toBe("paused");
     expect(h.message).toContain("CAPTCHA");
+  });
+});
+
+describe("recherche sur internet (Groq)", () => {
+  it("réponse sourcée, quota de 3 par jour, échec non décompté, sans clé : indisponible", async () => {
+    if (!available) return;
+    const ctx = await client();
+    const bodies: string[] = [];
+    let fail = false;
+    const fakeFetch = (async (_url: string, init: { body: string }) => {
+      bodies.push(init.body);
+      if (fail) return new Response("oups", { status: 500 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Les doudounes The North Face se vendent bien en décembre.", executed_tools: [{ search_results: { results: [{ title: "Tendances", url: "https://exemple.fr/a" }, { title: "x", url: "javascript:alert(1)" }] } }] } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const w: OrgContext = { ...ctx, services: { ...services, webSearch: { apiKey: "k", model: "groq/compound-mini", baseUrl: "https://groq.test/v1", dailyLimit: 3, fetch: fakeFetch } } as Services };
+    await expect(webSearch(ctx, { question: "Quelles doudounes se vendent ?" })).rejects.toMatchObject({ status: 503 });
+    const r = await webSearch(w, { question: "Quelles doudounes se vendent ?" });
+    expect(r).toMatchObject({ answer: expect.stringContaining("North Face"), sources: [{ title: "Tendances", url: "https://exemple.fr/a" }], remaining: 2, limit: 3 });
+    expect(JSON.parse(bodies[0]!).model).toBe("groq/compound-mini");
+    fail = true;
+    await expect(webSearch(w, { question: "Encore une question ?" })).rejects.toMatchObject({ status: 502 });
+    expect((await webSearchStatus(w)).remaining).toBe(2);
+    fail = false;
+    await webSearch(w, { question: "Deuxième question ?" });
+    await webSearch(w, { question: "Troisième question ?" });
+    await expect(webSearch(w, { question: "Quatrième question ?" })).rejects.toMatchObject({ status: 429 });
   });
 });
 

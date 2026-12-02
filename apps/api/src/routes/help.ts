@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { help } from "@selio/core";
+import { help, webSearch } from "@selio/core";
 import { readTask, startTask, wantsBackground } from "../lib/background-tasks";
 
 /**
@@ -27,6 +27,16 @@ export default async function helpRoutes(app: FastifyInstance) {
   app.post("/api/help/advisor", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     reply.status(201);
     return help.requestAdvisor(app.requireCtx(req), req.body);
+  });
+  // Recherche sur internet (Groq) : quota par organisation et par jour ; en arrière-plan derrière Netlify (26 s).
+  app.get("/api/help/web/status", async (req) => webSearch.webSearchStatus(app.requireCtx(req)));
+  app.post("/api/help/web", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const ctx = app.requireCtx(req);
+    if (wantsBackground(req.query)) {
+      reply.status(202);
+      return startTask(ctx, () => webSearch.webSearch(ctx, req.body));
+    }
+    return webSearch.webSearch(ctx, req.body);
   });
   app.get<{ Querystring: { open?: string } }>("/api/admin/advisor-requests", async (req) => help.adminListAdvisorRequests(app.requireCtx(req), { open: req.query.open === "1" || req.query.open === "true" }));
   app.patch<{ Params: { id: string }; Body: { handled?: unknown } }>("/api/admin/advisor-requests/:id", async (req) => help.adminSetAdvisorHandled(app.requireCtx(req), req.params.id, req.body?.handled === true));

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
-import { ArrowRight, Headset, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
+import { ArrowRight, Globe, Headset, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { answerFromHelp, helpEntryById } from "@selio/domain/help";
 import { cn } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
@@ -18,7 +19,7 @@ export const ASSISTANT_SUGGESTIONS = [
 ] as const;
 
 interface ChatLink { label: string; path: string }
-interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string }
+interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[] }
 
 const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-moi ce que vous voulez faire : je vous explique comment, et je vous emmène au bon menu.", links: [] };
 
@@ -36,6 +37,8 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   const [busy, setBusy] = useState(false);
   /** « Parler à un conseiller » : le prochain message part à l'équipe Selio (réponse par email). */
   const [advisor, setAdvisor] = useState(false);
+  /** « Rechercher sur internet » : la prochaine question part à la recherche web (quota par jour). */
+  const [web, setWeb] = useState(false);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +102,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
     }
   };
   const startAdvisor = (fromChat = false) => {
+    setWeb(false);
     setAdvisor(true);
     const lastQuestion = fromChat ? "" : [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
     if (!input.trim() && lastQuestion) setInput(lastQuestion);
@@ -124,9 +128,35 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       setBusy(false);
     }
   };
+  const webStatus = useQuery({ queryKey: ["web-search-status"], queryFn: () => client.webSearchStatus(), enabled: open, staleTime: 60_000 });
+  const startWeb = () => {
+    setAdvisor(false);
+    setWeb(true);
+    setMessages((m) => [...m, { id: nextId.current++, role: "assistant", text: "Posez votre question de recherche (tendances, marques qui se vendent, prix du moment) : je cherche sur internet et je cite mes sources. Seule votre question est envoyée.", links: [] }]);
+    inputRef.current?.focus();
+  };
+  const searchWeb = async (raw: string) => {
+    const question = raw.trim();
+    if (question.length < 5 || busy) return;
+    setBusy(true);
+    setInput("");
+    const userId = nextId.current++;
+    const botId = nextId.current++;
+    setMessages((m) => [...m, { id: userId, role: "user", text: question, links: [] }, { id: botId, role: "assistant", text: "Je cherche sur internet…", links: [], pending: true }]);
+    try {
+      const r = await client.webSearch(question);
+      setWeb(false);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: r.answer, pending: false, sources: r.sources, note: `${r.remaining} recherche${r.remaining > 1 ? "s" : ""} sur internet restante${r.remaining > 1 ? "s" : ""} aujourd'hui.` } : x)));
+    } catch (e) {
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: errorMessage(e), pending: false } : x)));
+    } finally {
+      setBusy(false);
+      void webStatus.refetch();
+    }
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void (advisor ? sendToAdvisor(input) : ask(input));
+    void (advisor ? sendToAdvisor(input) : web ? searchWeb(input) : ask(input));
   };
 
   if (pathname.startsWith("/app/help")) return null;
@@ -168,7 +198,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                   <div className="space-y-1.5 whitespace-pre-line">
                     {m.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
                   </div>
-                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted" data-testid="assistant-typing"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
+                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted" data-testid="assistant-typing"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : web ? "Recherche…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.links.map((l) => (
@@ -177,6 +207,11 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                         </Link>
                       ))}
                     </div>
+                  ) : null}
+                  {m.sources?.length ? (
+                    <ul className="mt-2 flex flex-col gap-0.5 text-xs">
+                      {m.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline-offset-2 hover:underline">{s.title}</a></li>)}
+                    </ul>
                   ) : null}
                   {m.note ? <p className="mt-1.5 text-[11px] text-text-muted">{m.note}</p> : null}
                 </div>
@@ -191,15 +226,27 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
             ) : null}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-border bg-surface px-3 pt-2 text-xs">
-            {advisor ? (
+            {web ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-accent"><Globe className="size-3.5" aria-hidden />Recherche sur internet</span>
+                <button type="button" onClick={() => setWeb(false)} className="text-text-muted hover:text-text">Annuler</button>
+              </>
+            ) : advisor ? (
               <>
                 <span className="inline-flex items-center gap-1.5 font-semibold text-accent"><Headset className="size-3.5" aria-hidden />Message pour un conseiller</span>
                 <button type="button" onClick={() => setAdvisor(false)} className="text-text-muted hover:text-text">Annuler</button>
               </>
             ) : (
-              <button type="button" onClick={() => startAdvisor()} data-testid="assistant-advisor" className="inline-flex items-center gap-1.5 font-semibold text-accent hover:underline">
-                <Headset className="size-3.5" aria-hidden />Parler à un conseiller
-              </button>
+              <span className="flex w-full flex-wrap items-center justify-between gap-2">
+                <button type="button" onClick={() => startAdvisor()} data-testid="assistant-advisor" className="inline-flex items-center gap-1.5 font-semibold text-accent hover:underline">
+                  <Headset className="size-3.5" aria-hidden />Parler à un conseiller
+                </button>
+                {webStatus.data?.enabled ? (
+                  <button type="button" onClick={startWeb} disabled={webStatus.data.remaining === 0} data-testid="assistant-web" className="inline-flex items-center gap-1.5 font-semibold text-accent hover:underline disabled:text-text-muted disabled:no-underline">
+                    <Globe className="size-3.5" aria-hidden />Internet ({webStatus.data.remaining}/{webStatus.data.limit})
+                  </button>
+                ) : null}
+              </span>
             )}
           </div>
           <form onSubmit={onSubmit} className="flex items-center gap-2 bg-surface p-2.5">
@@ -209,12 +256,12 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              maxLength={advisor ? 2000 : 500}
+              maxLength={advisor ? 2000 : web ? 400 : 500}
               autoComplete="off"
-              placeholder={advisor ? "Votre message pour l'équipe…" : "Je veux…"}
+              placeholder={advisor ? "Votre message pour l'équipe…" : web ? "Ex. quelles marques se vendent en décembre ?" : "Je veux…"}
               className="h-10 min-w-0 flex-1 rounded-full border border-border bg-surface-muted/50 px-4 text-sm text-text outline-none focus:border-accent"
             />
-            <button type="submit" disabled={busy || input.trim().length < (advisor ? 5 : 3)} aria-label={advisor ? "Envoyer au conseiller" : "Envoyer"} className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
+            <button type="submit" disabled={busy || input.trim().length < (advisor || web ? 5 : 3)} aria-label={advisor ? "Envoyer au conseiller" : web ? "Rechercher sur internet" : "Envoyer"} className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
               {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
             </button>
           </form>

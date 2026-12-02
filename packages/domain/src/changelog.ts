@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "recherche-internet",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "L'assistant cherche sur internet (3 recherches par jour)",
+    summary: "Pour les questions de recherche (marques qui se vendent, prix du moment, tendances), l'assistant cherche sur internet et cite ses sources. Seule votre question est envoyée. 3 recherches par jour pendant la bêta.",
+    steps: [
+      "Ouvrez l'assistant et touchez « Internet » (le compteur montre ce qu'il vous reste).",
+      "Posez votre question, par exemple « quelles doudounes se vendent en décembre ? ».",
+      "Lisez la réponse et ouvrez les sources si besoin.",
+    ],
+  },
+  {
     id: "meilleurs-clients",
     date: "2026-12-02",
     tag: "nouveau",

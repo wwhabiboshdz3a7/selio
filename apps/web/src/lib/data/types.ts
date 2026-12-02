@@ -9,6 +9,7 @@ import type { ActivityPage, ActivityQuery, ItemSummary, UserPreferences, UserPre
 import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ReplySuggestion } from "@selio/contracts";
 import type { BillingCycle, CheckoutResult, Invoice, InvoiceView, PaidPlan, SubsidiaryUsage, TrialDays, UsageCounter } from "@selio/contracts";
+import type { WebSearchAnswer } from "@selio/contracts";
 import type { AdvisorRequest, AdvisorRequestInput, AdvisorRequestResult, HelpAnswer } from "@selio/contracts";
 import type { ConnectionListingCount, InventoryItem as StockItem, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 
@@ -1235,6 +1236,9 @@ export interface DataClient {
   askHelp(question: string, onPartial?: (text: string) => void): Promise<HelpAnswer>;
   /** « Parler à un conseiller » : message transmis à l'équipe Selio (réponse par email). */
   requestAdvisor(input: AdvisorRequestInput): Promise<AdvisorRequestResult>;
+  /** Recherche sur internet (Groq, quota par jour). */
+  webSearch(question: string): Promise<WebSearchAnswer>;
+  webSearchStatus(): Promise<{ enabled: boolean; remaining: number; limit: number }>;
   /** Selio Admin › Conseiller. */
   adminListAdvisorRequests(opts?: { open?: boolean }): Promise<AdvisorRequest[]>;
   adminSetAdvisorHandled(id: string, handled: boolean): Promise<AdvisorRequest>;

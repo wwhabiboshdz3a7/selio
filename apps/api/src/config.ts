@@ -101,6 +101,12 @@ export const apiEnvSchema = z
      * les opérateurs « tech » (OPERATOR_EMAILS). Les demandes restent toujours lisibles dans Selio Admin › Conseiller.
      */
     SUPPORT_EMAILS: z.string().default(""),
+    /** Recherche sur internet de l'assistant (Groq). Sans clé : fonction indisponible. Jamais dans Git. */
+    GROQ_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+    WEB_SEARCH_MODEL: z.string().default("groq/compound-mini"),
+    WEB_SEARCH_BASE_URL: z.string().url().default("https://api.groq.com/openai/v1"),
+    /** Recherches sur internet par organisation et par jour (bêta : 3). */
+    WEB_SEARCH_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(3),
     ALLOW_AI_FALLBACK: bool,
     /** Franchise en base de TVA (art. 293 B du CGI) : factures à 0 % avec la mention légale. */
     FRANCHISE_TVA: bool,

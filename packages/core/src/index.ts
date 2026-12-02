@@ -39,6 +39,7 @@ export * as followUpEmails from "./services/follow-up-emails";
 export * as aiHealth from "./services/ai-health";
 export * as market from "./services/market";
 export * as help from "./services/help";
+export * as webSearch from "./services/web-search";
 export * as cloud from "./services/cloud";
 export * as extensionAuto from "./services/extension-auto";
 export * as radarAlerts from "./services/alerts";

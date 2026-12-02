@@ -8,6 +8,7 @@ import type {
 } from "@selio/contracts";
 import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ActivityPage, ActivityQuery, ItemSummary, UserPreferences, UserPreferencesUpdate } from "@selio/contracts";
+import type { WebSearchAnswer } from "@selio/contracts";
 import type { AdvisorRequest, AdvisorRequestInput, AdvisorRequestResult, HelpAnswer } from "@selio/contracts";
 import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
 import type { AccountStats, NegotiationResult, PeriodPreset } from "@selio/domain";
@@ -625,6 +626,8 @@ export class ApiClient implements DataClient {
   askHelp(question: string, onPartial?: (text: string) => void) {
     return this.backgroundTask<HelpAnswer>("/api/help/ask", { question }, "/api/help/tasks", onPartial ? { onPartial, pollMs: HELP_LIVE_POLL_MS } : undefined);
   }
+  webSearch(question: string) { return this.backgroundTask<WebSearchAnswer>("/api/help/web", { question }, "/api/help/tasks"); }
+  webSearchStatus() { return this.get<{ enabled: boolean; remaining: number; limit: number }>("/api/help/web/status"); }
   requestAdvisor(input: AdvisorRequestInput) { return this.post<AdvisorRequestResult>("/api/help/advisor", input); }
   adminListAdvisorRequests(opts: { open?: boolean } = {}) { return this.get<AdvisorRequest[]>(`/api/admin/advisor-requests${opts.open ? "?open=1" : ""}`); }
   adminSetAdvisorHandled(id: string, handled: boolean) { return this.patch<AdvisorRequest>(`/api/admin/advisor-requests/${encodeURIComponent(id)}`, { handled }); }
