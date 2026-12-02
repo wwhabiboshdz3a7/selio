@@ -1148,11 +1148,12 @@ export class DemoClient implements DataClient {
     this.s.orders[this.s.orders.findIndex((x) => x.id === id)] = next;
     const item = this.s.items.find((i) => i.id === o.itemId);
     if (item) {
-      const target = itemStatusForOrder(status);
+      // Retour après la vente : l'article revient en stock (comme sur le serveur).
+      const target = itemStatusForOrder(status) === "listed" && item.status === "sold" ? "in_stock" : itemStatusForOrder(status);
       if (item.status !== target && canChangeItemStatus(item.status, target)) {
         await this.updateItem(item.id, { status: target });
         if (target === "sold") this.itemById(item.id).soldAt = next.updatedAt;
-        if (target === "listed") this.itemById(item.id).soldAt = null;
+        if (target === "listed" || target === "in_stock") this.itemById(item.id).soldAt = null;
       }
     }
     if (status === "shipped" && !this.s.shipments.some((sh) => sh.orderId === id)) {

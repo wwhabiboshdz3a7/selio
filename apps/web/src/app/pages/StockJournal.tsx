@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { STOCK_EVENT_KINDS, STOCK_EVENT_KIND_LABELS, STOCK_EVENT_STATUSES, STOCK_EVENT_STATUS_LABELS, type StockEventKind, type StockEventStatus } from "@selio/contracts";
+import { STOCK_ARTICLE_TYPE_LABELS, STOCK_EVENT_KINDS, STOCK_EVENT_KIND_LABELS, STOCK_EVENT_STATUSES, STOCK_EVENT_STATUS_LABELS, type StockEventKind, type StockEventStatus } from "@selio/contracts";
 import { Card, EmptyState, FilterChip, PageHeader, Pagination, Select, StatusBadge, formatCents, formatDateTime, type StatusTone } from "@selio/ui";
 import { useClient } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
@@ -47,12 +47,17 @@ export default function StockJournal() {
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone={TONE[e.status]}>{STOCK_EVENT_STATUS_LABELS[e.status]}</StatusBadge>
                       <span className="text-xs text-text-muted">{STOCK_EVENT_KIND_LABELS[e.kind]}</span>
+                      {typeof e.detail.type === "string" && e.detail.type in STOCK_ARTICLE_TYPE_LABELS ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text">{STOCK_ARTICLE_TYPE_LABELS[e.detail.type as keyof typeof STOCK_ARTICLE_TYPE_LABELS]}</span> : null}
                       {e.itemId ? <Link to={`/app/items/${e.itemId}`} className="truncate text-sm font-medium text-text hover:text-accent">{e.title}</Link> : <span className="text-sm font-medium text-text">{e.title}</span>}
                     </div>
                     {e.reason ? <p className="mt-0.5 text-xs text-text-muted">{e.reason}</p> : null}
                   </div>
                   <div className="num shrink-0 text-right text-xs text-text-muted">
-                    {e.fromCents !== null && e.toCents !== null && e.fromCents !== e.toCents ? <span className="block font-semibold text-text">{formatCents(e.fromCents)} → {formatCents(e.toCents)}</span> : null}
+                    {e.fromCents !== null && e.toCents !== null && e.fromCents !== e.toCents ? (
+                      <span className={`block font-semibold ${e.toCents < e.fromCents ? "text-warning" : "text-success"}`}>
+                        {e.toCents < e.fromCents ? "Baisse" : "Hausse"} {formatCents(e.fromCents)} → {formatCents(e.toCents)} ({e.toCents < e.fromCents ? "−" : "+"}{Math.round((Math.abs(e.toCents - e.fromCents) / Math.max(1, e.fromCents)) * 100)} %)
+                      </span>
+                    ) : null}
                     {e.scheduledFor && e.kind === "republish" ? <span className="block">prévue {formatDateTime(e.scheduledFor)}</span> : null}
                     {e.executedAt && e.status === "done" && e.itemId ? <span className="block">faite {formatDateTime(e.executedAt)}</span> : null}
                   </div>

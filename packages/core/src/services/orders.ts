@@ -4,6 +4,7 @@ import { getConnector } from "@selio/connectors";
 import { OrderTransitionError, canChangeItemStatus, itemStatusForOrder, localDayKey, orderDedupeKey, orderMargin, transitionOrder } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { updateItemTx } from "./items";
+import { notifyTeam } from "./notifications";
 
 export function listOrders(ctx: OrgContext, raw: unknown) {
   const q = orderQuery.safeParse(raw ?? {});
@@ -58,11 +59,12 @@ export function updateOrder(ctx: OrgContext, id: string, raw: unknown): Promise<
   });
 }
 
-export function transition(ctx: OrgContext, id: string, raw: unknown): Promise<Order> {
+export async function transition(ctx: OrgContext, id: string, raw: unknown): Promise<Order> {
   requireAction(ctx, "orders.write");
   const parsed = orderTransition.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Transition invalide", 400, parsed.error.flatten());
-  return withOrg(ctx, async (tx) => {
+  let returned: { title: string; cents: number; note: string | null } | null = null;
+  const saved = await withOrg(ctx, async (tx) => {
     const o = await repos.orders.byId(tx, id);
     let next: Order;
     try {
@@ -74,13 +76,30 @@ export function transition(ctx: OrgContext, id: string, raw: unknown): Promise<O
     const saved = await repos.orders.update(tx, id, { status: next.status, statusHistory: next.statusHistory });
     const item = await repos.items.byId(tx, o.itemId).catch(() => null);
     if (item) {
-      const target = itemStatusForOrder(saved.status);
+      // Retour après la vente : l'annonce Vinted n'existe plus, l'article revient EN STOCK (à remettre en ligne).
+      const target = itemStatusForOrder(saved.status) === "listed" && item.status === "sold" ? "in_stock" : itemStatusForOrder(saved.status);
       if (item.status !== target && canChangeItemStatus(item.status, target)) await updateItemTx(ctx, tx, item.id, { status: target }, { sale: { source: "order", connectionId: o.connectionId ?? item.connectionId } });
     }
     if (saved.status === "shipped" && !(await repos.shipments.forOrder(tx, id))) await repos.shipments.upsert(tx, id, { status: "in_transit" });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "order.transition", targetType: "order", targetId: id, meta: { status: saved.status }, ip: ctx.ip });
+    if (saved.status === "refunded") {
+      const org = await repos.orgs.byId(tx, ctx.orgId);
+      if (org.settings.notifications.orderReturn) returned = { title: item?.title ?? "un article", cents: saved.salePriceCents, note: parsed.data.note ?? null };
+    }
     return saved;
   });
+  // Retour (ou remboursement) : toute l'équipe qui suit les commandes est prévenue, après l'enregistrement.
+  const r = returned as { title: string; cents: number; note: string | null } | null;
+  if (r) {
+    const price = `${(r.cents / 100).toFixed(2).replace(".", ",")} €`;
+    await notifyTeam(ctx.services, ctx.orgId, {
+      title: `Retour : « ${r.title.slice(0, 80)} »`,
+      body: `La commande de « ${r.title.slice(0, 120)} » (${price}) est retournée ou remboursée. L'article revient en stock, prêt à être remis en ligne.${r.note ? ` Note : ${r.note.slice(0, 160)}` : ""}`,
+      url: `/app/orders/${id}`,
+      action: "orders.read",
+    });
+  }
+  return saved;
 }
 
 export function updateShipment(ctx: OrgContext, orderId: string, raw: { carrier?: string | null; trackingNumber?: string | null; status?: Shipment["status"] }): Promise<Shipment> {

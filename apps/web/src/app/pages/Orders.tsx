@@ -27,8 +27,13 @@ export default function Orders() {
   const selectedItem = items.data?.items.find((i) => i.id === form.itemId);
   return (
     <>
-      <PageHeader title="Commandes" description="Une commande fige le coût d'acquisition et calcule la marge brute. Les transitions de statut sont contrôlées." actions={can(session.role, "orders.write") ? <Button icon={<Plus />} onClick={() => setOpen(true)}>Nouvelle commande</Button> : undefined} />
+      <PageHeader title="Commandes et retours" description="Vos ventes, leur expédition et les retours. Chaque retour vous est signalé par une notification (Paramètres › Notifications)." actions={can(session.role, "orders.write") ? <Button icon={<Plus />} onClick={() => setOpen(true)}>Nouvelle commande</Button> : undefined} />
       <FinanceMaskedNote />
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Vue rapide">
+        {([["", "Toutes"], ["shipped", "À livrer"], ["refunded", "Retours"]] as const).map(([v, label]) => (
+          <button key={label} type="button" onClick={() => set("status", v)} aria-pressed={(query.status ?? "") === v} data-testid={`orders-chip-${v || "all"}`} className={(query.status ?? "") === v ? "rounded-full bg-accent px-3.5 py-1.5 text-sm font-semibold text-white" : "rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-accent/40"}>{label}</button>
+        ))}
+      </div>
       <div className="mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Input placeholder="Rechercher article, client, référence…" prefix={<Search />} value={query.q ?? ""} onChange={(e) => set("q", e.target.value)} aria-label="Recherche" />
         <Select value={query.status ?? ""} onChange={(e) => set("status", e.target.value)} aria-label="Statut"><option value="">Tous les statuts</option>{ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>)}</Select>

@@ -42,7 +42,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   delivered: "Livrée",
   completed: "Terminée",
   cancelled: "Annulée",
-  refunded: "Remboursée",
+  refunded: "Retournée / remboursée",
 };
 
 export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = {

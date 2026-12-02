@@ -31,7 +31,7 @@ export default function StockAutopilot() {
       <PageHeader
         eyebrow={<Link to="/app/dressing" className="inline-flex items-center gap-1 hover:text-text"><Shirt className="size-3.5" aria-hidden />Dressing intelligent</Link>}
         title="Gestion de stock intelligente"
-        description="Le cycle de vie de vos annonces en pilote automatique : republier au bon moment, baisser un prix qui dort, monter un prix très demandé. Les réglages partent des données du Dressing intelligent ; chaque décision est notée dans le journal."
+        description="Vos annonces suivies chaque jour : remises en tête des nouveautés au bon moment, prix baissé quand un article dort, monté quand il est très demandé. Réglez chaque catégorie de votre dressing (une doudoune après 7 jours, un jean après 14) ; tout est noté dans le journal."
         actions={<Link to="/app/gestion-stock/journal"><Button variant="secondary" icon={<History />}>Journal</Button></Link>}
       />
       <QueryBoundary query={q}>{(d) => <Editor overview={d} />}</QueryBoundary>
@@ -82,7 +82,7 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
           { value: "republish", label: "Republication" },
           { value: "drop", label: "Baisse de prix" },
           { value: "raise", label: "Hausse de prix" },
-          { value: "types", label: "Par type d'article", count: s.byType.length },
+          { value: "types", label: "Par catégorie", count: s.byType.length },
         ]} />
         <div className="mt-4">
           {tab === "republish" ? <RepublishTab s={s} setS={setS} base={base} setBase={setBase} overview={overview} canEdit={canEdit} /> : null}
@@ -122,7 +122,7 @@ function RepublishTab({ s, setS, base, setBase, overview, canEdit }: TabProps & 
       <Card>
         <Toggle label="Republier automatiquement" description="Une annonce en ligne depuis le délai choisi est remise en tête des nouveautés, avec une variante prête (titre, couverture) du Dressing." checked={r.enabled} onChange={(v) => set({ enabled: v })} disabled={!canEdit} />
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <NumberField label="Republier après" hint="Délai général, aussi utilisé par le Dressing (par type : onglet « Par type d'article »)." value={base} min={1} max={90} suffix="jours" onChange={setBase} disabled={!canEdit} />
+          <NumberField label="Republier après" hint="Délai général, aussi utilisé par le Dressing (par catégorie : onglet « Par catégorie »)." value={base} min={1} max={90} suffix="jours" onChange={setBase} disabled={!canEdit} />
           <div className="sm:col-span-2">
             <p className="mb-1.5 text-sm font-medium text-text">Quand republier</p>
             <Segmented<"recipe" | "manual"> value={r.mode} onChange={(v) => set({ mode: v })} ariaLabel="Mode de republication" items={[{ value: "recipe", label: "Republication préfaite (recette)" }, { value: "manual", label: "Calendrier manuel" }]} />
@@ -268,10 +268,13 @@ function TypesTab({ s, setS, base, overview, canEdit }: TabProps & { base: numbe
     const empty = next.republishAfterDays === null && next.dropAfterDays === null && next.dropRate === null && next.raise === null;
     setS({ ...s, byType: empty ? s.byType.filter((r) => r.type !== type) : rules.has(type) ? s.byType.map((r) => (r.type === type ? next : r)) : [...s.byType, next] });
   };
+  // « + » : d'abord les catégories réellement présentes dans le dressing (avec leur nombre d'annonces), puis les autres.
+  const inDressing = STOCK_ARTICLE_TYPES.filter((t) => !rules.has(t) && (counts.get(t)?.listed ?? 0) > 0);
+  const others = STOCK_ARTICLE_TYPES.filter((t) => !rules.has(t) && !inDressing.includes(t));
   const num = (v: string, scale = 1) => (v.trim() === "" ? null : Math.max(1, Math.round(Number(v))) / scale);
   return (
     <Card>
-      <h2 className="text-md font-semibold">Réglages par type d'article</h2>
+      <h2 className="text-md font-semibold">Réglages par catégorie de votre dressing</h2>
       <p className="mt-1 text-sm text-text-muted">Une doudoune ne se republie pas au rythme d'un t-shirt. Une case vide reprend le réglage général ({base} j ; baisse après {s.priceDrop.afterDays} j, −{pct(s.priceDrop.rate)} ; hausse {s.priceRaise.enabled ? "oui" : "non"}). Le type est lu dans le titre (doudoune, jogging, pull…), sinon dans la catégorie.</p>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm" aria-label="Réglages par type d'article">
@@ -298,7 +301,13 @@ function TypesTab({ s, setS, base, overview, canEdit }: TabProps & { base: numbe
       </div>
       {canEdit ? (
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <Field label="Ajouter un type">{(p) => <Select id={p.id} value={adding} onChange={(e) => setAdding(e.target.value as StockArticleType | "")} className="w-auto"><option value="">Choisir…</option>{STOCK_ARTICLE_TYPES.filter((t) => !rows.includes(t)).map((t) => <option key={t} value={t}>{STOCK_ARTICLE_TYPE_LABELS[t]}</option>)}</Select>}</Field>
+          <Field label="Ajouter une catégorie">{(p) => (
+            <Select id={p.id} value={adding} onChange={(e) => setAdding(e.target.value as StockArticleType | "")} className="w-auto" data-testid="stock-type-add">
+              <option value="">Choisir…</option>
+              {inDressing.length ? <optgroup label="Dans votre dressing">{inDressing.map((t) => <option key={t} value={t}>{STOCK_ARTICLE_TYPE_LABELS[t]} · {counts.get(t)?.listed ?? 0} en ligne</option>)}</optgroup> : null}
+              <optgroup label={inDressing.length ? "Autres catégories" : "Catégories"}>{others.map((t) => <option key={t} value={t}>{STOCK_ARTICLE_TYPE_LABELS[t]}</option>)}</optgroup>
+            </Select>
+          )}</Field>
           <Button variant="secondary" icon={<Plus />} disabled={!adding} onClick={() => { if (adding) { upsert(adding, { republishAfterDays: base }); setAdding(""); } }}>Ajouter</Button>
         </div>
       ) : null}

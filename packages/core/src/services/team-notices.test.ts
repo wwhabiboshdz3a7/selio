@@ -4,14 +4,15 @@ import { Db, MIGRATIONS_DIR, SecretBox, createPool, repos, runMigrations, type P
 import type { EmailMessage } from "@selio/email";
 import { AppError, type OrgContext, type Services } from "../context";
 import { ADVISOR_MAX_PER_HOUR, adminListAdvisorRequests, adminSetAdvisorHandled, requestAdvisor } from "./help";
+import { createOrder, transition } from "./orders";
 
 /**
- * « Parler à un conseiller », sur une base dédiée selio_test_core_advisor (créée si besoin) : demande enregistrée,
+ * « Parler à un conseiller », sur une base dédiée selio_test_core_notices (créée si besoin) : demande enregistrée,
  * email à l'équipe (SUPPORT_EMAILS) avec le nom et l'adresse du client, limite par heure, lecture et suivi par
  * Selio Admin seulement. Ignoré si PostgreSQL n'est pas joignable.
  */
-const OWNER_URL = process.env.TEST_CORE_ADVISOR_DATABASE_URL ?? "postgres://selio:selio@127.0.0.1:5432/selio_test_core_advisor";
-const APP_URL = process.env.TEST_CORE_ADVISOR_DATABASE_URL_APP ?? "postgres://selio_app:selio_app@127.0.0.1:5432/selio_test_core_advisor";
+const OWNER_URL = process.env.TEST_CORE_NOTICES_DATABASE_URL ?? "postgres://selio:selio@127.0.0.1:5432/selio_test_core_notices";
+const APP_URL = process.env.TEST_CORE_NOTICES_DATABASE_URL_APP ?? "postgres://selio_app:selio_app@127.0.0.1:5432/selio_test_core_notices";
 
 let available = true;
 let owner: PgPool;
@@ -115,3 +116,28 @@ describe("parler à un conseiller", () => {
     await expectStatus(requestAdvisor(quiet, { message: "Une de trop" }), 429);
   });
 });
+
+describe("commandes et retours", () => {
+  it("un retour prévient l'équipe : notification sur les appareils abonnés et email au titulaire ; article revenu en stock", async () => {
+    if (!available) return;
+    const ctx = await client();
+    const pushed: { title: string; url: string }[] = [];
+    const withPush: OrgContext = { ...ctx, services: { ...services, push: { send: async (_t: unknown, p: { title: string; url: string }) => { pushed.push(p); return { ok: true, statusCode: 201 }; } } } as unknown as Services };
+    const ids = await services.db.withOrg(ctx.orgId, async (tx) => {
+      const item = await repos.items.create(tx, { title: "Veste en jean Levi's", brand: "Levi's", category: "men", condition: "very_good", status: "listed", purchasePriceCents: 800, listedPriceCents: 2500, size: "M", attributes: { colors: [], material: null, generatedBy: null } });
+      const customer = await repos.customers.create(tx, { displayName: "Léa", handle: `lea_retour_${seq}`, provider: "vinted" });
+      await repos.pushSubscriptions.upsert(tx, { userId: ctx.userId, endpoint: `https://push.test/${seq}`, p256dh: "k", auth: "a", userAgent: null });
+      return { item: item.id, customer: customer.id };
+    });
+    const { order } = await createOrder(withPush, { itemId: ids.item, customerId: ids.customer, salePriceCents: 2500, status: "paid" });
+    await transition(withPush, order.id, { status: "shipped" });
+    sent.length = 0;
+    await transition(withPush, order.id, { status: "refunded", note: "Taille trop petite" });
+    expect(sent.some((m) => m.subject.includes("Retour : « Veste en jean Levi's »") && m.text.includes("Taille trop petite") && m.text.includes("25,00 €"))).toBe(true);
+    expect(sent[0]!.to).toBe(`cliente${seq}@conseil.test`);
+    expect(pushed).toEqual([expect.objectContaining({ title: "Retour : « Veste en jean Levi's »", url: `/app/orders/${order.id}` })]);
+    const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, ids.item));
+    expect(item.status).toBe("in_stock");
+  });
+});
+

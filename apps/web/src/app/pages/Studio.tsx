@@ -52,7 +52,7 @@ export default function Studio() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [connectionId, setConnectionId] = useState<string>("");
-  const [hints, setHints] = useState({ brand: "", size: "", notes: "", purchasePriceCents: null as number | null });
+  const [hints, setHints] = useState({ brand: "", size: "", notes: "", purchasePriceCents: null as number | null, salePriceCents: null as number | null });
   const [kindHint, setKindHint] = useState<GarmentKind | "">("");
   const [prep, setPrep] = useState<UiPrep | null>(null);
   const [assignment, setAssignment] = useState<SortAssignment>({});
@@ -153,7 +153,7 @@ export default function Studio() {
     try {
       const samples = await renderSamplePhotos();
       changePhotos(() => samples);
-      setHints({ brand: "", size: "", notes: "", purchasePriceCents: null });
+      setHints({ brand: "", size: "", notes: "", purchasePriceCents: null, salePriceCents: null });
       setKindHint("");
     } catch (e) {
       setPhotoError(e instanceof Error ? e.message : "Photos d'exemple indisponibles");
@@ -223,7 +223,8 @@ export default function Studio() {
   }, {
     invalidate: ["ai-requests", "usage"],
     success: (d) => (d.source === "ai" ? "Annonce rédigée : relisez-la avant de publier" : "Gabarit de secours utilisé : complétez l'annonce"),
-    onSuccess: (d) => { setDraft(d); setForm(toForm(d)); setSaved(null); setStep("listing"); },
+    // Prix de vente saisi avant : il est gardé, et l'avis sur le prix le compare au marché.
+    onSuccess: (d) => { setDraft(d); setForm({ ...toForm(d), ...(hints.salePriceCents ? { priceCents: hints.salePriceCents } : {}) }); setSaved(null); setStep("listing"); },
   });
 
   const articlePhotoIds = ui ? coverFirst(ui.photoIds, ui.roles) : photos.map((p) => p.id);
@@ -307,7 +308,7 @@ export default function Studio() {
     success: (r) => `${r.filter((x) => x.item).length} annonce${r.filter((x) => x.item).length > 1 ? "s" : ""} créée${r.filter((x) => x.item).length > 1 ? "s" : ""} en mode rapide`,
   });
 
-  const reset = () => { changePhotos(() => []); setHints({ brand: "", size: "", notes: "", purchasePriceCents: null }); setKindHint(""); };
+  const reset = () => { changePhotos(() => []); setHints({ brand: "", size: "", notes: "", purchasePriceCents: null, salePriceCents: null }); setKindHint(""); };
   const remaining = prep ? prep.articles.length - current - 1 : 0;
   const next = () => {
     if (prep && remaining > 0) { setCurrent(current + 1); resetDraft(); setStep("label"); return; }
@@ -452,7 +453,7 @@ export default function Studio() {
                 </Field>
                 <Field label="Marque (facultatif)" hint="Si vous la connaissez : comparée à l'étiquette.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={hints.brand} onChange={(e) => setHints({ ...hints, brand: e.target.value })} placeholder="ex. Ralph Lauren" maxLength={80} />}</Field>
                 <Field label="Taille (facultatif)">{(p) => <Input id={p.id} value={hints.size} onChange={(e) => setHints({ ...hints, size: e.target.value })} placeholder="ex. M, 42" maxLength={40} />}</Field>
-                <Field label="Prix d'achat" hint="Pour calculer votre marge et le prix plancher.">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={hints.purchasePriceCents} onChange={(v) => setHints({ ...hints, purchasePriceCents: v })} />}</Field>
+                <Field label="Prix de vente (facultatif)" hint="Votre prix : l'IA le compare au marché et vous prévient s'il est trop haut ou trop bas.">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={hints.salePriceCents} onChange={(v) => setHints({ ...hints, salePriceCents: v })} />}</Field>
               </div>
               <Button variant="brand" size="lg" fullWidth className="mt-4" icon={<ScanSearch />} disabled={photos.length === 0 || !canWrite || busyPhotos} loading={prepare.isPending} onClick={() => prepare.mutate(undefined)}>
                 Préparer l'annonce

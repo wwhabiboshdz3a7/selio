@@ -374,6 +374,8 @@ export const notificationSettings = z.object({
   connectionExpired: z.boolean().default(true),
   /** Vente sur une plateforme : annonces à retirer à la main sur les autres (synchronisation du stock, D67). */
   stockSync: z.boolean().default(true),
+  /** Commande retournée ou remboursée : notification sur les appareils abonnés et email aux titulaires. */
+  orderReturn: z.boolean().default(true),
   /**
    * E-mails de suivi (bêta), activés par défaut, désactivables ici : résumé du jour (envoyé seulement s'il
    * s'est passé quelque chose), alertes de réglage manquant (une par sujet et par 7 jours au plus),

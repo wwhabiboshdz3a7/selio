@@ -17,6 +17,45 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "commandes-et-retours",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Commandes et retours : prévenu à chaque retour",
+    summary: "Quand une commande est retournée ou remboursée, toute l'équipe reçoit une notification (téléphone compris) et le titulaire un e-mail. L'article revient en stock, prêt à être remis en ligne.",
+    steps: [
+      "Ouvrez Commandes et retours : la vue « Retours » les liste d'un geste.",
+      "Pour recevoir les alertes sur votre téléphone, activez les notifications dans Paramètres › Notifications.",
+      "Vous pouvez couper l'alerte « Retour d'une commande » sur la même page.",
+    ],
+    link: { label: "Ouvrir les commandes", href: "/app/orders" },
+  },
+  {
+    id: "studio-prix-de-vente",
+    date: "2026-12-02",
+    tag: "amélioré",
+    title: "Studio : votre prix de vente, vérifié par l'IA",
+    summary: "Indiquez le prix auquel vous voulez vendre (facultatif) : l'annonce le reprend, et Selio vous dit s'il est trop haut, trop bas ou dans le marché.",
+    steps: [
+      "Dans Studio, remplissez « Prix de vente (facultatif) » avant de préparer l'annonce.",
+      "Sous le prix de l'annonce, lisez l'avis : trop haut, trop bas ou bon prix.",
+      "Gardez votre prix ou touchez le prix conseillé pour l'appliquer.",
+    ],
+    link: { label: "Ouvrir Studio", href: "/studio" },
+  },
+  {
+    id: "stock-par-categorie",
+    date: "2026-12-02",
+    tag: "amélioré",
+    title: "Gestion de stock : un réglage par catégorie de votre dressing",
+    summary: "Le bouton « Ajouter une catégorie » propose d'abord les catégories réellement présentes dans votre dressing, avec leur nombre d'annonces. Le journal affiche la catégorie et chaque baisse ou hausse en clair.",
+    steps: [
+      "Ouvrez Gestion de stock intelligente, onglet « Par catégorie ».",
+      "Ajoutez une catégorie (ex. Doudoune) et réglez son délai de republication (ex. 7 jours).",
+      "Suivez chaque décision dans le Journal : catégorie, « Baisse 25 € → 22 € (−12 %) ».",
+    ],
+    link: { label: "Ouvrir la gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "parler-conseiller",
     date: "2026-12-02",
     tag: "nouveau",

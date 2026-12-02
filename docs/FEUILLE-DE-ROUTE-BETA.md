@@ -14,9 +14,9 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 ## P1 — gestion de stock intelligente et dressing
 
 - ⏳ Choix du **compte Vinted** partout (gestion de stock, négociation, favoris, réponses) : réglages par compte.
-- ⏳ Règles de republication **par catégorie présente dans le dressing** (« + » → liste des catégories réelles, homme / femme) : ex. doudoune 7 j, jean 14 j. Republication préfaite = meilleures variantes analysées.
-- ⏳ Journal : titre de l'article, type, « republié après 14 j », baisse / hausse faite.
-- ⏳ Retirer le vocabulaire « cycle de vie » / « supprime et republie » qui embrouille.
+- 🔧 Règles de republication **par catégorie présente dans le dressing** (✅ « + » liste d'abord les catégories du dressing ; ⏳ homme / femme) (« + » → liste des catégories réelles, homme / femme) : ex. doudoune 7 j, jean 14 j. Republication préfaite = meilleures variantes analysées.
+- ✅ Journal : titre de l'article, catégorie, baisse / hausse en clair (montants et %).
+- ✅ Retirer le vocabulaire « cycle de vie » / « supprime et republie » qui embrouille.
 - ⏳ Baisses / hausses de prix en lien avec Selio Track.
 - ⏳ « Remise en ligne d'un article vendu » : interrupteur, et choix des articles (stock auto, coches).
 - ✅ Articles et stock : retirer « sans photo » ; « marge négative / marge positive » (plus « faible / bonne ») avec seuil affiché ; filtres catégories et marques **déjà vendues** ; comptes réels seulement.
@@ -24,7 +24,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 ## P2 — messagerie, commandes, clients, données
 
 - ✅ Messagerie : **interrupteur « bot actif / je réponds moi-même »** par conversation, à côté du champ de message.
-- ⏳ Commandes : renommer « Commandes et retours » ; liées au compte Vinted ; **notification à chaque retour**.
+- ✅ Commandes : « Commandes et retours », vue « Retours », **notification à chaque retour** (téléphone + e-mail), article revenu en stock. ⏳ liées au compte Vinted.
 - ⏳ Clients : meilleurs clients avec leurs noms (CRM), récompenses.
 - ⏳ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 ») ; police plus grande, chiffres en gras.
 - ⏳ **Données** : favoris envoyés / convertis / discussions ; négociations (pourquoi ça n'a pas marché, délai) ; **récap hebdomadaire** à l'ouverture + notification, comparé à la moyenne.
@@ -41,7 +41,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 ## P4 — Studio, Track, aide
 
-- ⏳ Studio : « prix de vente (facultatif) » au lieu de « prix d'achat » ; l'IA compare au marché et prévient si le prix est trop haut / trop bas.
+- ✅ Studio : « prix de vente (facultatif) » au lieu de « prix d'achat » ; comparé au marché (trop haut / trop bas / bon prix).
 - ⏳ Track : graphes plus parlants, explications (scans de niche, filtres suivis, recherche par photo, flux des ventes, vendeurs concurrents).
 - 🔧 Chatbot : ✅ plus rapide (réponse de l'aide immédiate, l'IA affine) ; ✅ « parler à un conseiller » (demande enregistrée, email à l'équipe : SUPPORT_EMAILS, Selio Admin › Conseiller).
 - ✅ **Changelog** à chaque nouvelle fonction (page Nouveautés + entrée de la FAQ), guide, centre d'aide.

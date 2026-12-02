@@ -55,6 +55,19 @@ export function ProvenanceSummary({ draft, className }: { draft: StudioDraft; cl
 }
 
 /** Annonce proposée : titre, description, attributs, prix conseillé ; brouillon ou mise en vente. */
+/**
+ * Avis sur le prix de vente choisi par le vendeur, comparé au prix conseillé d'après le marché (ventes comparables) :
+ * plus de 25 % au-dessus → trop haut (vente lente), plus de 20 % en dessous → trop bas (argent laissé sur la table).
+ */
+export function priceCheck(chosenCents: number | null, marketCents: number | null): { tone: "high" | "low" | "ok"; text: string } | null {
+  if (!chosenCents || !marketCents || marketCents <= 0) return null;
+  const ratio = chosenCents / marketCents;
+  const market = formatCents(marketCents);
+  if (ratio > 1.25) return { tone: "high", text: `Prix au-dessus du marché (environ ${market}) : l'article risque de se vendre lentement. Gardez-le si la pièce le vaut, ou baissez un peu.` };
+  if (ratio < 0.8) return { tone: "low", text: `Prix en dessous du marché (environ ${market}) : vous pourriez sans doute vendre plus cher.` };
+  return { tone: "ok", text: `Bon prix : dans le marché (environ ${market}).` };
+}
+
 export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, account, mode, canWrite, canPublish = true, onSave, saving }: {
   draft: StudioDraft;
   form: DraftForm;
@@ -115,6 +128,11 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
                 <p className="mt-1 text-[11px] text-text-muted">{draft.priceMethod} · {draft.comparableCount} vente(s) comparable(s)</p>
               </>
             )}
+            {(() => {
+              const check = priceCheck(form.priceCents, draft.suggestedPriceCents);
+              if (!check) return null;
+              return <p data-testid="price-check" className={check.tone === "ok" ? "mt-2 rounded-md bg-success/10 px-2.5 py-1.5 text-xs font-medium text-success" : "mt-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs font-medium text-text"}>{check.text}</p>;
+            })()}
             {purchasePriceCents && form.priceCents ? <p className="num mt-2 text-sm">Marge : <span className={form.priceCents - purchasePriceCents >= 0 ? "font-semibold text-success" : "font-semibold text-danger"}>{formatCents(form.priceCents - purchasePriceCents)}</span></p> : null}
           </div>
           <ProvenanceSummary draft={draft} />

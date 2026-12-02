@@ -19,7 +19,7 @@ export const ASSISTANT_INTENTS: AssistantIntent[] = [
   { label: "Dressing intelligent", path: "/app/dressing", phrases: ["baisser le prix", "baisse de prix", "hausse de prix", "changer le prix", "modifier le prix", "republier", "dressing"] },
   { label: "Gestion de stock intelligente", path: "/app/gestion-stock", phrases: ["gestion de stock", "republication automatique", "baisse automatique"] },
   { label: "Articles et stock", path: "/app/items", phrases: ["articles", "stock", "importer", "inventaire", "csv", "ajouter un article"] },
-  { label: "Commandes", path: "/app/orders", phrases: ["commandes", "commande", "vente", "bordereau", "expedition", "envoyer un colis"] },
+  { label: "Commandes et retours", path: "/app/orders", phrases: ["commandes", "commande", "vente", "bordereau", "expedition", "envoyer un colis", "retour", "retours", "rembourse"] },
   { label: "Clients", path: "/app/customers", phrases: ["clients", "client", "fiche client"] },
   { label: "Analyses", path: "/app/analytics", phrases: ["analyses", "chiffre d affaires", "marge", "statistiques", "benefice"] },
   { label: "Abonnement", path: "/app/settings/billing", phrases: ["abonnement", "payer", "paiement", "carte", "facture", "forfait", "offre pro", "code promo"] },

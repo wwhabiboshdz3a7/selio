@@ -171,7 +171,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
     { to: "/app/gestion-stock", label: "Gestion de stock intelligente", icon: <RefreshCw />, hint: "Republication, baisse et hausse de prix automatiques" },
     { to: "/app/items", label: "Articles et stock", icon: <Boxes /> },
     { to: "/app/messages", label: "Messagerie", icon: <MessageSquare />, badgeKey: "unread" },
-    { to: "/app/orders", label: "Commandes", icon: <Package /> },
+    { to: "/app/orders", label: "Commandes et retours", icon: <Package /> },
     { to: "/app/customers", label: "Clients", icon: <Users /> },
   ] },
   { title: "Automatisation", items: [
