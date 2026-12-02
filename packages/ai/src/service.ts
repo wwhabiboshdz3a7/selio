@@ -9,7 +9,7 @@ import {
   type HelpAnswerContext, type ListingContext, type ListingGenerationContext, type ReplyContext, type StudioSimulatorHints,
 } from "./prompts";
 import { fallbackReply, validateHelpAnswer, validateLabelRead, validateMeasurements, validatePhotoSort, validateReplySuggestion, type FieldRejection, type LabelReadValidation } from "./policy/validate";
-import { AIError, providerCanSeeImages, toAIError, type AIProvider, type EmbedResult, type GenerateOptions, type HealthResult, type OcrResult, type Usage } from "./types";
+import { AIError, partialJsonString, providerCanSeeImages, toAIError, type AIProvider, type EmbedResult, type GenerateOptions, type HealthResult, type OcrResult, type Usage } from "./types";
 
 export interface QuotaGuard {
   /** Lève AIError("quota_exceeded") si l'organisation a épuisé son quota. */
@@ -31,7 +31,21 @@ export interface AIServiceOptions {
    * silencieusement Ollama. La démo le met à `true` et marque le résultat.
    */
   allowFallback: boolean;
+  /** Réglages de l'assistant d'aide (réponses courtes) : contexte et longueur de réponse. Absents : réglages généraux. */
+  chat?: { contextLimit?: number; maxOutputTokens?: number };
+  /** Journal (pino de l'API ou du worker) : une ligne « ia.appel » par appel, une ligne « ia.erreur » par échec. */
+  logger?: AILogger;
+  /** Pause avant l'unique nouvel essai d'un appel qui n'a pas pu joindre Ollama (ms, 1 500 par défaut). */
+  retryDelayMs?: number;
 }
+
+export interface AILogger {
+  info(obj: Record<string, unknown>, msg: string): void;
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
+/** Échecs qui méritent un seul nouvel essai : Ollama injoignable ou saturé, jamais un délai dépassé (il doublerait l'attente). */
+const RETRY_CODES = new Set(["unavailable", "rate_limited", "http"]);
 
 export interface SuggestReplyResult {
   suggestion: ReplySuggestion;
@@ -156,17 +170,50 @@ export class AIService {
     };
   }
 
-  private async run<T>(orgId: string, kind: string, fn: (opts: GenerateOptions) => Promise<T & { usage: { promptTokens: number; outputTokens: number }; latencyMs: number }>, signal?: AbortSignal): Promise<T & { usage: { promptTokens: number; outputTokens: number }; latencyMs: number }> {
+  /**
+   * Passage commun de tous les appels : quota, file, disjoncteur, mesures et journal. Un appel qui n'a pas pu
+   * joindre Ollama (aucun texte reçu) est retenté une fois ; un délai dépassé ne l'est jamais. Un échec ne
+   * touche que la demande concernée : il remonte en AIError à l'appelant, qui a son repli (FAQ, message clair).
+   */
+  private async run<T>(orgId: string, kind: string, fn: (opts: GenerateOptions) => Promise<T & { usage: { promptTokens: number; outputTokens: number }; latencyMs: number }>, signal?: AbortSignal, onToken?: (chunk: string) => void): Promise<T & { usage: { promptTokens: number; outputTokens: number }; latencyMs: number }> {
     this.metrics.start(kind);
+    const queuedAt = Date.now();
+    const waiting = this.queue.snapshot().pending;
+    let received = false;
+    let attempts = 0;
+    const log = this.opts.logger;
+    const callOpts: GenerateOptions = {
+      signal,
+      timeoutMs: this.opts.timeoutMs,
+      ...(onToken ? { onToken: (c: string) => { received = true; onToken(c); } } : {}),
+    };
     try {
       await this.opts.quota?.check(orgId, kind);
-      const result = await this.queue.enqueue(() => this.breaker.run(() => fn({ signal, timeoutMs: this.opts.timeoutMs })), signal);
+      const result = await this.queue.enqueue(async () => {
+        const waitedMs = Date.now() - queuedAt;
+        const withWait: GenerateOptions = { ...callOpts, onStats: (s) => log?.info({ kind, ...s, waitedMs, queuedBehind: waiting, queuePending: this.queue.snapshot().pending, attempt: attempts }, "ia.appel") };
+        // Le nouvel essai se fait dans le disjoncteur : une demande compte pour un seul échec, même retentée.
+        return this.breaker.run(async () => {
+          for (;;) {
+            attempts++;
+            try {
+              return await fn(withWait);
+            } catch (err) {
+              const e = toAIError(err);
+              if (attempts > 1 || received || signal?.aborted || !e.retryable || !RETRY_CODES.has(e.code)) throw e;
+              log?.warn({ kind, code: e.code, error: e.message.slice(0, 200) }, "ia.nouvel_essai");
+              await new Promise((r) => setTimeout(r, this.opts.retryDelayMs ?? 1500));
+            }
+          }
+        });
+      }, signal);
       this.metrics.success(result.latencyMs, result.usage, kind);
       await this.opts.quota?.record(orgId, kind, result.usage);
       return result;
     } catch (err) {
       const e = toAIError(err);
       this.metrics.failure(kind, e.code);
+      log?.warn({ kind, code: e.code, error: e.message.slice(0, 300), attempts, totalMs: Date.now() - queuedAt, queuePending: this.queue.snapshot().pending }, "ia.erreur");
       throw e;
     }
   }
@@ -237,9 +284,27 @@ export class AIService {
    * défaillance remonte une AIError : l'appelant affiche alors la réponse de la FAQ,
    * signalée comme telle (jamais un texte simulé présenté comme venant du modèle).
    */
-  async answerHelp(orgId: string, ctx: HelpAnswerContext, opts: { signal?: AbortSignal } = {}): Promise<HelpAnswerResult> {
-    const req = buildHelpAnswerRequest(ctx);
-    const res = await this.run(orgId, "help_answer", (o) => this.opts.provider.generateStructured(req, o), opts.signal);
+  async answerHelp(orgId: string, ctx: HelpAnswerContext, opts: { signal?: AbortSignal; onPartial?: (answer: string) => void } = {}): Promise<HelpAnswerResult> {
+    const base = buildHelpAnswerRequest(ctx);
+    const chat = this.opts.chat ?? {};
+    const req = {
+      ...base,
+      chat: true,
+      ...(chat.contextLimit ? { contextLimit: chat.contextLimit } : {}),
+      ...(chat.maxOutputTokens ? { maxOutputTokens: Math.min(chat.maxOutputTokens, base.maxOutputTokens ?? chat.maxOutputTokens) } : {}),
+    };
+    // Au fil de l'eau : le champ « answer » du JSON en cours d'écriture est transmis à chaque nouveau morceau.
+    // Ce n'est qu'un aperçu : la réponse finale reste celle validée ci-dessous (sinon la FAQ la remplace).
+    let raw = "";
+    let shown = "";
+    const onToken = opts.onPartial
+      ? (chunk: string) => {
+          raw += chunk;
+          const partial = partialJsonString(raw, "answer");
+          if (partial && partial !== shown) { shown = partial; opts.onPartial!(partial); }
+        }
+      : undefined;
+    const res = await this.run(orgId, "help_answer", (o) => this.opts.provider.generateStructured(req, o), opts.signal, onToken);
     const v = validateHelpAnswer(res.data, ctx.passages);
     if (!v.ok) {
       this.metrics.failure("help_answer", "invalid_output");

@@ -37,7 +37,7 @@ async function main() {
   const etsyConfig = etsyConfigFromEnv(process.env);
   const services: Services = {
     db: new Db(createPool(env.DATABASE_URL, { max: 5 })),
-    ai: createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK }),
+    ai: createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger: log }),
     secrets: new SecretBox(env.SECRETS_ENCRYPTION_KEY),
     now: () => new Date(),
     allowAiFallback: env.ALLOW_AI_FALLBACK,

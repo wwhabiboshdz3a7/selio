@@ -18,7 +18,7 @@ export const ASSISTANT_SUGGESTIONS = [
 ] as const;
 
 interface ChatLink { label: string; path: string }
-interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; note?: string }
+interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string }
 
 const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-moi ce que vous voulez faire : je vous explique comment, et je vous emmène au bon menu.", links: [] };
 
@@ -80,16 +80,20 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       return;
     }
     try {
-      const res = await client.askHelp(question);
+      // Réponse au fil de l'eau : chaque morceau déjà écrit par l'IA remplace le texte d'attente. Ce n'est qu'un
+      // aperçu : la réponse finale (validée, ou la FAQ si l'IA est écartée) le remplace à la fin.
+      const res = await client.askHelp(question, (partial) => {
+        setMessages((m) => m.map((x) => (x.id === botId && x.pending ? { ...x, text: partial, streaming: true } : x)));
+      });
       const action = res.sources.map((s) => helpEntryById(s.id)?.link).find((l) => l && l.href.startsWith("/"));
       const links = [...quick];
       if (action && !links.some((l) => l.path === action.href)) links.unshift({ label: action.label, path: action.href });
       const text = res.found ? res.answer : local.found ? local.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « baisser un prix ».";
       const note = res.found && res.source === "faq" && mode !== "demo" && res.fallbackReason ? res.fallbackReason : undefined;
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, note } : x)));
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, streaming: false, note } : x)));
     } catch (e) {
       // IA lente ou indisponible : la réponse de l'aide déjà affichée reste.
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: local.found ? local.answer : quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false } : x)));
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: local.found ? local.answer : quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false, streaming: false } : x)));
     } finally {
       setBusy(false);
     }
@@ -164,7 +168,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                   <div className="space-y-1.5 whitespace-pre-line">
                     {m.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
                   </div>
-                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : "L'IA affine la réponse…"}</p> : null}
+                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted" data-testid="assistant-typing"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.links.map((l) => (

@@ -27,6 +27,27 @@ describe("tâches longues en arrière-plan (Studio derrière le relais de Netlif
     expect(() => readTask(me, b.taskId)).toThrow(expect.objectContaining({ code: "internal", status: 500 }));
   });
 
+  it("réponse au fil de l'eau : le texte partiel est lisible pendant la tâche, puis remplacé par le résultat", async () => {
+    let finish!: (v: unknown) => void;
+    let progress!: (p: string) => void;
+    const { taskId } = startTask(me, (p) => { progress = p; return new Promise((r) => { finish = r; }); });
+    expect(readTask(me, taskId)).toEqual({ status: "running" });
+    progress("Ouvrez");
+    expect(readTask(me, taskId)).toEqual({ status: "running", partial: "Ouvrez" });
+    progress("Ouvrez Paramètres");
+    expect(readTask(me, taskId)).toEqual({ status: "running", partial: "Ouvrez Paramètres" });
+    finish({ answer: "Ouvrez Paramètres, puis Comptes." });
+    await tick();
+    progress("trop tard");
+    expect(readTask(me, taskId)).toEqual({ status: "done", result: { answer: "Ouvrez Paramètres, puis Comptes." } });
+  });
+
+  it("tâche qui plante avant même de démarrer : erreur générique, jamais l'API qui tombe", async () => {
+    const { taskId } = startTask(me, () => { throw new Error("synchrone"); });
+    await tick();
+    expect(() => readTask(me, taskId)).toThrow(expect.objectContaining({ code: "internal", status: 500 }));
+  });
+
   it("arrière-plan demandé seulement avec ?background=1", () => {
     expect(wantsBackground({ background: "1" })).toBe(true);
     expect(wantsBackground({})).toBe(false);

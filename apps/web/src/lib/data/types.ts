@@ -1228,7 +1228,8 @@ export interface DataClient {
   // Usage (pour la page Consommation)
   listUsageEvents(limit?: number): Promise<UsageEvent[]>;
   // Aide : réponse rédigée à partir de la FAQ (IA en mode connecté, recherche locale en démo)
-  askHelp(question: string): Promise<HelpAnswer>;
+  // `onPartial` (mode connecté) : texte déjà écrit par l'IA, transmis au fil de l'eau ; la réponse finale le remplace.
+  askHelp(question: string, onPartial?: (text: string) => void): Promise<HelpAnswer>;
   /** « Parler à un conseiller » : message transmis à l'équipe Selio (réponse par email). */
   requestAdvisor(input: AdvisorRequestInput): Promise<AdvisorRequestResult>;
   /** Selio Admin › Conseiller. */

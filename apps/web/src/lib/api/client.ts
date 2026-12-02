@@ -88,6 +88,8 @@ const GATEWAY_STATUSES = new Set([502, 503, 504]);
 /** Tâches longues en arrière-plan (Studio) : intervalle de lecture du résultat et attente maximale. */
 export const BACKGROUND_TASK_POLL_MS = 2_000;
 export const BACKGROUND_TASK_MAX_MS = 10 * 60_000;
+/** Assistant : lecture plus fréquente pendant que la réponse s'écrit (affichage mot après mot). */
+export const HELP_LIVE_POLL_MS = 600;
 /** Attentes avant de relancer une lecture quand le serveur est momentanément injoignable. */
 export const RETRY_DELAYS_MS = [800, 2500];
 export const SERVER_UNAVAILABLE_MESSAGE = "Le serveur Selio est momentanément injoignable (redémarrage ou maintenance). Réessayez dans quelques instants.";
@@ -341,15 +343,30 @@ export class ApiClient implements DataClient {
    * Tâche longue de l'IA (Studio) : lancée en arrière-plan, puis résultat demandé toutes les 2 s (10 min au plus).
    * Le relais de Netlify coupe une requête au bout d'environ 26 s ; ainsi aucune requête ne dure plus de quelques secondes.
    */
-  private async backgroundTask<T>(path: string, input: unknown, tasksPath = "/api/studio/tasks"): Promise<T> {
+  private async backgroundTask<T>(path: string, input: unknown, tasksPath = "/api/studio/tasks", live?: { onPartial: (text: string) => void; pollMs: number }): Promise<T> {
     const started = await this.post<{ taskId?: string; status?: string } | T>(`${path}?background=1`, input);
     const taskId = started && typeof started === "object" && "taskId" in started && typeof started.taskId === "string" && (started as { status?: string }).status === "running" ? started.taskId : null;
     if (!taskId) return started as T;
     const until = Date.now() + BACKGROUND_TASK_MAX_MS;
+    let lastPartial = "";
+    let networkFailures = 0;
     for (;;) {
-      await new Promise((r) => setTimeout(r, BACKGROUND_TASK_POLL_MS));
-      const state = await this.get<{ status: "running" } | { status: "done"; result: T }>(`${tasksPath}/${encodeURIComponent(taskId)}`);
+      await new Promise((r) => setTimeout(r, live?.pollMs ?? BACKGROUND_TASK_POLL_MS));
+      let state: { status: "running"; partial?: string } | { status: "done"; result: T };
+      try {
+        state = await this.get<{ status: "running"; partial?: string } | { status: "done"; result: T }>(`${tasksPath}/${encodeURIComponent(taskId)}`);
+        networkFailures = 0;
+      } catch (e) {
+        // Serveur momentanément injoignable pendant la lecture (déjà relancée 2 fois par `get`) : la tâche continue
+        // côté serveur, on repasse au tour suivant (3 tours de suite au plus) avant d'afficher l'erreur.
+        if (e instanceof DataError && e.code === "unavailable" && ++networkFailures <= 3) continue;
+        throw e;
+      }
       if (state.status === "done") return state.result;
+      if (live && state.partial && state.partial !== lastPartial) {
+        lastPartial = state.partial;
+        live.onPartial(state.partial);
+      }
       if (Date.now() > until) throw new DataError("timeout", "La génération prend trop de temps. Réessayez dans un instant.", 0);
     }
   }
@@ -602,7 +619,10 @@ export class ApiClient implements DataClient {
     throw new DataError("conflict", "La réinitialisation n'existe qu'en mode démonstration.", 409);
   }
 
-  askHelp(question: string) { return this.backgroundTask<HelpAnswer>("/api/help/ask", { question }, "/api/help/tasks"); }
+  /** Avec `onPartial`, la réponse est lue toutes les 0,6 s pendant qu'elle s'écrit (texte déjà produit par l'IA). */
+  askHelp(question: string, onPartial?: (text: string) => void) {
+    return this.backgroundTask<HelpAnswer>("/api/help/ask", { question }, "/api/help/tasks", onPartial ? { onPartial, pollMs: HELP_LIVE_POLL_MS } : undefined);
+  }
   requestAdvisor(input: AdvisorRequestInput) { return this.post<AdvisorRequestResult>("/api/help/advisor", input); }
   adminListAdvisorRequests(opts: { open?: boolean } = {}) { return this.get<AdvisorRequest[]>(`/api/admin/advisor-requests${opts.open ? "?open=1" : ""}`); }
   adminSetAdvisorHandled(id: string, handled: boolean) { return this.patch<AdvisorRequest>(`/api/admin/advisor-requests/${encodeURIComponent(id)}`, { handled }); }

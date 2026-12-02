@@ -2,7 +2,7 @@ import { loadAIConfig, type AIConfig } from "./config";
 import { MockAIProvider } from "./providers/mock";
 import { OllamaProvider } from "./providers/ollama";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
-import { AIService, type QuotaGuard } from "./service";
+import { AIService, type AILogger, type QuotaGuard } from "./service";
 import type { AIProvider } from "./types";
 
 export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> } = {}): AIProvider {
@@ -17,7 +17,9 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
         timeoutMs: config.AI_TIMEOUT_MS,
         contextLimit: config.AI_CONTEXT_LIMIT,
         maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
+        chatModel: config.OLLAMA_CHAT_MODEL,
         keepAlive: config.OLLAMA_KEEP_ALIVE,
+        keepAliveByRole: { text: config.OLLAMA_KEEP_ALIVE_TEXT, chat: config.OLLAMA_KEEP_ALIVE_CHAT, vision: config.OLLAMA_KEEP_ALIVE_VISION, embed: config.OLLAMA_KEEP_ALIVE_EMBED },
         think: config.OLLAMA_THINK,
         fetchImpl: deps.fetchImpl,
         headers: { ...(config.OLLAMA_AUTH_HEADER ? { authorization: config.OLLAMA_AUTH_HEADER } : {}), ...(deps.headers ?? {}) },
@@ -39,7 +41,7 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
   }
 }
 
-export function createAIService(opts: { env?: Record<string, string | undefined>; config?: AIConfig; quota?: QuotaGuard; allowFallback: boolean; fetchImpl?: typeof fetch }): AIService {
+export function createAIService(opts: { env?: Record<string, string | undefined>; config?: AIConfig; quota?: QuotaGuard; allowFallback: boolean; fetchImpl?: typeof fetch; logger?: AILogger }): AIService {
   const config = opts.config ?? loadAIConfig(opts.env);
   const provider = createProvider(config, { fetchImpl: opts.fetchImpl });
   return new AIService({
@@ -51,5 +53,7 @@ export function createAIService(opts: { env?: Record<string, string | undefined>
     timeoutMs: config.AI_TIMEOUT_MS,
     quota: opts.quota,
     allowFallback: opts.allowFallback,
+    chat: { contextLimit: config.AI_CHAT_CONTEXT_LIMIT, maxOutputTokens: config.AI_CHAT_MAX_OUTPUT_TOKENS },
+    logger: opts.logger,
   });
 }
