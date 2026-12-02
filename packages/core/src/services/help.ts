@@ -21,7 +21,7 @@ const PASSAGES = 4;
  * Ouvert à tous les rôles (lecture seule comprise) ; les questions d'aide sont journalisées
  * (kind « help_answer ») mais ne sont pas décomptées du quota IA mensuel du plan.
  */
-export async function askHelp(ctx: OrgContext, raw: unknown, signal?: AbortSignal): Promise<HelpAnswer> {
+export async function askHelp(ctx: OrgContext, raw: unknown, signal?: AbortSignal, onPartial?: (answer: string) => void): Promise<HelpAnswer> {
   requireAction(ctx, "org.read");
   const parsed = helpAskInput.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Question invalide", 400, parsed.error.flatten());
@@ -48,7 +48,8 @@ export async function askHelp(ctx: OrgContext, raw: unknown, signal?: AbortSigna
   const req = await withOrg(ctx, (tx) => repos.aiRequests.create(tx, { kind: "help_answer", provider: ai.provider.name, model: ai.provider.model, status: "running" }));
   const started = Date.now();
   try {
-    const res = await ai.answerHelp(ctx.orgId, { question, passages }, { signal });
+    // onPartial : aperçu au fil de l'eau (affiché « en cours ») ; la réponse renvoyée reste celle validée, ou la FAQ.
+    const res = await ai.answerHelp(ctx.orgId, { question, passages }, { signal, ...(onPartial ? { onPartial } : {}) });
     const latencyMs = Math.max(res.latencyMs, Date.now() - started);
     if (res.data.outOfScope) {
       await withOrg(ctx, (tx) => repos.aiRequests.update(tx, req.id, { status: "succeeded", validated: true, rejectionReason: "Hors des passages : réponse de la FAQ utilisée", promptTokens: res.usage.promptTokens, outputTokens: res.usage.outputTokens, latencyMs, finishedAt: nowIso(ctx) }));

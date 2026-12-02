@@ -48,12 +48,25 @@ export const aiConfigSchema = z.object({
    * sorties JSON identiques). « true » la remet.
    */
   OLLAMA_THINK: z.string().optional().transform((v) => /^(1|true|yes|oui|on)$/i.test((v ?? "").trim())),
+  /**
+   * Modèle de discussion léger pour l'assistant d'aide (ex. « qwen2.5:1.5b ») : facultatif, VIDE par défaut
+   * (l'aide utilise OLLAMA_MODEL). Absent du serveur : repli automatique sur OLLAMA_MODEL.
+   */
+  OLLAMA_CHAT_MODEL: z.string().default("").transform((v) => (v.trim() ? v.trim() : undefined)),
+  /** Maintien en mémoire par rôle (« 24h », « 10m », « -1 »…) ; vide : OLLAMA_KEEP_ALIVE. */
+  OLLAMA_KEEP_ALIVE_TEXT: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  OLLAMA_KEEP_ALIVE_CHAT: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  OLLAMA_KEEP_ALIVE_VISION: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  OLLAMA_KEEP_ALIVE_EMBED: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   /** En-tête d'autorisation d'une passerelle placée devant Ollama (ex. « Bearer … »). */
   OLLAMA_AUTH_HEADER: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(45_000),
   AI_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(2),
   AI_CONTEXT_LIMIT: z.coerce.number().int().min(512).max(131_072).default(8192),
   AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(32).max(8192).default(700),
+  /** Assistant d'aide : contexte (num_ctx) et longueur de réponse ; vides : AI_CONTEXT_LIMIT et la limite de l'aide (500). */
+  AI_CHAT_CONTEXT_LIMIT: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.coerce.number().int().min(512).max(131_072).optional()),
+  AI_CHAT_MAX_OUTPUT_TOKENS: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.coerce.number().int().min(32).max(8192).optional()),
   AI_QUEUE_MAX_PENDING: z.coerce.number().int().min(1).max(10_000).default(100),
   AI_CIRCUIT_FAILURES: z.coerce.number().int().min(1).max(100).default(3),
   AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),

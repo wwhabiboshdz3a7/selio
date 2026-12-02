@@ -79,7 +79,7 @@ function etsyApiFromEnv(env: Record<string, string | undefined>): EtsyClient | n
 
 export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, logger?: EmailLogger): Services {
   const db = overrides.db ?? new Db(createPool(env.DATABASE_URL));
-  const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK });
+  const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger });
   // Emails : « noop » (journalisé, adresse masquée) tant qu'aucun SMTP n'est configuré ; les tests injectent le leur.
   const email = overrides.email ?? createEmailProvider(loadEmailConfig(env), { logger });
   // Paiement Stripe : null sans STRIPE_SECRET_KEY (aucune commande créée) ; les tests injectent un client à HTTP simulé.

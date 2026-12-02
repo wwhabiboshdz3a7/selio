@@ -42,11 +42,42 @@ export interface GenerateRequest {
    * de vision configuré (OLLAMA_VISION_MODEL), sinon au modèle principal.
    */
   images?: string[];
+  /**
+   * Réponse courte et interactive (assistant d'aide) : peut aller au modèle de discussion léger
+   * (OLLAMA_CHAT_MODEL) s'il est configuré, avec son propre contexte. Absent : modèle de texte.
+   */
+  chat?: boolean;
+  /** Taille de contexte de cet appel (num_ctx), plafonnée par AI_CONTEXT_LIMIT. Absent : AI_CONTEXT_LIMIT. */
+  contextLimit?: number;
 }
 
 export interface GenerateOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  /**
+   * Streaming : appelé à chaque morceau de texte produit par le modèle, au fil de l'eau. Présent, le
+   * fournisseur lit la réponse en flux (Ollama `stream: true`) ; le résultat final reste identique
+   * (même texte complet, même validation). Absent : appel classique, réponse en une fois.
+   */
+  onToken?: (chunk: string) => void;
+  /** Mesures de l'appel (temps avant le premier morceau, durée, vitesse) : journalisées par le service. */
+  onStats?: (stats: AICallStats) => void;
+}
+
+/** Mesures d'un appel au modèle (journal « ia.appel »). */
+export interface AICallStats {
+  model: string;
+  /** Temps avant le premier morceau de texte (ms) : mesuré en streaming, estimé sinon (chargement + lecture du prompt). */
+  firstTokenMs: number | null;
+  /** Durée totale de l'appel vue par l'API (ms). */
+  totalMs: number;
+  /** Chargement du modèle en mémoire (ms) : élevé quand le modèle dormait. */
+  loadMs: number | null;
+  promptTokens: number;
+  outputTokens: number;
+  /** Vitesse d'écriture du modèle (tokens/s), hors chargement et lecture du prompt. */
+  tokensPerSecond: number | null;
+  streamed: boolean;
 }
 
 export interface Usage {
@@ -203,6 +234,34 @@ export function toAIError(err: unknown): AIError {
   }
   const message = err instanceof Error ? err.message : String(err);
   return new AIError("unavailable", message, true, err);
+}
+
+/**
+ * Lit la valeur (même inachevée) d'un champ texte dans un JSON en cours d'écriture par le modèle :
+ * `{"answer": "Ouvrez Para` → « Ouvrez Para ». Sert à afficher la réponse au fil de l'eau ; le JSON
+ * complet est ensuite validé normalement. Champ pas encore commencé : null.
+ */
+export function partialJsonString(raw: string, field: string): string | null {
+  const m = new RegExp(`"${field}"\\s*:\\s*"`).exec(raw);
+  if (!m) return null;
+  let out = "";
+  for (let i = m.index + m[0].length; i < raw.length; i++) {
+    const c = raw[i]!;
+    if (c === '"') return out;
+    if (c !== "\\") { out += c; continue; }
+    const n = raw[i + 1];
+    if (n === undefined) return out; // échappement coupé en deux morceaux : attendre la suite
+    if (n === "u") {
+      const hex = raw.slice(i + 2, i + 6);
+      if (hex.length < 4) return out;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+      continue;
+    }
+    out += n === "n" ? "\n" : n === "t" ? "\t" : n === "r" ? "" : n;
+    i++;
+  }
+  return out;
 }
 
 /** Extrait le premier objet JSON d'une sortie de modèle (tolère les ```json fences et le texte autour). */
