@@ -62,4 +62,17 @@ test.describe("aide de l'application", () => {
     await expect(page.getByText("Réponses de mon IA perso", { exact: true })).toBeVisible();
     await expect(page.getByRole("progressbar", { name: "Annonces Studio" })).toHaveAttribute("aria-valuetext", /sur 20\)$/);
   });
+
+  test("assistant : « Parler à un conseiller » envoie le message à l'équipe (démonstration, sur les trois tailles d'écran)", async ({ page }) => {
+    await openDemo(page);
+    await page.getByTestId(isMobile(page) ? "assistant-launcher-mobile" : "assistant-launcher").click();
+    const panel = page.getByTestId("assistant-panel");
+    await panel.getByRole("textbox", { name: "Votre demande" }).fill("je veux parler à un conseiller");
+    await panel.getByRole("button", { name: "Envoyer", exact: true }).click();
+    await expect(panel.getByText("Message pour un conseiller")).toBeVisible();
+    await panel.getByRole("textbox", { name: "Votre demande" }).fill("Mon extension ne publie pas mes annonces");
+    await panel.getByRole("button", { name: "Envoyer au conseiller" }).click();
+    await expect(panel.getByText(/Démonstration : rien n'est envoyé/)).toBeVisible();
+    await expect(panel.getByTestId("assistant-advisor")).toBeVisible();
+  });
 });

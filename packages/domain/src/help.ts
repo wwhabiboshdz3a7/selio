@@ -205,6 +205,14 @@ function buildHelpEntries(): HelpEntry[] {
     link: { label: "Voir les nouveautés", href: "/app/nouveautes" },
   },
   {
+    id: "parler-conseiller",
+    categoryId: "demarrer",
+    question: "Comment parler à un conseiller Selio ?",
+    answer: "Ouvrez l'assistant (bouton « Assistant Selio »), touchez « Parler à un conseiller » sous la discussion, écrivez votre message et envoyez. L'équipe Selio le reçoit tout de suite et vous répond par email, à l'adresse de votre compte.",
+    keywords: ["conseiller", "parler", "humain", "contacter", "support", "équipe", "aide", "joindre", "contact"],
+    link: { label: "Ouvrir l'aide", href: "/app/help" },
+  },
+  {
     id: "assistant-aide",
     categoryId: "demarrer",
     question: "Comment fonctionne l'assistant d'aide ?",

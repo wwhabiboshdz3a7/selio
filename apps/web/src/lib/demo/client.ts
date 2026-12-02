@@ -22,7 +22,7 @@ import { effectiveAiQuota, summarizeAiRequests } from "@selio/domain";
 import { PLANS, PLAN_LABELS, TRIAL_DAYS, buildUsageCounter, quotasForPlan, type PaidPlan, type PlanQuotas, type TrialDays, type UsageCounter } from "@selio/contracts";
 import { CARD_VERIFICATION_AMOUNT_CENTS, DATA_RETENTION_DAYS_AFTER_END, DEFAULT_VAT_RATE, PAID_PLANS, invoiceAmounts, type BillingCycle, type Invoice, type InvoiceView } from "@selio/contracts";
 import { CYCLE_LABELS, addCycle, inTrial as trialRunning, isRunning, periodLabel as invoicePeriodLabel, planPriceCents } from "../billing";
-import { helpAskInput, type HelpAnswer } from "@selio/contracts";
+import { advisorRequestInput, helpAskInput, type AdvisorRequest, type AdvisorRequestInput, type AdvisorRequestResult, type HelpAnswer } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { botActionStatus, botForRuleKind, describeBots } from "@selio/domain";
 import { CLOUD_ACTIVE_HOURS_DEFAULT, PURCHASE_STATUS_LABELS, RULE_KIND_LABELS, type BotAction, type BotId, type BotSummary } from "@selio/contracts";
@@ -3132,6 +3132,28 @@ export class DemoClient implements DataClient {
     const [{ answerFromHelp, toHelpSource }] = await Promise.all([import("@selio/domain/help"), this.delay(250)]);
     const faq = answerFromHelp(parsed.data.question);
     return { question: parsed.data.question, answer: faq.answer, found: faq.found, source: "faq", sources: faq.sources.map(toHelpSource), simulated: true, provider: null, model: null, fallbackReason: "Démonstration : réponse tirée de la FAQ par recherche locale, sans IA." };
+  }
+
+  /** Démonstration : la demande reste dans cette page (rien n'est envoyé), visible dans Selio Admin › Conseiller. */
+  private demoAdvisorRequests: AdvisorRequest[] = [];
+  async requestAdvisor(input: AdvisorRequestInput): Promise<AdvisorRequestResult> {
+    const parsed = advisorRequestInput.safeParse(input);
+    if (!parsed.success) throw new DataError("validation", parsed.error.issues[0]?.message ?? "Demande invalide", 400);
+    await this.delay(200);
+    const r: AdvisorRequest = { id: newId(), orgId: this.s.org.id, orgName: this.s.org.name, userName: this.s.user.displayName, userEmail: this.s.user.email, message: parsed.data.message, page: parsed.data.page ?? null, notified: false, createdAt: this.now(), handledAt: null };
+    this.demoAdvisorRequests.unshift(r);
+    return { id: r.id, createdAt: r.createdAt, notified: false };
+  }
+  async adminListAdvisorRequests(opts: { open?: boolean } = {}): Promise<AdvisorRequest[]> {
+    this.requireOffersOperator();
+    return this.demoAdvisorRequests.filter((r) => !opts.open || !r.handledAt).map((r) => ({ ...r }));
+  }
+  async adminSetAdvisorHandled(id: string, handled: boolean): Promise<AdvisorRequest> {
+    this.requireOffersOperator();
+    const r = this.demoAdvisorRequests.find((x) => x.id === id);
+    if (!r) throw new DataError("not_found", "Demande introuvable.", 404);
+    r.handledAt = handled ? this.now() : null;
+    return { ...r };
   }
 
   // ---------- sécurité et données ----------

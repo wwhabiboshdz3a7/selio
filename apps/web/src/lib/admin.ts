@@ -31,6 +31,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin/offres", label: "Offres", capability: "admin.offers", group: "pilotage" },
   { to: "/admin/paiement", label: "Moyens de paiement", capability: "admin.offers", group: "pilotage" },
   { to: "/admin/track", label: "Track", capability: "admin.track.read", group: "pilotage" },
+  { to: "/admin/conseiller", label: "Conseiller", capability: "admin.accounts.read", group: "pilotage" },
   { to: "/admin/acces", label: "Accès de l'équipe", capability: "admin.accounts.read", group: "pilotage" },
   { to: "/admin/sante", label: "Santé et plans", capability: "admin.health", group: "technique" },
   { to: "/admin/supervision", label: "Supervision", capability: "admin.supervision", group: "technique" },

@@ -46,6 +46,8 @@ export const adminRoutes: RouteObject[] = [
       // Moyens de paiement proposés sur la page Stripe (carte, Link, PayPal, SEPA) : mêmes droits que les offres.
       { path: "paiement", lazy: adminLazy("admin.offers", () => import("../app/pages/admin/PaymentMethods")) },
       { path: "track", lazy: adminLazy("admin.track.read", () => import("../app/pages/admin/AdminTrack")) },
+      // « Parler à un conseiller » : demandes des clients envoyées depuis l'assistant.
+      { path: "conseiller", lazy: adminLazy("admin.accounts.read", () => import("../app/pages/admin/AdvisorRequests")) },
       // Accès de l'équipe : les membres et rôles de l'organisation de l'opérateur.
       { path: "acces", lazy: adminLazy("admin.accounts.read", () => import("../app/pages/settings/Access")) },
       // Technique : santé, files, IA, plans et quotas ; supervision (/api/health et /api/ai/health chaque minute).

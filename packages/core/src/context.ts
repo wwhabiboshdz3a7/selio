@@ -114,6 +114,8 @@ export interface Services {
    * rôle « business ». Relu à chaque requête (un compte existant devient opérateur sans réinscription).
    */
   operators?: { tech: string[]; business: string[] };
+  /** « Parler à un conseiller » : destinataires des emails (SUPPORT_EMAILS, sinon OPERATOR_EMAILS) et adresse de Selio Admin. */
+  support?: { emails: string[]; adminUrl: string | null };
 }
 
 /** Réglages serveur des fonctions risquées : tout ce qui ouvre davantage est désactivé par défaut. */

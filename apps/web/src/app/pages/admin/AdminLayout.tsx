@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ArrowUpRight, Building2, CreditCard, ServerCrash, ChevronDown, Gauge, HeartPulse, LayoutDashboard, Lock, LogOut, Menu as MenuIcon, Moon, ShieldCheck, Sun, Tags, TrendingUp, Users, X } from "lucide-react";
+import { ArrowUpRight, Building2, Headset, CreditCard, ServerCrash, ChevronDown, Gauge, HeartPulse, LayoutDashboard, Lock, LogOut, Menu as MenuIcon, Moon, ShieldCheck, Sun, Tags, TrendingUp, Users, X } from "lucide-react";
 import { OPERATOR_ROLE_LABELS, type OperatorRole } from "@selio/contracts";
 import { operatorCan, type OperatorCapability } from "@selio/domain";
 import { Avatar, Banner, Button, IconButton, Menu, cn } from "@selio/ui";
@@ -21,6 +21,7 @@ const SECTION_ICONS: Record<string, ReactNode> = {
   "/admin/offres": <Tags />,
   "/admin/paiement": <CreditCard />,
   "/admin/track": <TrendingUp />,
+  "/admin/conseiller": <Headset />,
   "/admin/sante": <Gauge />,
   "/admin/supervision": <HeartPulse />,
   "/admin/acces": <Users />,

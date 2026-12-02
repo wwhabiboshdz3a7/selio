@@ -43,7 +43,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 - ⏳ Studio : « prix de vente (facultatif) » au lieu de « prix d'achat » ; l'IA compare au marché et prévient si le prix est trop haut / trop bas.
 - ⏳ Track : graphes plus parlants, explications (scans de niche, filtres suivis, recherche par photo, flux des ventes, vendeurs concurrents).
-- 🔧 Chatbot : ✅ plus rapide (réponse de l'aide immédiate, l'IA affine) ; ⏳ « parler à un conseiller » (message transmis à l'équipe).
+- 🔧 Chatbot : ✅ plus rapide (réponse de l'aide immédiate, l'IA affine) ; ✅ « parler à un conseiller » (demande enregistrée, email à l'équipe : SUPPORT_EMAILS, Selio Admin › Conseiller).
 - ✅ **Changelog** à chaque nouvelle fonction (page Nouveautés + entrée de la FAQ), guide, centre d'aide.
 - ⏳ IA avec accès à internet pour les questions de recherche (quelles annonces booster).
 - ⏳ Interface plus « vivante » partout : gras, contrastes, moins de gris sur blanc (relances, favoris, comptes).

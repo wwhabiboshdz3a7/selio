@@ -10,6 +10,7 @@ import { itemListing as itemListingSchema, stockSyncEvent as stockSyncEventSchem
 
 import { stockEvent as stockEventSchema, type StockEvent, type StockEventQuery } from "@selio/contracts";
 import { studioDrop as studioDropSchema, type StudioDrop } from "@selio/contracts";
+import { advisorRequest as advisorRequestSchema, type AdvisorRequest } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { AccountStats } from "@selio/domain";
 import { objectToColumns } from "./mapping";
@@ -3564,5 +3565,41 @@ export const studioDrops = {
   async purgeExpired(tx: Tx, now: string): Promise<{ drops: number; keys: string[] }> {
     const rows = await tx.query<{ photoKeys: string[] }>("delete from studio_drops where org_id = $1 and expires_at <= $2 returning photo_keys", [tx.orgId, now]);
     return { drops: rows.length, keys: rows.flatMap((r) => r.photoKeys ?? []) };
+  },
+};
+
+/**
+ * « Parler à un conseiller » (migration 0037, table globale) : demandes envoyées depuis l'assistant, lues par
+ * Selio Admin avec le nom de l'organisation et du compte.
+ */
+const ADVISOR_SELECT = "select r.id, r.org_id, o.name as org_name, u.display_name as user_name, u.email as user_email, r.message, r.page, r.notified, r.created_at, r.handled_at from advisor_requests r left join organizations o on o.id = r.org_id left join users u on u.id = r.user_id";
+const toAdvisorRequest = (r: Record<string, unknown>): AdvisorRequest => parse(advisorRequestSchema, r);
+export const advisorRequests = {
+  async create(tx: Tx, input: { orgId: string; userId: string; message: string; page: string | null; createdAt: string }): Promise<AdvisorRequest> {
+    const row = await tx.one<{ id: string }>(
+      "insert into advisor_requests (org_id, user_id, message, page, created_at) values ($1, $2, $3, $4, $5) returning id",
+      [input.orgId, input.userId, input.message, input.page, input.createdAt],
+      "Demande de conseiller",
+    );
+    return (await advisorRequests.byId(tx, row.id))!;
+  },
+  async byId(tx: Tx, id: string): Promise<AdvisorRequest | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>(`${ADVISOR_SELECT} where r.id = $1`, [id]);
+    return r ? toAdvisorRequest(r) : null;
+  },
+  async markNotified(tx: Tx, id: string): Promise<void> {
+    await tx.query("update advisor_requests set notified = true where id = $1", [id]);
+  },
+  /** Demandes d'un compte depuis `since` (limite de débit). */
+  async countByUserSince(tx: Tx, userId: string, since: string): Promise<number> {
+    const r = await tx.one<{ n: number }>("select count(*)::int as n from advisor_requests where user_id = $1 and created_at >= $2", [userId, since], "Demandes");
+    return r.n;
+  },
+  async list(tx: Tx, opts: { open?: boolean; limit?: number } = {}): Promise<AdvisorRequest[]> {
+    return (await tx.query<Record<string, unknown>>(`${ADVISOR_SELECT} ${opts.open ? "where r.handled_at is null" : ""} order by r.created_at desc limit $1`, [Math.min(500, opts.limit ?? 200)])).map(toAdvisorRequest);
+  },
+  async setHandled(tx: Tx, id: string, handled: boolean, userId: string, at: string): Promise<AdvisorRequest | null> {
+    const r = await tx.maybeOne<{ id: string }>("update advisor_requests set handled_at = $2, handled_by = $3 where id = $1 returning id", [id, handled ? at : null, handled ? userId : null]);
+    return r ? advisorRequests.byId(tx, r.id) : null;
   },
 };

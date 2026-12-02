@@ -96,6 +96,11 @@ export const apiEnvSchema = z
      * par des virgules. Relu à chaque requête : un compte déjà créé devient opérateur sans réinscription.
      */
     OPERATOR_BUSINESS_EMAILS: z.string().default(""),
+    /**
+     * « Parler à un conseiller » : adresses qui reçoivent les demandes par email (séparées par des virgules). Vide :
+     * les opérateurs « tech » (OPERATOR_EMAILS). Les demandes restent toujours lisibles dans Selio Admin › Conseiller.
+     */
+    SUPPORT_EMAILS: z.string().default(""),
     ALLOW_AI_FALLBACK: bool,
     /** Franchise en base de TVA (art. 293 B du CGI) : factures à 0 % avec la mention légale. */
     FRANCHISE_TVA: bool,
@@ -355,4 +360,10 @@ export function startupNotices(cfg: ApiEnv): StartupNotice[] {
 /** Opérateurs Selio (Selio Admin) : emails en minuscules, rôle « tech » puis « business ». */
 export function operatorsConfig(cfg: Pick<ApiEnv, "OPERATOR_EMAILS" | "OPERATOR_BUSINESS_EMAILS">): { tech: string[]; business: string[] } {
   return { tech: parseEmailList(cfg.OPERATOR_EMAILS), business: parseEmailList(cfg.OPERATOR_BUSINESS_EMAILS) };
+}
+
+/** « Parler à un conseiller » : SUPPORT_EMAILS, sinon les opérateurs « tech » (OPERATOR_EMAILS). */
+export function supportEmails(cfg: Pick<ApiEnv, "SUPPORT_EMAILS" | "OPERATOR_EMAILS">): string[] {
+  const own = parseEmailList(cfg.SUPPORT_EMAILS);
+  return own.length ? own : parseEmailList(cfg.OPERATOR_EMAILS);
 }

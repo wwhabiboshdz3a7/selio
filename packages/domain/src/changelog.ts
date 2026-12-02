@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "parler-conseiller",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Parler à un conseiller depuis l'assistant",
+    summary: "Une question sans réponse ? Envoyez un message à l'équipe Selio sans quitter la page : un conseiller vous répond par email.",
+    steps: [
+      "Ouvrez l'assistant (bouton « Assistant Selio »).",
+      "Touchez « Parler à un conseiller », sous la discussion.",
+      "Écrivez votre message, puis envoyez : la réponse arrive par email, à l'adresse de votre compte.",
+    ],
+  },
+  {
     id: "bot-par-conversation",
     date: "2026-12-02",
     title: "Bot actif ou « je réponds moi-même », conversation par conversation",

@@ -56,6 +56,7 @@ Même fichier .env que ci-dessus (API et worker).
 | `NODE_ENV` | Obligatoire | `production` | Active les garde-fous de production (pas d'IA simulée, cookies sécurisés). |
 | `OPERATOR_EMAILS` | Recommandé | `vous@domaine.fr` | Opérateurs **techniques** de Selio Admin (`/admin`) : tout (santé, supervision, IA, modèle de prix, références de tailles, interrupteurs). Relu à chaque requête : un compte déjà créé devient opérateur sans réinscription. |
 | `OPERATOR_BUSINESS_EMAILS` | Facultatif | `associe@domaine.fr` | Opérateurs **business** de Selio Admin : tableau de croissance, comptes (qualification, accès offert, prolongation d'essai, notes), offres commerciales, usage de Track par client. Pas d'accès aux pages techniques (refus 403). |
+| `SUPPORT_EMAILS` | Facultatif | `vous@domaine.fr` | « Parler à un conseiller » (assistant) : adresses qui reçoivent chaque demande par email (nom, adresse et espace du client, son message). Vide : `OPERATOR_EMAILS`. L'email ne part qu'avec `EMAIL_PROVIDER=smtp` et `SMTP_URL` ; les demandes restent toujours dans Selio Admin › Conseiller. |
 | `PORT / HOST / LOG_LEVEL` | Facultatif | `8787 / 0.0.0.0 / info` | Valeurs par défaut adaptées. |
 
 ## 4. IA : mon IA perso et les deux modèles qui l'épaulent (annonces, réponses, prix)

@@ -22,5 +22,13 @@ export default async function helpRoutes(app: FastifyInstance) {
     return help.askHelp(ctx, req.body, controller.signal);
   });
 
+  // « Parler à un conseiller » : demande enregistrée, email à l'équipe ; 5 par heure et par compte (contrôlé en base).
+  app.post("/api/help/advisor", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    reply.status(201);
+    return help.requestAdvisor(app.requireCtx(req), req.body);
+  });
+  app.get<{ Querystring: { open?: string } }>("/api/admin/advisor-requests", async (req) => help.adminListAdvisorRequests(app.requireCtx(req), { open: req.query.open === "1" || req.query.open === "true" }));
+  app.patch<{ Params: { id: string }; Body: { handled?: unknown } }>("/api/admin/advisor-requests/:id", async (req) => help.adminSetAdvisorHandled(app.requireCtx(req), req.params.id, req.body?.handled === true));
+
   app.get<{ Params: { id: string } }>("/api/help/tasks/:id", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req) => readTask(app.requireCtx(req), req.params.id));
 }

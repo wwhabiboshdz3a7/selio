@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
-import { ArrowRight, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
+import { ArrowRight, Headset, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
 import { answerFromHelp, helpEntryById } from "@selio/domain/help";
 import { cn } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
@@ -33,6 +34,8 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  /** « Parler à un conseiller » : le prochain message part à l'équipe Selio (réponse par email). */
+  const [advisor, setAdvisor] = useState(false);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,6 +53,13 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   const ask = async (raw: string) => {
     const question = raw.trim();
     if (question.length < 3 || busy) return;
+    // « Je veux parler à un conseiller / à quelqu'un » : passage direct au message pour l'équipe.
+    if (/\b(conseill\w*|humain|une personne|quelqu'?un de (chez )?selio|support)\b/i.test(question)) {
+      setInput("");
+      setMessages((m) => [...m, { id: nextId.current++, role: "user", text: question, links: [] }]);
+      startAdvisor(true);
+      return;
+    }
     setInput("");
     setBusy(true);
     const userId = nextId.current++;
@@ -84,9 +94,35 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       setBusy(false);
     }
   };
+  const startAdvisor = (fromChat = false) => {
+    setAdvisor(true);
+    const lastQuestion = fromChat ? "" : [...messages].reverse().find((m) => m.role === "user")?.text ?? "";
+    if (!input.trim() && lastQuestion) setInput(lastQuestion);
+    setMessages((m) => [...m, { id: nextId.current++, role: "assistant", text: "D'accord ! Écrivez votre message pour l'équipe Selio, puis envoyez : un conseiller vous répond par email, à l'adresse de votre compte.", links: [] }]);
+    inputRef.current?.focus();
+  };
+  const sendToAdvisor = async (raw: string) => {
+    const message = raw.trim();
+    if (message.length < 5 || busy) return;
+    setBusy(true);
+    const userId = nextId.current++;
+    const botId = nextId.current++;
+    setInput("");
+    setMessages((m) => [...m, { id: userId, role: "user", text: message, links: [] }, { id: botId, role: "assistant", text: "J'envoie votre message à l'équipe…", links: [], pending: true }]);
+    try {
+      await client.requestAdvisor({ message, page: pathname });
+      setAdvisor(false);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: mode === "demo" ? "Démonstration : rien n'est envoyé. Sur votre compte, votre message part à l'équipe Selio, qui vous répond par email." : "C'est envoyé ! Un conseiller Selio a reçu votre message et vous répond par email, à l'adresse de votre compte.", pending: false } : x)));
+    } catch (e) {
+      setInput(message);
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: errorMessage(e), pending: false } : x)));
+    } finally {
+      setBusy(false);
+    }
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void ask(input);
+    void (advisor ? sendToAdvisor(input) : ask(input));
   };
 
   if (pathname.startsWith("/app/help")) return null;
@@ -106,7 +142,8 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
         <MessageCircleQuestion className="size-4" aria-hidden />
         <span className={variant === "sidebar" ? "" : "max-sm:sr-only"}>{variant === "sidebar" ? "Assistant Selio" : "Assistant"}</span>
       </button>
-      {open ? (
+      {/* Portail : la barre du haut a un flou (backdrop-filter) qui enfermerait un panneau « fixed » dans ses 56 px. */}
+      {open && typeof document !== "undefined" ? createPortal(
         <section
           aria-label="Assistant Selio"
           data-testid="assistant-panel"
@@ -127,7 +164,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                   <div className="space-y-1.5 whitespace-pre-line">
                     {m.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
                   </div>
-                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden />L'IA affine la réponse…</p> : null}
+                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.links.map((l) => (
@@ -149,23 +186,36 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
               </div>
             ) : null}
           </div>
-          <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-border bg-surface p-2.5">
+          <div className="flex items-center justify-between gap-2 border-t border-border bg-surface px-3 pt-2 text-xs">
+            {advisor ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-accent"><Headset className="size-3.5" aria-hidden />Message pour un conseiller</span>
+                <button type="button" onClick={() => setAdvisor(false)} className="text-text-muted hover:text-text">Annuler</button>
+              </>
+            ) : (
+              <button type="button" onClick={() => startAdvisor()} data-testid="assistant-advisor" className="inline-flex items-center gap-1.5 font-semibold text-accent hover:underline">
+                <Headset className="size-3.5" aria-hidden />Parler à un conseiller
+              </button>
+            )}
+          </div>
+          <form onSubmit={onSubmit} className="flex items-center gap-2 bg-surface p-2.5">
             <label htmlFor="assistant-input" className="sr-only">Votre demande</label>
             <input
               id="assistant-input"
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              maxLength={500}
+              maxLength={advisor ? 2000 : 500}
               autoComplete="off"
-              placeholder="Je veux…"
+              placeholder={advisor ? "Votre message pour l'équipe…" : "Je veux…"}
               className="h-10 min-w-0 flex-1 rounded-full border border-border bg-surface-muted/50 px-4 text-sm text-text outline-none focus:border-accent"
             />
-            <button type="submit" disabled={busy || input.trim().length < 3} aria-label="Envoyer" className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
+            <button type="submit" disabled={busy || input.trim().length < (advisor ? 5 : 3)} aria-label={advisor ? "Envoyer au conseiller" : "Envoyer"} className="press inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-white disabled:opacity-50">
               {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
             </button>
           </form>
-        </section>
+        </section>,
+        document.body,
       ) : null}
     </>
   );

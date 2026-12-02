@@ -36,3 +36,36 @@ export const helpAnswer = z.object({
   fallbackReason: z.string().nullable(),
 });
 export type HelpAnswer = z.infer<typeof helpAnswer>;
+
+/**
+ * « Parler à un conseiller » (assistant) : message transmis à l'équipe Selio, qui répond par email à l'adresse
+ * du compte. `page` : l'écran d'où la demande part (aide au diagnostic), jamais affiché au client.
+ */
+export const advisorRequestInput = z.object({
+  message: z.string().trim().min(5, "Écrivez votre demande en quelques mots (5 caractères au moins).").max(2000, "Message trop long (2 000 caractères au plus)."),
+  page: z.string().trim().max(200).optional(),
+});
+export type AdvisorRequestInput = z.infer<typeof advisorRequestInput>;
+
+/** Résultat côté client : la demande est toujours enregistrée ; `notified` dit si un email est parti vers l'équipe. */
+export const advisorRequestResult = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  notified: z.boolean(),
+});
+export type AdvisorRequestResult = z.infer<typeof advisorRequestResult>;
+
+/** Une demande, vue par Selio Admin. */
+export const advisorRequest = z.object({
+  id: z.string(),
+  orgId: z.string().nullable(),
+  orgName: z.string().nullable(),
+  userName: z.string().nullable(),
+  userEmail: z.string().nullable(),
+  message: z.string(),
+  page: z.string().nullable(),
+  notified: z.boolean(),
+  createdAt: z.string(),
+  handledAt: z.string().nullable(),
+});
+export type AdvisorRequest = z.infer<typeof advisorRequest>;

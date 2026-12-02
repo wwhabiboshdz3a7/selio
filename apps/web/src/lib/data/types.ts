@@ -8,7 +8,7 @@ import type { ActivityPage, ActivityQuery, ItemSummary, UserPreferences, UserPre
 import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ReplySuggestion } from "@selio/contracts";
 import type { BillingCycle, CheckoutResult, Invoice, InvoiceView, PaidPlan, SubsidiaryUsage, TrialDays, UsageCounter } from "@selio/contracts";
-import type { HelpAnswer } from "@selio/contracts";
+import type { AdvisorRequest, AdvisorRequestInput, AdvisorRequestResult, HelpAnswer } from "@selio/contracts";
 import type { ConnectionListingCount, InventoryItem as StockItem, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 
 /** Résultat de « Vendu sur … » : article vendu et annonces passées « à retirer » ailleurs. */
@@ -1229,6 +1229,11 @@ export interface DataClient {
   listUsageEvents(limit?: number): Promise<UsageEvent[]>;
   // Aide : réponse rédigée à partir de la FAQ (IA en mode connecté, recherche locale en démo)
   askHelp(question: string): Promise<HelpAnswer>;
+  /** « Parler à un conseiller » : message transmis à l'équipe Selio (réponse par email). */
+  requestAdvisor(input: AdvisorRequestInput): Promise<AdvisorRequestResult>;
+  /** Selio Admin › Conseiller. */
+  adminListAdvisorRequests(opts?: { open?: boolean }): Promise<AdvisorRequest[]>;
+  adminSetAdvisorHandled(id: string, handled: boolean): Promise<AdvisorRequest>;
 }
 
 export class DataError extends Error {

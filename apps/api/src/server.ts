@@ -11,7 +11,7 @@ import { createPaymentProvider, loadPaymentConfig } from "@selio/connectors";
 import { effectivePaymentMode } from "@selio/contracts";
 import { createEmailProvider, loadEmailConfig, type EmailLogger } from "@selio/email";
 import { createStorageClient, loadStorageConfig } from "@selio/storage";
-import { allowedOrigins, cloudServicesConfig, operatorsConfig, radarServicesConfig, referralServicesConfig, startupNotices, studioServicesConfig, trackServicesConfig, type ApiEnv } from "./config";
+import { allowedOrigins, cloudServicesConfig, operatorsConfig, supportEmails, radarServicesConfig, referralServicesConfig, startupNotices, studioServicesConfig, trackServicesConfig, type ApiEnv } from "./config";
 import { errorHandler } from "./errors";
 import authPlugin from "./plugins/auth";
 import rolesPlugin from "./plugins/roles";
@@ -107,6 +107,8 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     // Studio : dépassement des photos portées fermé par défaut, 0,25 € la photo (proposition), file de nuit 22 h – 6 h.
     // Opérateurs Selio (Selio Admin) : rôles « tech » et « business », relus à chaque requête.
     operators: overrides.operators ?? operatorsConfig(env),
+    // « Parler à un conseiller » : SUPPORT_EMAILS, sinon les opérateurs « tech » ; lien vers Selio Admin si connu.
+    support: overrides.support ?? { emails: supportEmails(env), adminUrl: env.ADMIN_WEB_URL ?? null },
     // Multi-canal (D67) : API officielle Etsy seulement avec ETSY_API_KEY (clé de l'application, côté serveur) ;
     // sans elle, aucun appel à Etsy et les retraits Etsy restent des tâches manuelles. Les tests injectent un faux.
     channels: overrides.channels ?? { etsy: etsyApiFromEnv(process.env) },
