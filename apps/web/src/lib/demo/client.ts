@@ -849,6 +849,7 @@ export class DemoClient implements DataClient {
     switch (query.sort ?? "last_contact_desc") {
       case "name_asc": list.sort((a, b) => a.displayName.localeCompare(b.displayName, "fr")); break;
       case "orders_desc": list.sort((a, b) => b.orderCount - a.orderCount); break;
+      case "revenue_desc": list.sort((a, b) => b.revenueCents - a.revenueCents || b.orderCount - a.orderCount); break;
       default: list.sort((a, b) => (b.lastContactAt ?? "").localeCompare(a.lastContactAt ?? ""));
     }
     return paginate(list, query.page, query.pageSize);

@@ -387,6 +387,8 @@ export const notificationSettings = z.object({
   orderReturn: z.boolean().default(true),
   /** Vente (commande créée) : notification sur les appareils abonnés. */
   sale: z.boolean().default(true),
+  /** Annonce publiée sur Vinted par l'extension (première publication, pas les republications). */
+  listingPublished: z.boolean().default(true),
   /** Récap de la semaine (lundi matin) : notification sur les appareils abonnés et e-mail aux titulaires. */
   weeklyRecap: z.boolean().default(true),
   /**

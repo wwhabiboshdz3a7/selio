@@ -24,9 +24,10 @@ export default function Customers() {
   return (
     <>
       <PageHeader title="Clients" description="Fiches minimales : pseudo, ville facultative, notes et tags. Aucune donnée superflue." actions={can(session.role, "customers.write") ? <Button icon={<Plus />} onClick={() => setOpen(true)}>Nouveau client</Button> : undefined} />
+      <BestCustomers />
       <div className="mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Input placeholder="Rechercher nom, pseudo, ville…" prefix={<Search />} value={query.q ?? ""} onChange={(e) => set("q", e.target.value)} aria-label="Recherche" />
-        <Select value={query.sort} onChange={(e) => set("sort", e.target.value)} aria-label="Tri"><option value="last_contact_desc">Dernier contact</option><option value="name_asc">Nom A→Z</option><option value="orders_desc">Commandes</option></Select>
+        <Select value={query.sort} onChange={(e) => set("sort", e.target.value)} aria-label="Tri"><option value="last_contact_desc">Dernier contact</option><option value="name_asc">Nom A→Z</option><option value="orders_desc">Commandes</option><option value="revenue_desc">Meilleurs clients (CA)</option></Select>
       </div>
       <QueryBoundary query={q} empty={(d) => d.total === 0 && !query.q ? <EmptyState title="Aucun client" description="Les clients sont créés automatiquement à la première conversation ou commande." /> : null}>
         {(d) => (
@@ -62,5 +63,38 @@ export default function Customers() {
       </Dialog>
       <Link to="/app/messages" className="sr-only">Messagerie</Link>
     </>
+  );
+}
+
+/**
+ * Meilleurs clients : les 3 qui ont le plus acheté (chiffre d'affaires, puis commandes), avec une idée de
+ * récompense à leur envoyer. Masqué tant qu'aucun client n'a acheté deux fois ou plus.
+ */
+function BestCustomers() {
+  const client = useClient();
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ["customers", "best"], queryFn: () => client.listCustomers({ sort: "revenue_desc", page: 1, pageSize: 3 }) });
+  const best = (q.data?.items ?? []).filter((c) => c.orderCount > 0);
+  if (best.length === 0) return null;
+  const medals = ["1er", "2e", "3e"];
+  return (
+    <section className="card mb-5 p-5" aria-label="Meilleurs clients" data-testid="best-customers">
+      <h2 className="text-md font-bold text-text">Vos meilleurs clients</h2>
+      <p className="mt-0.5 text-sm text-text-muted">Ceux qui achètent le plus chez vous. Une attention (petite remise, mot gentil dans le colis) les fait revenir.</p>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+        {best.map((c, i) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => navigate(`/app/customers/${c.id}`)} className="press flex w-full items-center gap-3 rounded-lg bg-surface-muted/70 p-3 text-left hover:bg-accent-soft">
+              <span className="num inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-white">{medals[i]}</span>
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-text">{c.displayName}</span>
+                <span className="num block text-xs text-text-muted"><strong className="text-text">{c.orderCount}</strong> commande{c.orderCount > 1 ? "s" : ""} · <Finance><Money cents={c.revenueCents} /></Finance></span>
+                {c.orderCount >= 2 ? <span className="mt-0.5 block text-[11px] font-medium text-accent">Client fidèle : proposez-lui −10 % sur le prochain achat</span> : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

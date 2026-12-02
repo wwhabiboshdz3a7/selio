@@ -27,7 +27,7 @@ export type CustomerUpdate = z.input<typeof customerUpdate>;
 export const customerQuery = z.object({
   q: z.string().trim().max(120).optional(),
   tag: z.string().trim().max(40).optional(),
-  sort: z.enum(["last_contact_desc", "name_asc", "orders_desc"]).default("last_contact_desc"),
+  sort: z.enum(["last_contact_desc", "name_asc", "orders_desc", "revenue_desc"]).default("last_contact_desc"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });

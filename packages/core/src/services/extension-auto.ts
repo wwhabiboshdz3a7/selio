@@ -1,3 +1,4 @@
+import { notifyTeam } from "./notifications";
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
   CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost,
@@ -384,6 +385,7 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
   const rng = opts.rng ?? Math.random;
   const now = services.now();
   const nowIso = now.toISOString();
+  let published: { title: string; itemId: string } | null = null;
   const code = r.code;
   const pause = PAUSE_CODES.includes(code);
   const ref = await withOrg(ctx, async (tx) => {
@@ -449,6 +451,7 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
             scheduledFor: nowIso, createdAt: nowIso,
           });
         }
+        if (item && r.publishedRef && !oldRef) published = { title: item.title, itemId: item.id };
         await repos.audit.add(tx, { actorUserId: null, action: oldRef ? "listing_action.republished" : "listing_action.published", targetType: "inventory_item", targetId: ref.job.payload.itemId, meta: { browser: true, ref: r.publishedRef ?? null, oldRef } });
       }
       if (messageId) {
@@ -492,6 +495,12 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
       await repos.connections.update(tx, connection.id, { config: { ...cfg, ...(r.seenMember!.memberId ? { vintedMemberId: r.seenMember!.memberId } : {}), ...(r.seenMember!.handle ? { displayHandle: r.seenMember!.handle } : {}) } });
       await repos.audit.add(tx, { actorUserId: null, action: "extension.auto.member_bound", targetType: "connection", targetId: connection.id, meta: { memberId: r.seenMember!.memberId } });
     });
+  }
+  // Première publication sur Vinted : l'équipe est prévenue (réglage « Annonce publiée » ; pas les republications).
+  const pub = published as { title: string; itemId: string } | null;
+  if (pub) {
+    const org = await services.db.withGlobal((tx) => repos.orgs.byId(tx, ctx.orgId));
+    if (org.settings.notifications.listingPublished) await notifyTeam(services, ctx.orgId, { title: `En ligne sur Vinted : « ${pub.title.slice(0, 80)} »`, body: "L'extension a publié l'annonce. Elle est maintenant en vente.", url: `/app/items/${pub.itemId}`, action: "items.read", email: false });
   }
   let inbox: InboxProcessResult | null = null;
   if (sync && code === "ok") inbox = await processInboxSnapshot(services, ctx.orgId, { source: "browser", connectionId: ref.connectionId, jobId: ref.job.id }, r.inbox ?? { conversations: [], listSource: "none" });

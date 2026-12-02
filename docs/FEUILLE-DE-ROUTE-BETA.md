@@ -25,11 +25,11 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 - ✅ Messagerie : **interrupteur « bot actif / je réponds moi-même »** par conversation, à côté du champ de message.
 - ✅ Commandes : « Commandes et retours », vue « Retours », **notification à chaque retour** (téléphone + e-mail), article revenu en stock. ⏳ liées au compte Vinted.
-- ⏳ Clients : meilleurs clients avec leurs noms (CRM), récompenses.
+- ✅ Clients : meilleurs clients avec leurs noms (podium, tri par chiffre d'affaires), idée de récompense pour les clients fidèles.
 - ✅ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 »), remise de lot, planchers respectés.
 - 🔧 **Données** : ✅ **récap hebdomadaire** (carte « Votre semaine » + notification et e-mail le lundi, comparé à la moyenne, taux d'offres acceptées) ; ⏳ favoris envoyés / convertis ; négociations (pourquoi ça n'a pas marché, délai).
 - ⏳ Après-vente : interrupteur « générer les bordereaux » ; plus d'étapes sans interrupteur.
-- 🔧 Notifications téléphone (PWA) : ✅ messages (récents, une par lecture), ventes, retours, pauses, récap du lundi ; ⏳ annonces publiées.
+- 🔧 Notifications téléphone (PWA) : ✅ messages (récents, une par lecture), ventes, retours, pauses, récap du lundi , annonces publiées (première publication).
 
 ## P3 — confiance, comptes, équipe
 

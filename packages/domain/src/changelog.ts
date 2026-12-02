@@ -17,11 +17,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "meilleurs-clients",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "Vos meilleurs clients en tête de la page Clients",
+    summary: "Les 3 clients qui achètent le plus chez vous, avec leurs commandes et leur chiffre d'affaires, et une idée pour les faire revenir. Nouveau tri « Meilleurs clients (CA) ».",
+    steps: [
+      "Ouvrez Clients : « Vos meilleurs clients » est en haut.",
+      "Touchez un client pour voir sa fiche et ses commandes.",
+      "Client fidèle (2 achats ou plus) : proposez-lui une petite remise sur le prochain achat.",
+    ],
+    link: { label: "Voir mes clients", href: "/app/customers" },
+  },
+  {
     id: "notifications-telephone",
     date: "2026-12-02",
     tag: "nouveau",
     title: "Notifications sur votre téléphone : messages, ventes, pauses",
-    summary: "Nouveau message d'un acheteur, article vendu, compte mis en pause par Vinted, retour d'une commande, récap du lundi : Selio vous prévient sur votre téléphone ou votre ordinateur.",
+    summary: "Nouveau message d'un acheteur, article vendu, annonce mise en ligne, compte mis en pause par Vinted, retour d'une commande, récap du lundi : Selio vous prévient sur votre téléphone ou votre ordinateur.",
     steps: [
       "Ouvrez Paramètres › Notifications et activez les notifications sur cet appareil (sur iPhone : ajoutez d'abord Selio à l'écran d'accueil).",
       "Choisissez ce que vous voulez recevoir : messages, ventes, retours, récap de la semaine.",

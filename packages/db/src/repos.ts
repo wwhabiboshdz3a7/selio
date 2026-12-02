@@ -610,7 +610,7 @@ export const customers = {
     const params: unknown[] = [tx.orgId];
     if (q.q) { params.push(like(q.q)); where.push(`(c.display_name ilike $${params.length} or coalesce(c.handle,'') ilike $${params.length} or coalesce(c.city,'') ilike $${params.length})`); }
     if (q.tag) { params.push(JSON.stringify([q.tag])); where.push(`c.tags @> $${params.length}::jsonb`); }
-    const order = { last_contact_desc: "c.last_contact_at desc nulls last", name_asc: "c.display_name asc", orders_desc: "order_count desc" }[q.sort ?? "last_contact_desc"];
+    const order = { last_contact_desc: "c.last_contact_at desc nulls last", name_asc: "c.display_name asc", orders_desc: "order_count desc", revenue_desc: "revenue_cents desc, order_count desc" }[q.sort ?? "last_contact_desc"];
     const pageSize = q.pageSize ?? 25;
     const p = q.page ?? 1;
     const base = `from customers c left join lateral (select count(*) as order_count, coalesce(sum(sale_price_cents),0) as revenue_cents from orders o where o.customer_id = c.id and o.status not in ('cancelled','refunded')) s on true where ${where.join(" and ")}`;
