@@ -55,7 +55,7 @@ export const TOUR_STEPS: TourStep[] = [
   { selectors: ['a[href="/studio"]'], title: "Générer une annonce", text: "Vos photos, et l'IA rédige l'annonce : titre, description, prix conseillé." },
   { selectors: ['a[href="/app/messages"]', 'a[href="/app"]'], title: "Vos messages Vinted", text: "Le bot lit votre messagerie et répond aux acheteurs pour vous, selon vos règles." },
   { selectors: ['a[href="/app/accounts"]', 'a[href="/comptes"]'], title: "Vos comptes Vinted", text: "Reliez vos comptes et installez l'extension : c'est par là que tout commence." },
-  { selectors: ['[data-testid="assistant-launcher"]'], title: "Une question ?", text: "Dites ce que vous voulez faire : l'assistant vous explique et vous emmène au bon menu." },
+  { selectors: ['[data-testid="assistant-launcher"]', '[data-testid="assistant-launcher-mobile"]'], title: "Une question ?", text: "Dites ce que vous voulez faire : l'assistant vous explique et vous emmène au bon menu." },
 ];
 
 function visibleTarget(step: TourStep): HTMLElement | null {

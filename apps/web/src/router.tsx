@@ -144,6 +144,7 @@ export const router = createBrowserRouter(withHydrateFallback([
       { path: "accounts", lazy: lazy(() => import("./app/pages/Accounts")) },
       { path: "stock-sync", lazy: lazy(() => import("./app/pages/StockSync")) },
       { path: "help", lazy: lazy(() => import("./app/pages/Help")) },
+      { path: "nouveautes", lazy: lazy(() => import("./app/pages/Changelog")) },
       // Aide écrite : toutes les réponses par filiale, recherche et ancre par question (la page Aide reste telle quelle).
       { path: "aide-ecrite", lazy: lazy(() => import("./app/pages/HelpWritten")) },
       // Alerte « Radar en pause » : le compte Achat se reprend dans l'espace Cloud.

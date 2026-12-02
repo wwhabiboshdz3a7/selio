@@ -180,7 +180,7 @@ export function AreaChart({ data, height = 200, formatValue = (v) => formatCents
         {line ? <path d={line} fill="none" stroke={tone} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : null}
         {data.map((d, i) => (
           <g key={i}>
-            <rect x={x(i) - innerW / Math.max(1, data.length) / 2} y={pad.top} width={innerW / Math.max(1, data.length)} height={innerH} fill="transparent" onMouseEnter={() => setHover(i)} />
+            <rect x={Math.max(pad.left, x(i) - innerW / Math.max(1, data.length) / 2)} y={pad.top} width={Math.max(0, Math.min(width - pad.right, x(i) + innerW / Math.max(1, data.length) / 2) - Math.max(pad.left, x(i) - innerW / Math.max(1, data.length) / 2))} height={innerH} fill="transparent" onMouseEnter={() => setHover(i)} />
             {hover === i ? <><line x1={x(i)} x2={x(i)} y1={pad.top} y2={pad.top + innerH} stroke="var(--border-strong)" strokeDasharray="3 3" /><circle cx={x(i)} cy={y(d.value)} r={4.5} fill="var(--surface)" stroke={tone} strokeWidth={2.5} /></> : null}
             {i % labelEvery === 0 ? <text x={x(i)} y={height - 7} textAnchor="middle" fontSize={11} fill="var(--text-muted)">{d.label}</text> : null}
           </g>

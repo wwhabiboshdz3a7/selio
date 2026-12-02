@@ -6,8 +6,8 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 - ⏳ **Studio, mode rapide, chatbot trop lents / « serveurs ne répondent pas »** : diagnostic sur la machine (charge d'Ollama, mémoire de la carte, modèles chargés). Accélérations déjà livrées : modèle gardé chargé, réflexion coupée, 4 photos, arrière-plan.
 - ⏳ **Changer de modèle d'IA à distance** : écran Selio Admin › IA (choisir le modèle, le télécharger sur la machine par l'API d'Ollama, basculer), sans accès physique au PC.
-- ⏳ **Studio : changer la 2ᵉ et la 3ᵉ photo ne marche pas** ; trier les photos par glisser / balayer ; choisir la couverture d'un geste (téléphone compris).
-- ⏳ **Bêta : tous les bêta-testeurs en offre Agence** (tout débloqué) ; Ibrahim en administrateur (`OPERATOR_EMAILS` sur la machine).
+- ✅ **Studio : changer la 2ᵉ et la 3ᵉ photo ne marche pas** ; trier les photos par glisser / balayer ; choisir la couverture d'un geste (téléphone compris).
+- ✅ **Bêta : tous les bêta-testeurs en offre Agence** (tout débloqué) ; Ibrahim en administrateur (`OPERATOR_EMAILS` sur la machine).
 - ✅ Bot de l'extension 24h/24 (mode « à fond » : aucune heure active). ⏳ Selio Cloud : `CLOUD_ACTIVE_HOURS=0-24` dans `deploy/.env` et textes « 8 h – 23 h » à retirer.
 - ✅ Retirés tant qu'ils ne marchent pas : boutiques clientes, facturation des clients, synchronisation du stock, jetons de l'extension.
 
@@ -19,11 +19,11 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ⏳ Retirer le vocabulaire « cycle de vie » / « supprime et republie » qui embrouille.
 - ⏳ Baisses / hausses de prix en lien avec Selio Track.
 - ⏳ « Remise en ligne d'un article vendu » : interrupteur, et choix des articles (stock auto, coches).
-- ⏳ Articles et stock : retirer « sans photo » ; « marge négative / marge positive » (plus « faible / bonne ») avec seuil affiché ; filtres catégories et marques **déjà vendues** ; comptes réels seulement.
+- ✅ Articles et stock : retirer « sans photo » ; « marge négative / marge positive » (plus « faible / bonne ») avec seuil affiché ; filtres catégories et marques **déjà vendues** ; comptes réels seulement.
 
 ## P2 — messagerie, commandes, clients, données
 
-- ⏳ Messagerie : **interrupteur « bot actif / je réponds moi-même »** par conversation, à côté du champ de message.
+- ✅ Messagerie : **interrupteur « bot actif / je réponds moi-même »** par conversation, à côté du champ de message.
 - ⏳ Commandes : renommer « Commandes et retours » ; liées au compte Vinted ; **notification à chaque retour**.
 - ⏳ Clients : meilleurs clients avec leurs noms (CRM), récompenses.
 - ⏳ Messages aux favoris : plusieurs articles aimés → message de **lot** (« une seule livraison pour 2 ») ; police plus grande, chiffres en gras.
@@ -43,7 +43,7 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 - ⏳ Studio : « prix de vente (facultatif) » au lieu de « prix d'achat » ; l'IA compare au marché et prévient si le prix est trop haut / trop bas.
 - ⏳ Track : graphes plus parlants, explications (scans de niche, filtres suivis, recherche par photo, flux des ventes, vendeurs concurrents).
-- ⏳ Chatbot : « parler à un conseiller » (message transmis à l'équipe) ; plus rapide.
-- ⏳ **Changelog** à chaque nouvelle fonction, guide, centre d'aide.
+- 🔧 Chatbot : ✅ plus rapide (réponse de l'aide immédiate, l'IA affine) ; ⏳ « parler à un conseiller » (message transmis à l'équipe).
+- ✅ **Changelog** à chaque nouvelle fonction (page Nouveautés + entrée de la FAQ), guide, centre d'aide.
 - ⏳ IA avec accès à internet pour les questions de recherche (quelles annonces booster).
 - ⏳ Interface plus « vivante » partout : gras, contrastes, moins de gris sur blanc (relances, favoris, comptes).

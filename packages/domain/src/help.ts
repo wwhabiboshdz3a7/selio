@@ -197,6 +197,14 @@ function buildHelpEntries(): HelpEntry[] {
     keywords: ["téléphone", "smartphone", "iphone", "android", "tablette", "installer l'application", "mode sombre"],
   },
   {
+    id: "nouveautes",
+    categoryId: "demarrer",
+    question: "Où voir les nouveautés de Selio et comment s'en servir ?",
+    answer: "Chaque nouvelle fonction est présentée dans Aide › Nouveautés, avec un mode d'emploi en quelques étapes et un bouton vers la bonne page. Les plus récentes sont en haut.",
+    keywords: ["nouveautés", "nouveauté", "changelog", "mise à jour", "quoi de neuf", "nouvelles fonctions", "dernières fonctions", "guide"],
+    link: { label: "Voir les nouveautés", href: "/app/nouveautes" },
+  },
+  {
     id: "assistant-aide",
     categoryId: "demarrer",
     question: "Comment fonctionne l'assistant d'aide ?",

@@ -301,6 +301,8 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
         {/* Selio Admin vit sur son propre site (build « admin ») : aucun lien vers l'administration ici. */}
       </nav>
       <div className="shrink-0 border-t border-border p-3">
+        {/* Ordinateur : l'assistant en bas du menu latéral (au téléphone, il est dans la barre du haut). */}
+        {admin || reduced ? null : <div className="mb-2 hidden md:block"><AssistantLauncher variant="sidebar" /></div>}
         {reduced ? null : <AiStatusRow />}
         <Menu
           align="start"

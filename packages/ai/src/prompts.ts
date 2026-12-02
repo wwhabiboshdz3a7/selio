@@ -279,7 +279,8 @@ export function buildListingGenerationRequest(ctx: ListingGenerationContext): St
     example: EXAMPLE_GENERATED,
     kind: "listing_generation",
     temperature: 0.3,
-    maxOutputTokens: 700,
+    // Sur une machine sans carte graphique (≈ 4 mots/s), chaque mot compte : une annonce tient en 550 jetons.
+    maxOutputTokens: 550,
     images: ctx.images,
   };
 }
@@ -299,7 +300,7 @@ export interface HelpAnswerContext {
 }
 
 const SYSTEM_HELP = `Tu es l'assistant d'aide de Selio, un outil de gestion indépendant pour les revendeurs Vinted.
-Tu réponds en français, de façon sobre et exacte, en vouvoyant : en deux à cinq phrases, ou, quand on te demande comment faire quelque chose, en étapes numérotées courtes (« 1. », « 2. »…, six au plus, une par ligne) qui reprennent les noms exacts des menus et des boutons cités dans les passages.
+Tu réponds en français, de façon sobre et exacte, en vouvoyant : en deux à cinq phrases, ou, quand on te demande comment faire quelque chose, en étapes numérotées courtes (« 1. », « 2. »…, cinq au plus, une phrase chacune) qui reprennent les noms exacts des menus et des boutons cités dans les passages.
 Règles absolues :
 - Tu réponds UNIQUEMENT à partir des passages de la FAQ fournis. Tu n'ajoutes aucun fait, chiffre, prix, fonction, date ni promesse qui n'y figure pas.
 - Si les passages ne contiennent pas la réponse, mets outOfScope à true et dis simplement que l'aide de Selio ne couvre pas cette question.
@@ -339,7 +340,8 @@ export function buildHelpAnswerRequest(ctx: HelpAnswerContext): StructuredReques
     example: EXAMPLE_HELP,
     kind: "help_answer",
     temperature: 0.2,
-    maxOutputTokens: 500,
+    // Réponse courte : sur processeur, une réponse de 500 jetons prendrait 2 minutes.
+    maxOutputTokens: 280,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowRight, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
-import { helpEntryById } from "@selio/domain/help";
+import { answerFromHelp, helpEntryById } from "@selio/domain/help";
 import { cn } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
 import { errorMessage } from "../../lib/errors";
@@ -28,7 +28,7 @@ const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-
  *    vers la page où agir. IA indisponible ou démonstration : la réponse de l'aide, signalée.
  * La discussion reste ouverte en changeant de page.
  */
-export function AssistantLauncher() {
+export function AssistantLauncher({ variant = "header" }: { variant?: "header" | "sidebar" }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
@@ -55,21 +55,31 @@ export function AssistantLauncher() {
     const userId = nextId.current++;
     const botId = nextId.current++;
     const quick = matchIntents(question).map((i) => ({ label: i.label, path: i.path }));
+    // Réponse IMMÉDIATE tirée de l'aide (recherche locale, aucune attente) ; l'IA la remplace quand elle a rédigé.
+    const local = answerFromHelp(question);
+    const localLink = local.found ? local.sources.map((e) => e.link).find((l) => l && l.href.startsWith("/")) : undefined;
+    const instantLinks = localLink && !quick.some((l) => l.path === localLink.href) ? [{ label: localLink.label, path: localLink.href }, ...quick] : quick;
     setMessages((m) => [
       ...m,
       { id: userId, role: "user", text: question, links: [] },
-      { id: botId, role: "assistant", text: quick.length ? "Je vous emmène au bon endroit, et je prépare les étapes…" : "Je cherche la réponse…", links: quick, pending: true },
+      { id: botId, role: "assistant", text: local.found ? local.answer : quick.length ? "Je vous emmène au bon endroit, et je prépare les étapes…" : "Je cherche la réponse…", links: instantLinks.slice(0, 3), pending: mode !== "demo" },
     ]);
+    // Démonstration : la réponse de l'aide suffit (pas d'IA).
+    if (mode === "demo" && local.found) {
+      setBusy(false);
+      return;
+    }
     try {
       const res = await client.askHelp(question);
       const action = res.sources.map((s) => helpEntryById(s.id)?.link).find((l) => l && l.href.startsWith("/"));
       const links = [...quick];
       if (action && !links.some((l) => l.path === action.href)) links.unshift({ label: action.label, path: action.href });
-      const text = res.found ? res.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « baisser un prix ».";
+      const text = res.found ? res.answer : local.found ? local.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « baisser un prix ».";
       const note = res.found && res.source === "faq" && mode !== "demo" && res.fallbackReason ? res.fallbackReason : undefined;
       setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, note } : x)));
     } catch (e) {
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false } : x)));
+      // IA lente ou indisponible : la réponse de l'aide déjà affichée reste.
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: local.found ? local.answer : quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false } : x)));
     } finally {
       setBusy(false);
     }
@@ -88,17 +98,19 @@ export function AssistantLauncher() {
         onClick={() => setOpen((o) => !o)}
         aria-label="Assistant Selio : poser une question"
         aria-expanded={open}
-        data-testid="assistant-launcher"
-        className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-semibold text-white shadow-sm"
+        data-testid={variant === "sidebar" ? "assistant-launcher" : "assistant-launcher-mobile"}
+        className={variant === "sidebar"
+          ? "press flex h-10 w-full items-center gap-2 rounded-lg bg-accent px-3 text-sm font-semibold text-white shadow-sm"
+          : "press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-semibold text-white shadow-sm"}
       >
         <MessageCircleQuestion className="size-4" aria-hidden />
-        <span className="max-sm:sr-only">Assistant</span>
+        <span className={variant === "sidebar" ? "" : "max-sm:sr-only"}>{variant === "sidebar" ? "Assistant Selio" : "Assistant"}</span>
       </button>
       {open ? (
         <section
           aria-label="Assistant Selio"
           data-testid="assistant-panel"
-          className="fixed top-16 z-50 flex flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:bottom-[calc(var(--dock-offset,0px)+0.5rem)] sm:right-6 sm:h-[560px] sm:max-h-[calc(100dvh-5rem)] sm:w-[390px]"
+          className="fixed top-16 z-50 flex flex-col md:top-auto md:bottom-6 md:left-[calc(var(--spacing-sidebar)+12px)] md:right-auto overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:bottom-[calc(var(--dock-offset,0px)+0.5rem)] sm:right-6 sm:h-[560px] sm:max-h-[calc(100dvh-5rem)] sm:w-[390px]"
         >
           <header className="bg-brand flex items-center gap-3 px-4 py-3 text-white">
             <Star3D size={30} />
@@ -115,7 +127,7 @@ export function AssistantLauncher() {
                   <div className="space-y-1.5 whitespace-pre-line">
                     {m.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
                   </div>
-                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden />L'IA rédige…</p> : null}
+                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden />L'IA affine la réponse…</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.links.map((l) => (
