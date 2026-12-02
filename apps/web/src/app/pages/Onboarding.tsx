@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Check, ChevronRight } from "lucide-react";
-import { Alert, Button, Card, Field, Input, PageHeader, ProgressBar, Select, Toggle, cn, formatNumber } from "@selio/ui";
+import { CLOUD_CONSENT_VERSION } from "@selio/contracts";
+import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, ProgressBar, Select, Toggle, cn, formatDateTime, formatNumber } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { MoneyInput } from "../components/common";
 import { ExtensionInstallGuide } from "../components/extension-setup";
 import { useAppMutation } from "../components/hooks";
+import { CLOUD_KEYS, useCanManageCloud, useCloudConsent } from "../spaces/cloud/shared";
 
 const STEPS = [
   { key: "account", title: "Compte et organisation", description: "Nom de l'organisation et de l'utilisateur." },
@@ -89,6 +91,7 @@ export default function Onboarding() {
             <div className="mt-4 flex flex-col gap-4">
               <p className="text-sm text-text-muted">L'extension relie Selio à Vinted, dans votre navigateur, sans jamais vous demander votre mot de passe Vinted. Elle se relie seule à votre compte Selio : aucun jeton à copier. Comptez cinq minutes.</p>
               <ExtensionInstallGuide />
+              <OnboardingConsent />
               <div className="flex flex-wrap gap-2 border-t border-border pt-4"><Button onClick={() => complete.mutate(step.key)} loading={complete.isPending} iconRight={<ChevronRight />}>{completed.has(step.key) ? "Continuer" : "C'est fait, continuer"}</Button></div>
             </div>
           ) : null}
@@ -115,5 +118,39 @@ export default function Onboarding() {
         </Card>
       </div>
     </>
+  );
+}
+
+/**
+ * Accord pour l'automatisation complète, accepté UNE fois, ici, au démarrage (il vaut pour l'extension et le Cloud,
+ * pour toute l'organisation). Il ne sera redemandé que si son texte change. Texte complet : Selio Cloud › Accord.
+ */
+function OnboardingConsent() {
+  const client = useClient();
+  const consent = useCloudConsent();
+  const canManage = useCanManageCloud();
+  const [checked, setChecked] = useState(false);
+  const accept = useAppMutation(() => client.acceptCloudConsent({ version: CLOUD_CONSENT_VERSION, accepted: true }), { invalidate: CLOUD_KEYS, success: "Accord enregistré : il ne vous sera plus demandé" });
+  const view = consent.data;
+  if (!view) return null;
+  if (view.current && view.accepted) {
+    return <Alert tone="success" title="Accord pour l'automatisation : accepté" data-testid="onboarding-consent-done">Accepté le {formatDateTime(view.accepted.acceptedAt)}. Il vaut pour toute l'équipe et ne vous sera plus redemandé (sauf si son texte change).</Alert>;
+  }
+  return (
+    <div className="rounded-lg border border-border bg-surface-muted/50 p-4" data-testid="onboarding-consent">
+      <p className="text-sm font-semibold text-text">Dernière étape : l'accord pour l'automatisation (une seule fois)</p>
+      <ul className="mt-2 list-disc pl-5 text-xs text-text-muted">
+        <li>Les règles de Vinted interdisent l'automatisation : un compte peut être averti, limité ou suspendu.</li>
+        <li>Au premier signal de Vinted (CAPTCHA, avertissement…), Selio met le compte en pause et vous prévient.</li>
+        <li>Vous restez titulaire et responsable de votre compte ; vous arrêtez tout quand vous voulez.</li>
+      </ul>
+      <Link to="/cloud/accord" className="mt-2 inline-block text-xs font-medium text-accent hover:underline">Lire le texte complet</Link>
+      {canManage ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)} label="J'ai lu et j'accepte l'accord pour l'automatisation complète" />
+          <Button size="sm" disabled={!checked} loading={accept.isPending} onClick={() => accept.mutate(undefined)} data-testid="onboarding-consent-accept">Accepter</Button>
+        </div>
+      ) : <p className="mt-3 text-xs text-text-muted">Seuls le titulaire ou un administrateur peuvent l'accepter.</p>}
+    </div>
   );
 }

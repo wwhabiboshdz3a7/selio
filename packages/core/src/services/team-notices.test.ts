@@ -5,6 +5,7 @@ import type { EmailMessage } from "@selio/email";
 import { AppError, type OrgContext, type Services } from "../context";
 import { ADVISOR_MAX_PER_HOUR, adminListAdvisorRequests, adminSetAdvisorHandled, requestAdvisor } from "./help";
 import { createOrder, transition } from "./orders";
+import { accountsHealth } from "./connections";
 
 /**
  * « Parler à un conseiller », sur une base dédiée selio_test_core_notices (créée si besoin) : demande enregistrée,
@@ -138,6 +139,22 @@ describe("commandes et retours", () => {
     expect(pushed).toEqual([expect.objectContaining({ title: "Retour : « Veste en jean Levi's »", url: `/app/orders/${order.id}` })]);
     const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, ids.item));
     expect(item.status).toBe("in_stock");
+  });
+});
+
+describe("état des comptes Vinted", () => {
+  it("tout va bien sans signal ; signal récent de Vinted : rythme ralenti ; pause CAPTCHA : en pause", async () => {
+    if (!available) return;
+    const ctx = await client();
+    const id = `vinted-etat-${seq}`;
+    await services.db.withOrg(ctx.orgId, (tx) => repos.connections.create(tx, { id, provider: "vinted", label: "Boutique", status: "connected", usage: "sale" }));
+    expect((await accountsHealth(ctx))[0]).toMatchObject({ connectionId: id, level: "ok" });
+    await services.db.withOrg(ctx.orgId, (tx) => repos.pacingSignals.record(tx, { connectionId: id, reason: "warning", source: "browser", signaledAt: new Date(clock.getTime() - 3_600_000).toISOString() }));
+    expect((await accountsHealth(ctx))[0]!.level).toBe("slowed");
+    await services.db.withOrg(ctx.orgId, (tx) => repos.extensionAutos.upsert(tx, id, { enabled: true, pausedReason: "captcha" }));
+    const h = (await accountsHealth(ctx))[0]!;
+    expect(h.level).toBe("paused");
+    expect(h.message).toContain("CAPTCHA");
   });
 });
 

@@ -161,3 +161,13 @@ export const extensionTokenIssued = z.object({
   token: extensionToken,
   secret: z.string().min(20),
 });
+
+/** État d'un compte Vinted (signaux réels de Vinted, rythme ralenti, échecs) : voir `accountHealth` (@selio/domain). */
+export interface AccountHealthView {
+  connectionId: string;
+  label: string;
+  level: "ok" | "watch" | "slowed" | "paused";
+  title: string;
+  message: string;
+  advice: string[];
+}

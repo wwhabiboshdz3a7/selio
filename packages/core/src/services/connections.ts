@@ -1,11 +1,12 @@
-import { AUTO_PAIR_STALE_MINUTES, AUTO_PAIR_TOKEN_LABEL, connectionCreate, connectionUpdate, type ConnectionTestResult, type ExtensionPairingToken, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
+import { type AccountHealthView, AUTO_PAIR_STALE_MINUTES, AUTO_PAIR_TOKEN_LABEL, connectionCreate, connectionUpdate, type ConnectionTestResult, type ExtensionPairingToken, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
 import { repos, hashSecret, newSecret, secretsMatch } from "@selio/db";
-import { monthStart, type AccountStats } from "@selio/domain";
+import { accountHealth, monthStart, type AccountStats } from "@selio/domain";
 import { describeConnectors, getConnector } from "@selio/connectors";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services } from "../context";
 import { ingestInboundTx } from "./messaging";
 import { stopForConnectionTx } from "./cloud";
+import { pacingByConnectionTx } from "./pacing";
 
 export const describe = () => describeConnectors();
 export const listConnections = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.connections.list(tx));
@@ -64,6 +65,44 @@ export function updateConnection(ctx: OrgContext, id: string, raw: unknown): Pro
 }
 
 /** Chiffres utiles par compte (annonces en ligne, ventes du mois, achats, conversations ouvertes). */
+/** État de chaque compte Vinted (signaux réels de Vinted, rythme, échecs ; voir `accountHealth`). */
+export function accountsHealth(ctx: OrgContext): Promise<AccountHealthView[]> {
+  requireAction(ctx, "org.read");
+  const now = ctx.services.now();
+  const d30 = new Date(now.getTime() - 30 * 86_400_000).toISOString();
+  const d7 = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  return withOrg(ctx, async (tx) => {
+    const connections = (await repos.connections.list(tx)).filter((c) => c.provider === "vinted" && c.status !== "disconnected");
+    const signals = await repos.pacingSignals.since(tx, d30);
+    const pacing = await pacingByConnectionTx(tx, now);
+    const autos = new Map((await repos.extensionAutos.list(tx)).map((a) => [a.connectionId, a]));
+    const clouds = new Map((await repos.cloudAccounts.list(tx)).map((a) => [a.connectionId, a]));
+    const jobs = await tx.query<{ connectionId: string; status: string; n: number }>(
+      "select payload->>'connectionId' as connection_id, status, count(*)::int as n from jobs where org_id = $1 and created_at >= $2 and status in ('done','failed') and payload ? 'connectionId' group by 1, 2",
+      [tx.orgId, d7],
+    );
+    return connections.map((c) => {
+      const auto = autos.get(c.id);
+      const cloud = clouds.get(c.id);
+      const p = pacing.get(c.id);
+      const count = (status: string) => jobs.filter((j) => j.connectionId === c.id && j.status === status).reduce((s, j) => s + Number(j.n), 0);
+      const pausedReason = auto?.enabled && auto.pausedReason ? auto.pausedReason : cloud?.pausedReason ?? null;
+      return {
+        connectionId: c.id,
+        label: c.label,
+        ...accountHealth({
+          pausedReason,
+          signals: signals.filter((s) => s.connectionId === c.id).map((s) => ({ reason: s.reason, at: s.signaledAt })),
+          pacingFactor: p?.adjusted ? p.factor : 1,
+          pacingUntil: p?.until ?? null,
+          actionsDone: count("done"),
+          actionsFailed: count("failed"),
+        }),
+      };
+    });
+  });
+}
+
 export const connectionStats = (ctx: OrgContext): Promise<AccountStats[]> => withOrg(ctx, (tx) => repos.connections.stats(tx, monthStart(ctx.services.now()).toISOString()));
 
 export function testConnection(ctx: OrgContext, id: string): Promise<ConnectionTestResult> {

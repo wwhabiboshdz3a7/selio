@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Ellipsis, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
-import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type Capability, type ConnectionListingCount, type ConnectionUsage, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
+import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type AccountHealthView, type Capability, type ConnectionListingCount, type ConnectionUsage, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
 import { can, countByUsage, resolvePurchaseAccount, type AccountStats } from "@selio/domain";
 import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, Tabs, Tag, cn, formatCents, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
@@ -61,6 +61,7 @@ export default function Accounts() {
   }, [params, setParams, toast]);
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => client.listConnections() });
   const stats = useQuery({ queryKey: ["connection-stats"], queryFn: () => client.getConnectionStats() });
+  const health = useQuery({ queryKey: ["accounts-health"], queryFn: () => client.getAccountsHealth(), refetchInterval: 120_000 });
   const usage = useQuery({ queryKey: ["usage"], queryFn: () => client.getUsage() });
   const [adding, setAdding] = useState<ConnectionUsage | null>(null);
   const manage = can(session.role, "connections.manage");
@@ -92,6 +93,7 @@ export default function Accounts() {
   };
   const listingsOf = (id: string) => listingCounts.data?.find((x) => x.connectionId === id) ?? null;
   const statOf = (id: string) => stats.data?.find((s) => s.connectionId === id) ?? null;
+  const healthOf = (id: string) => health.data?.find((h) => h.connectionId === id) ?? null;
   const autoBuyAccount = resolvePurchaseAccount(allAccounts, session.org.settings.autoBuy.connectionId);
   const quota = usage.data ? { used: usage.data.connectionsCount, max: usage.data.quotas.connections } : null;
 
@@ -149,7 +151,7 @@ export default function Accounts() {
                       {manage ? <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => setAdding(u)}>Ajouter un compte {CONNECTION_USAGE_LABELS[u]}</Button> : null}
                     </div>
                   ) : (
-                    <AccountGrid accounts={group} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
+                    <AccountGrid healthOf={healthOf} accounts={group} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
                   )}
                 </section>
               );
@@ -161,7 +163,7 @@ export default function Accounts() {
             {all.filter((c) => c.usage === filter).length === 0 ? (
               <EmptyState icon={USAGE_ICON[filter]} title={`Aucun compte ${CONNECTION_USAGE_LABELS[filter]}`} description={EMPTY_HINT[filter]} action={manage ? <Button icon={<Plus />} onClick={() => setAdding(filter)}>Ajouter un compte {CONNECTION_USAGE_LABELS[filter]}</Button> : undefined} />
             ) : (
-              <AccountGrid accounts={all.filter((c) => c.usage === filter)} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
+              <AccountGrid healthOf={healthOf} accounts={all.filter((c) => c.usage === filter)} statOf={statOf} listingsOf={listingsOf} manage={manage} autoBuyAccountId={autoBuyAccount?.id ?? null} />
             )}
           </>
         ); }}
@@ -176,17 +178,17 @@ export default function Accounts() {
   );
 }
 
-function AccountGrid({ accounts, statOf, listingsOf, manage, autoBuyAccountId }: { accounts: MarketplaceConnection[]; statOf: (id: string) => AccountStats | null; listingsOf: (id: string) => ConnectionListingCount | null; manage: boolean; autoBuyAccountId: string | null }) {
+function AccountGrid({ accounts, statOf, healthOf, listingsOf, manage, autoBuyAccountId }: { accounts: MarketplaceConnection[]; statOf: (id: string) => AccountStats | null; healthOf?: (id: string) => AccountHealthView | null; listingsOf: (id: string) => ConnectionListingCount | null; manage: boolean; autoBuyAccountId: string | null }) {
   // Les vrais comptes d'abord, le simulateur ensuite ; ordre d'ajout conservé à l'intérieur.
   const sorted = [...accounts].sort((a, b) => Number(a.provider === "demo") - Number(b.provider === "demo"));
   return (
     <ul className="grid gap-4 lg:grid-cols-2">
-      {sorted.map((c) => <li key={c.id} className="min-w-0"><AccountCard account={c} stats={statOf(c.id)} listings={listingsOf(c.id)} manage={manage} usedByAutoBuy={c.id === autoBuyAccountId} /></li>)}
+      {sorted.map((c) => <li key={c.id} className="min-w-0"><AccountCard account={c} stats={statOf(c.id)} health={healthOf?.(c.id) ?? null} listings={listingsOf(c.id)} manage={manage} usedByAutoBuy={c.id === autoBuyAccountId} /></li>)}
     </ul>
   );
 }
 
-function AccountCard({ account: c, stats, listings, manage, usedByAutoBuy }: { account: MarketplaceConnection; stats: AccountStats | null; listings: ConnectionListingCount | null; manage: boolean; usedByAutoBuy: boolean }) {
+function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBuy }: { account: MarketplaceConnection; stats: AccountStats | null; health?: AccountHealthView | null; listings: ConnectionListingCount | null; manage: boolean; usedByAutoBuy: boolean }) {
   const client = useClient();
   const { toast } = useToast();
   const [testResult, setTestResult] = useState<{ message: string; ok: boolean; simulated: boolean } | null>(null);
@@ -231,6 +233,7 @@ function AccountCard({ account: c, stats, listings, manage, usedByAutoBuy }: { a
         {usedByAutoBuy ? <Tag accent>Utilisé par l'achat auto</Tag> : null}
       </div>
 
+      {vinted && health && c.usage !== "personal" ? <AccountHealthNote health={health} /> : null}
       {vinted ? <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} /> : null}
       <p className="num text-xs text-text-muted" data-testid="listing-count">
         Annonces liées : <span className="font-medium text-text">{listings ? listings.total : 0}</span>
@@ -493,5 +496,24 @@ function InstallGuideSection({ firstTime }: { firstTime: boolean }) {
       </summary>
       <div className="border-t border-border p-4 md:p-5">{open ? <ExtensionInstallGuide showSetup /> : null}</div>
     </details>
+  );
+}
+
+const HEALTH_STYLE: Record<AccountHealthView["level"], { box: string; dot: string }> = {
+  ok: { box: "bg-success/10", dot: "bg-success" },
+  watch: { box: "bg-warning/15", dot: "bg-warning" },
+  slowed: { box: "bg-warning/15", dot: "bg-warning" },
+  paused: { box: "bg-danger/10", dot: "bg-danger" },
+};
+
+/** État du compte : d'après les signaux réels de Vinted et les actions de Selio (jamais de « shadow ban » deviné). */
+function AccountHealthNote({ health: h }: { health: AccountHealthView }) {
+  const st = HEALTH_STYLE[h.level];
+  return (
+    <div className={cn("rounded-lg px-3 py-2.5", st.box)} data-testid="account-health" data-level={h.level}>
+      <p className="flex items-center gap-2 text-sm font-semibold text-text"><span className={cn("size-2 rounded-full", st.dot)} aria-hidden />État du compte : {h.title}</p>
+      <p className="mt-0.5 text-xs text-text">{h.message}</p>
+      {h.advice.length ? <ul className="mt-1 list-disc pl-4 text-xs text-text-muted">{h.advice.map((a) => <li key={a}>{a}</li>)}</ul> : null}
+    </div>
   );
 }

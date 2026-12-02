@@ -1,4 +1,5 @@
 import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
+import type { AccountHealthView } from "@selio/contracts";
 import type { AdminAddToMyOrgInput, BetaStatus, CheckoutPreview, InviteOutcome, ServerCapabilities, SignupCodeCheck } from "@selio/contracts";
 import type {
   AiRequest, AiStatus, AuditLog, ListingDraft, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
@@ -1059,6 +1060,8 @@ export interface DataClient {
   updateConnection(id: string, input: ConnectionUpdate): Promise<MarketplaceConnection>;
   /** Chiffres utiles par compte : annonces en ligne, ventes du mois, achats, conversations ouvertes. */
   getConnectionStats(): Promise<AccountStats[]>;
+  /** État de chaque compte Vinted (pause, signaux de Vinted, rythme ralenti, échecs). */
+  getAccountsHealth(): Promise<AccountHealthView[]>;
   testConnection(id: string): Promise<ConnectionTestResult>;
   syncConnection(id: string): Promise<{ conversations: number; items: number; orders: number; simulated: boolean }>;
   disconnectConnection(id: string): Promise<MarketplaceConnection>;

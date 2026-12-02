@@ -1,4 +1,5 @@
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
+import type { AccountHealthView } from "@selio/contracts";
 import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 import type { MarkSoldOnResult } from "../data/types";
 import type { StudioDrop } from "@selio/contracts";
@@ -477,6 +478,7 @@ export class ApiClient implements DataClient {
   createConnection(input: ConnectionCreate) { return this.post<MarketplaceConnection>("/api/connections", input); }
   updateConnection(id: string, input: ConnectionUpdate) { return this.patch<MarketplaceConnection>(`/api/connections/${id}`, input); }
   getConnectionStats() { return this.get<AccountStats[]>("/api/connections/stats"); }
+  getAccountsHealth() { return this.get<AccountHealthView[]>("/api/connections/health"); }
   testConnection(id: string) { return this.post<ConnectionTestResult>(`/api/connections/${id}/test`); }
   syncConnection(id: string) { return this.post<{ conversations: number; items: number; orders: number; simulated: boolean }>(`/api/connections/${id}/sync`); }
   disconnectConnection(id: string) { return this.post<MarketplaceConnection>(`/api/connections/${id}/disconnect`); }

@@ -20,6 +20,8 @@ export default async function connectionRoutes(app: FastifyInstance) {
   app.get("/api/connections", async (req) => (await connections.listConnections(app.requireCtx(req))).map(withAccessStatus));
   app.post("/api/connections", async (req, reply) => { const c = await connections.createConnection(app.requireCtx(req), req.body); reply.status(201); return withAccessStatus(c); });
   app.get("/api/connections/stats", async (req) => connections.connectionStats(app.requireCtx(req)));
+  // État de chaque compte Vinted : signaux réels de Vinted, rythme ralenti, échecs (jamais de « shadow ban » deviné).
+  app.get("/api/connections/health", async (req) => connections.accountsHealth(app.requireCtx(req)));
   app.patch<{ Params: { id: string } }>("/api/connections/:id", async (req) => withAccessStatus(await connections.updateConnection(app.requireCtx(req), req.params.id, req.body)));
   app.post<{ Params: { id: string } }>("/api/connections/:id/test", async (req) => connections.testConnection(app.requireCtx(req), req.params.id));
   app.post<{ Params: { id: string } }>("/api/connections/:id/sync", async (req) => connections.syncConnection(app.requireCtx(req), req.params.id));

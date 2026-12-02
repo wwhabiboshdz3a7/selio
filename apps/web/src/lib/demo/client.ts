@@ -1,3 +1,5 @@
+import type { AccountHealthView } from "@selio/contracts";
+import { accountHealth } from "@selio/domain";
 import {
   type AiRequest, type AuditLog, type AutomationRule, type AutomationRuleCreate, type BulkItemAction, type ConnectionCreate, type ConnectionTestResult, type Conversation, type ConversationQuery, type Customer, type CustomerCreate, type CustomerQuery, type CustomerUpdate, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryItemCreate, type InventoryItemUpdate, type InventoryQuery, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderCreate, type OrderQuery, type OrderStatus, type Organization, type OrgSettings, type Page, type Plan, type PurchaseRequest, type RadarSearch, type RadarSearchCreate, type Role, type Shipment, type Subscription, type UsageEvent, type User,
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
@@ -2719,6 +2721,10 @@ export class DemoClient implements DataClient {
     this.audit("connection.updated", "marketplace_connection", id, { ...changes, ...(usage !== undefined && usage !== previousUsage ? { previousUsage } : {}) });
     this.persist();
     return c;
+  }
+  /** Démonstration : aucun signal de Vinted, actions de la démo réussies. */
+  async getAccountsHealth(): Promise<AccountHealthView[]> {
+    return this.s.connections.filter((c) => c.provider === "vinted" && c.status !== "disconnected").map((c) => ({ connectionId: c.id, label: c.label, ...accountHealth({ pausedReason: null, signals: [], pacingFactor: 1, pacingUntil: null, actionsDone: 0, actionsFailed: 0 }) }));
   }
   async getConnectionStats(): Promise<AccountStats[]> {
     const st = this.s;

@@ -33,8 +33,8 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 
 ## P3 — confiance, comptes, équipe
 
-- ⏳ **État du compte / shadow ban** : détection par l'IA (baisse de vues, restrictions), message rassurant et ralentissement automatique.
-- ⏳ Accord signé **une seule fois** au début.
+- 🔧 **État du compte** : ✅ encart par compte (pause, signaux réels de Vinted, rythme ralenti automatiquement, échecs), message rassurant et conseils ; ⏳ baisse de vues (« shadow ban ») : il faut d'abord que l'extension relève les vues des annonces.
+- ✅ Accord signé **une seule fois** au début (dans le Démarrage, étape Extension ; redemandé seulement si son texte change).
 - ⏳ Comptes : 10 comptes au plus (vente / achat), choix « pris en compte par le Cloud ».
 - 🔧 Équipe : ✅ activité par membre sur 7 jours (photos, annonces Studio, articles, messages, commandes) ; ✅ « Lecture seule » plus proposé à l'invitation ; ⏳ temps passé dans Studio.
 - ⏳ Boutons « info » qui expliquent chaque fonction.

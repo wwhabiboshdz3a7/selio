@@ -17,6 +17,31 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "etat-du-compte",
+    date: "2026-12-02",
+    tag: "nouveau",
+    title: "État de chaque compte Vinted",
+    summary: "Sur chaque compte, un encart dit si tout va bien, s'il faut surveiller, si Selio a ralenti le rythme après un signal de Vinted, ou si le compte est en pause, avec quoi faire. Il s'appuie uniquement sur ce que Vinted a réellement signalé et sur les actions de Selio.",
+    steps: [
+      "Ouvrez Comptes › Comptes Vinted.",
+      "Lisez l'encart « État du compte » sur chaque compte de vente.",
+      "En pause ou ralenti : suivez les conseils affichés, le rythme normal revient tout seul.",
+    ],
+    link: { label: "Voir mes comptes", href: "/app/accounts" },
+  },
+  {
+    id: "accord-une-fois",
+    date: "2026-12-02",
+    tag: "amélioré",
+    title: "L'accord d'automatisation, une seule fois au démarrage",
+    summary: "L'accord pour l'automatisation complète s'accepte directement dans le Démarrage, à l'étape de l'extension. Il vaut pour toute l'équipe, pour l'extension comme pour le Cloud, et n'est plus redemandé.",
+    steps: [
+      "Ouvrez Démarrage, étape « Extension et comptes Vinted ».",
+      "Lisez les trois points, cochez la case et touchez « Accepter ».",
+    ],
+    link: { label: "Ouvrir le démarrage", href: "/app/onboarding" },
+  },
+  {
     id: "favoris-en-lot",
     date: "2026-12-02",
     tag: "nouveau",
