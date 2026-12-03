@@ -71,7 +71,7 @@ export function Section({ title, description, actions, children, className }: { 
 /** Liste définition clé → valeur (fiches, panneaux latéraux). */
 export function DescriptionList({ items, className, columns = 1 }: { items: { label: ReactNode; value: ReactNode; numeric?: boolean }[]; className?: string; columns?: 1 | 2 }) {
   return (
-    <dl className={cn("grid gap-x-6 gap-y-3 text-sm", columns === 2 && "sm:grid-cols-2", className)}>
+    <dl className={cn("grid gap-x-6 gap-y-3 text-sm", columns === 2 && "lg:grid-cols-2", className)}>
       {items.map((it, i) => (
         <div key={i} className="flex items-baseline justify-between gap-4 border-b border-border pb-2 last:border-0">
           <dt className="shrink-0 text-text-muted">{it.label}</dt>
