@@ -93,3 +93,21 @@ describe("rôles de texte de tokens.css (WCAG AA)", () => {
     }
   });
 });
+
+describe("charte v3.1 : cartes encre et décisions", () => {
+  it("texte secondaire clair : au moins 7:1 sur la carte blanche (fin du gris sur blanc)", () => {
+    expect(contrastRatio(resolve("--text-muted"), resolve("--surface"))).toBeGreaterThanOrEqual(7);
+    expect(contrastRatio(resolve("--text-subtle"), resolve("--surface"))).toBeGreaterThanOrEqual(WCAG_AA);
+  });
+
+  it("carte encre : chaque texte tient 4,5:1", () => {
+    for (const role of ["--on-strong", "--on-strong-muted", "--strong-success", "--strong-warning", "--strong-danger", "--strong-accent"])
+      for (const bg of ["--surface-strong", "--surface-strong-2"])
+        expect(contrastRatio(resolve(role), resolve(bg)), `${role} sur ${bg}`).toBeGreaterThanOrEqual(WCAG_AA);
+  });
+
+  it("cartes décision : texte blanc à 4,5:1 sur chaque verdict", () => {
+    for (const bg of ["--decision-go", "--decision-wait", "--decision-stop"])
+      expect(contrastRatio("#FFFFFF", resolve(bg)), bg).toBeGreaterThanOrEqual(WCAG_AA);
+  });
+});

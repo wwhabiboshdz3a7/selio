@@ -1,5 +1,8 @@
 /* ==========================================================================
-   Selio — Design tokens v3.0 (octobre 2026)
+   Selio — Design tokens v3.1 (décembre 2026, charte « lisible »)
+   v3.1 : typographie plus grande (+1 px partout), gras 700 pour les chiffres
+   clés et les décisions, cartes « encre » contrastées (--surface-strong), fin
+   du gris clair sur blanc (texte secondaire foncé, contraste ≥ 7:1).
    Direction : épurée, encre et porcelaine, accent violet « Améthyste »,
    rehaut or « Champagne » utilisé avec parcimonie (notes, primes, éclats).
    Importer ce fichier une fois, à la racine de l'app. Ne jamais coder une
@@ -77,8 +80,9 @@
   --border-strong:  #D6D3DE;
 
   --text:           #1C1A24;
-  --text-muted:     var(--gray-500);
-  --text-subtle:    var(--gray-400);
+  /* Charte v3.1 : plus de gris clair sur blanc. Secondaire en gris 600 (≥ 7:1), discret en gris 500 (≥ 4,5:1). */
+  --text-muted:     var(--gray-600);
+  --text-subtle:    var(--gray-500);
   --text-inverse:   var(--gray-0);
 
   --primary:        var(--gray-900);  /* bouton principal = encre */
@@ -109,24 +113,44 @@
   --warning: var(--amber-600);
   --danger:  var(--red-600);
 
+  /* ---- Cartes contrastées (charte v3.1) --------------------------------
+     Carte « encre » : chiffres clés et décisions, fond quasi noir, texte blanc.
+     Identique en clair et en sombre (en sombre, un cran plus clair que le fond). */
+  --surface-strong:    #15131B;
+  --surface-strong-2:  #26232F;
+  --on-strong:         #FFFFFF;
+  --on-strong-muted:   #CFCAD9;
+  --border-on-strong:  rgba(255, 255, 255, 0.14);
+  /* Décisions : fonds francs (texte blanc ≥ 4,5:1). */
+  --decision-go:    #15703F;
+  --decision-wait:  #8A4B00;
+  --decision-stop:  #A31F14;
+  /* Variantes lisibles sur la carte encre. */
+  --strong-success: #6EE0A6;
+  --strong-warning: #FFC66B;
+  --strong-danger:  #FF9A8F;
+  --strong-accent:  #C7B8FF;
+
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--violet-400);
 
   /* ---- Typographie ----------------------------------------------------- */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --text-xs:   12px;
-  --text-sm:   13px;
-  --text-base: 14px;
-  --text-md:   16px;
-  --text-lg:   20px;
-  --text-xl:   24px;
-  --text-2xl:  32px;
-  --text-3xl:  48px;
+  /* Charte v3.1 : +1 px sur les petites tailles (utilisateurs débutants, téléphone), chiffres plus grands. */
+  --text-xs:   13px;
+  --text-sm:   14px;
+  --text-base: 15px;
+  --text-md:   17px;
+  --text-lg:   21px;
+  --text-xl:   26px;
+  --text-2xl:  34px;
+  --text-3xl:  52px;
 
   --weight-regular: 400;
   --weight-medium:  500;
   --weight-semibold: 600;
+  --weight-bold:    700; /* chiffres clés, décisions, verdicts */
 
   --leading-tight: 1.2;
   --leading-normal: 1.5;
@@ -169,8 +193,8 @@
     --border: #37333F;
     --border-strong: #48434F;
     --text: #EEEBF3;
-    --text-muted: #B4AFC0;
-    --text-subtle: #868193;
+    --text-muted: #C4BFD0;
+    --text-subtle: #9D98AA;
     --text-inverse: #1A1820;
     --primary: #EEEBF3;
     --primary-hover: #DAD6E2;
@@ -219,8 +243,8 @@
   --border: #37333F;
   --border-strong: #48434F;
   --text: #EEEBF3;
-  --text-muted: #B4AFC0;
-  --text-subtle: #868193;
+  --text-muted: #C4BFD0;
+  --text-subtle: #9D98AA;
   --text-inverse: #1A1820;
   --primary: #EEEBF3;
   --primary-hover: #DAD6E2;

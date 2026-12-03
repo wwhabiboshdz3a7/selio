@@ -225,8 +225,8 @@ export function AutoBuyBody({ status }: { status: AutoBuyStatus }) {
                     return (
                       <li key={p.id} id={`achat-${p.id}`} className={cn("card flex flex-wrap items-center gap-3 p-3", (cancelable || waiting) && "border-accent/50", focusId === p.id && "border-accent ring-1 ring-accent")} aria-label={`Achat ${o?.title ?? p.id}`}>
                         {o?.observed.photoUrl ? <img src={o.observed.photoUrl} alt="" className="size-16 rounded-md object-cover" /> : <span className="size-16 rounded-md bg-surface-muted" />}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-text">{o ? <Link to={`/app/radar/affaires/${o.id}`} className="hover:underline underline-offset-2">{o.title}</Link> : "Affaire supprimée"}</p>
+                        <div className="min-w-0 flex-1 basis-48">
+                          <p className="truncate font-medium text-text">{o ? <Link to={`/app/radar/affaires/${o.id}`} className="block truncate hover:underline underline-offset-2">{o.title}</Link> : "Affaire supprimée"}</p>
                           <p className="num text-xs text-text-muted">{formatDateTime(p.createdAt)} · total {formatCents(p.totalCents ?? p.maxPriceCents)}{o ? ` · bénéfice estimé ${formatCents(o.estimate.marginCents)}` : ""}{accountLabel(p.connectionId) ? ` · ${accountLabel(p.connectionId)}` : ""}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-2">
                             <PurchaseStatusBadge status={p.status} />
