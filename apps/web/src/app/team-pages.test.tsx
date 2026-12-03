@@ -182,11 +182,12 @@ describe("Selio Compte", () => {
 });
 
 describe("Paramètres › Apparence", () => {
-  it("propose le thème (clair, sombre, système) et rien d'autre", async () => {
+  it("propose le thème (clair, sombre, système) et le son de validation", async () => {
     renderRoutes([{ path: "app/settings/apparence", element: <Appearance /> }], "/app/settings/apparence");
     const group = await screen.findByRole("radiogroup", { name: "Thème" });
     expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Clair", "Sombre", "Système"]);
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getByText("Son de validation")).toBeTruthy();
   });
 });
 

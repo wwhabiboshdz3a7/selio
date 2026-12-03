@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "charte-lisible",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Selio plus lisible : textes plus grands, chiffres en gras",
+    summary: "Les textes sont un peu plus grands, les chiffres clés et les décisions sont en gras sur des cartes contrastées, les textes secondaires sont plus foncés. Un petit « tink » confirme quand vous validez. Les fonctions pas encore prêtes sont marquées « Bientôt disponible ».",
+    steps: [
+      "Rien à faire : la nouvelle présentation s'applique partout.",
+      "Le son vous gêne ? Paramètres › Apparence › « Son de validation » : Non.",
+    ],
+    link: { label: "Régler l'apparence", href: "/app/settings/apparence" },
+  },
+  {
     id: "recherche-internet",
     date: "2026-12-02",
     tag: "nouveau",

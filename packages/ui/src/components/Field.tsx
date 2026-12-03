@@ -1,18 +1,21 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "../lib/cn";
+import { SwitchTrack } from "./Charte";
 
 export interface FieldProps {
   label?: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   required?: boolean;
+  /** Champ facultatif : « (facultatif) » écrit en clair à côté du libellé (charte v3.1). */
+  optional?: boolean;
   className?: string;
   children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode;
 }
 
 /** Enveloppe label / aide / erreur avec liaison ARIA. */
-export function Field({ label, hint, error, required, className, children }: FieldProps) {
+export function Field({ label, hint, error, required, optional, className, children }: FieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errId = `${id}-err`;
@@ -23,6 +26,7 @@ export function Field({ label, hint, error, required, className, children }: Fie
         <label htmlFor={id} className="text-sm font-medium text-text">
           {label}
           {required ? <span className="text-danger"> *</span> : null}
+          {optional && !required ? <span className="font-normal text-text-muted"> (facultatif)</span> : null}
         </label>
       ) : null}
       {children({ id, describedBy, invalid: Boolean(error) })}
@@ -126,33 +130,17 @@ export interface ToggleProps {
   className?: string;
 }
 
-/** Toggle : off gris 300, on améthyste (sélection). */
+/** Toggle : grand rail vert quand activé, gris franc sinon, « tink » au changement (charte v3.1). */
 export function Toggle({ checked, onChange, label, description, disabled, className }: ToggleProps) {
   return (
     <label className={cn("flex cursor-pointer items-start justify-between gap-4", disabled && "cursor-not-allowed opacity-60", className)}>
       <span className="min-w-0">
-        <span className="block text-base font-medium text-text">{label}</span>
+        <span className="block text-base font-semibold text-text">{label}</span>
         {description ? <span className="mt-0.5 block text-sm text-text-muted">{description}</span> : null}
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-accent-vivid" : "bg-border-strong",
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform",
-            checked && "translate-x-4",
-          )}
-        />
-      </button>
+      <span className="mt-0.5">
+        <SwitchTrack checked={checked} onChange={onChange} disabled={disabled} />
+      </span>
     </label>
   );
 }

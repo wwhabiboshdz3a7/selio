@@ -2,6 +2,8 @@
 @import "@fontsource/inter/400.css";
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/inter/800.css";
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./theme.css";
@@ -13,7 +15,7 @@
     background: var(--bg);
     color: var(--text);
     font-size: var(--text-base);
-    line-height: 20px;
+    line-height: 22px;
   }
   ::selection { background: var(--accent-soft); color: var(--text); }
   button, input, select, textarea { font: inherit; color: inherit; }
@@ -26,6 +28,21 @@
 
 @utility num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Chiffre clé (charte v3.1) : gras, chiffres alignés, serré. */
+@utility figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Carte « encre » : fond quasi noir, texte blanc, pour les chiffres clés et les décisions. */
+@utility card-strong {
+  background: var(--surface-strong);
+  color: var(--on-strong);
+  border: 1px solid var(--border-on-strong);
+  border-radius: var(--radius-lg);
 }
 
 /* Carte : une seule séparation (filet), jamais filet + ombre cumulés. */
