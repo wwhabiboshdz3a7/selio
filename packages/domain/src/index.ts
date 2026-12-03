@@ -45,3 +45,4 @@ export * from "./stock-sync";
 export * from "./stock-autopilot";
 export * from "./account-health";
 export * from "./account-scope";
+export * from "./stock-relist";

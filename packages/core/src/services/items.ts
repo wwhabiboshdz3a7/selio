@@ -6,6 +6,7 @@ import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, nowIso, requireAction, seesFinances, validationError, withOrg, type OrgContext } from "../context";
 import type { Tx } from "@selio/db";
 import { syncAfterSaleTx, type SaleHint, type SyncResult } from "./stock-sync";
+import { relistSoldTx } from "./stock-relist";
 
 export function listItems(ctx: OrgContext, raw: unknown): Promise<Page<InventoryItem>> {
   const q = inventoryQuery.safeParse(raw ?? {});
@@ -97,6 +98,8 @@ export async function updateItemTx(ctx: OrgContext, tx: Tx, id: string, raw: unk
   if (after.status === "sold" && before.status !== "sold") {
     const r = await syncAfterSaleTx(ctx, tx, after, opts.sale ?? { source: "item_status", connectionId: after.connectionId });
     opts.onSync?.(r);
+    // Stock auto : article coché « à remettre en ligne » → nouvel article identique, publié sur le même compte.
+    await relistSoldTx(ctx, tx, after);
   }
   return after;
 }

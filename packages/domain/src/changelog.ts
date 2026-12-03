@@ -30,6 +30,19 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     link: { label: "Régler la négociation", href: "/app/automatisation/negociation" },
   },
   {
+    id: "stock-auto-remise-en-ligne",
+    date: "2026-12-03",
+    tag: "nouveau",
+    title: "Stock auto : vos articles vendus remis en ligne tout seuls",
+    summary: "Vous revendez souvent le même article ? Répondez Oui à « Remettre en ligne les articles vendus ? », choisissez un compte Vinted et cochez les articles. Dès qu'un article coché se vend, Selio crée le même article et le publie sur le même compte, par l'extension ou Selio Cloud. L'Après-vente montre aussi l'interrupteur des bordereaux automatiques, marqué « Bientôt disponible ».",
+    steps: [
+      "Ouvrez Automatisation › Stock automatique.",
+      "Passez « Remettre en ligne les articles vendus ? » sur Oui.",
+      "Choisissez le compte, cochez les articles, puis touchez « Enregistrer ».",
+    ],
+    link: { label: "Ouvrir le stock automatique", href: "/app/automatisation/stock" },
+  },
+  {
     id: "dressing-filtres-analyse",
     date: "2026-12-03",
     tag: "amélioré",

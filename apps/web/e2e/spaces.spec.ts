@@ -245,12 +245,13 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByRole("heading", { name: "État des automatisations" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Arrêter toutes les automatisations" })).toBeVisible();
     for (const name of ["Messages aux favoris", "Réponse automatique", "Négociation par IA", "Message après-vente", "Relances"]) await expect(page.getByRole("link", { name: new RegExp(name) }).filter({ visible: true }).first()).toBeVisible();
-    // Après-vente : seul le message après la vente est automatique ; les étapes pas encore faites n'ont plus d'interrupteur.
+    // Après-vente : seul le message après la vente est automatique ; les bordereaux sont « Bientôt disponible » (grisé).
     await gotoApp(page, "/app/automatisation/apres-vente");
     await expect(page.getByRole("heading", { name: "Après-vente et bordereaux" })).toBeVisible();
     const soon = page.getByTestId("after-sale-soon");
-    await expect(soon.getByRole("heading", { name: "Pas encore automatique" })).toBeVisible();
-    await expect(soon).toContainText("Bordereaux commandés et imprimés à la vente");
+    await expect(soon.getByText("Bientôt disponible", { exact: true })).toBeVisible();
+    await expect(soon.getByRole("switch", { name: /Générer les bordereaux automatiquement/ })).toBeDisabled();
+    await expect(page.getByText(/n'ont pas d'interrupteur/)).toHaveCount(0);
     await expect(soon.getByRole("link", { name: "Commandes" })).toHaveAttribute("href", "/app/orders");
     await expect(page.getByText("Impression automatique des bordereaux")).toHaveCount(0);
     await expect(page.getByLabel("Imprimante")).toHaveCount(0);
@@ -264,13 +265,22 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("switch", { name: "Envoyer un message après la vente" })).toHaveAttribute("aria-checked", after);
-    // Stock automatique : renvoie à la gestion de stock intelligente, sans interrupteur « Remettre en ligne » sans effet.
+    // Stock automatique : « Remettre en ligne les articles vendus ? » Oui, articles cochés par compte, enregistrés.
     await gotoApp(page, "/app/automatisation/stock");
+    const relist = page.getByRole("switch", { name: /Remettre en ligne les articles vendus/ });
+    await expect(relist).toHaveAttribute("aria-checked", "false");
+    await relist.click();
+    const picker = page.getByTestId("relist-items");
+    await expect(picker).toBeVisible();
+    await picker.getByRole("checkbox").first().check();
+    await expect(picker).toContainText("1 article coché en tout");
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+    await page.reload();
+    await expect(page.getByRole("switch", { name: /Remettre en ligne les articles vendus/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("relist-items")).toContainText("1 article coché en tout");
     const truth = page.getByTestId("auto-stock-truth");
     await expect(truth.getByText("Gestion de stock intelligente", { exact: true })).toBeVisible();
     await expect(truth.getByText(/^(Activée|Arrêtée)$/)).toBeVisible();
-    await expect(page.getByRole("switch", { name: /Remettre en ligne/ })).toHaveCount(0);
-    await expect(page.getByRole("status").filter({ hasText: "Remise en ligne d'un article vendu" })).toContainText("Pas encore automatique");
     await truth.getByRole("link", { name: /Régler la gestion de stock/ }).click();
     await expect(page).toHaveURL(/\/app\/gestion-stock$/);
     await expect(page.getByRole("heading", { name: "Gestion de stock intelligente" })).toBeVisible();
