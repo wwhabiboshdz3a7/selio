@@ -103,7 +103,9 @@ export const apiEnvSchema = z
     SUPPORT_EMAILS: z.string().default(""),
     /** Recherche sur internet de l'assistant (Groq). Sans clé : fonction indisponible. Jamais dans Git. */
     GROQ_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
-    WEB_SEARCH_MODEL: z.string().default("groq/compound-mini"),
+    WEB_SEARCH_MODEL: z.string().default("openai/gpt-oss-120b"),
+    /** Modèles de repli quand le précédent a atteint sa limite chez Groq, séparés par des virgules. */
+    WEB_SEARCH_FALLBACK_MODELS: z.string().default("openai/gpt-oss-20b,qwen/qwen3.8-27b,allam-2-7b"),
     WEB_SEARCH_BASE_URL: z.string().url().default("https://api.groq.com/openai/v1"),
     /** Recherches sur internet par organisation et par jour (bêta : 3). */
     WEB_SEARCH_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(3),
