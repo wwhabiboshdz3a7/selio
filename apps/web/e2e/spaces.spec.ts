@@ -141,7 +141,7 @@ test.describe("Selio et ses filiales", () => {
     const title = await page.getByLabel(/Titre/).first().inputValue();
     expect(title).toContain("Levi's");
     await expect(page.getByLabel("Description").first()).toHaveValue(/Mesures à plat : tour de taille 41 cm, entrejambe 81 cm/);
-    await page.getByRole("button", { name: "Publier directement" }).click();
+    await page.getByRole("button", { name: /^Publier( quand même)?$/ }).click();
     await expect(page.getByRole("heading", { name: "Annonce mise en vente" })).toBeVisible();
     await expect(page.getByText("Encore 1 article dans cet envoi.")).toBeVisible();
     const series = page.getByRole("region", { name: "Série en cours" });
