@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 import { Scale } from "lucide-react";
 import { TRACK_SELLER_ANALYSIS_NOTICE } from "@selio/contracts";
-import { Card, IconTile, PageHeader, StatusBadge, buttonClass } from "@selio/ui";
+import { Card, IconTile, PageHeader, SoonBadge, buttonClass } from "@selio/ui";
 import { TrackGate } from "./shared";
+import { TrackInPlainWords } from "./guide";
 
 /**
  * Selio Track · analyse d'un vendeur concurrent (Agence) : À VALIDER JURIDIQUEMENT (RGPD). Rien n'est
@@ -15,12 +16,13 @@ export default function TrackSellers() {
 function Sellers() {
   return (
     <>
-      <PageHeader eyebrow="Selio Track · Agence" title="Vendeurs concurrents" description="L'analyse d'un vendeur concurrent n'est pas disponible." />
+      <PageHeader eyebrow="Selio Track · Agence" title="Vendeurs concurrents" description="Comparer votre boutique à celle d'autres vendeurs : bientôt disponible." />
+      <TrackInPlainWords tool="sellers" />
       <Card className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <IconTile icon={<Scale />} size={44} />
           <div>
-            <div className="flex flex-wrap items-center gap-2"><h2 className="text-md font-semibold">À valider juridiquement (RGPD)</h2><StatusBadge tone="warning">Indisponible</StatusBadge></div>
+            <div className="flex flex-wrap items-center gap-2"><h2 className="text-md font-semibold">À valider juridiquement (RGPD)</h2><SoonBadge /></div>
             <p className="mt-1 text-sm text-text">{TRACK_SELLER_ANALYSIS_NOTICE}</p>
           </div>
         </div>

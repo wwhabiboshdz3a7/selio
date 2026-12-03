@@ -30,6 +30,18 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     link: { label: "Régler la négociation", href: "/app/automatisation/negociation" },
   },
   {
+    id: "track-en-clair",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Selio Track plus parlant",
+    summary: "Le tableau de bord de Track montre en gros ce que disent vos filtres sur 30 jours : prix qui montent ou baissent et ventes estimées. Chaque filtre dit en une phrase si c'est le bon moment pour vendre. Chaque outil (filtres, scan de niche, photo, flux des ventes) est expliqué simplement. Vendre sur plusieurs plateformes et l'analyse des vendeurs concurrents sont marqués « Bientôt disponible ».",
+    steps: [
+      "Ouvrez Selio Track : les chiffres clés sont en haut, le guide « Comprendre Track en 1 minute » en bas.",
+      "Ouvrez un filtre : la carte en haut dit s'il faut vendre maintenant ou attendre.",
+    ],
+    link: { label: "Ouvrir Track", href: "/track" },
+  },
+  {
     id: "stock-auto-remise-en-ligne",
     date: "2026-12-03",
     tag: "nouveau",

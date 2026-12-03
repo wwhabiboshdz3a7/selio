@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRICE_MODEL_DEMO_DATA, PRICE_MODEL_NOT_TRAINED, quotasForPlan, type PriceEstimate, type PriceModelStatus } from "@selio/contracts";
 import { estimateMethodLabel } from "./radar";
 import {
-  PHOTO_MAX_SIDE, buildTrackUsage, comparablesWeight, criteriaTags, formatDelayDays, hasPrice, itemPriceFeatures, modelStatusView, normalizeCriteria, quantileCents,
+  PHOTO_MAX_SIDE, buildTrackUsage, marketVerdict, comparablesWeight, criteriaTags, formatDelayDays, hasPrice, itemPriceFeatures, modelStatusView, normalizeCriteria, quantileCents,
   reducePhoto, roundPrice, scanComponents, targetSize, trackAvailable, trendWindows,
 } from "./track";
 
@@ -152,5 +152,19 @@ describe("recherche par photo : réduction dans le navigateur", () => {
   it("photo illisible : message en clair", async () => {
     vi.stubGlobal("createImageBitmap", vi.fn(async () => { throw new DOMException("The source image could not be decoded.", "InvalidStateError"); }));
     await expect(reducePhoto(new File(["x"], "photo.heic", { type: "image/heic" }))).rejects.toThrow(/Photo illisible dans ce navigateur/);
+  });
+});
+
+
+describe("marketVerdict", () => {
+  it("prix en hausse et ventes : bon moment pour vendre", () => {
+    expect(marketVerdict({ medianPriceChange: 0.12, goneTotal: 30, newTotal: 40 })).toMatchObject({ verdict: "go", title: "Bon moment pour vendre" });
+  });
+  it("prix en baisse : attendre ou vendre vite", () => {
+    expect(marketVerdict({ medianPriceChange: -0.1, goneTotal: 30, newTotal: 40 }).verdict).toBe("wait");
+  });
+  it("peu de ventes : marché encombré ; sinon stable", () => {
+    expect(marketVerdict({ medianPriceChange: 0, goneTotal: 5, newTotal: 40 }).title).toBe("Marché encombré");
+    expect(marketVerdict({ medianPriceChange: null, goneTotal: 0, newTotal: 0 }).title).toBe("Marché stable");
   });
 });

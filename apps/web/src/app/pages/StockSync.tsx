@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, Repeat } from "lucide-react";
 import { SALES_CHANNEL_LABELS, SALES_CHANNELS, SALES_CHANNEL_SYNC_NOTES, needsSellerAction } from "@selio/contracts";
 import { can } from "@selio/domain";
-import { Alert, Button, Card, EmptyState, PageHeader, Tag, formatRelative } from "@selio/ui";
+import { Alert, Button, Card, ComingSoon, EmptyState, PageHeader, Tag, formatRelative } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
@@ -12,6 +12,9 @@ import { LISTING_INV, ListingRow } from "../components/channels";
 /**
  * Selio Manager › Synchronisation du stock (D67) : annonces à retirer après une vente sur une autre plateforme
  * (à la main, en attente, en file, en échec) et dernières synchronisations. Rien n'est remis en vente tout seul.
+ *
+ * Vente multi-plateforme (Leboncoin, Etsy, eBay…) : « Bientôt disponible ». Sans annonce liée, la page le dit et
+ * s'arrête là ; avec des annonces déjà liées (bêta), elles restent visibles pour ne rien perdre.
  */
 export default function StockSync() {
   const client = useClient();
@@ -26,10 +29,13 @@ export default function StockSync() {
       <PageHeader
         title="Synchronisation du stock"
         description="Un article vendu sur une plateforme est retiré des autres, comme des dates réservées sur un site de location se bloquent partout. Ce qui ne peut pas être retiré automatiquement vous attend ici, avec le lien."
-        actions={canWrite ? <Button variant="secondary" icon={<RefreshCw />} onClick={() => retry.mutate(undefined)} loading={retry.isPending}>Relancer maintenant</Button> : undefined}
+        actions={canWrite && (q.data?.pending.length ?? 0) > 0 ? <Button variant="secondary" icon={<RefreshCw />} onClick={() => retry.mutate(undefined)} loading={retry.isPending}>Relancer maintenant</Button> : undefined}
       />
       <QueryBoundary query={q}>
         {(d) => {
+          if (d.pending.length === 0 && d.recent.length === 0) {
+            return <ComingSoon title="Vendre sur plusieurs plateformes" description="Mettre le même article sur Leboncoin, Etsy ou eBay, et le retirer partout dès qu'il se vend. Pour l'instant, Selio gère vos ventes Vinted." />;
+          }
           const manual = d.pending.filter(needsSellerAction);
           const auto = d.pending.filter((l) => !needsSellerAction(l));
           return (

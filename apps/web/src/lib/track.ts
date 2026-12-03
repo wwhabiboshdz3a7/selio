@@ -310,3 +310,23 @@ export async function reducePhoto(file: Blob, maxSide = PHOTO_MAX_SIDE): Promise
     img.release();
   }
 }
+
+/**
+ * Ce que dit un filtre, en une phrase, pour un vendeur débutant : prix qui montent ou baissent sur la période,
+ * et part des nouvelles annonces qui disparaissent (vendues, le plus souvent).
+ */
+export function marketVerdict(t: { medianPriceChange: number | null; goneTotal: number; newTotal: number }): { verdict: "go" | "wait" | "info"; title: string; reason: string } {
+  const change = t.medianPriceChange;
+  const sellRate = t.newTotal > 0 ? t.goneTotal / t.newTotal : null;
+  const pct = change === null ? null : Math.round(Math.abs(change) * 100);
+  if (change !== null && change > 0.05 && (sellRate === null || sellRate >= 0.5)) {
+    return { verdict: "go", title: "Bon moment pour vendre", reason: `Les prix ont monté de ${pct} % et les annonces partent : gardez vos prix, voire montez-les un peu.` };
+  }
+  if (change !== null && change < -0.05) {
+    return { verdict: "wait", title: "Les prix baissent", reason: `Les prix ont baissé de ${pct} % : vendez sans trop attendre, ou gardez vos articles pour plus tard.` };
+  }
+  if (sellRate !== null && sellRate < 0.3) {
+    return { verdict: "wait", title: "Marché encombré", reason: "Beaucoup d'annonces arrivent mais peu partent : soignez photos et prix pour sortir du lot." };
+  }
+  return { verdict: "info", title: "Marché stable", reason: "Pas de grand mouvement sur la période : vendez au prix habituel." };
+}

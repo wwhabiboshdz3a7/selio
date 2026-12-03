@@ -6,7 +6,7 @@ import {
   LISTING_STATUS_LABELS, REMOVAL_REASON_LABELS, REMOVAL_STATE_LABELS, SALES_CHANNELS, SALES_CHANNEL_LABELS, channelOfProvider, needsSellerAction,
   type InventoryItem, type ItemListing, type ListingStatus, type MarketplaceConnection, type SalesChannel,
 } from "@selio/contracts";
-import { Alert, Button, Card, Dialog, Field, IconButton, Input, Menu, Select, StatusBadge, Tag, formatRelative, type StatusTone } from "@selio/ui";
+import { Alert, Button, Card, ComingSoon, Dialog, Field, IconButton, Input, Menu, Select, StatusBadge, Tag, formatRelative, type StatusTone } from "@selio/ui";
 import { useClient } from "../../lib/data/provider";
 import { useAppMutation } from "./hooks";
 
@@ -99,6 +99,10 @@ export function ItemListingsCard({ item, canWrite }: { item: InventoryItem; canW
     ...SALES_CHANNELS.filter((c) => !live.some((l) => l.channel === c)).map((c) => ({ label: `Vendu sur ${SALES_CHANNEL_LABELS[c]}`, onSelect: () => soldOn.mutate({ channel: c }) })),
   ];
   const pending = list.filter(needsSellerAction).length;
+  // Vente multi-plateforme : « Bientôt disponible ». Une annonce déjà liée (bêta) garde la carte complète.
+  if (!listings.isLoading && list.length === 0) {
+    return <ComingSoon title="Vendre aussi sur Leboncoin, Etsy ou eBay" description="Bientôt, Selio retirera l'article des autres plateformes dès qu'il se vend sur l'une d'elles." />;
+  }
   return (
     <Card aria-labelledby="en-vente-sur">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

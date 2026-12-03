@@ -5,6 +5,7 @@ import { Card, EmptyState, PageHeader, StatStrip, formatCents, formatDate, forma
 import { useClient } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
 import { TrackGate, TrackNotices } from "./shared";
+import { TrackInPlainWords } from "./guide";
 
 /**
  * Selio Track · flux des ventes (Agence) : ventes et disparitions récentes agrégées par marque et
@@ -20,6 +21,7 @@ function Sales() {
   return (
     <>
       <PageHeader eyebrow="Selio Track · Agence" title="Flux des ventes" description="Ce qui se vend, par marque et catégorie : volumes et prix médians, sans aucun vendeur ni annonce." />
+      <TrackInPlainWords tool="sales" />
       <QueryBoundary query={feed}>
         {(f) => {
           const sold = f.rows.reduce((n, r) => n + r.sold, 0);
