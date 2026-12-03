@@ -59,11 +59,12 @@ function NoAccount() {
   );
 }
 
-export type ScopeSection = "favorites" | "negotiation" | "followUps";
+export type ScopeSection = "favorites" | "negotiation" | "followUps" | "stock";
 const SECTION_TEXT: Record<ScopeSection, string> = {
   favorites: "Selio écrit aux favoris seulement sur ces comptes.",
   negotiation: "Selio négocie seulement sur ces comptes.",
   followUps: "Selio relance seulement sur ces comptes.",
+  stock: "Selio republie et ajuste les prix seulement sur ces comptes.",
 };
 
 /** « Comptes concernés » d'une fonction : tous les comptes connectés, ou seulement ceux cochés. */
