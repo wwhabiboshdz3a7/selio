@@ -16,7 +16,6 @@ type PlatformFilter = SalesChannel | "all";
 /** Fournisseur de connexion d'une plateforme (Vinted par l'extension ; Etsy par l'API officielle ; les autres en manuel). */
 const PROVIDER_OF: Record<SalesChannel, Provider> = { vinted: "vinted", leboncoin: "leboncoin", etsy: "etsy", vestiaire: "vestiaire", ebay: "ebay" };
 const platformOf = (c: Pick<MarketplaceConnection, "provider">): SalesChannel => channelOfProvider(c.provider);
-const fromPlatformSlug = (s: string | null): PlatformFilter => (SALES_CHANNELS as readonly string[]).includes(s ?? "") ? (s as SalesChannel) : "all";
 /** Comment le compte est relié, en clair. */
 function accountTransportLabel(c: MarketplaceConnection): string {
   if (c.provider === "demo") return "Simulateur, aucune action réelle";
@@ -47,7 +46,8 @@ export default function Accounts() {
   const session = useRequiredSession();
   const [params, setParams] = useSearchParams();
   const filter = fromSlug(params.get("categorie"));
-  const platform = fromPlatformSlug(params.get("plateforme"));
+  // Vente multi-plateforme « bientôt disponible » : plus de filtre par plateforme (anciens liens ?plateforme= ignorés).
+  const platform: PlatformFilter = "all";
   const listingCounts = useQuery({ queryKey: ["listing-counts"], queryFn: () => client.getListingCounts() });
   const { toast } = useToast();
   // Retour de la liaison Etsy (OAuth) : message clair, puis l'adresse est nettoyée.
@@ -85,12 +85,6 @@ export default function Accounts() {
   const allAccounts = connections.data ?? [];
   const list = platform === "all" ? allAccounts : allAccounts.filter((c) => platformOf(c) === platform);
   const counts = countByUsage(list);
-  const setPlatform = (p: PlatformFilter) => {
-    const next = new URLSearchParams(params);
-    if (p === "all") next.delete("plateforme");
-    else next.set("plateforme", p);
-    setParams(next, { replace: true });
-  };
   const listingsOf = (id: string) => listingCounts.data?.find((x) => x.connectionId === id) ?? null;
   const statOf = (id: string) => stats.data?.find((s) => s.connectionId === id) ?? null;
   const healthOf = (id: string) => health.data?.find((h) => h.connectionId === id) ?? null;
@@ -101,7 +95,7 @@ export default function Accounts() {
     <>
       <PageHeader
         title="Comptes"
-        description="Vos comptes par plateforme (Vinted, Leboncoin, Etsy…) : Selio centralise vos annonces et, quand un article est vendu quelque part, le retire des autres. Sur Vinted, dites aussi à quoi sert chaque compte : vendre, acheter ou usage perso."
+        description="Vos comptes Vinted : dites à quoi sert chacun (vendre, acheter ou usage perso), et suivez leur état d'un coup d'œil."
         actions={manage ? <Button icon={<Plus />} onClick={() => setAdding(filter === "all" ? "sale" : filter)}>Ajouter un compte</Button> : null}
       />
       <p className="-mt-2 mb-5 flex items-start gap-2 text-sm text-text-muted">
@@ -111,17 +105,11 @@ export default function Accounts() {
 
       {connections.data ? <InstallGuideSection firstTime={!connections.data.some((c) => c.provider === "vinted" && c.status === "connected")} /> : null}
 
-      <Tabs
-        ariaLabel="Plateformes"
-        value={platform}
-        onChange={setPlatform}
-        className="mb-3"
-        items={[
-          { value: "all", label: "Toutes les plateformes", count: allAccounts.length },
-          ...SALES_CHANNELS.map((p) => ({ value: p, label: SALES_CHANNEL_LABELS[p], count: allAccounts.filter((c) => platformOf(c) === p).length })),
-        ]}
-      />
-      {platform !== "all" ? <p className="mb-4 text-sm text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platform]} <Link to="/app/stock-sync" className="font-medium text-accent underline-offset-2 hover:underline">Synchronisation du stock</Link></p> : null}
+      {/* Vente multi-plateforme pas encore prête (règle d'or) : seulement annoncée, sans onglet ni lien. */}
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-text-muted" data-testid="platforms-soon">
+        <Tag>Bientôt disponible</Tag>
+        <span>Leboncoin, Etsy, Vestiaire Collective et eBay arrivent bientôt dans Selio, avec le retrait automatique d'un article vendu sur les autres plateformes.</span>
+      </p>
 
       <Tabs
         ariaLabel="Catégories de comptes"
@@ -238,7 +226,7 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
       <p className="num text-xs text-text-muted" data-testid="listing-count">
         Annonces liées : <span className="font-medium text-text">{listings ? listings.total : 0}</span>
         {listings && listings.active ? ` · ${listings.active} en ligne` : ""}
-        {listings && listings.pendingRemoval ? <> · <Link to="/app/stock-sync" className="font-medium text-warning underline-offset-2 hover:underline">{listings.pendingRemoval} à retirer</Link></> : null}
+        
       </p>
       {vinted ? <CapabilitySummary account={c} /> : <p className="text-xs leading-relaxed text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platformOf(c)]}</p>}
 
@@ -370,7 +358,7 @@ function AddAccountDialog({ initialUsage, initialPlatform, quota, onClose }: { i
 function PlatformChoice({ value, onChange }: { value: SalesChannel; onChange: (p: SalesChannel) => void }) {
   return (
     <Field label="Plateforme">
-      {(p) => <Select id={p.id} value={value} onChange={(e) => onChange(e.target.value as SalesChannel)}>{SALES_CHANNELS.map((c) => <option key={c} value={c}>{SALES_CHANNEL_LABELS[c]}</option>)}</Select>}
+      {(p) => <Select id={p.id} value={value} onChange={(e) => onChange(e.target.value as SalesChannel)}>{SALES_CHANNELS.map((c) => <option key={c} value={c} disabled={c !== "vinted"}>{SALES_CHANNEL_LABELS[c]}{c !== "vinted" ? " (bientôt disponible)" : ""}</option>)}</Select>}
     </Field>
   );
 }

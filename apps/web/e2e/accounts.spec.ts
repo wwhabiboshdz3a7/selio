@@ -2,23 +2,16 @@ import { expect, test } from "@playwright/test";
 import { gotoApp, openDemo } from "./helpers";
 
 test.describe("comptes", () => {
-  test("comptes par plateforme et catégorisés : filtres, changement de catégorie en un clic, ajout, extension repliée", async ({ page }) => {
+  test("comptes catégorisés, autres plateformes bientôt disponibles : filtres, changement de catégorie en un clic, ajout, extension repliée", async ({ page }) => {
     await openDemo(page);
     await gotoApp(page, "/app/accounts");
     await expect(page.getByRole("heading", { name: "Comptes", exact: true })).toBeVisible();
     await expect(page.getByText(/aucun mot de passe|sans jamais demander ni stocker votre mot de passe/).first()).toBeVisible();
 
-    // Onglets par plateforme, avec compteurs ; la plateforme se retrouve dans l'adresse.
-    const platforms = page.getByRole("tablist", { name: "Plateformes" });
-    await expect(platforms.getByRole("tab", { name: /^Toutes les plateformes/ })).toHaveAttribute("aria-selected", "true");
-    await platforms.getByRole("tab", { name: /^Leboncoin/ }).click();
-    await expect(page).toHaveURL(/plateforme=leboncoin/);
-    await expect(page.getByRole("article")).toHaveCount(0);
-    await platforms.getByRole("tab", { name: /^Vinted/ }).click();
-    await expect(page).toHaveURL(/plateforme=vinted/);
-    await expect(page.getByRole("article", { name: "Compte @atelier.secondemain" })).toBeVisible();
-    await platforms.getByRole("tab", { name: /^Toutes les plateformes/ }).click();
-    await expect(page).not.toHaveURL(/plateforme=/);
+    // Vente multi-plateforme pas encore prête : annoncée « Bientôt disponible », sans onglet ni lien.
+    await expect(page.getByTestId("platforms-soon")).toContainText("Bientôt disponible");
+    await expect(page.getByRole("tablist", { name: "Plateformes" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Synchronisation du stock" })).toHaveCount(0);
 
     // Filtres par catégorie, avec compteurs ; l'onglet se retrouve dans l'adresse.
     const tabs = page.getByRole("tablist", { name: "Catégories de comptes" });
