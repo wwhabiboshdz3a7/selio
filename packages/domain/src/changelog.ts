@@ -17,6 +17,44 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "studio-plus-rapide",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Studio plus rapide, et une attente claire",
+    summary: "Studio lit l'étiquette et le mètre ruban en même temps, ne refait plus le tri quand vous l'avez corrigé, envoie des photos plus légères pour rédiger, et le mode rapide traite 2 articles à la fois. Pendant l'attente, une carte en haut de l'écran montre les étapes et le temps.",
+    steps: [
+      "Ajoutez vos photos dans Studio et touchez « Préparer l'annonce » ou « Mode rapide ».",
+      "Suivez les étapes sur la carte noire en haut : rien n'est perdu si vous changez de page.",
+    ],
+    link: { label: "Ouvrir Studio", href: "/studio" },
+  },
+  {
+    id: "studio-ordre-photos",
+    date: "2026-12-03",
+    tag: "corrigé",
+    title: "Studio : l'ordre des photos et la couverture sont respectés",
+    summary: "L'ordre que vous choisissez est gardé jusqu'à l'annonce (avant, Studio le retriait). Glissez les photos à la souris, ou au doigt avec la poignée sur téléphone ; l'étoile met une photo en couverture. À l'étape Annonce, vous pouvez encore changer l'ordre.",
+    steps: [
+      "Étape Photos : glissez une photo sur une autre, ou touchez les flèches.",
+      "Touchez l'étoile pour mettre une photo en couverture.",
+      "Étape Annonce : « Ordre des photos de l'annonce » pour un dernier ajustement.",
+    ],
+    link: { label: "Ouvrir Studio", href: "/studio" },
+  },
+  {
+    id: "studio-prix-marche",
+    date: "2026-12-03",
+    tag: "nouveau",
+    title: "Studio : votre prix comparé à la fourchette du marché",
+    summary: "Indiquez votre prix de vente (facultatif). Studio calcule la fourchette du marché : si votre prix est dedans, publiez ; sinon il vous prévient « prix trop haut » ou « prix trop bas » et propose le bon prix. En mode rapide, une annonce hors fourchette reste en stock pour que vous la revoyiez.",
+    steps: [
+      "Saisissez « Prix de vente (facultatif) » avant de préparer, ou sur l'annonce.",
+      "Lisez la carte verte (bon prix) ou orange (trop haut, trop bas).",
+      "Touchez « Prendre … » pour appliquer le prix conseillé.",
+    ],
+    link: { label: "Ouvrir Studio", href: "/studio" },
+  },
+  {
     id: "charte-lisible",
     date: "2026-12-03",
     tag: "amélioré",

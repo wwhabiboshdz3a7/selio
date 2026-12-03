@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { movePhoto } from "./Studio";
+import { movePhoto } from "./studio/PhotoOrderer";
 
 describe("Studio : ordre des photos", () => {
   it("avancer, reculer, mettre en couverture, glisser-déposer", () => {

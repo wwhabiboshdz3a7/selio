@@ -2,10 +2,10 @@ import { can } from "@selio/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, ImagePlus, ScanSearch, Shirt, Sparkles, Star, Trash2, Upload, Wand2, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Upload, Wand2, Zap } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
 import { listingAccounts, suggestFloorPrice } from "@selio/domain";
-import { Alert, Button, Card, Field, IconButton, IconTile, Input, PageHeader, Select, cn } from "@selio/ui";
+import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback } from "@selio/ui";
 import { DataError, type DemoPhotoContent, type StudioDraft, type StudioPrepareRequest } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { reducePhoto, toGeneratorPhoto, type ReducedPhoto } from "../../lib/studio/reduce";
@@ -20,6 +20,11 @@ import { SortStep } from "./studio/SortStep";
 import { LabelStep } from "./studio/LabelStep";
 import { MeasuresStep } from "./studio/MeasuresStep";
 import { DraftCard, toForm, type DraftForm } from "./studio/DraftCard";
+import { PhotoOrderer } from "./studio/PhotoOrderer";
+import { StudioProgress } from "./studio/StudioProgress";
+import { QUICK_MODE_CONCURRENCY, descriptionPhotos, mapLimit } from "../../lib/studio/speed";
+import { quickPrice } from "../../lib/studio/price";
+
 
 const MAX_PHOTOS = STUDIO_MAX_PHOTOS;
 
@@ -65,6 +70,9 @@ export default function Studio() {
   const [saved, setSaved] = useState<{ item: InventoryItem; published: boolean } | null>(null);
   // Selio Studio : les annonces créées à la suite pendant cette visite (la plus récente en tête).
   const [series, setSeries] = useState<{ item: InventoryItem; published: boolean }[]>([]);
+  // Ordre des photos choisi par le vendeur (couverture en premier) : gardé jusqu'à l'annonce, jamais retrié par rôle.
+  const [userOrdered, setUserOrdered] = useState(false);
+  const [listingOrder, setListingOrder] = useState<Record<string, string[]>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const canWrite = can(session.role, "studio.generate");
@@ -82,10 +90,13 @@ export default function Studio() {
     setPrep(null);
     setAssignment({});
     setEdits({});
+    setListingOrder({});
     setCurrent(0);
     resetDraft();
     setStep("photos");
   };
+  /** Le vendeur réordonne les photos (ou choisit la couverture) avant la préparation. */
+  const reorderPhotos = (next: StudioPhoto[]) => { changePhotos(() => next); setUserOrdered(true); };
 
   const addFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
@@ -213,10 +224,11 @@ export default function Studio() {
     setPrep((p) => (p ? { ...p, articles: p.articles.map((a, i) => (i === current ? { ...a, article: validated } : a)) } : p));
     setEdits((e) => ({ ...e, [ui.prepId]: emptyEdits() }));
     setShareNote(built.answers.shareMeasurements ? (v.shared.done ? "Mesures partagées anonymement avec la base des références. Merci !" : `Mesures non partagées : ${v.shared.reason ?? "conditions non réunies"}`) : null);
-    const descriptionIds = ui.photoIds.filter((id) => ui.roles[id]?.role !== "label" && ui.roles[id]?.role !== "tape");
+    // Requête allégée : 2 photos d'aspect (couverture d'abord), réduites à 640 px ; l'étiquette et le mètre ne sont pas renvoyés.
+    const descriptionIds = articleOrder(ui).filter((id) => ui.roles[id]?.role !== "label" && ui.roles[id]?.role !== "tape");
     return client.generateListing({
       prepId: ui.prepId,
-      photos: descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : [])),
+      photos: await descriptionPhotos(descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : []))),
       connectionId: account?.id ?? null,
       hints: { ...(hints.notes.trim() ? { notes: hints.notes.trim() } : {}), ...(hints.purchasePriceCents ? { purchasePriceCents: hints.purchasePriceCents } : {}) },
     });
@@ -227,7 +239,14 @@ export default function Studio() {
     onSuccess: (d) => { setDraft(d); setForm({ ...toForm(d), ...(hints.salePriceCents ? { priceCents: hints.salePriceCents } : {}) }); setSaved(null); setStep("listing"); },
   });
 
-  const articlePhotoIds = ui ? coverFirst(ui.photoIds, ui.roles) : photos.map((p) => p.id);
+  /** Ordre des photos d'un article : celui fixé à l'étape Annonce, sinon celui du vendeur, sinon couverture d'après le tri. */
+  function articleOrder(a: { prepId: string; photoIds: string[]; roles: UiPrep["articles"][number]["roles"] }): string[] {
+    const own = listingOrder[a.prepId];
+    if (own) return own;
+    if (userOrdered) return photos.map((p) => p.id).filter((id) => a.photoIds.includes(id));
+    return coverFirst(a.photoIds, a.roles);
+  }
+  const articlePhotoIds = ui ? articleOrder(ui) : photos.map((p) => p.id);
   /** Enregistre une annonce rédigée : article en vente (ou en stock), ou brouillon pour le contributeur photos. */
   const persistListing = async (f: DraftForm, photoIds: readonly string[], publish: boolean, generatedBy: "manual" | "ai" | "fallback"): Promise<{ item: InventoryItem; published: boolean }> => {
     const purchase = hints.purchasePriceCents ?? 0;
@@ -272,43 +291,54 @@ export default function Studio() {
     setQuick({ stage: "Tri des photos par article…", total: 0, results: [] });
     const u = toUiPrep(await client.prepareStudio(prepareInput(photos), simulatorFor(photos)), photos.map((p) => p.id));
     const results: { title: string; item: InventoryItem | null; error?: string }[] = [];
-    for (const [i, a] of u.articles.entries()) {
-      setQuick({ stage: `Article ${i + 1} sur ${u.articles.length} : rédaction de l'annonce…`, total: u.articles.length, results: [...results] });
+    let done = 0;
+    setQuick({ stage: `Rédaction de ${u.articles.length} annonce${u.articles.length > 1 ? "s" : ""}…`, total: u.articles.length, results: [] });
+    // Performance : 2 articles à la fois (ordre des résultats gardé), requêtes allégées.
+    const toPublish: string[] = [];
+    const out = await mapLimit(u.articles, QUICK_MODE_CONCURRENCY, async (a, i) => {
       try {
         // Mode rapide : les lectures à confirmer sont acceptées telles quelles (le vendeur relit ensuite dans le stock).
         const confirmAll = Object.fromEntries([...LABEL_FIELDS, ...MEASUREMENT_NAMES].map((k) => [k, true]));
         const built = buildPrepAnswers(a.article, { ...emptyEdits(), confirmed: confirmAll });
         if (a.article.status !== "validated") await client.validateStudioPrep(a.prepId, built.ok ? built.answers : { fields: {}, measurements: {} });
-        const descriptionIds = a.photoIds.filter((id) => a.roles[id]?.role !== "label" && a.roles[id]?.role !== "tape");
+        const order = articleOrder(a);
+        const descriptionIds = order.filter((id) => a.roles[id]?.role !== "label" && a.roles[id]?.role !== "tape");
         const d = await client.generateListing({
           prepId: a.prepId,
-          photos: descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : [])),
+          photos: await descriptionPhotos(descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : []))),
           connectionId: account?.id ?? null,
           hints: { ...(hints.notes.trim() ? { notes: hints.notes.trim() } : {}), ...(hints.purchasePriceCents ? { purchasePriceCents: hints.purchasePriceCents } : {}) },
         });
-        const f = toForm(d);
-        const r = await persistListing(f, coverFirst(a.photoIds, a.roles), true, d.source);
-        results.push({ title: f.title, item: r.item });
+        // Prix du vendeur : dans la fourchette du marché, l'annonce part ; sinon elle reste en stock avec la raison.
+        const price = quickPrice(hints.salePriceCents, d.suggestedPriceCents, d.priceLowCents, d.priceHighCents);
+        const f = { ...toForm(d), priceCents: price.priceCents };
+        const r = await persistListing(f, order, price.publish, d.source);
+        if (r.published) toPublish.push(r.item.id);
         setSeries((s) => [r, ...s]);
+        return { title: f.title, item: r.item, ...(price.reason ? { error: price.reason } : {}) };
       } catch (e) {
-        results.push({ title: `Article ${i + 1}`, item: null, error: errorMessage(e) });
+        return { title: `Article ${i + 1}`, item: null, error: errorMessage(e) };
+      } finally {
+        done++;
+        setQuick((q) => (q ? { ...q, stage: `${done} annonce${done > 1 ? "s" : ""} sur ${u.articles.length} rédigée${done > 1 ? "s" : ""}…` } : q));
       }
-    }
-    // Publication sur Vinted par l'extension (si demandée) : une tâche par annonce créée.
-    const created = results.flatMap((r) => (r.item ? [r.item.id] : []));
+    });
+    results.push(...out);
+    // Publication sur Vinted par l'extension (si demandée) : une tâche par annonce mise en vente.
     let published: { queued: number; refused: { itemId: string; reason: string }[] } | null = null;
-    if (quickPublish && canPublish && created.length) {
+    if (quickPublish && canPublish && toPublish.length) {
       setQuick({ stage: "Mise en file pour Vinted…", total: u.articles.length, results: [...results] });
-      published = await client.publishToVinted(created).catch(() => null);
+      published = await client.publishToVinted(toPublish).catch(() => null);
     }
     setQuick({ stage: "Terminé", total: u.articles.length, results, published });
+    feedback(results.some((r) => r.item) ? "success" : "error");
     return results;
   }, {
     invalidate: ["items", "overview", "nav-counts", "dressing", "ai-requests", "usage"],
     success: (r) => `${r.filter((x) => x.item).length} annonce${r.filter((x) => x.item).length > 1 ? "s" : ""} créée${r.filter((x) => x.item).length > 1 ? "s" : ""} en mode rapide`,
   });
 
-  const reset = () => { changePhotos(() => []); setHints({ brand: "", size: "", notes: "", purchasePriceCents: null, salePriceCents: null }); setKindHint(""); };
+  const reset = () => { changePhotos(() => []); setUserOrdered(false); setHints({ brand: "", size: "", notes: "", purchasePriceCents: null, salePriceCents: null }); setKindHint(""); };
   const remaining = prep ? prep.articles.length - current - 1 : 0;
   const next = () => {
     if (prep && remaining > 0) { setCurrent(current + 1); resetDraft(); setStep("label"); return; }
@@ -343,6 +373,12 @@ export default function Studio() {
 
       <StudioStepper current={step} reachable={reachable} onGo={(s) => { if (s !== "listing") setSaved(null); setStep(s); }} />
 
+      {/* Attente claire, toujours en haut de l'écran (sur téléphone, la colonne de droite passait sous le formulaire). */}
+      {prepare.isPending ? <StudioProgress task="prepare" photos={photos.length} className="mb-5" /> : null}
+      {reread.isPending ? <StudioProgress task="reread" photos={photos.length} className="mb-5" /> : null}
+      {generate.isPending ? <StudioProgress task="generate" photos={photos.length} className="mb-5" /> : null}
+      {quickRun.isPending && quick ? <StudioProgress task="quick" photos={photos.length} detail={quick.stage} className="mb-5" /> : null}
+
       {series.length > 0 ? (
         <section aria-label="Série en cours" className="card mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
           <p className="text-sm font-medium text-text">Série en cours <span className="num font-normal text-text-muted">· {series.length} annonce{series.length > 1 ? "s" : ""} ({series.filter((s) => s.published).length} en vente)</span></p>
@@ -363,7 +399,7 @@ export default function Studio() {
 
       {step === "photos" ? (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <Card>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-md font-semibold">Photos <span className="num text-sm font-normal text-text-muted">{photos.length}/{MAX_PHOTOS}</span></h2>
@@ -389,46 +425,19 @@ export default function Studio() {
                     {mode === "demo" ? <Button variant="ghost" size="sm" icon={<Shirt />} onClick={() => void loadSamples()} disabled={busyPhotos}>Essayer avec des photos d'exemple</Button> : null}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                    {photos.map((p, i) => (
-                      <figure
-                        key={p.id}
-                        draggable
-                        onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const from = Number(e.dataTransfer.getData("text/plain"));
-                          if (Number.isInteger(from) && from !== i) changePhotos((ps) => movePhoto(ps, from, i));
-                        }}
-                        className="group relative aspect-square cursor-grab overflow-hidden rounded-lg bg-surface active:cursor-grabbing"
-                        data-testid={`studio-photo-${i}`}
-                      >
-                        <img src={p.url} alt={p.alt || `Photo ${i + 1}`} className="pointer-events-none size-full object-cover" />
-                        {i === 0 ? <span className="absolute top-1.5 left-1.5 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">Couverture</span> : <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">{i + 1}</span>}
-                        {/* Toujours visibles (téléphone, tablette) : couverture et retrait en haut, ordre en bas. */}
-                        <div className="absolute top-1 right-1 flex gap-0.5">
-                          {i > 0 ? <IconButton label={`Mettre la photo ${i + 1} en couverture`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, 0))}><Star /></IconButton> : null}
-                          <IconButton label={`Retirer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => ps.filter((x) => x.id !== p.id))}><Trash2 /></IconButton>
-                        </div>
-                        <div className="absolute inset-x-1 bottom-1 flex justify-between">
-                          {i > 0 ? <IconButton label={`Avancer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, i - 1))}><ChevronLeft /></IconButton> : <span />}
-                          {i < photos.length - 1 ? <IconButton label={`Reculer la photo ${i + 1}`} size="sm" variant="secondary" onClick={() => changePhotos((ps) => movePhoto(ps, i, i + 1))}><ChevronRight /></IconButton> : <span />}
-                        </div>
-                      </figure>
-                    ))}
-                    {photos.length < MAX_PHOTOS ? (
-                      <button type="button" onClick={() => fileRef.current?.click()} className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border-strong text-xs text-text-muted hover:bg-surface">
-                        <ImagePlus className="size-5" aria-hidden /> Ajouter
-                      </button>
-                    ) : null}
-                  </div>
+                  <PhotoOrderer
+                    photos={photos}
+                    onChange={(next) => reorderPhotos(next as StudioPhoto[])}
+                    onRemove={(id) => changePhotos((ps) => ps.filter((x) => x.id !== id))}
+                    onAdd={() => fileRef.current?.click()}
+                    max={MAX_PHOTOS}
+                  />
                 )}
                 <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Choisir des photos" />
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Prendre une photo" />
               </div>
               {depotNote ? <Alert tone="info" className="mt-3" title={`Lot du dépôt : ${depotNote.title}`}>{depotNote.note ?? "Photos prises au téléphone, prêtes à être préparées."}</Alert> : null}
-              {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : <p className="mt-2 text-xs text-text-muted">Réduites dans votre navigateur avant l'envoi ({STUDIO_MODEL_MAX_SIDE_PX.toLocaleString("fr-FR")} px de côté long, JPEG qualité 80) ; le modèle en reçoit {STUDIO_MODEL_MAX_PHOTOS} au plus à la fois. La première sert de couverture.</p>}
+              {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : <p className="mt-2 text-xs text-text-muted">Réduites dans votre navigateur avant l'envoi ({STUDIO_MODEL_MAX_SIDE_PX.toLocaleString("fr-FR")} px de côté long, JPEG qualité 80) ; le modèle en reçoit {STUDIO_MODEL_MAX_PHOTOS} au plus à la fois. La première sert de couverture : glissez les photos (ou touchez l'étoile) pour choisir l'ordre.</p>}
             </Card>
 
             <Card>
@@ -463,21 +472,20 @@ export default function Studio() {
               </Button>
               <p className="mt-1 text-center text-xs text-text-muted">Toutes les photos d'un coup : tri par article, annonces rédigées et enregistrées, sans étape à valider. Vous relisez ensuite dans le stock.</p>
               {canPublish ? (
-                <label className="mt-2 flex items-center justify-center gap-2 text-xs text-text">
-                  <input type="checkbox" checked={quickPublish} onChange={(e) => setQuickPublish(e.target.checked)} data-testid="studio-quick-publish" />
-                  Puis publier sur Vinted automatiquement (extension, Chrome ouvert)
-                </label>
+                <div className="mt-3 rounded-lg border border-border p-3" data-testid="studio-quick-publish">
+                  <Switch label="Publier sur Vinted ensuite ?" description="Par l'extension Selio, Chrome ouvert. Seules les annonces au prix du marché partent." checked={quickPublish} onChange={setQuickPublish} />
+                </div>
               ) : null}
               {quick ? (
                 <div className="mt-3 rounded-lg border border-border p-3 text-sm" data-testid="studio-quick-status">
-                  {quickRun.isPending ? <AiWait what={quick.stage} /> : <p className="font-medium text-text">{quick.results.filter((r) => r.item).length} annonce(s) créée(s) sur {quick.total}</p>}
+                  {quickRun.isPending ? <p className="font-semibold text-text">{quick.stage}</p> : <p className="text-md font-bold text-text">{quick.results.filter((r) => r.item).length} annonce(s) créée(s) sur {quick.total}</p>}
                   {!quickRun.isPending && quick.published ? <p className="mt-1 text-xs text-text-muted">{quick.published.queued} en file pour Vinted : l'extension les publie une par une dans les prochaines minutes.{quick.published.refused.length ? ` ${quick.published.refused.length} non publiée(s) : ${quick.published.refused[0]!.reason}` : ""}</p> : null}
                   {quick.results.length ? (
                     <ul className="mt-2 flex flex-col gap-1">
                       {quick.results.map((r, i) => (
-                        <li key={i} className="flex items-center gap-2">
+                        <li key={i} className="flex min-w-0 items-center gap-2">
                           {r.item ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <span className="size-4 shrink-0 text-center text-danger" aria-hidden>!</span>}
-                          {r.item ? <Link to={`/app/items/${r.item.id}`} className="truncate text-accent hover:underline">{r.title}</Link> : <span className="truncate text-text-muted">{r.title} : {r.error}</span>}
+                          {r.item ? <span className="min-w-0 truncate"><Link to={`/app/items/${r.item.id}`} className="font-medium text-accent hover:underline">{r.title}</Link>{r.error ? <span className="text-warning"> · {r.error}</span> : null}</span> : <span className="truncate text-text-muted">{r.title} : {r.error}</span>}
                         </li>
                       ))}
                     </ul>
@@ -498,7 +506,6 @@ export default function Studio() {
               <li>3. <span className="text-text">Mesures</span> : lues sur le mètre ruban, retrouvées par la référence, ou indiquées par vous. Jamais estimées à l'œil.</li>
               <li>4. <span className="text-text">Annonce</span> : rédigée à partir de ce que vous avez validé, prix conseillé en trois stratégies.</li>
             </ul>
-            {prepare.isPending ? <AiWait what="Tri et lecture des photos en cours…" /> : null}
           </Card>
         </div>
       ) : null}
@@ -511,7 +518,6 @@ export default function Studio() {
         <LabelStep ui={ui} prep={prep} photos={byId} edits={articleEdits} onEdits={(e) => setEdits({ ...edits, [ui.prepId]: e })} onBack={() => setStep("sort")} onNext={() => setStep("measures")} nav={articleNav} canWrite={canWrite} />
       ) : null}
 
-      {step === "measures" && generate.isPending ? <AiWait what="Rédaction de l'annonce en cours…" className="mb-4" /> : null}
       {step === "measures" && prep && ui ? (
         <MeasuresStep ui={ui} edits={articleEdits} onEdits={(e) => setEdits({ ...edits, [ui.prepId]: e })} onBack={() => setStep("label")} onGenerate={() => generate.mutate(undefined)} generating={generate.isPending} nav={articleNav} canWrite={canWrite} errors={measureErrors} demo={mode === "demo"} />
       ) : null}
@@ -537,6 +543,17 @@ export default function Studio() {
           <div className="flex flex-col gap-3">
             {articleNav}
             {shareNote ? <Alert tone="info">{shareNote}</Alert> : null}
+            {ui && articlePhotoIds.length > 1 ? (
+              <Card>
+                <h2 className="text-md font-semibold">Ordre des photos de l'annonce</h2>
+                <p className="mt-1 mb-3 text-sm text-text-muted">La première est la couverture sur Vinted. Glissez les photos ou touchez l'étoile.</p>
+                <PhotoOrderer
+                  testIdPrefix="listing-photo"
+                  photos={articlePhotoIds.flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []))}
+                  onChange={(next) => setListingOrder((o) => ({ ...o, [ui.prepId]: next.map((p) => p.id) }))}
+                />
+              </Card>
+            ) : null}
             <DraftCard draft={draft} form={form} onForm={setForm} cover={byId.get(articlePhotoIds[0] ?? "")?.url ?? null} purchasePriceCents={hints.purchasePriceCents} account={account} mode={mode} canWrite={canWrite} canPublish={canPublish} onSave={(publish) => save.mutate(publish)} saving={save.isPending ? save.variables ?? null : null} />
             <div className="flex justify-start"><Button variant="ghost" icon={<ArrowLeft />} onClick={() => setStep("measures")}>Revenir aux mesures</Button></div>
           </div>
@@ -546,34 +563,4 @@ export default function Studio() {
       {saved ? null : <p className="mt-3 text-xs text-text-muted">Rien n'est publié sans votre clic. <button type="button" className="underline underline-offset-2" onClick={() => navigate("/app/settings/ai")}>Réglages de l'IA</button></p>}
     </>
   );
-}
-
-/**
- * Attente d'une réponse de l'IA (Studio) : ce qui se passe, combien de temps, et pourquoi ça peut attendre.
- * L'IA tourne sur le serveur de Selio et traite les demandes à tour de rôle : avec plusieurs vendeurs en même temps,
- * la demande attend son tour (rien n'est perdu ; la page peut rester ouverte en arrière-plan).
- */
-function AiWait({ what, className }: { what: string; className?: string }) {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <div role="status" aria-live="polite" className={cn("rounded-lg border border-accent/30 bg-accent-soft/40 p-3 text-sm", className)} data-testid="ai-wait">
-      <p className="font-medium text-accent">{what} <span className="num text-text-muted">({seconds} s)</span></p>
-      <p className="mt-1 text-text-muted">
-        En général moins d'une minute. L'IA traite les demandes des vendeurs à tour de rôle : si d'autres génèrent en même temps, la vôtre attend son tour, sans rien perdre. Vous pouvez continuer ailleurs et revenir.
-      </p>
-    </div>
-  );
-}
-
-/** Déplace la photo `from` à la place `to` (les autres glissent d'un cran). */
-export function movePhoto<T>(list: readonly T[], from: number, to: number): T[] {
-  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) return [...list];
-  const out = [...list];
-  const [item] = out.splice(from, 1);
-  out.splice(to, 0, item!);
-  return out;
 }

@@ -449,13 +449,24 @@ export async function prepareListing(ctx: OrgContext, raw: unknown, signal?: Abo
   const warnings: string[] = [];
   let ocrUsed = false;
   try {
-    // 1. Tri, au plus 6 photos par appel (7 → 4 + 3, 12 → 6 + 6).
+    // 1. Tri, au plus 6 photos par appel (7 → 4 + 3, 12 → 6 + 6). Performance (décembre 2026) :
+    //    - les lots partent ensemble (la file de l'IA en traite AI_MAX_CONCURRENCY à la fois, aligné sur OLLAMA_NUM_PARALLEL) ;
+    //    - aucun appel quand le vendeur a déjà indiqué le rôle de CHAQUE photo (relecture après tri corrigé) :
+    //      le modèle n'apporterait que le regroupement, que le vendeur vient de fixer (un article par envoi).
+    const sellerSorted = input.photos.length > 0 && input.photos.every((p) => p.role !== undefined);
     const batches: { output: PhotoSortOutput; offset: number }[] = [];
-    for (const b of planPhotoBatches(checked.length, STUDIO_MODEL_MAX_PHOTOS)) {
-      const call = await vision.sortPhotos(ctx.orgId, { images: checked.slice(b.offset, b.offset + b.count).map((c) => c.base64) }, { signal });
-      addCall(totals, call);
-      batches.push({ output: cleanSort(call.data, b.count), offset: b.offset });
-      warnings.push(...(call.warnings ?? []));
+    if (!sellerSorted) {
+      const calls = await Promise.all(
+        planPhotoBatches(checked.length, STUDIO_MODEL_MAX_PHOTOS).map(async (b) => ({
+          b,
+          call: await vision.sortPhotos(ctx.orgId, { images: checked.slice(b.offset, b.offset + b.count).map((c) => c.base64) }, { signal }),
+        })),
+      );
+      for (const { b, call } of calls) {
+        addCall(totals, call);
+        batches.push({ output: cleanSort(call.data, b.count), offset: b.offset });
+        warnings.push(...(call.warnings ?? []));
+      }
     }
     const merged = mergeSortBatches(batches);
     warnings.push(...merged.warnings);
@@ -463,15 +474,20 @@ export async function prepareListing(ctx: OrgContext, raw: unknown, signal?: Abo
     const groups = groupPhotosByArticle(sort);
 
     // 2. Par article : étiquette (2 photos au plus), mètre ruban (3 au plus), base des références.
+    //    L'étiquette et le mètre sont lus en même temps, et tous les articles en même temps (ordre gardé).
     const kind: GarmentKind = input.garmentKind ?? garmentKindFor({ text: input.notes ?? null, category: input.category });
-    const articles: StudioArticleInput[] = [];
-    for (const group of groups) {
+    const readArticle = async (group: (typeof groups)[number]): Promise<StudioArticleInput> => {
       const articleWarnings: string[] = [];
       const articleQuestions: SellerQuestion[] = [];
       let label: LabelReadOutput | null = null;
       let tape: MeasurementsOutput | null = null;
       const labelPhotos = photosWithRole(group.photos, "label", STUDIO_LABEL_MAX_PHOTOS);
-      if (labelPhotos.length > 0) {
+      const tapePhotos = photosWithRole(group.photos, "tape", STUDIO_TAPE_MAX_PHOTOS);
+      const readLabelStep = async () => {
+        if (labelPhotos.length === 0) {
+          articleWarnings.push("Aucune photo d'étiquette : marque, taille et matière restent à indiquer (jamais devinées d'après le style).");
+          return;
+        }
         try {
           const call = await vision.readLabel(ctx.orgId, { images: labelPhotos.map((p) => checked[p.index]!.base64) }, { signal });
           addCall(totals, call);
@@ -485,11 +501,9 @@ export async function prepareListing(ctx: OrgContext, raw: unknown, signal?: Abo
           if (fatal(err)) throw err;
           articleWarnings.push(`Lecture de l'étiquette indisponible (${err instanceof AIError ? err.code : "erreur"}) : rien n'est retenu, complétez les champs.`);
         }
-      } else {
-        articleWarnings.push("Aucune photo d'étiquette : marque, taille et matière restent à indiquer (jamais devinées d'après le style).");
-      }
-      const tapePhotos = photosWithRole(group.photos, "tape", STUDIO_TAPE_MAX_PHOTOS);
-      if (tapePhotos.length > 0) {
+      };
+      const readTapeStep = async () => {
+        if (tapePhotos.length === 0) return;
         try {
           const call = await vision.readMeasurements(ctx.orgId, { images: tapePhotos.map((p) => checked[p.index]!.base64), garmentKind: kind }, { signal });
           addCall(totals, call);
@@ -502,7 +516,8 @@ export async function prepareListing(ctx: OrgContext, raw: unknown, signal?: Abo
           if (fatal(err)) throw err;
           articleWarnings.push(`Lecture du mètre ruban indisponible (${err instanceof AIError ? err.code : "erreur"}) : aucune mesure n'est retenue.`);
         }
-      }
+      };
+      await Promise.all([readLabelStep(), readTapeStep()]);
       // Aucune photo avec un mètre ruban : aucune mesure lue, jamais une estimation « à l'œil ».
       // Base des références : seulement par la marque et la référence lues (ou indiquées par le vendeur).
       const known = mergeFields(label, input.hints, null, tape).fields;
@@ -512,8 +527,9 @@ export async function prepareListing(ctx: OrgContext, raw: unknown, signal?: Abo
         reference = matchSizeReference(refs, { brand: known.brand.value, reference: known.reference.value, size: known.size.value });
         if (!reference && refs.length > 0) articleWarnings.push("Référence connue de la base, mais pas dans cette taille : mesures non reprises.");
       }
-      articles.push({ articleGroup: group.articleGroup, label, tape, hints: input.hints, reference, garmentKind: kind, text: input.notes ?? null, category: input.category, questions: articleQuestions, warnings: articleWarnings });
-    }
+      return { articleGroup: group.articleGroup, label, tape, hints: input.hints, reference, garmentKind: kind, text: input.notes ?? null, category: input.category, questions: articleQuestions, warnings: articleWarnings };
+    };
+    const articles: StudioArticleInput[] = await Promise.all(groups.map(readArticle));
 
     if (vision.simulated) warnings.push("Démonstration : le simulateur ne lit pas réellement les photos, vérifiez chaque champ.");
     const prep = assembleStudioPrep({ sort, articles, warnings, simulated: vision.simulated, ocr: { configured: vision.ocrConfigured, used: ocrUsed } });

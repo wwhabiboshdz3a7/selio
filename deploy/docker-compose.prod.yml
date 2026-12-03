@@ -30,7 +30,7 @@ services:
   api:
     build: { context: .., dockerfile: deploy/Dockerfile.api }
     restart: unless-stopped
-    env_file: [.env]
+    env_file: [.env, ai-models.env]
     environment:
       DATABASE_URL: postgres://selio_app:${APP_DB_PASSWORD}@postgres:5432/selio
       REDIS_URL: redis://redis:6379
@@ -60,7 +60,7 @@ services:
     tmpfs:
       - /var/lib/selio-cloud:size=2g,uid=1000,gid=1000,mode=0700
     volumes: [photos:/var/lib/selio-photos]
-    env_file: [.env]
+    env_file: [.env, ai-models.env]
     environment:
       DATABASE_URL: postgres://selio_app:${APP_DB_PASSWORD}@postgres:5432/selio
       REDIS_URL: redis://redis:6379

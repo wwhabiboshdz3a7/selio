@@ -44,6 +44,20 @@ if [[ "$LOCAL" != "$REMOTE" ]]; then
   log "code mis à jour : ${LOCAL:0:7} → ${REMOTE:0:7}"
 fi
 
+# Modèles d'IA versionnés (deploy/ai-models.env) : téléchargés dans Ollama AVANT le redémarrage ;
+# un téléchargement raté arrête la mise à jour (l'ancien modèle et l'ancienne version continuent de servir).
+if grep -qE '^deploy/ai-models\.env$' <<<"$CHANGED" || [[ $FORCE -eq 1 ]]; then
+  OLLAMA_HOST_URL="${SELIO_OLLAMA_HOST_URL:-http://127.0.0.1:11434}"
+  while IFS='=' read -r key val; do
+    [[ "$key" =~ ^OLLAMA_[A-Z_]*MODEL$ && -n "$val" ]] || continue
+    log "modèle d'IA : téléchargement de $val ($key)"
+    if ! curl -fsS --max-time 3600 "$OLLAMA_HOST_URL/api/pull" -d "{\"model\":\"$val\",\"stream\":false}" >/dev/null; then
+      echo "$REMOTE" > "$STATE_DIR/failed"
+      log "ÉCHEC du téléchargement de $val : rien n'est changé"; exit 1
+    fi
+  done < <(grep -E '^[A-Z_]+=' "$REPO/deploy/ai-models.env" 2>/dev/null || true)
+fi
+
 # Serveur : construit d'abord ; en cas d'échec, les anciens conteneurs continuent de tourner.
 if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
   echo "$REMOTE" > "$STATE_DIR/failed"
