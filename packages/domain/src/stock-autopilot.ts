@@ -1,6 +1,6 @@
 import {
-  REPUBLISH_RECIPES_BY_PLAN, STOCK_ARTICLE_TYPE_LABELS,
-  type InventoryItem, type RepublishRecipeId, type RepublishRecipeView, type StockArticleType, type StockAutopilotSettings, type StockMissingSetting,
+  REPUBLISH_RECIPES_BY_PLAN, stockRuleLabel,
+  type InventoryItem, type RepublishRecipeId, type RepublishRecipeView, type StockArticleType, type StockAudience, type StockAutopilotSettings, type StockMissingSetting,
 } from "@selio/contracts";
 import { daysOnline } from "./online";
 import { simplifyText } from "./studio";
@@ -60,6 +60,20 @@ export function articleTypeOf(item: Pick<InventoryItem, "title" | "category">): 
   }
 }
 
+/** Public d'un article d'après sa catégorie : homme, femme, ou aucun (enfant, maison, accessoires…). */
+export function audienceOf(item: Pick<InventoryItem, "category">): StockAudience | null {
+  return item.category === "men" ? "men" : item.category === "women" ? "women" : null;
+}
+
+/**
+ * Délai de republication suggéré par type (republications préfaites) : les pièces de saison et très
+ * recherchées tournent vite, les basiques plus lentement. Point de départ, à ajuster par le vendeur.
+ */
+export const SUGGESTED_REPUBLISH_DAYS: Record<StockArticleType, number> = {
+  doudoune: 7, manteau: 7, veste: 10, pull: 10, sweat: 10, tshirt: 14, chemise: 14, robe: 10, jupe: 14,
+  jean: 14, jogging: 14, pantalon: 14, short: 14, chaussures: 10, sac: 14, accessoire: 21, maison: 21, high_tech: 14, autre: 14,
+};
+
 export interface EffectiveStockRules {
   type: StockArticleType;
   republishAfterDays: number;
@@ -70,22 +84,38 @@ export interface EffectiveStockRules {
   custom: boolean;
 }
 
-/** Réglages appliqués à un type d'article : ceux du type quand ils sont renseignés, sinon les réglages généraux. */
-export function effectiveRules(settings: StockAutopilotSettings, baseRepublishAfterDays: number, type: StockArticleType): EffectiveStockRules {
-  const t = settings.byType.find((r) => r.type === type);
+/**
+ * Réglages appliqués à un type d'article et à un public : valeur de la règle « type + public » (Jean · Femme),
+ * sinon de la règle du type pour tous les publics (Jean), sinon les réglages généraux. Champ par champ.
+ */
+export function effectiveRules(settings: StockAutopilotSettings, baseRepublishAfterDays: number, type: StockArticleType, audience: StockAudience | null = null): EffectiveStockRules {
+  const exact = audience ? settings.byType.find((r) => r.type === type && r.audience === audience) : undefined;
+  const generic = settings.byType.find((r) => r.type === type && !r.audience);
+  const pick = <K extends "republishAfterDays" | "dropAfterDays" | "dropRate" | "raise">(k: K) => exact?.[k] ?? generic?.[k] ?? null;
+  const used = [exact, generic].filter((t): t is NonNullable<typeof t> => !!t);
   return {
     type,
-    republishAfterDays: t?.republishAfterDays ?? baseRepublishAfterDays,
-    dropAfterDays: t?.dropAfterDays ?? settings.priceDrop.afterDays,
-    dropRate: t?.dropRate ?? settings.priceDrop.rate,
-    raise: t?.raise ?? settings.priceRaise.enabled,
-    custom: !!t && (t.republishAfterDays !== null || t.dropAfterDays !== null || t.dropRate !== null || t.raise !== null),
+    republishAfterDays: pick("republishAfterDays") ?? baseRepublishAfterDays,
+    dropAfterDays: pick("dropAfterDays") ?? settings.priceDrop.afterDays,
+    dropRate: pick("dropRate") ?? settings.priceDrop.rate,
+    raise: pick("raise") ?? settings.priceRaise.enabled,
+    custom: used.some((t) => t.republishAfterDays !== null || t.dropAfterDays !== null || t.dropRate !== null || t.raise !== null),
   };
+}
+
+/**
+ * Ligne de la vue « par catégorie » d'un article : sa règle « type + public » si elle existe, sinon la règle du type
+ * pour tous les publics (anciennes règles, articles regroupés), sinon « type + public » (catégorie du dressing).
+ */
+export function ruleAudienceFor(settings: StockAutopilotSettings, type: StockArticleType, audience: StockAudience | null): StockAudience | null {
+  if (!audience) return null;
+  if (settings.byType.some((r) => r.type === type && r.audience === audience)) return audience;
+  return settings.byType.some((r) => r.type === type && !r.audience) ? null : audience;
 }
 
 /** Délai de republication d'un article (utilisé par le Dressing intelligent : bloc « À republier »). */
 export function republishAfterDaysFor(item: Pick<InventoryItem, "title" | "category">, settings: StockAutopilotSettings, baseRepublishAfterDays: number): number {
-  return effectiveRules(settings, baseRepublishAfterDays, articleTypeOf(item)).republishAfterDays;
+  return effectiveRules(settings, baseRepublishAfterDays, articleTypeOf(item), audienceOf(item)).republishAfterDays;
 }
 
 // ---------------------------------------------------------------- recettes de republication
@@ -333,6 +363,7 @@ export interface StockDecision {
   status: "act" | "skip";
   itemId: string;
   type: StockArticleType;
+  audience: StockAudience | null;
   reason: string;
   fromCents: number | null;
   toCents: number | null;
@@ -367,12 +398,13 @@ export function evaluateStockItems(inputs: readonly StockItemInput[], settings: 
   for (const { item, market, history } of inputs) {
     if (item.status !== "listed") continue;
     const type = articleTypeOf(item);
-    const rules = effectiveRules(settings, opts.baseRepublishAfterDays, type);
+    const audience = audienceOf(item);
+    const rules = effectiveRules(settings, opts.baseRepublishAfterDays, type, audience);
     const days = daysOnline(item, opts.now) ?? 0;
     const { favorites, offers, views } = item.listingStats;
     const listed = item.listedPriceCents;
-    const base = { itemId: item.id, type, daysOnline: days };
-    const typeLabel = STOCK_ARTICLE_TYPE_LABELS[type];
+    const base = { itemId: item.id, type, audience, daysOnline: days };
+    const typeLabel = stockRuleLabel(type, audience);
 
     if (settings.republish.enabled && !history.republishPending && days >= rules.republishAfterDays) {
       out.push({ ...base, kind: "republish", status: "act", reason: `En ligne depuis ${days} jours (${typeLabel} : republier après ${rules.republishAfterDays} jours).`, fromCents: listed, toCents: listed, dedupeKey: stockDedupeKey("republish", item.id, dayKey) });

@@ -101,7 +101,7 @@ describe("gestion de stock intelligente (PostgreSQL)", () => {
     const pull = await addItem(ctx, { title: "Pull en laine Zara", listedAt: daysAgo(4) });
     const doudoune = await addItem(ctx, { title: "Doudoune Moncler", listedAt: daysAgo(10), listedPriceCents: 20000, floorPriceCents: 15000 });
     const jogging = await addItem(ctx, { title: "Jogging Nike", listedAt: daysAgo(20), listedPriceCents: 3000, floorPriceCents: 2500 });
-    const overview = await stock.updateSettings(ctx, { settings: settings({ byType: [{ type: "pull", republishAfterDays: 3, dropAfterDays: null, dropRate: null, raise: null }, { type: "doudoune", republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }] }), republishAfterDays: 7 });
+    const overview = await stock.updateSettings(ctx, { settings: settings({ byType: [{ type: "pull", audience: null, republishAfterDays: 3, dropAfterDays: null, dropRate: null, raise: null }, { type: "doudoune", audience: null, republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }] }), republishAfterDays: 7 });
     expect(overview.heavyActionsEnabled).toBe(false);
     expect(overview.types.find((t) => t.type === "doudoune")).toMatchObject({ republishAfterDays: 14, custom: true, listed: 1, due: 0 });
 

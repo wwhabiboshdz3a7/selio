@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stockAutopilotSettings, type StockAutopilotSettings } from "@selio/contracts";
 import {
+  SUGGESTED_REPUBLISH_DAYS, audienceOf, ruleAudienceFor,
   REPUBLISH_RECIPES, REPUBLISH_SAFETY, SALES_HOURS_MIN_SALES, articleTypeOf, buildDailyDigest, checkStockSettings, effectiveRules, evaluateStockItems, localInstant, manualPlan,
   planRepublications, recipePrice, recipeViews, republishAfterDaysFor, resolveRecipe, stockDedupeKey, type StockItemInput,
 } from "./stock-autopilot";
@@ -28,7 +29,7 @@ describe("types d'article", () => {
   });
 
   it("réglage par type, sinon réglage général", () => {
-    const s = on({ byType: [{ type: "doudoune", republishAfterDays: 14, dropAfterDays: null, dropRate: 0.1, raise: true }] });
+    const s = on({ byType: [{ type: "doudoune", audience: null, republishAfterDays: 14, dropAfterDays: null, dropRate: 0.1, raise: true }] });
     expect(effectiveRules(s, 7, "doudoune")).toMatchObject({ republishAfterDays: 14, dropAfterDays: 14, dropRate: 0.1, raise: true, custom: true });
     expect(effectiveRules(s, 7, "jogging")).toMatchObject({ republishAfterDays: 7, dropAfterDays: 14, dropRate: 0.05, raise: false, custom: false });
     expect(republishAfterDaysFor({ title: "Doudoune", category: "men" }, s, 7)).toBe(14);
@@ -41,7 +42,7 @@ describe("décisions du jour", () => {
   });
 
   it("republie selon le délai du type d'article", () => {
-    const s = on({ byType: [{ type: "doudoune", republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }, { type: "pull", republishAfterDays: 3, dropAfterDays: null, dropRate: null, raise: null }] });
+    const s = on({ byType: [{ type: "doudoune", audience: null, republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }, { type: "pull", audience: null, republishAfterDays: 3, dropAfterDays: null, dropRate: null, raise: null }] });
     const d = evaluate([
       input({ id: "a", title: "Doudoune Moncler", listedAt: daysAgo(10) }),
       input({ id: "b", title: "Pull Zara", listedAt: daysAgo(4) }),
@@ -199,10 +200,37 @@ describe("résumé du jour", () => {
 
 describe("Dressing : délai de republication par type d'article", () => {
   it("le bloc « À republier » suit les délais de la gestion de stock", () => {
-    const s = on({ byType: [{ type: "doudoune", republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }] });
+    const s = on({ byType: [{ type: "doudoune", audience: null, republishAfterDays: 14, dropAfterDays: null, dropRate: null, raise: null }] });
     const items = [makeItem({ id: "a", title: "Doudoune Moncler", listedAt: daysAgo(10) }), makeItem({ id: "b", title: "Pull Zara", listedAt: daysAgo(10) })];
     const d = buildDressing(items, [], { now: NOW, republishAfterDays: 7, republishAfterDaysFor: (i) => republishAfterDaysFor(i, s, 7) });
     expect(d.summary.toRepublish).toBe(1);
     expect(d.listings.find((l) => l.item.id === "a")!.performance.republishDue).toBe(false);
+  });
+});
+
+describe("règles par catégorie : homme et femme séparés", () => {
+  const settingsWith = (byType: unknown[]) => stockAutopilotSettings.parse({ enabled: true, byType });
+  it("la règle « type + public » prime, puis la règle du type, puis le général", () => {
+    const s = settingsWith([
+      { type: "jean", audience: "women", republishAfterDays: 10 },
+      { type: "jean", audience: null, republishAfterDays: 20, dropRate: 0.1 },
+    ]);
+    expect(effectiveRules(s, 7, "jean", "women")).toMatchObject({ republishAfterDays: 10, dropRate: 0.1, custom: true });
+    expect(effectiveRules(s, 7, "jean", "men")).toMatchObject({ republishAfterDays: 20, custom: true });
+    expect(effectiveRules(s, 7, "pull", "men")).toMatchObject({ republishAfterDays: 7, custom: false });
+    expect(republishAfterDaysFor({ title: "Jean slim Levi's", category: "women" }, s, 7)).toBe(10);
+    expect(republishAfterDaysFor({ title: "Jean slim Levi's", category: "men" }, s, 7)).toBe(20);
+  });
+
+  it("public d'après la catégorie ; doublon type + public refusé ; ligne de regroupement", () => {
+    expect(audienceOf({ category: "men" })).toBe("men");
+    expect(audienceOf({ category: "women" })).toBe("women");
+    expect(audienceOf({ category: "home" })).toBeNull();
+    expect(stockAutopilotSettings.safeParse({ byType: [{ type: "jean", audience: "men" }, { type: "jean", audience: "men" }] }).success).toBe(false);
+    expect(stockAutopilotSettings.safeParse({ byType: [{ type: "jean", audience: "men" }, { type: "jean", audience: "women" }] }).success).toBe(true);
+    expect(ruleAudienceFor(settingsWith([{ type: "jean", audience: null, republishAfterDays: 9 }]), "jean", "men")).toBeNull();
+    expect(ruleAudienceFor(settingsWith([]), "jean", "men")).toBe("men");
+    expect(SUGGESTED_REPUBLISH_DAYS.doudoune).toBe(7);
+    expect(SUGGESTED_REPUBLISH_DAYS.jean).toBe(14);
   });
 });

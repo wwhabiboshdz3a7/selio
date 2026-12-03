@@ -17,6 +17,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "stock-regles-categorie",
+    date: "2026-12-03",
+    tag: "nouveau",
+    title: "Gestion de stock : une règle par catégorie, homme et femme séparés",
+    summary: "Touchez « + Nouvelle règle », choisissez une catégorie de votre dressing (par exemple « Jean · Femme ») et dites quand la republier. Selio propose des republications préfaites (doudounes 7 jours, jeans 14 jours). Les onglets Republié, Prévu et En attente montrent ce qui se passe, avec le type d'article, le titre, le délai et la baisse ou hausse appliquée.",
+    steps: [
+      "Ouvrez Dressing intelligent › Gestion de stock intelligente.",
+      "Touchez « + Nouvelle règle » ou « Ajouter » sur une suggestion.",
+      "Suivez les onglets Republié, Prévu et En attente ; le journal complet garde tout.",
+    ],
+    link: { label: "Ouvrir la gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "studio-plus-rapide",
     date: "2026-12-03",
     tag: "amélioré",
