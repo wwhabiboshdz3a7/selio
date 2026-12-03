@@ -162,7 +162,7 @@ function DemoAgencyTrial() {
   if (mode !== "demo" || !session.user.isOperator) return null;
   return (
     <span className="mt-2 flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="ghost" onClick={() => toAgence.mutate(undefined)} loading={toAgence.isPending}>Essayer avec l'offre Agence (démonstration)</Button>
+      <Button size="sm" variant="ghost" onClick={() => toAgence.mutate(undefined)} loading={toAgence.isPending}>Essayer l'offre Agence (démo)</Button>
     </span>
   );
 }

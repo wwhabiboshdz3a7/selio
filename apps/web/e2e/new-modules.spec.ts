@@ -31,7 +31,7 @@ test.describe("nouveaux modules", () => {
     await expect(page.getByText("Annonce proposée")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByLabel(/Titre/).first()).toHaveValue(/Ralph Lauren/);
     await expect(page.getByRole("region", { name: "Provenance des champs" })).toContainText("Indiquée par le vendeur");
-    await page.getByRole("button", { name: "Publier directement" }).click();
+    await page.getByRole("button", { name: /^Publier( quand même)?$/ }).click();
     await expect(page.getByRole("heading", { name: "Annonce mise en vente" })).toBeVisible();
   });
 
