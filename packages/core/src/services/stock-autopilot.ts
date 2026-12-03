@@ -4,7 +4,7 @@ import {
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
-  applyVariant, articleTypeOf, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
+  applyVariant, articleTypeOf, inAccountScope, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
   recordRepublication, republicationPlan, resolveRecipe, scoreListing, type RepublishCandidate, type RepublishPlan, type StockDecision, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services } from "../context";
@@ -64,7 +64,9 @@ export function getOverview(ctx: OrgContext): Promise<StockAutopilotOverview> {
     const base = org.settings.dressing.republishAfterDays;
     const now = ctx.services.now();
     const items = await repos.items.all(tx);
-    const listed = items.filter((i) => i.status === "listed");
+    // Comptes concernés (sélecteur commun) : seules les annonces de ces comptes sont suivies.
+    const scope = org.settings.automation.scopes.stock;
+    const listed = items.filter((i) => i.status === "listed" && inAccountScope(scope, i.connectionId));
     const connections = await repos.connections.list(tx);
     const heavy = cloudSettings(ctx.services).heavyActions;
     const market = settings.priceRaise.enabled || settings.byType.some((t) => t.raise) ? await marketRefsTx(ctx, tx, listed) : new Map();
@@ -270,7 +272,8 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
     }
     if ((await repos.automationState.get(tx)).globalPaused) return summary;
     const personal = new Set((await repos.connections.list(tx)).filter((c) => !isAutomatable(c)).map((c) => c.id));
-    const listed = items.filter((i) => i.status === "listed" && !(i.connectionId && personal.has(i.connectionId)));
+    const scope = org.settings.automation.scopes.stock;
+    const listed = items.filter((i) => i.status === "listed" && !(i.connectionId && personal.has(i.connectionId)) && inAccountScope(scope, i.connectionId));
     summary.evaluated = listed.length;
     const market = await marketRefsTx(ctx, tx, listed);
     const open = await repos.stockEvents.open(tx);
