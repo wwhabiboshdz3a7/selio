@@ -1,6 +1,6 @@
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
-import { accountHealth } from "@selio/domain";
+import { accountHealth, relistDecision, replaceRelisted } from "@selio/domain";
 import {
   type AiRequest, type AuditLog, type AutomationRule, type AutomationRuleCreate, type BulkItemAction, type ConnectionCreate, type ConnectionTestResult, type Conversation, type ConversationQuery, type Customer, type CustomerCreate, type CustomerQuery, type CustomerUpdate, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryItemCreate, type InventoryItemUpdate, type InventoryQuery, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderCreate, type OrderQuery, type OrderStatus, type Organization, type OrgSettings, type Page, type Plan, type PurchaseRequest, type RadarSearch, type RadarSearchCreate, type Role, type Shipment, type Subscription, type UsageEvent, type User,
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
@@ -689,6 +689,8 @@ export class DemoClient implements DataClient {
       const ev = demoSyncAfterSale(this.s as DemoChannelsHolder, after, this.pendingSale ?? { source: "item_status", connectionId: after.connectionId }, this.now());
       if (ev) this.audit("stock.synced", "inventory_item", id, { eventId: ev.id, soldChannel: ev.soldChannel, removals: ev.removals });
     }
+    // Stock auto : article coché « à remettre en ligne » → nouvel article identique (même règle que le serveur).
+    if (after.status === "sold" && before.status !== "sold") await this.relistSold(after);
     if (Object.keys(changes).length > 0) {
       const kind: InventoryEvent["kind"] = changes.status ? "status_changed" : changes.listedPriceCents || changes.floorPriceCents ? "price_changed" : "updated";
       this.logEvent(id, kind, changes);
@@ -696,6 +698,26 @@ export class DemoClient implements DataClient {
     }
     this.persist();
     return after;
+  }
+  /** Remise en ligne d'un article vendu coché (Stock auto) : copie en stock, qui le remplace dans la liste cochée. */
+  private async relistSold(sold: InventoryItem): Promise<void> {
+    const settings = this.s.org.settings.automation.stock;
+    const decision = relistDecision(settings, sold, this.s.connections);
+    if (!decision.relist) return;
+    try {
+      const copy = await this.createItem({
+        title: sold.title, description: sold.description, brand: sold.brand, size: sold.size, category: sold.category, condition: sold.condition,
+        photos: sold.photos, purchasePriceCents: sold.purchasePriceCents, purchaseFeesCents: sold.purchaseFeesCents,
+        listedPriceCents: sold.listedPriceCents, floorPriceCents: sold.floorPriceCents, purchasedAt: sold.purchasedAt,
+        connectionId: decision.connectionId, attributes: sold.attributes, status: "in_stock",
+        tags: [...new Set([...sold.tags.filter((t) => t !== "remise-en-ligne"), "remise-en-ligne"])],
+      } as InventoryItemCreate);
+      const automation = this.s.org.settings.automation;
+      this.s.org = { ...this.s.org, settings: { ...this.s.org.settings, automation: { ...automation, stock: { ...settings, itemIds: replaceRelisted(settings.itemIds, sold.id, copy.id) } } } };
+      this.audit("stock.relisted", "inventory_item", copy.id, { soldItemId: sold.id, connectionId: decision.connectionId });
+    } catch (e) {
+      if (!(e instanceof DataError && e.code === "quota_exceeded")) throw e;
+    }
   }
   async setItemStatus(id: string, status: InventoryItem["status"]): Promise<InventoryItem> {
     const it = this.itemById(id);

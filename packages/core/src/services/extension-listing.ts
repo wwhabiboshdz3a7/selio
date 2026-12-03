@@ -153,7 +153,7 @@ function connectionOfItem(connections: { id: string; provider: string; status: s
 }
 
 /** Tâche « publier sur Vinted » (republication : `republishOf` = ancienne annonce, supprimée après la publication). */
-async function queuePublishTx(tx: Tx, itemId: string, connectionId: string, scheduledFor: string, republishOf: string | null = null) {
+export async function queuePublishTx(tx: Tx, itemId: string, connectionId: string, scheduledFor: string, republishOf: string | null = null) {
   return repos.jobs.create(tx, {
     kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1,
     dedupeKey: `ext.publish:${itemId}:${republishOf ?? "new"}:${scheduledFor}`,

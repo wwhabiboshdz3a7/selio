@@ -374,13 +374,21 @@ export const automationSettings = z.object({
     completedMessage: z.object({ enabled: z.boolean().default(true), text: message("Merci d'avoir validé la commande, j'espère que l'article vous plaît ! À bientôt, abonnez-vous si vous voulez : j'en mettrai d'autres.") }).default({}),
     pickupReminder: z.object({ enabled: z.boolean().default(true), afterHours: z.number().int().min(1).max(168).default(24), text: message("Bonjour {prenom}, votre colis vous attend au point relais depuis hier : pensez à le récupérer !") }).default({}),
   }).default({}),
+  /**
+   * Stock auto : « Remettre en ligne les articles vendus ? » Quand un article COCHÉ (`itemIds`) se vend, Selio crée
+   * aussitôt un nouvel article identique et le fait publier sur le même compte Vinted (`relistSoldTx`, @selio/core) ;
+   * le nouvel article prend la place du vendu dans la liste, pour la vente suivante.
+   */
   stock: z.object({
     enabled: z.boolean().default(false),
-    /** Remettre en ligne seulement s'il reste du stock (quantité > 1). */
+    /** Ancien réglage, sans effet (Selio ne suit pas de quantité) : conservé pour lire les réglages enregistrés. */
     onlyWithStock: z.boolean().default(true),
-    delayMinutes: z.number().int().min(0).max(1440).default(10),
-    /** Comptes dont les ventes déclenchent la remise en ligne (vide = tous les comptes Vente). */
+    /** Délai avant la publication du nouvel article (0 = tout de suite). */
+    delayMinutes: z.number().int().min(0).max(1440).default(0),
+    /** Comptes concernés (vide = tous les comptes Vinted connectés). */
     connectionIds: z.array(id).max(50).default([]),
+    /** Articles à remettre en ligne dès qu'ils sont vendus. */
+    itemIds: z.array(id).max(500).default([]),
   }).default({}),
 });
 export type AutomationSettings = z.infer<typeof automationSettings>;
