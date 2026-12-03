@@ -1,3 +1,4 @@
+import { AccountScopeCard } from "../../components/account-select";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Plus, Trash2 } from "lucide-react";
@@ -68,6 +69,7 @@ export default function Negotiation() {
         </div>
       </div>
       <RuleTruth botId="negotiation" className="-mt-4 mb-8" />
+      <AccountScopeCard section="negotiation" />
 
       <Journey label="Étapes de la négociation automatique">
         <JourneyStep
