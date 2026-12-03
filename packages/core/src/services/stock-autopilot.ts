@@ -1,10 +1,10 @@
 import {
-  STOCK_ARTICLE_TYPES, STOCK_ARTICLE_TYPE_LABELS, STOCK_HEAVY_WAITING, STOCK_PRICE_DATA_NOTICE, stockAutopilotUpdate, stockEventQuery,
-  type InventoryItem, type Job, type Organization, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockRunSummary, type StockTypeRow,
+  STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, STOCK_PRICE_DATA_NOTICE, stockAutopilotUpdate, stockEventQuery,
+  type InventoryItem, type Job, type Organization, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockRunSummary, type StockTypeRow, type StockAudience,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
-  applyVariant, articleTypeOf, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
+  applyVariant, articleTypeOf, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
   recordRepublication, republicationPlan, resolveRecipe, scoreListing, type RepublishCandidate, type RepublishPlan, type StockDecision, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services } from "../context";
@@ -69,22 +69,24 @@ export function getOverview(ctx: OrgContext): Promise<StockAutopilotOverview> {
     const heavy = cloudSettings(ctx.services).heavyActions;
     const market = settings.priceRaise.enabled || settings.byType.some((t) => t.raise) ? await marketRefsTx(ctx, tx, listed) : new Map();
     const rows = new Map<string, StockTypeRow>();
-    const rowFor = (type: (typeof STOCK_ARTICLE_TYPES)[number]): StockTypeRow => {
-      const existing = rows.get(type);
+    // Une ligne par type et par public (Jean · Homme, Jean · Femme) : seulement ce qui est dans le dressing ou réglé.
+    const rowFor = (type: (typeof STOCK_ARTICLE_TYPES)[number], audience: StockAudience | null): StockTypeRow => {
+      const key = `${type}:${audience ?? ""}`;
+      const existing = rows.get(key);
       if (existing) return existing;
-      const r = effectiveRules(settings, base, type);
-      const row: StockTypeRow = { type, label: STOCK_ARTICLE_TYPE_LABELS[type], listed: 0, due: 0, republishAfterDays: r.republishAfterDays, dropAfterDays: r.dropAfterDays, dropRate: r.dropRate, raise: r.raise, custom: r.custom };
-      rows.set(type, row);
+      const r = effectiveRules(settings, base, type, audience);
+      const row: StockTypeRow = { type, audience, label: stockRuleLabel(type, audience), listed: 0, due: 0, republishAfterDays: r.republishAfterDays, dropAfterDays: r.dropAfterDays, dropRate: r.dropRate, raise: r.raise, custom: r.custom };
+      rows.set(key, row);
       return row;
     };
     let toRepublish = 0;
     for (const i of listed) {
-      const row = rowFor(articleTypeOf(i));
+      const row = rowFor(articleTypeOf(i), ruleAudienceFor(settings, articleTypeOf(i), audienceOf(i)));
       row.listed++;
       const perf = scoreListing(i, { now, republishAfterDays: row.republishAfterDays });
       if (perf.republishDue) { row.due++; toRepublish++; }
     }
-    for (const t of settings.byType) rowFor(t.type);
+    for (const t of settings.byType) rowFor(t.type, t.audience ?? null);
     const open = await repos.stockEvents.open(tx);
     const since7 = new Date(now.getTime() - 7 * 86_400_000).toISOString();
     const doneLast7Days = (await repos.stockEvents.doneForItems(tx, since7)).length;
@@ -96,7 +98,7 @@ export function getOverview(ctx: OrgContext): Promise<StockAutopilotOverview> {
       settings,
       republishAfterDays: base,
       heavyActionsEnabled: heavy,
-      types: [...rows.values()].sort((a, b) => STOCK_ARTICLE_TYPES.indexOf(a.type) - STOCK_ARTICLE_TYPES.indexOf(b.type)),
+      types: [...rows.values()].sort((a, b) => STOCK_ARTICLE_TYPES.indexOf(a.type) - STOCK_ARTICLE_TYPES.indexOf(b.type) || (a.audience ?? "").localeCompare(b.audience ?? "")),
       missing: checkStockSettings({ settings, listed, sellingAccounts: connections.filter(isAutomatable).length, executors: await executorsTx(tx), heavyActionsEnabled: heavy, withMarket: market.size }),
       recipes: recipeViews({ saleDates, timezone: org.settings.timezone }),
       sampleItem,
@@ -285,14 +287,14 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
       if (d.status === "skip") {
         const key = `stock:skip:${d.kind}:${d.itemId}:${weekKey(now)}`;
         if (await repos.stockEvents.byDedupe(tx, key)) continue;
-        await repos.stockEvents.add(tx, { kind: d.kind, status: "skipped", itemId: d.itemId, title: `${EVENT_TITLE[d.kind]} écartée : ${item.title}`.slice(0, 300), reason: d.reason, fromCents: d.fromCents, dedupeKey: key, detail: { type: d.type } });
+        await repos.stockEvents.add(tx, { kind: d.kind, status: "skipped", itemId: d.itemId, title: `${EVENT_TITLE[d.kind]} écartée : ${item.title}`.slice(0, 300), reason: d.reason, fromCents: d.fromCents, dedupeKey: key, detail: { type: d.type, audience: d.audience, daysOnline: d.daysOnline } });
         summary.skipped++;
         continue;
       }
       if (d.kind === "republish") continue;
       if (await repos.stockEvents.byDedupe(tx, d.dedupeKey)) continue;
       const job = await createHeavyJobTx(ctx, tx, { kind: d.kind, itemId: d.itemId, externalRef: item.externalRef, targetPriceCents: d.toCents, scheduledFor: nowIso(ctx), dedupeKey: d.dedupeKey, heavy });
-      await repos.stockEvents.add(tx, { kind: d.kind, status, itemId: d.itemId, title: `${EVENT_TITLE[d.kind]} : ${item.title}`.slice(0, 300), reason: (d.reason + waitNote).slice(0, 1000), fromCents: d.fromCents, toCents: d.toCents, scheduledFor: nowIso(ctx), jobId: job.id, dedupeKey: d.dedupeKey, detail: { type: d.type } });
+      await repos.stockEvents.add(tx, { kind: d.kind, status, itemId: d.itemId, title: `${EVENT_TITLE[d.kind]} : ${item.title}`.slice(0, 300), reason: (d.reason + waitNote).slice(0, 1000), fromCents: d.fromCents, toCents: d.toCents, scheduledFor: nowIso(ctx), jobId: job.id, dedupeKey: d.dedupeKey, detail: { type: d.type, audience: d.audience, daysOnline: d.daysOnline } });
       summary.created++;
       if (heavy) summary.planned++; else summary.waiting++;
     }
@@ -325,7 +327,7 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
           const how = recipe ? `Recette « ${recipe.name} »` : "Calendrier manuel";
           await repos.stockEvents.add(tx, {
             kind: "republish", status, itemId: item.id, title: `Republication : ${item.title}`.slice(0, 300), reason: `${d.reason} ${how}.${waitNote}`.slice(0, 1000),
-            fromCents: item.listedPriceCents, toCents: priceCents, scheduledFor: slot.at, jobId: job.id, dedupeKey: d.dedupeKey, detail: { type: d.type, dayKey: slot.dayKey, ...extra, priceCents },
+            fromCents: item.listedPriceCents, toCents: priceCents, scheduledFor: slot.at, jobId: job.id, dedupeKey: d.dedupeKey, detail: { type: d.type, audience: d.audience, daysOnline: d.daysOnline, dayKey: slot.dayKey, ...extra, priceCents },
           });
           summary.created++;
           if (heavy) summary.planned++; else summary.waiting++;

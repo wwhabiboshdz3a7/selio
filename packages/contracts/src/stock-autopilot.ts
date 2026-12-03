@@ -3,7 +3,7 @@ import { id, isoDate } from "./common";
 import type { InventoryItem } from "./inventory";
 
 /**
- * Gestion de stock intelligente (« notre cycle de vie ») : le pilote automatique du stock en ligne.
+ * Gestion de stock intelligente : le pilote automatique du stock en ligne.
  *
  * - Republication : une annonce en ligne depuis N jours (réglage « Republier après » du Dressing
  *   intelligent, éventuellement par type d'article) est remise en tête des nouveautés, selon l'une des
@@ -50,9 +50,25 @@ export const STOCK_ARTICLE_TYPE_LABELS: Record<StockArticleType, string> = {
   autre: "Autre",
 };
 
-/** Réglage propre à un type d'article : une valeur nulle reprend le réglage général. */
+/**
+ * Public d'un article (homme ou femme, d'après la catégorie de l'article) : une règle peut viser « Jean homme »
+ * et « Jean femme » séparément. null : tous les publics.
+ */
+export const STOCK_AUDIENCES = ["men", "women"] as const;
+export const stockAudience = z.enum(STOCK_AUDIENCES);
+export type StockAudience = z.infer<typeof stockAudience>;
+export const STOCK_AUDIENCE_LABELS: Record<StockAudience, string> = { men: "Homme", women: "Femme" };
+
+/** « Jean · Femme », « Doudoune » (tous publics). */
+export function stockRuleLabel(type: StockArticleType, audience: StockAudience | null | undefined): string {
+  return audience ? `${STOCK_ARTICLE_TYPE_LABELS[type]} · ${STOCK_AUDIENCE_LABELS[audience]}` : STOCK_ARTICLE_TYPE_LABELS[type];
+}
+
+/** Réglage propre à un type d'article (et éventuellement à un public) : une valeur nulle reprend le réglage général. */
 export const stockTypeRule = z.object({
   type: stockArticleType,
+  /** Homme ou femme ; null : tous les publics de ce type. */
+  audience: stockAudience.nullable().default(null),
   /** Republier après N jours en ligne. */
   republishAfterDays: z.number().int().min(1).max(90).nullable().default(null),
   /** Baisser après N jours sans activité. */
@@ -124,7 +140,7 @@ export const stockAutopilotSettings = z.object({
     everyDays: z.number().int().min(1).max(60).default(7),
   }).default({}),
   /** Réglages par type d'article (tableau « Type d'article | Republier après | Baisse | Hausse »). */
-  byType: z.array(stockTypeRule).max(STOCK_ARTICLE_TYPES.length).refine((l) => new Set(l.map((r) => r.type)).size === l.length, "Type d'article en double").default([]),
+  byType: z.array(stockTypeRule).max(STOCK_ARTICLE_TYPES.length * 3).refine((l) => new Set(l.map((r) => `${r.type}:${r.audience ?? ""}`)).size === l.length, "Catégorie en double").default([]),
 });
 export type StockAutopilotSettings = z.infer<typeof stockAutopilotSettings>;
 export const STOCK_AUTOPILOT_DEFAULTS: StockAutopilotSettings = stockAutopilotSettings.parse({});
@@ -236,6 +252,8 @@ export interface RepublishRecipeView {
 /** Ligne du tableau « Type d'article | Republier après | Baisse | Hausse » (réglage effectif et annonces concernées). */
 export interface StockTypeRow {
   type: StockArticleType;
+  /** Homme ou femme (catégorie de l'article) ; null : article sans public (sac, maison…). */
+  audience: StockAudience | null;
   label: string;
   /** Annonces en ligne de ce type. */
   listed: number;
