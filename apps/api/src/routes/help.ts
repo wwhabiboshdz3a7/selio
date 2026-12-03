@@ -29,6 +29,9 @@ export default async function helpRoutes(app: FastifyInstance) {
     return help.requestAdvisor(app.requireCtx(req), req.body);
   });
   // Recherche sur internet (Groq) : quota par organisation et par jour ; en arrière-plan derrière Netlify (26 s).
+  // Clé Groq sur Netlify : la fonction Netlify réserve la place (session + quota), puis la rend si Groq échoue.
+  app.post("/api/help/web/reserve", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req) => webSearch.reserveWebSearch(app.requireCtx(req), req.body));
+  app.post<{ Body: { reservationId?: unknown } }>("/api/help/web/release", async (req) => webSearch.releaseWebSearch(app.requireCtx(req), req.body?.reservationId));
   app.get("/api/help/web/status", async (req) => webSearch.webSearchStatus(app.requireCtx(req)));
   app.post("/api/help/web", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const ctx = app.requireCtx(req);

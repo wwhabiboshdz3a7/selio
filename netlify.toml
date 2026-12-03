@@ -19,6 +19,11 @@
 
 # API Selio (PC de production) relayée par le tunnel : même origine pour les cookies.
 # À mettre à jour quand l'adresse du tunnel change.
+# Fonctions serveur Netlify (recherche sur internet : GROQ_API_KEY reste côté Netlify, jamais dans le navigateur).
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 [[redirects]]
   from = "/api/*"
   to = "https://desktop-optltih.tailf78008.ts.net/api/:splat"

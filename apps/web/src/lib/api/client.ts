@@ -626,8 +626,24 @@ export class ApiClient implements DataClient {
   askHelp(question: string, onPartial?: (text: string) => void) {
     return this.backgroundTask<HelpAnswer>("/api/help/ask", { question }, "/api/help/tasks", onPartial ? { onPartial, pollMs: HELP_LIVE_POLL_MS } : undefined);
   }
-  webSearch(question: string) { return this.backgroundTask<WebSearchAnswer>("/api/help/web", { question }, "/api/help/tasks"); }
-  webSearchStatus() { return this.get<{ enabled: boolean; remaining: number; limit: number }>("/api/help/web/status"); }
+  /**
+   * Recherche sur internet : clé Groq sur le serveur (« api ») ou sur Netlify (« netlify » : fonction /fn/web-search,
+   * la clé ne quitte jamais Netlify).
+   */
+  private webVia: "api" | "netlify" = "api";
+  async webSearch(question: string) {
+    if (this.webVia === "netlify") return this.post<WebSearchAnswer>("/fn/web-search", { question });
+    return this.backgroundTask<WebSearchAnswer>("/api/help/web", { question }, "/api/help/tasks");
+  }
+  async webSearchStatus() {
+    const s = await this.get<{ enabled: boolean; via?: "api" | "netlify"; remaining: number; limit: number }>("/api/help/web/status");
+    this.webVia = s.via ?? "api";
+    if (this.webVia === "netlify") {
+      const fn = await this.get<{ configured: boolean }>("/fn/web-search").catch(() => ({ configured: false }));
+      return { enabled: fn.configured, remaining: s.remaining, limit: s.limit };
+    }
+    return { enabled: s.enabled, remaining: s.remaining, limit: s.limit };
+  }
   requestAdvisor(input: AdvisorRequestInput) { return this.post<AdvisorRequestResult>("/api/help/advisor", input); }
   adminListAdvisorRequests(opts: { open?: boolean } = {}) { return this.get<AdvisorRequest[]>(`/api/admin/advisor-requests${opts.open ? "?open=1" : ""}`); }
   adminSetAdvisorHandled(id: string, handled: boolean) { return this.patch<AdvisorRequest>(`/api/admin/advisor-requests/${encodeURIComponent(id)}`, { handled }); }
