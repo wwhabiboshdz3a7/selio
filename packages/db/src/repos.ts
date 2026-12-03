@@ -521,6 +521,7 @@ export const items = {
     if (q.minDaysOnline !== undefined) { params.push(String(q.minDaysOnline)); where.push(`status in ('listed','reserved') and ${onlineSince} <= now() - ($${params.length} || ' days')::interval`); }
     if (q.connectionId) { params.push(q.connectionId); where.push(`connection_id = $${params.length}`); }
     if (q.photos === "none") where.push("jsonb_array_length(photos) = 0");
+    if (q.origin === "purchase") where.push(`tags @> '["radar"]'::jsonb`);
     // Marge projetée au prix affiché (hors port) : sous le coût, moins de 30 % du prix, 30 % ou plus.
     const projected = "(listed_price_cents - purchase_price_cents - purchase_fees_cents)";
     if (q.margin === "negative") where.push(`listed_price_cents is not null and ${projected} < 0`);
@@ -539,8 +540,10 @@ export const items = {
   },
   /** Marques et catégories des articles déjà VENDUS (filtres d'Articles et stock) ; aucune vente : tout le stock. */
   async soldFacets(tx: Tx): Promise<{ brands: string[]; categories: string[]; fromSales: boolean }> {
+    // Marques et catégories déjà vendues OU présentes dans le dressing (articles non archivés) : jamais une liste générique.
     const sold = await tx.query<{ brand: string | null; category: string | null }>("select distinct brand, category from inventory_items where org_id = $1 and status = 'sold'", [tx.orgId]);
-    const rows = sold.length ? sold : await tx.query<{ brand: string | null; category: string | null }>("select distinct brand, category from inventory_items where org_id = $1", [tx.orgId]);
+    const present = await tx.query<{ brand: string | null; category: string | null }>("select distinct brand, category from inventory_items where org_id = $1 and status in ('in_stock','listed','reserved')", [tx.orgId]);
+    const rows = [...sold, ...present];
     const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, "fr"));
     return { brands: uniq(rows.map((r) => r.brand)), categories: uniq(rows.map((r) => r.category)), fromSales: sold.length > 0 };
   },

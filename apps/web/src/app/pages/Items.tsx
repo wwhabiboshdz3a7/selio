@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, Download, Layers, LayoutGrid, List, Percent, Plus, RefreshCw, Search, Sparkles, Tags, Trash2, Upload, X } from "lucide-react";
+import { Archive, Download, Layers, LayoutGrid, List, Percent, Plus, RefreshCw, Search, ShoppingBag, Sparkles, Tags, Trash2, Upload, X } from "lucide-react";
 import { ITEM_CATEGORY_LABELS, ITEM_CATEGORIES, ITEM_STATUS_LABELS, type BulkItemAction, type InventoryItem, type ItemStatus } from "@selio/contracts";
 import { can, parseEuroInput } from "@selio/domain";
 import { Button, Checkbox, EmptyState, FilterChip, Input, Kbd, PageHeader, Pagination, Select, StatStrip, Table, TableEmpty, TableWrap, Th, buttonClass, cn, formatCents, formatNumber, useToast } from "@selio/ui";
@@ -21,7 +21,7 @@ import { ItemCard, ItemMobileRow, ItemRow } from "../components/items-list";
  * Filtres dans l'adresse : la vue se partage et se retrouve au retour d'une fiche.
  */
 
-const STATUS_TABS: readonly [ItemStatus | "", string][] = [["", "Tous actifs"], ["in_stock", "En stock"], ["listed", "En vente"], ["reserved", "Réservés"], ["sold", "Vendus"], ["archived", "Archivés"]];
+const STATUS_TABS: readonly [ItemStatus | "", string][] = [["", "Tous"], ["listed", "Actifs (en ligne)"], ["in_stock", "Stock"], ["reserved", "Réservés"], ["sold", "Vendus"], ["archived", "Archivés"]];
 type View = "grid" | "table";
 type PriceMode = "set" | "adjust";
 
@@ -151,7 +151,7 @@ export default function Items() {
       <StatStrip
         className="mb-5 grid-cols-2 lg:grid-cols-4"
         items={[
-          { label: "En stock", value: summary.data ? formatNumber(summary.data.inStock) : "—", sub: summary.data ? <>{formatNumber(summary.data.withoutPhoto)} sans photo</> : undefined },
+          { label: "En stock", value: summary.data ? formatNumber(summary.data.inStock) : "—", sub: "pas encore en ligne" },
           { label: "En ligne", value: summary.data ? formatNumber(summary.data.listed + summary.data.reserved) : "—", sub: summary.data ? <>{formatCents(summary.data.listedValueCents, { compact: true })} affichés · {summary.data.reserved} réservé(s)</> : undefined },
           { label: "Vendus ce mois", value: summary.data ? formatNumber(summary.data.soldThisMonth) : "—", sub: <Link to="/app/orders" className="text-accent hover:underline">Voir les commandes</Link> },
           { label: "Valeur du stock", value: !finances ? <MaskedAmount /> : summary.data?.stockValueCents != null ? formatCents(summary.data.stockValueCents, { compact: true }) : "—", sub: finances ? "au prix d'achat, frais compris" : undefined },
@@ -195,17 +195,18 @@ export default function Items() {
       </div>
       <div className="mb-3 flex flex-col gap-2 xl:flex-row xl:items-center">
         <div role="group" aria-label="Filtres rapides" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 scrollbar-thin xl:flex-1 xl:pb-0">
+          <FilterChip role="radio" active={params.get("origin") === "purchase"} onClick={() => toggle("origin", "purchase")} icon={<ShoppingBag />}>Achats</FilterChip>
           <FilterChip role="radio" active={params.get("online") === String(republishDays)} onClick={() => toggle("online", String(republishDays))} icon={<RefreshCw />} count={summary.data?.toRepublish ?? null}>À republier</FilterChip>
           {/* Marge projetée au prix affiché (prix − achat − frais) : sous 0 € ou au-dessus de 0 €. */}
           {finances ? (["negative", "positive"] as const).map((m) => <FilterChip key={m} role="radio" active={params.get("margin") === m} onClick={() => toggle("margin", m)} icon={<Percent />}>{MARGIN_FILTER_LABELS[m]}{m === "negative" ? " (< 0 €)" : " (> 0 €)"}</FilterChip>) : null}
         </div>
         <div className={cn("grid shrink-0 gap-2 xl:flex", (accounts.data ?? []).length > 0 ? "grid-cols-3" : "grid-cols-2")}>
           <Select value={query.category ?? ""} onChange={(e) => set("category", e.target.value)} aria-label="Catégorie" className="min-w-0 xl:w-32">
-            <option value="">{facets.data?.fromSales ? "Catégorie vendue" : "Catégorie"}</option>
+            <option value="">Catégorie</option>
             {(facets.data?.categories ?? []).filter((c): c is (typeof ITEM_CATEGORIES)[number] => (ITEM_CATEGORIES as readonly string[]).includes(c)).map((c) => <option key={c} value={c}>{ITEM_CATEGORY_LABELS[c]}</option>)}
           </Select>
           <Select value={query.brand ?? ""} onChange={(e) => set("brand", e.target.value)} aria-label="Marque" className="min-w-0 xl:w-32">
-            <option value="">{facets.data?.fromSales ? "Marque vendue" : "Marque"}</option>
+            <option value="">Marque</option>
             {(facets.data?.brands ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
           </Select>
           {(accounts.data ?? []).length > 0 ? (

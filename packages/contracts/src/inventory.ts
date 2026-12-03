@@ -171,8 +171,10 @@ export const inventoryQuery = z.object({
   minDaysOnline: z.coerce.number().int().min(0).max(3650).optional(),
   /** Compte Vinted de l'annonce. */
   connectionId: z.string().trim().min(1).max(64).optional(),
-  /** « none » : articles sans photo. */
+  /** « none » : articles sans photo (filtre retiré de l'écran, gardé pour les adresses existantes). */
   photos: z.enum(["none"]).optional(),
+  /** « purchase » : articles achetés avec Selio (Radar, Bot), étiquette « radar ». */
+  origin: z.enum(["purchase"]).optional(),
   /**
    * Marge projetée au prix affiché (finances : ignoré pour un rôle sans « finances.read ») : « negative »
    * (sous le coût), « low » (moins de 30 % du prix affiché), « good » (30 % ou plus).

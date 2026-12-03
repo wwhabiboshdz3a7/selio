@@ -595,6 +595,7 @@ export class DemoClient implements DataClient {
     if (query.minDaysOnline !== undefined) list = list.filter((i) => (i.status === "listed" || i.status === "reserved") && (daysOnline(i, this.clock()) ?? -1) >= query.minDaysOnline!);
     if (query.connectionId) list = list.filter((i) => i.connectionId === query.connectionId);
     if (query.photos === "none") list = list.filter((i) => i.photos.length === 0);
+    if (query.origin === "purchase") list = list.filter((i) => i.tags.includes("radar"));
     // Marge projetée au prix affiché (hors port), comme le serveur ; ignorée sans « finances.read ».
     if (query.margin && can(this.session().role, "finances.read")) {
       const m = (i: InventoryItem) => (i.listedPriceCents ?? 0) - i.purchasePriceCents - i.purchaseFeesCents;
@@ -620,8 +621,9 @@ export class DemoClient implements DataClient {
     return paginate(list, query.page, query.pageSize);
   }
   async listSoldFacets(): Promise<{ brands: string[]; categories: string[]; fromSales: boolean }> {
+    // Marques et catégories déjà vendues OU présentes dans le dressing (non archivées), comme le serveur.
     const sold = this.s.items.filter((i) => i.status === "sold");
-    const pool = sold.length ? sold : this.s.items;
+    const pool = this.s.items.filter((i) => i.status !== "archived");
     const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, "fr"));
     return { brands: uniq(pool.map((i) => i.brand)), categories: uniq(pool.map((i) => i.category)), fromSales: sold.length > 0 };
   }

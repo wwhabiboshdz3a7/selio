@@ -4,15 +4,15 @@ import { activeItemFilters, isTypingTarget, itemsKeyAction, itemsQueryFromParams
 import { moveItem, SHORTCUTS } from "../app/components/shortcuts";
 
 describe("Articles et stock : filtres dans l'adresse", () => {
-  it("lit recherche, statut, compte, sans photo, marge, en ligne, tri et page", () => {
-    const q = itemsQueryFromParams(new URLSearchParams("q=pull&status=listed&account=c1&photos=none&margin=low&online=14&sort=price_desc&page=2"));
-    expect(q).toMatchObject({ q: "pull", status: "listed", connectionId: "c1", photos: "none", margin: "low", minDaysOnline: 14, sort: "price_desc", page: 2, pageSize: 24 });
+  it("lit recherche, statut, compte, achats, marge, en ligne, tri et page", () => {
+    const q = itemsQueryFromParams(new URLSearchParams("q=pull&status=listed&account=c1&origin=purchase&margin=low&online=14&sort=price_desc&page=2"));
+    expect(q).toMatchObject({ q: "pull", status: "listed", connectionId: "c1", origin: "purchase", margin: "low", minDaysOnline: 14, sort: "price_desc", page: 2, pageSize: 24 });
     expect(itemsQueryFromParams(new URLSearchParams("margin=nimporte&page=-3"))).toMatchObject({ margin: undefined, page: 1, sort: "updated_desc" });
   });
 
-  it("filtres actifs nommés (catégorie, marque, compte, sans photo, marge)", () => {
-    const f = activeItemFilters(new URLSearchParams("category=shoes&brand=Nike&account=c1&photos=none&margin=negative&q=x&status=listed"), { accounts: { c1: "Boutique Marie" } });
-    expect(f.map((x) => x.label)).toEqual(["Chaussures", "Nike", "Boutique Marie", "Sans photo", "Marge négative"]);
+  it("filtres actifs nommés (catégorie, marque, compte, achats, marge)", () => {
+    const f = activeItemFilters(new URLSearchParams("category=shoes&brand=Nike&account=c1&origin=purchase&margin=negative&q=x&status=listed"), { accounts: { c1: "Boutique Marie" } });
+    expect(f.map((x) => x.label)).toEqual(["Chaussures", "Nike", "Boutique Marie", "Achats", "Marge négative"]);
   });
 });
 
