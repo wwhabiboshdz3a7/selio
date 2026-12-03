@@ -207,6 +207,15 @@ describe("outils sur Vinted", () => {
     expect((jobs[0]!.payload.lotItems as unknown[]).length).toBe(2);
   });
 
+  it("sélecteur de compte : favoris hors des comptes choisis → refusé, sans rien mettre en file", async () => {
+    if (!available) return;
+    await built.services.db.withGlobal(async (tx) => { const o = await repos.orgs.byId(tx, orgId); await repos.orgs.update(tx, orgId, { settings: { ...o.settings, automation: { ...o.settings.automation, scopes: { ...o.settings.automation.scopes, favorites: ["autre-compte"] } } } }); });
+    const r = await call("POST", "/api/ext/favorites/relance", { bearer: token, body: { connectionId, buyerHandle: "hors_scope", buyerMemberId: "44", itemExternalRef: null, itemTitle: "Pull" } });
+    expect(r.status).toBe(409);
+    expect(r.json.error.code).toBe("account_not_in_scope");
+    await built.services.db.withGlobal(async (tx) => { const o = await repos.orgs.byId(tx, orgId); await repos.orgs.update(tx, orgId, { settings: { ...o.settings, automation: { ...o.settings.automation, scopes: { ...o.settings.automation.scopes, favorites: [] } } } }); });
+  });
+
   it("transfert : créé, sans doublon pour la même annonce, listé, clôturé", async () => {
     if (!available) return;
     const item = { sourceConnectionId: connectionId, sourceMemberId: "123456", externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste en jean", description: "Très bon état", priceCents: 3500, brand: "Levi's", size: "M", condition: "very_good", photoUrls: ["https://images.example.invalid/1.jpg"] };

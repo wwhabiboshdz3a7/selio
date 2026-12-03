@@ -17,6 +17,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "comptes-concernes",
+    date: "2026-12-03",
+    tag: "nouveau",
+    title: "Choisir les comptes Vinted concernés, fonction par fonction",
+    summary: "Négociation, messages aux favoris et relances : choisissez sur quels comptes Selio agit. Seuls vos comptes Vinted réellement connectés sont proposés ; sans choix, tous vos comptes sont concernés.",
+    steps: [
+      "Ouvrez Automatisation › Négociation, Messages aux favoris ou Relances.",
+      "Dans « Comptes concernés », gardez « Tous mes comptes » ou cochez ceux que vous voulez.",
+      "Touchez « Enregistrer » : Selio n'agit plus sur les autres comptes pour cette fonction.",
+    ],
+    link: { label: "Régler la négociation", href: "/app/automatisation/negociation" },
+  },
+  {
     id: "stock-regles-categorie",
     date: "2026-12-03",
     tag: "nouveau",
