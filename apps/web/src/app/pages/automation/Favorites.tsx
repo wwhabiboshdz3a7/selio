@@ -1,3 +1,4 @@
+import { AccountScopeCard } from "../../components/account-select";
 import { useQuery } from "@tanstack/react-query";
 import { FAVORITES_CADENCE_MINUTES_MAX, FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_MAX_DISCOUNT_RATE } from "@selio/contracts";
 import { favoriteOfferCents, favoritesMaxPerBuyer } from "@selio/domain";
@@ -33,6 +34,7 @@ export default function Favorites() {
       <div className="card mb-8 p-5">
         <Toggle label="Écrire aux acheteurs qui ajoutent un article en favori" description={f.enabled ? "Activé sur vos comptes Vente." : "Désactivé : aucun message n'est envoyé."} checked={f.enabled} onChange={(v) => patch({ enabled: v })} disabled={!editable} />
       </div>
+      <AccountScopeCard section="favorites" />
       <PacingNotices />
       <Journey label="Réglages des messages aux favoris">
         <JourneyStep n={1} level="Essentiel" title="Quand écrire" done intro={<>Selio regarde vos nouveaux favoris toutes les <strong className="text-text">{f.cadenceMinutes} minutes</strong> et écrit {delay}. Jamais deux fois sur le même article : s'il y a déjà une conversation avec cet acheteur, Selio ne lui écrit pas.</>}
