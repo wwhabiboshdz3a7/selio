@@ -30,6 +30,18 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     link: { label: "Régler la négociation", href: "/app/automatisation/negociation" },
   },
   {
+    id: "dressing-filtres-analyse",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Articles & stock : filtres plus clairs et analyse de la boutique",
+    summary: "Les filtres suivent maintenant ce que vous faites : Actifs, Stock, Réservés, Vendus, Archivés et Achats (articles achetés avec Selio). La marge se filtre en Marge positive ou Marge négative. Catégories et marques ne proposent que ce que vous avez vendu ou avez dans votre dressing. Le Dressing affiche en tête l'analyse de votre boutique sur 30 jours : ventes, chiffre d'affaires, délai de vente et catégorie qui vend le plus.",
+    steps: [
+      "Ouvrez Dressing intelligent : l'analyse de la boutique est en haut.",
+      "Dans Articles & stock, choisissez un onglet ou touchez « Achats ».",
+    ],
+    link: { label: "Ouvrir le dressing", href: "/app/dressing" },
+  },
+  {
     id: "stock-regles-categorie",
     date: "2026-12-03",
     tag: "nouveau",

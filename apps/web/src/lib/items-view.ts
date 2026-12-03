@@ -24,7 +24,7 @@ export function itemsQueryFromParams(params: URLSearchParams): Partial<Inventory
     category: (params.get("category") as ItemCategory) || undefined,
     brand: params.get("brand") || undefined,
     connectionId: params.get("account") || undefined,
-    photos: params.get("photos") === "none" ? "none" : undefined,
+    origin: params.get("origin") === "purchase" ? "purchase" : undefined,
     margin: margin === "negative" || margin === "positive" || margin === "low" || margin === "good" ? margin : undefined,
     sort: (params.get("sort") as InventoryQuery["sort"]) || "updated_desc",
     minDaysOnline: online && Number.isFinite(Number(online)) ? Number(online) : undefined,
@@ -42,7 +42,7 @@ export function activeItemFilters(params: URLSearchParams, names: { accounts?: R
   if (brand) out.push({ key: "brand", label: brand });
   const account = params.get("account");
   if (account) out.push({ key: "account", label: names.accounts?.[account] ?? "Compte Vinted" });
-  if (params.get("photos") === "none") out.push({ key: "photos", label: "Sans photo" });
+  if (params.get("origin") === "purchase") out.push({ key: "origin", label: "Achats" });
   const online = params.get("online");
   if (online) out.push({ key: "online", label: `En ligne depuis ${online} j ou plus` });
   const margin = params.get("margin") as keyof typeof MARGIN_FILTER_LABELS | null;
