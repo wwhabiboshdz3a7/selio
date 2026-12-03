@@ -3,7 +3,7 @@ import {
   type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos } from "@selio/db";
-import { can, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
+import { can, inAccountScope, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { createConnection } from "./connections";
 
@@ -94,6 +94,7 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     const connection = await repos.connections.byId(tx, r.connectionId).catch(() => null);
     if (!connection || connection.provider !== "vinted" || connection.status === "disconnected") throw new AppError("validation", "Compte Vinted inconnu ou déconnecté.", 400);
     if (!isAutomatable(connection)) throw new AppError("validation", "Compte Perso : Selio n'y envoie jamais de message.", 400);
+    if (!inAccountScope(org.settings.automation.scopes.favorites, connection.id)) throw new AppError("account_not_in_scope", "Ce compte n'est pas choisi pour les messages aux favoris (Automatisation › Messages aux favoris › Comptes concernés).", 409);
 
     const item = r.itemExternalRef ? (await repos.items.all(tx)).find((i) => i.externalRef === r.itemExternalRef) ?? null : null;
     const listed = item?.listedPriceCents ?? null;
