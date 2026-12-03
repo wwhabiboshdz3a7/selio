@@ -15,6 +15,7 @@ import { useAppMutation } from "../../components/hooks";
 import { PriceEstimateView } from "../../components/pricing";
 import { UsageMeter } from "../../components/usage";
 import { TRACK_KEYS, TrackGate, isTrackLive } from "./shared";
+import { TrackInPlainWords } from "./guide";
 
 const PHOTO_NOT_KEPT = "La photo n'est pas conservée : seules la description lue et l'estimation sont gardées dans votre historique.";
 
@@ -40,6 +41,7 @@ function PhotoGate({ usage }: { usage: TrackUsageView }) {
   if (!ready) return (
     <>
       <PageHeader eyebrow="Selio Track" title="Recherche par photo" description="Une photo de l'article, et son prix de revente estimé." />
+      <TrackInPlainWords tool="photo" />
       <ActivationState testId="photo-activation" label="Disponible prochainement" title="Recherche par photo" does={["Selio lit la photo : marque, catégorie, matière, couleur, état.", "Il estime le prix de revente avec trois stratégies (vente rapide, équilibrée, au meilleur prix) et le délai attendu.", "La photo n'est jamais conservée."]} prepare="ajoutez vos articles avec leurs photos dans Selio Manager : ils seront prêts pour l'estimation." />
     </>
   );
@@ -92,6 +94,7 @@ function PhotoSearch({ usage }: { usage: TrackUsageView }) {
   return (
     <>
       <PageHeader eyebrow="Selio Track" title="Recherche par photo" description="Une photo de l'article : Selio lit ce qu'il voit (marque, catégorie, matière, couleur, état), puis estime le prix de revente avec trois stratégies." />
+      <TrackInPlainWords tool="photo" />
       <Alert tone="info" className="mb-5" title="La photo n'est pas conservée">{PHOTO_NOT_KEPT} Elle est réduite à {PHOTO_MAX_SIDE} px dans votre navigateur avant l'envoi.</Alert>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex flex-col gap-4">

@@ -2,13 +2,14 @@ import { Link } from "react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Camera, Filter, Gauge, Plus } from "lucide-react";
 import type { TrackFilter } from "@selio/contracts";
-import { Card, EmptyState, PageHeader, Tag, buttonClass, formatCents, formatNumber, formatRelative } from "@selio/ui";
+import { Card, EmptyState, PageHeader, StatCard, Tag, buttonClass, formatCents, formatNumber, formatRelative } from "@selio/ui";
 import { Sparkline } from "../../../components/charts";
 import { useClient } from "../../../lib/data/provider";
 import type { TrackTrendsView, TrackUsageView } from "../../../lib/data/types";
 import { criteriaTags } from "../../../lib/track";
 import { QueryBoundary } from "../../components/common";
 import { Change, SourceState, TrackGate, TrackNotices, TrackQuotaStrip } from "./shared";
+import { TrackGuide } from "./guide";
 
 /**
  * Selio Track · tableau de bord : filtres suivis avec leur tendance sur 30 jours, quotas du mois et
@@ -33,6 +34,7 @@ function Dashboard({ usage }: { usage: TrackUsageView }) {
       />
       <div className="flex flex-col gap-6">
         <TrackNotices notices={usage.notices} />
+        {list.length > 0 ? <MarketSummary filters={list} trends={trends.map((t) => t.data ?? null)} /> : null}
         <TrackQuotaStrip usage={usage} />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card padding="none">
@@ -62,8 +64,31 @@ function Dashboard({ usage }: { usage: TrackUsageView }) {
             </Card>
           </div>
         </div>
+        <TrackGuide />
       </div>
     </>
+  );
+}
+
+/**
+ * En haut du tableau de bord, en gros : ce que disent vos filtres sur 30 jours (prix qui montent ou baissent,
+ * ventes estimées), pour décider sans ouvrir chaque filtre.
+ */
+function MarketSummary({ filters, trends }: { filters: TrackFilter[]; trends: (TrackTrendsView | null)[] }) {
+  const known = trends.filter((t): t is TrackTrendsView => t !== null);
+  const changes = known.map((t) => t.medianPriceChange).filter((v): v is number => v !== null);
+  const up = changes.filter((c) => c > 0.02).length;
+  const down = changes.filter((c) => c < -0.02).length;
+  const avg = changes.length ? changes.reduce((a, b) => a + b, 0) / changes.length : null;
+  const gone = known.reduce((n, t) => n + (t.goneTotal ?? 0), 0);
+  const pct = avg === null ? null : Math.round(avg * 1000) / 10;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="track-summary">
+      <StatCard label="Filtres suivis" value={formatNumber(filters.length)} hint={`${filters.filter((f) => f.enabled).length} actif${filters.filter((f) => f.enabled).length > 1 ? "s" : ""}`} />
+      <StatCard tone="light" label="Prix sur 30 jours" value={pct === null ? "—" : `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct).toLocaleString("fr-FR")} %`} trend={pct === null ? undefined : pct > 0 ? "up" : pct < 0 ? "down" : "flat"} hint="Moyenne des prix médians de vos filtres." />
+      <StatCard tone="light" label="Prix qui montent / baissent" value={`${up} / ${down}`} hint={up > down ? "Le marché monte : gardez vos prix." : down > up ? "Le marché baisse : vendez sans trop attendre." : "Marché stable."} />
+      <StatCard tone="light" label="Ventes estimées (30 j)" value={formatNumber(gone)} hint="Annonces disparues de vos recherches : la plupart sont vendues." />
+    </div>
   );
 }
 
@@ -79,10 +104,10 @@ function FilterRow({ filter, trends, loading, failed }: { filter: TrackFilter; t
           <span className="mt-1 block text-xs text-text-muted">{filter.lastReadAt ? `Lu ${formatRelative(filter.lastReadAt)}` : "Première lecture à venir"}</span>
         </span>
         <span className="flex items-center gap-3">
-          {prices.length > 1 ? <Sparkline values={prices} className="h-8 w-28" /> : <span className="w-28 text-xs text-text-muted">{loading ? <><span className="skeleton block h-3 w-24 rounded-md" aria-hidden /><span className="sr-only">Chargement de la tendance</span></> : failed ? "Tendance indisponible, réessayez plus tard" : "Pas encore de tendance"}</span>}
+          {prices.length > 1 ? <Sparkline values={prices} className="h-10 w-32" tone={(trends?.medianPriceChange ?? 0) < 0 ? "var(--danger)" : "var(--success)"} /> : <span className="w-28 text-xs text-text-muted">{loading ? <><span className="skeleton block h-3 w-24 rounded-md" aria-hidden /><span className="sr-only">Chargement de la tendance</span></> : failed ? "Tendance indisponible, réessayez plus tard" : "Pas encore de tendance"}</span>}
         </span>
         <span className="num text-right text-sm">
-          <span className="block font-semibold text-text">{last?.medianPriceCents != null ? formatCents(last.medianPriceCents) : "—"}</span>
+          <span className="figure block text-xl text-text">{last?.medianPriceCents != null ? formatCents(last.medianPriceCents) : "—"}</span>
           <span className="block text-xs text-text-muted"><Change value={trends?.medianPriceChange ?? null} /> · {formatNumber(last?.listedCount ?? 0)} en ligne</span>
           <span className="block text-xs text-text-muted">{formatNumber(trends?.goneTotal ?? 0)} disparues (estimation)</span>
         </span>

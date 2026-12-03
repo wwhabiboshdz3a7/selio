@@ -14,6 +14,7 @@ import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
 import { UsageMeter } from "../../components/usage";
 import { TRACK_KEYS, TrackGate } from "./shared";
+import { TrackInPlainWords } from "./guide";
 
 /**
  * Selio Track · scans de niche : une marque et une catégorie notées sur 100 (demande 35 %, vitesse 25 %,
@@ -45,6 +46,7 @@ function Niches({ usage }: { usage: TrackUsageView }) {
   return (
     <>
       <PageHeader eyebrow="Selio Track" title="Scans de niche" description={`Une marque et une catégorie notées sur 100 à partir des références des ${TRACK_SCAN_WINDOW_DAYS} derniers jours : demande, vitesse de vente, concurrence et marge.`} />
+      <TrackInPlainWords tool="niches" />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex flex-col gap-4">
           <Card>

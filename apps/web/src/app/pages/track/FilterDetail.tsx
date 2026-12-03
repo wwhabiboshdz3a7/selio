@@ -4,11 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bell, LineChart } from "lucide-react";
 import { TRACK_ALERT_RULE_LABELS, TRACK_DEMO_NOTICE, TRACK_SOURCE_LABELS, TRACK_TRENDS_DEFAULT_DAYS, type TrackAlertRules, type TrackFilter, type TrackFilterAlerts } from "@selio/contracts";
 import { can } from "@selio/domain";
-import { Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, StatStrip, StatusBadge, Tag, Toggle, formatCents, formatDateTime, formatNumber, formatPercent } from "@selio/ui";
+import { Button, Card, DecisionCard, EmptyState, ErrorState, Input, PageHeader, Segmented, StatStrip, StatusBadge, Tag, Toggle, formatCents, formatDateTime, formatNumber, formatPercent } from "@selio/ui";
 import { AreaChart, ColumnChart, HorizontalBars } from "../../../components/charts";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import type { TrackTrendsView, TrackUsageView } from "../../../lib/data/types";
-import { criteriaTags, trendWindows } from "../../../lib/track";
+import { criteriaTags, marketVerdict, trendWindows } from "../../../lib/track";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
 import { Change, TrackGate, TrackNotices } from "./shared";
@@ -77,6 +77,7 @@ function Trends({ trends: t, filter }: { trends: TrackTrendsView; filter: TrackF
   return (
     <div className="flex flex-col gap-6">
       <TrackNotices notices={t.notices} />
+      <MarketVerdict trends={t} newTotal={newTotal} />
       <StatStrip
         className="grid-cols-2 lg:grid-cols-4"
         items={[
@@ -116,6 +117,12 @@ function Trends({ trends: t, filter }: { trends: TrackTrendsView; filter: TrackF
       </p>
     </div>
   );
+}
+
+function MarketVerdict({ trends: t, newTotal }: { trends: TrackTrendsView; newTotal: number }) {
+  const v = marketVerdict({ medianPriceChange: t.medianPriceChange, goneTotal: t.goneTotal, newTotal });
+  const last = t.points[t.points.length - 1];
+  return <DecisionCard verdict={v.verdict} title={v.title} reason={v.reason} figure={last?.medianPriceCents != null ? formatCents(last.medianPriceCents) : undefined} />;
 }
 
 const clampInt = (raw: string, min: number, max: number, fallback: number) => {

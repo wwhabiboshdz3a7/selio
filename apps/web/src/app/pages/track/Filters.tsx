@@ -15,6 +15,7 @@ import { BulkBar, FiltersIoMenu, InlineText, ListPagination, ListToolbar, bulkMe
 import type { FilterBulkAction } from "@selio/contracts";
 import { UsageMeter } from "../../components/usage";
 import { TRACK_KEYS, TrackGate, isTrackLive, quotaText } from "./shared";
+import { TrackInPlainWords } from "./guide";
 
 const TRACK_CHIPS: ListChip<TrackFilter>[] = [
   { value: "all", label: "Tous", test: () => true },
@@ -67,6 +68,7 @@ function Filters({ usage }: { usage: TrackUsageView }) {
         description={`Chaque filtre est lu toutes les ${TRACK_READ_INTERVAL_HOURS} h, partagé entre clients : un filtre identique n'est lu qu'une fois pour tous.`}
         actions={<div className="flex flex-wrap gap-2"><FiltersIoMenu scope="track" target="track" canImport={canWrite && !full} invalidate={TRACK_KEYS} />{canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")} disabled={full}>Nouveau filtre</Button> : null}</div>}
       />
+      <TrackInPlainWords tool="filters" />
       <div className="flex flex-col gap-6">
         {live ? null : <Alert tone="info" title="Selio Track est en cours d'activation">Créez vos filtres dès maintenant : ils seront lus dès l'ouverture de Track, sans rien refaire. Les statistiques apparaîtront alors sur le tableau de bord.</Alert>}
         <Card>
