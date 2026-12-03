@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "stock-comptes-concernes",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Gestion de stock : choisissez les comptes Vinted concernés",
+    summary: "Dans la gestion de stock intelligente, la carte « Comptes concernés » permet de garder tous vos comptes ou d'en cocher seulement certains. Selio ne republie, ne baisse et ne monte les prix, et ne remet en ligne les articles vendus, que sur ces comptes.",
+    steps: [
+      "Ouvrez Gestion de stock intelligente.",
+      "Dans « Comptes concernés », gardez « Tous mes comptes » ou cochez ceux que vous voulez, puis « Enregistrer ».",
+    ],
+    link: { label: "Ouvrir la gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "comptes-vinted-seulement",
     date: "2026-12-03",
     tag: "amélioré",

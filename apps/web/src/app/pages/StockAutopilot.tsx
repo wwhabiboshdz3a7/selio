@@ -12,6 +12,7 @@ import { useClient, useData, useRequiredSession } from "../../lib/data/provider"
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { StockEventRow } from "./stock/StockEventRow";
+import { AccountScopeCard } from "../components/account-select";
 
 /**
  * Gestion de stock intelligente (fille du Dressing intelligent) :
@@ -84,6 +85,9 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
           {m.detail} Sans ce réglage, la gestion n'est pas optimale. <Link to={m.to} className="font-medium underline">Régler</Link>
         </Alert>
       ))}
+
+      {/* Comptes concernés (sélecteur commun de l'Agent B) : seules leurs annonces sont republiées ou ajustées. */}
+      <AccountScopeCard section="stock" />
 
       <Activity counts={overview.counts} />
 

@@ -1,4 +1,4 @@
-import { selectableAccounts, type ScopableAccount } from "./account-scope";
+import { inAccountScope, selectableAccounts, type ScopableAccount } from "./account-scope";
 
 /**
  * Stock auto : « Remettre en ligne les articles vendus ? » (réglage `automation.stock`).
@@ -37,7 +37,8 @@ export function relistAccounts<T extends ScopableAccount>(accounts: readonly T[]
   return selectableAccounts(accounts).filter((a) => a.usage === "sale");
 }
 
-export function relistDecision(settings: RelistSettings, item: RelistableItem, accounts: readonly ScopableAccount[]): RelistDecision {
+/** `stockScope` : comptes concernés de la gestion de stock (sélecteur commun) ; vide = tous. */
+export function relistDecision(settings: RelistSettings, item: RelistableItem, accounts: readonly ScopableAccount[], stockScope: readonly string[] = []): RelistDecision {
   if (!settings.enabled) return { relist: false, reason: "off" };
   if (!settings.itemIds.includes(item.id)) return { relist: false, reason: "not_selected" };
   const usable = relistAccounts(accounts);
@@ -45,6 +46,7 @@ export function relistDecision(settings: RelistSettings, item: RelistableItem, a
   const connectionId = item.connectionId && usable.some((a) => a.id === item.connectionId) ? item.connectionId : usable.length === 1 ? usable[0]!.id : null;
   if (!connectionId) return { relist: false, reason: "no_account" };
   if (settings.connectionIds.length > 0 && !settings.connectionIds.includes(connectionId)) return { relist: false, reason: "out_of_scope" };
+  if (!inAccountScope(stockScope, connectionId)) return { relist: false, reason: "out_of_scope" };
   if (item.photos.length === 0) return { relist: false, reason: "no_photo" };
   if (!item.listedPriceCents) return { relist: false, reason: "no_price" };
   return { relist: true, connectionId };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, RefreshCw } from "lucide-react";
-import { relistAccounts } from "@selio/domain";
+import { inAccountScope, relistAccounts } from "@selio/domain";
 import { Button, Checkbox, PageHeader, StatusBadge, Switch, buttonClass, formatCents } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { AccountSelect, accountLabel, useSelectableAccounts } from "../../components/account-select";
@@ -52,7 +52,9 @@ export default function AutoStock() {
 function ItemPicker({ itemIds, onChange, editable }: { itemIds: string[]; onChange: (ids: string[]) => void; editable: boolean }) {
   const client = useClient();
   const { accounts: selectable, isLoading: loadingAccounts } = useSelectableAccounts();
-  const accounts = useMemo(() => relistAccounts(selectable), [selectable]);
+  // Comptes concernés de la gestion de stock (sélecteur commun) : la remise en ligne les respecte aussi.
+  const scope = useRequiredSession().org.settings.automation.scopes.stock;
+  const accounts = useMemo(() => relistAccounts(selectable).filter((a) => inAccountScope(scope, a.id)), [selectable, scope]);
   const [accountId, setAccountId] = useState<string | null>(null);
   useEffect(() => {
     if (accountId === null && accounts[0]) setAccountId(accounts[0].id);

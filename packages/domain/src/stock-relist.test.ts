@@ -17,6 +17,9 @@ describe("remise en ligne des articles vendus", () => {
   });
   it("respecte les comptes choisis", () => {
     expect(relistDecision({ ...on, connectionIds: ["c2"] }, item, [sale, sale2])).toEqual({ relist: false, reason: "out_of_scope" });
+    // Comptes concernés de la gestion de stock (sélecteur commun).
+    expect(relistDecision(on, item, [sale, sale2], ["c2"])).toEqual({ relist: false, reason: "out_of_scope" });
+    expect(relistDecision(on, item, [sale, sale2], ["c1"])).toEqual({ relist: true, connectionId: "c1" });
   });
   it("article sans compte : le seul compte de vente, jamais un compte achat", () => {
     expect(relistDecision(on, { ...item, connectionId: null }, [sale, buy])).toEqual({ relist: true, connectionId: "c1" });

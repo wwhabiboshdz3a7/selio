@@ -103,6 +103,18 @@ describe("remise en ligne des articles vendus (PostgreSQL)", () => {
     expect(after.settings.automation.stock.itemIds).toEqual([copies[0]!.id]);
   });
 
+  it("compte hors des comptes concernés de la gestion de stock : rien n'est remis en ligne", async () => {
+    if (!available) return;
+    const { ctx, conn } = await setup();
+    const a = await listed(ctx, conn, "Chemise Lacoste L");
+    const current = await services.db.withOrg(ctx.orgId, (tx) => repos.orgs.byId(tx, ctx.orgId));
+    const automation = current.settings.automation;
+    await org.updateOrg(ctx, { settings: { automation: { ...automation, stock: { ...automation.stock, enabled: true, itemIds: [a.id] }, scopes: { ...automation.scopes, stock: ["autre-compte"] } } } });
+    await items.updateItem(ctx, a.id, { status: "sold" });
+    const all = (await items.listItems(ctx, { pageSize: 50 })).items;
+    expect(all.filter((i) => i.tags.includes(RELIST_TAG))).toHaveLength(0);
+  });
+
   it("interrupteur sur Non : rien n'est remis en ligne", async () => {
     if (!available) return;
     const { ctx, conn } = await setup();

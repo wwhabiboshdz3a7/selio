@@ -3,7 +3,7 @@ import {
   type InventoryItem, type MarketplaceConnection, type Order, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockEventQuery, type StockRunSummary, type StockTypeRow, type StockAudience,
 } from "@selio/contracts";
 import {
-  articleTypeOf, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews, republicationPlan, resolveRecipe, scoreListing,
+  articleTypeOf, audienceOf, inAccountScope, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews, republicationPlan, resolveRecipe, scoreListing,
   type RepublishPlan, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 
@@ -15,6 +15,8 @@ import {
 
 export interface DemoStockInput {
   settings: StockAutopilotSettings;
+  /** Comptes concernés (automation.scopes.stock) : vide = tous les comptes. */
+  scope: readonly string[];
   republishAfterDays: number;
   timezone: string;
   items: InventoryItem[];
@@ -40,7 +42,7 @@ function marketRefs(items: readonly InventoryItem[], orders: readonly Order[]): 
 
 export function demoStockOverview(input: DemoStockInput): StockAutopilotOverview {
   const { settings, republishAfterDays: base, now } = input;
-  const listed = input.items.filter((i) => i.status === "listed");
+  const listed = input.items.filter((i) => i.status === "listed" && inAccountScope(input.scope, i.connectionId));
   const rows = new Map<string, StockTypeRow>();
   // Une ligne par type et par public (Jean · Homme, Jean · Femme) : seulement ce qui est dans le dressing ou réglé.
   const rowFor = (type: (typeof STOCK_ARTICLE_TYPES)[number], audience: StockAudience | null): StockTypeRow => {
@@ -104,7 +106,7 @@ export function demoRunStock(input: DemoStockInput & { orgId: string; trigger: "
     }
   }
   if (!settings.enabled) return { events, summary };
-  const listed = input.items.filter((i) => i.status === "listed");
+  const listed = input.items.filter((i) => i.status === "listed" && inAccountScope(input.scope, i.connectionId));
   summary.evaluated = listed.length;
   const market = marketRefs(listed, input.orders);
   const history = new Map<string, StockItemHistory>();

@@ -702,7 +702,7 @@ export class DemoClient implements DataClient {
   /** Remise en ligne d'un article vendu coché (Stock auto) : copie en stock, qui le remplace dans la liste cochée. */
   private async relistSold(sold: InventoryItem): Promise<void> {
     const settings = this.s.org.settings.automation.stock;
-    const decision = relistDecision(settings, sold, this.s.connections);
+    const decision = relistDecision(settings, sold, this.s.connections, this.s.org.settings.automation.scopes.stock);
     if (!decision.relist) return;
     try {
       const copy = await this.createItem({
@@ -2370,7 +2370,7 @@ export class DemoClient implements DataClient {
   private stockInput(): DemoStockInput {
     const st = this.s as DemoStockHolder;
     return {
-      settings: st.org.settings.stockAutopilot, republishAfterDays: st.org.settings.dressing.republishAfterDays, timezone: st.org.settings.timezone,
+      settings: st.org.settings.stockAutopilot, scope: st.org.settings.automation.scopes.stock, republishAfterDays: st.org.settings.dressing.republishAfterDays, timezone: st.org.settings.timezone,
       items: st.items, orders: st.orders, connections: st.connections, events: st.stockEvents ?? [], now: this.clock(),
     };
   }

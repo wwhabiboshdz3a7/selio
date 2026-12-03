@@ -20,7 +20,7 @@ export async function relistSoldTx(ctx: OrgContext, tx: Tx, sold: InventoryItem)
   const org = await repos.orgs.byId(tx, ctx.orgId);
   const settings = org.settings.automation.stock;
   if (!settings.enabled || !settings.itemIds.includes(sold.id)) return { relisted: null, reason: RELIST_SKIP_REASONS[settings.enabled ? "not_selected" : "off"] };
-  const decision = relistDecision(settings, sold, await repos.connections.list(tx));
+  const decision = relistDecision(settings, sold, await repos.connections.list(tx), org.settings.automation.scopes.stock);
   if (!decision.relist) {
     await repos.audit.add(tx, { actorUserId: null, action: "stock.relist_skipped", targetType: "inventory_item", targetId: sold.id, meta: { reason: decision.reason }, ip: ctx.ip });
     return { relisted: null, reason: RELIST_SKIP_REASONS[decision.reason] };
