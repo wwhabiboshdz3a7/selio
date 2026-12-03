@@ -120,7 +120,7 @@ export interface Services {
    * Recherche sur internet de l'assistant (Groq : modèles gpt-oss avec l'outil « browser_search », puis modèles de repli) :
    * GROQ_API_KEY, WEB_SEARCH_MODEL, WEB_SEARCH_DAILY_LIMIT (par organisation). Absent : fonction indisponible.
    */
-  webSearch?: { apiKey: string; model: string; baseUrl: string; dailyLimit: number; fetch?: typeof fetch; /** Modèles de repli, essayés dans l'ordre quand le précédent a atteint sa limite (429). */ fallbackModels?: string[] };
+  webSearch?: { apiKey?: string; model: string; baseUrl: string; dailyLimit: number; fetch?: typeof fetch; /** Modèles de repli, essayés dans l'ordre quand le précédent a atteint sa limite (429). */ fallbackModels?: string[] };
 }
 
 /** Réglages serveur des fonctions risquées : tout ce qui ouvre davantage est désactivé par défaut. */

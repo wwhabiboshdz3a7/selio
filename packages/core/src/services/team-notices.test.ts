@@ -6,7 +6,7 @@ import { AppError, type OrgContext, type Services } from "../context";
 import { ADVISOR_MAX_PER_HOUR, adminListAdvisorRequests, adminSetAdvisorHandled, requestAdvisor } from "./help";
 import { createOrder, transition } from "./orders";
 import { accountsHealth } from "./connections";
-import { webSearch, webSearchStatus } from "./web-search";
+import { releaseWebSearch, reserveWebSearch, webSearch, webSearchStatus } from "./web-search";
 
 /**
  * « Parler à un conseiller », sur une base dédiée selio_test_core_notices (créée si besoin) : demande enregistrée,
@@ -203,6 +203,22 @@ describe("recherche sur internet : modèles de repli", () => {
     const w: OrgContext = { ...ctx, services: { ...services, webSearch: { apiKey: "k", model: "openai/gpt-oss-120b", fallbackModels: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"], baseUrl: "https://groq.test/v1", dailyLimit: 3, fetch: fakeFetch } } as Services };
     expect((await webSearch(w, { question: "Quelles marques se vendent ?" })).answer).toBe("Réponse du modèle de repli.");
     expect(models).toEqual(["openai/gpt-oss-120b+web", "openai/gpt-oss-20b+web", "qwen/qwen3.8-27b"]);
+  });
+});
+
+describe("recherche sur internet : clé sur Netlify (réserver / rendre)", () => {
+  it("réserve une place du quota, la rend en cas d'échec (seulement la sienne) ; statut « netlify » sans clé serveur", async () => {
+    if (!available) return;
+    const ctx = await client();
+    const w: OrgContext = { ...ctx, services: { ...services, webSearch: { model: "openai/gpt-oss-120b", baseUrl: "https://groq.test/v1", dailyLimit: 3 } } as Services };
+    expect(await webSearchStatus(w)).toMatchObject({ enabled: false, via: "netlify", remaining: 3, limit: 3 });
+    const r = await reserveWebSearch(w, { question: "Quelles marques se vendent ?" });
+    expect(r).toMatchObject({ remaining: 2, limit: 3 });
+    const other = await client();
+    expect((await releaseWebSearch({ ...other, services: w.services }, r.reservationId)).released).toBe(false);
+    expect((await releaseWebSearch(w, r.reservationId)).released).toBe(true);
+    expect((await webSearchStatus(w)).remaining).toBe(3);
+    await expect(webSearch(w, { question: "Sans clé serveur ?" })).rejects.toMatchObject({ status: 503 });
   });
 });
 
