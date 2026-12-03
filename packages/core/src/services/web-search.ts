@@ -5,7 +5,7 @@ import { localDayStart } from "./alerts";
 
 /**
  * Recherche sur internet de l'assistant (questions de recherche : « quelles marques se vendent en ce moment »,
- * « quel prix pour une doudoune Moncler »…). Groq, modèle « compound » : il cherche lui-même sur le web puis
+ * « quel prix pour une doudoune Moncler »…). Groq, modèles gpt-oss avec l'outil « browser_search » : ils cherchent sur le web puis
  * répond. Seule la QUESTION part chez Groq (jamais de donnée de l'organisation ni de l'acheteur).
  *
  * Quota par organisation et par jour (WEB_SEARCH_DAILY_LIMIT, 3 par défaut) : la place est réservée AVANT l'appel
@@ -42,18 +42,27 @@ export async function webSearch(ctx: OrgContext, raw: unknown): Promise<WebSearc
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await doFetch(`${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-      body: JSON.stringify({ model: cfg.model, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: parsed.data.question }], max_tokens: 500, temperature: 0.3 }),
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Groq : ${res.status}`);
+    // Modèles essayés dans l'ordre : quand l'un a atteint sa limite chez Groq (429), le suivant prend le relais
+    // (les quotas de chaque modèle s'additionnent). Les modèles gpt-oss cherchent sur le web avec l'outil intégré
+    // « browser_search » ; les autres répondent sans recherche.
+    const models = [cfg.model, ...(cfg.fallbackModels ?? [])].filter((m, i, all) => m && all.indexOf(m) === i);
+    let res: Response | null = null;
+    for (const model of models) {
+      const web = /gpt-oss/.test(model) && !/safeguard/.test(model);
+      res = await doFetch(`${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+        body: JSON.stringify({ model, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: parsed.data.question }], max_completion_tokens: 900, temperature: 0.3, ...(web ? { tools: [{ type: "browser_search" }], tool_choice: "auto" } : {}) }),
+        signal: controller.signal,
+      });
+      if (res.status !== 429) break;
+    }
+    if (!res || !res.ok) throw new Error(`Groq : ${res?.status ?? "aucune réponse"}`);
     const data = (await res.json()) as { choices?: { message?: { content?: string; executed_tools?: { search_results?: { results?: { title?: string; url?: string }[] } }[] } }[] };
     const message = data.choices?.[0]?.message;
     const answer = (message?.content ?? "").trim();
     if (!answer) throw new Error("réponse vide");
-    // Sources : résultats de recherche rendus par le modèle « compound » (seulement des adresses http(s)).
+    // Sources : résultats de recherche rendus par l'outil de recherche (seulement des adresses http(s)).
     const seen = new Set<string>();
     const sources = (message?.executed_tools ?? []).flatMap((t) => t.search_results?.results ?? [])
       .filter((r): r is { title?: string; url: string } => typeof r.url === "string" && /^https?:\/\//.test(r.url))

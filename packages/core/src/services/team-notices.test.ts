@@ -173,11 +173,12 @@ describe("recherche sur internet (Groq)", () => {
       if (fail) return new Response("oups", { status: 500 });
       return new Response(JSON.stringify({ choices: [{ message: { content: "Les doudounes The North Face se vendent bien en décembre.", executed_tools: [{ search_results: { results: [{ title: "Tendances", url: "https://exemple.fr/a" }, { title: "x", url: "javascript:alert(1)" }] } }] } }] }), { status: 200 });
     }) as unknown as typeof fetch;
-    const w: OrgContext = { ...ctx, services: { ...services, webSearch: { apiKey: "k", model: "groq/compound-mini", baseUrl: "https://groq.test/v1", dailyLimit: 3, fetch: fakeFetch } } as Services };
+    const w: OrgContext = { ...ctx, services: { ...services, webSearch: { apiKey: "k", model: "openai/gpt-oss-120b", fallbackModels: ["openai/gpt-oss-20b"], baseUrl: "https://groq.test/v1", dailyLimit: 3, fetch: fakeFetch } } as Services };
     await expect(webSearch(ctx, { question: "Quelles doudounes se vendent ?" })).rejects.toMatchObject({ status: 503 });
     const r = await webSearch(w, { question: "Quelles doudounes se vendent ?" });
     expect(r).toMatchObject({ answer: expect.stringContaining("North Face"), sources: [{ title: "Tendances", url: "https://exemple.fr/a" }], remaining: 2, limit: 3 });
-    expect(JSON.parse(bodies[0]!).model).toBe("groq/compound-mini");
+    expect(JSON.parse(bodies[0]!).model).toBe("openai/gpt-oss-120b");
+    expect(JSON.parse(bodies[0]!).tools).toEqual([{ type: "browser_search" }]);
     fail = true;
     await expect(webSearch(w, { question: "Encore une question ?" })).rejects.toMatchObject({ status: 502 });
     expect((await webSearchStatus(w)).remaining).toBe(2);
@@ -185,6 +186,23 @@ describe("recherche sur internet (Groq)", () => {
     await webSearch(w, { question: "Deuxième question ?" });
     await webSearch(w, { question: "Troisième question ?" });
     await expect(webSearch(w, { question: "Quatrième question ?" })).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe("recherche sur internet : modèles de repli", () => {
+  it("limite atteinte sur le premier modèle (429) : le suivant répond, sans outil web s'il n'en a pas", async () => {
+    if (!available) return;
+    const ctx = await client();
+    const models: string[] = [];
+    const fakeFetch = (async (_u: string, init: { body: string }) => {
+      const b = JSON.parse(init.body) as { model: string; tools?: unknown };
+      models.push(`${b.model}${b.tools ? "+web" : ""}`);
+      if (b.model !== "qwen/qwen3.8-27b") return new Response("limite", { status: 429 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Réponse du modèle de repli." } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const w: OrgContext = { ...ctx, services: { ...services, webSearch: { apiKey: "k", model: "openai/gpt-oss-120b", fallbackModels: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"], baseUrl: "https://groq.test/v1", dailyLimit: 3, fetch: fakeFetch } } as Services };
+    expect((await webSearch(w, { question: "Quelles marques se vendent ?" })).answer).toBe("Réponse du modèle de repli.");
+    expect(models).toEqual(["openai/gpt-oss-120b+web", "openai/gpt-oss-20b+web", "qwen/qwen3.8-27b"]);
   });
 });
 
