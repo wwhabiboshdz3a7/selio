@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "comptes-vinted-seulement",
+    date: "2026-12-03",
+    tag: "amélioré",
+    title: "Comptes : Vinted d'abord, les autres plateformes bientôt",
+    summary: "La page Comptes se concentre sur vos comptes Vinted. Leboncoin, Etsy, Vestiaire Collective et eBay sont annoncés « Bientôt disponible » : plus d'onglet ni de lien qui ne mènent à rien.",
+    steps: ["Ouvrez Comptes : vos comptes Vinted, leur catégorie (Vente, Achat, Perso) et leur état."],
+    link: { label: "Voir mes comptes", href: "/app/accounts" },
+  },
+  {
     id: "comptes-concernes",
     date: "2026-12-03",
     tag: "nouveau",
