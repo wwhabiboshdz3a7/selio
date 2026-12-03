@@ -442,6 +442,16 @@ describe("Studio façon Kavis : photos, tri, étiquette, mètre ruban, provenanc
     expect((await getPrep(ctx, prep.articles[0]!.prepId)).photos.map((p) => p.roleSource)).toEqual(["model", "seller"]);
   });
 
+  it("performance : rôles indiqués par le vendeur pour chaque photo → aucun appel de tri ; étiquette et mètre lus ensemble", async () => {
+    if (!available) return;
+    const ctx = await setupOrg();
+    const prep = await prepareListing(ctx, { photos: [photo("f", 1024, 768, { role: "front" }), photo("l", 1024, 768, { role: "label" }), photo("t", 1024, 768, { role: "tape" })], garmentKind: "top" });
+    expect(vision.count("sortPhotos")).toBe(0);
+    expect(vision.calls.map((c) => c.method).sort()).toEqual(["readLabel", "readMeasurements"]);
+    expect(prep.articles).toHaveLength(1);
+    expect(prep.photos.every((p) => p.roleSource === "seller")).toBe(true);
+  });
+
   it("générateur sans préparation : 4 photos au plus envoyées au modèle (réponse plus rapide), pleine taille refusée", async () => {
     if (!available) return;
     const ctx = await setupOrg();

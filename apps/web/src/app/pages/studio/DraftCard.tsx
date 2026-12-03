@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardCopy, Info, Send } from "lucide-react";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, ITEM_CONDITIONS, ITEM_CONDITION_LABELS, LABEL_FIELD_LABELS, MEASUREMENT_LABELS, type InventoryItem, type ListingDraft, type MarketplaceConnection } from "@selio/contracts";
-import { Alert, Button, Card, Field, IconButton, Input, Money, Select, Tag, Textarea, cn, formatCents } from "@selio/ui";
+import { Alert, Button, Card, DecisionCard, Field, IconButton, Input, Money, Select, Tag, Textarea, cn, formatCents } from "@selio/ui";
 import type { StudioDraft } from "../../../lib/data/types";
 import { useClient } from "../../../lib/data/provider";
 import { hasPrice } from "../../../lib/track";
 import { LABEL_FIELD_ORDER } from "../../../lib/studio/flow";
+import { priceVerdict } from "../../../lib/studio/price";
 import { MoneyInput } from "../../components/common";
 import { PriceEstimateView } from "../../components/pricing";
 import { ProvenanceBadge } from "./shared";
@@ -55,19 +56,6 @@ export function ProvenanceSummary({ draft, className }: { draft: StudioDraft; cl
 }
 
 /** Annonce proposée : titre, description, attributs, prix conseillé ; brouillon ou mise en vente. */
-/**
- * Avis sur le prix de vente choisi par le vendeur, comparé au prix conseillé d'après le marché (ventes comparables) :
- * plus de 25 % au-dessus → trop haut (vente lente), plus de 20 % en dessous → trop bas (argent laissé sur la table).
- */
-export function priceCheck(chosenCents: number | null, marketCents: number | null): { tone: "high" | "low" | "ok"; text: string } | null {
-  if (!chosenCents || !marketCents || marketCents <= 0) return null;
-  const ratio = chosenCents / marketCents;
-  const market = formatCents(marketCents);
-  if (ratio > 1.25) return { tone: "high", text: `Prix au-dessus du marché (environ ${market}) : l'article risque de se vendre lentement. Gardez-le si la pièce le vaut, ou baissez un peu.` };
-  if (ratio < 0.8) return { tone: "low", text: `Prix en dessous du marché (environ ${market}) : vous pourriez sans doute vendre plus cher.` };
-  return { tone: "ok", text: `Bon prix : dans le marché (environ ${market}).` };
-}
-
 export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, account, mode, canWrite, canPublish = true, onSave, saving }: {
   draft: StudioDraft;
   form: DraftForm;
@@ -87,6 +75,8 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
   const priceModel = useQuery({ queryKey: ["pricing-model"], queryFn: () => client.pricingModelStatus(), staleTime: 60_000, enabled: canPublish });
   const copy = (text: string) => { void navigator.clipboard?.writeText(text); };
   const titleLen = form.title.length;
+  // Fourchette du marché (prix « vente rapide » → « maximum ») : dedans, l'annonce part ; sinon l'IA prévient.
+  const verdict = priceVerdict(form.priceCents, draft.priceLowCents, draft.priceHighCents);
   const setForm = onForm;
   return (
     <Card>
@@ -119,7 +109,7 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
         <div className="flex flex-col gap-3">
           {cover ? <img src={cover} alt="Couverture" className="aspect-square w-full rounded-lg object-cover" /> : null}
           <div className="rounded-lg bg-surface-muted p-3">
-            <Field label="Prix de vente">{(p) => <MoneyInput id={p.id} value={form.priceCents} onChange={(v) => setForm({ ...form, priceCents: v })} />}</Field>
+            <Field label="Prix de vente (facultatif)" hint="Laissez vide pour prendre le prix conseillé.">{(p) => <MoneyInput id={p.id} value={form.priceCents} onChange={(v) => setForm({ ...form, priceCents: v })} />}</Field>
             <p className="mt-2 text-xs text-text-muted">Conseillé (standard) : <button type="button" className="font-semibold text-text underline underline-offset-2" onClick={() => setForm({ ...form, priceCents: draft.suggestedPriceCents })}><Money cents={draft.suggestedPriceCents} /></button></p>
             {hasPrice(draft.pricing) ? <p className="mt-1 text-[11px] text-text-muted">Trois stratégies et leur explication sous l'annonce.</p> : (
               <>
@@ -128,16 +118,25 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
                 <p className="mt-1 text-[11px] text-text-muted">{draft.priceMethod} · {draft.comparableCount} vente(s) comparable(s)</p>
               </>
             )}
-            {(() => {
-              const check = priceCheck(form.priceCents, draft.suggestedPriceCents);
-              if (!check) return null;
-              return <p data-testid="price-check" className={check.tone === "ok" ? "mt-2 rounded-md bg-success/10 px-2.5 py-1.5 text-xs font-medium text-success" : "mt-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs font-medium text-text"}>{check.text}</p>;
-            })()}
             {purchasePriceCents && form.priceCents ? <p className="num mt-2 text-sm">Marge : <span className={form.priceCents - purchasePriceCents >= 0 ? "font-semibold text-success" : "font-semibold text-danger"}>{formatCents(form.priceCents - purchasePriceCents)}</span></p> : null}
           </div>
           <ProvenanceSummary draft={draft} />
         </div>
       </div>
+      {verdict ? (
+        <DecisionCard
+          className="mt-5"
+          verdict={verdict.tone === "in" ? "go" : "wait"}
+          title={verdict.title}
+          reason={verdict.text}
+          figure={form.priceCents ? formatCents(form.priceCents) : undefined}
+          actions={verdict.tone === "in" || !canWrite ? undefined : (
+            <Button variant="secondary" size="sm" onClick={() => setForm({ ...form, priceCents: verdict.tone === "high" ? verdict.highCents : verdict.lowCents })}>
+              Prendre {formatCents(verdict.tone === "high" ? verdict.highCents : verdict.lowCents)}
+            </Button>
+          )}
+        />
+      ) : null}
       {draft.pricing ? (
         <section aria-label="Prix conseillé" className="mt-5 border-t border-border pt-4">
           <h3 className="mb-3 text-sm font-semibold">Prix conseillé : trois stratégies</h3>
@@ -162,7 +161,7 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
         )}
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => onSave(false)} loading={saving === false} disabled={!canWrite || form.title.trim().length < 3}>Enregistrer en brouillon</Button>
-          {canPublish ? <Button variant="accent" icon={<Send />} onClick={() => onSave(true)} loading={saving === true} disabled={!canWrite || form.title.trim().length < 3 || !form.priceCents}>Publier directement</Button> : null}
+          {canPublish ? <Button variant="accent" icon={<Send />} onClick={() => onSave(true)} loading={saving === true} disabled={!canWrite || form.title.trim().length < 3 || !form.priceCents}>{verdict && verdict.tone !== "in" ? "Publier quand même" : "Publier"}</Button> : null}
         </div>
       </div>
     </Card>
