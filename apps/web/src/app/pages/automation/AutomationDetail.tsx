@@ -1,3 +1,4 @@
+import { AccountScopeCard } from "../../components/account-select";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
@@ -49,6 +50,7 @@ function DetailBody({ summary, bot }: { summary: BotSummary; bot: BotView }) {
   return (
     <>
       <StoppedAlert summary={summary}>cette automatisation n'agit pas jusqu'à la reprise, quels que soient ses réglages.</StoppedAlert>
+      {bot.id === "follow_up" ? <AccountScopeCard section="followUps" /> : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card>

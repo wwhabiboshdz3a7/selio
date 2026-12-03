@@ -355,6 +355,15 @@ export const automationSettings = z.object({
     situations: z.array(keywordSituation).max(50).default([]),
   }).default({}),
   negotiation: negotiationAutomation.default({}),
+  /**
+   * Comptes concernés, par fonction (sélecteur de compte commun) : liste vide = tous les comptes Vinted connectés ;
+   * sinon seuls les comptes cochés (`inAccountScope`, @selio/domain). Les comptes Perso ne le sont jamais.
+   */
+  scopes: z.object({
+    favorites: z.array(id).max(50).default([]),
+    negotiation: z.array(id).max(50).default([]),
+    followUps: z.array(id).max(50).default([]),
+  }).default({}),
   /** Limites de Vinted : valeurs par défaut de Selio tant qu'aucune mesure n'est enregistrée. */
   vintedLimits: vintedLimits.default({}),
   afterSale: z.object({

@@ -110,7 +110,7 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     // « Parler à un conseiller » : SUPPORT_EMAILS, sinon les opérateurs « tech » ; lien vers Selio Admin si connu.
     support: overrides.support ?? { emails: supportEmails(env), adminUrl: env.ADMIN_WEB_URL ?? null },
     // Recherche sur internet (Groq) : seulement avec GROQ_API_KEY.
-    ...(overrides.webSearch ? { webSearch: overrides.webSearch } : env.GROQ_API_KEY ? { webSearch: { apiKey: env.GROQ_API_KEY, model: env.WEB_SEARCH_MODEL, baseUrl: env.WEB_SEARCH_BASE_URL, dailyLimit: env.WEB_SEARCH_DAILY_LIMIT } } : {}),
+    ...(overrides.webSearch ? { webSearch: overrides.webSearch } : env.GROQ_API_KEY ? { webSearch: { apiKey: env.GROQ_API_KEY, model: env.WEB_SEARCH_MODEL, baseUrl: env.WEB_SEARCH_BASE_URL, dailyLimit: env.WEB_SEARCH_DAILY_LIMIT, fallbackModels: env.WEB_SEARCH_FALLBACK_MODELS.split(",").map((m) => m.trim()).filter(Boolean) } } : {}),
     // Multi-canal (D67) : API officielle Etsy seulement avec ETSY_API_KEY (clé de l'application, côté serveur) ;
     // sans elle, aucun appel à Etsy et les retraits Etsy restent des tâches manuelles. Les tests injectent un faux.
     channels: overrides.channels ?? { etsy: etsyApiFromEnv(process.env) },

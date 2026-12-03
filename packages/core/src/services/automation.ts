@@ -1,3 +1,4 @@
+import { inAccountScope } from "@selio/domain";
 import { counterOfferWording } from "@selio/ai";
 import { CLOUD_RULE_ACTIONS, EXTENSION_AUTO_SEEN_MINUTES, automationRuleCreate, jobQuery, negotiationAutomation, type AutomationRule, type CloudAccount, type InventoryItem, type Job, type Message, type Organization, type RunLocation, type RuleKind } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
@@ -376,6 +377,9 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
     for (const conv of await repos.conversations.open(tx)) {
       evaluated++;
       if (conv.connectionId && personal.has(conv.connectionId)) { skip(PERSONAL_ACCOUNT_SKIP); continue; }
+      // Sélecteur de compte : négociation et relances seulement sur les comptes cochés (aucun coché = tous).
+      if (rule.kind === "auto_negotiate" && !inAccountScope(org.settings.automation.scopes.negotiation, conv.connectionId)) { skip("Compte non choisi pour la négociation"); continue; }
+      if (FOLLOW_UP_RULES.includes(rule.kind) && !inAccountScope(org.settings.automation.scopes.followUps, conv.connectionId)) { skip("Compte non choisi pour les relances"); continue; }
       const msgs = await repos.messages.forConversation(tx, conv.id);
       const last = msgs[msgs.length - 1];
       if (!last) continue;
