@@ -87,7 +87,7 @@ export default function Negotiation() {
         >
           <ul className="flex flex-col gap-2">
             {sorted.map((b, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm text-text">
+              <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border px-3 py-1.5 text-sm text-text">
                 {b.upToCents === null ? <span className="w-44 font-semibold">{labels[i]}</span> : (
                   <span className="flex w-44 items-center gap-1.5 font-semibold">Jusqu'à <InlineMoney label={`Plafond de la tranche ${i + 1}`} value={b.upToCents} disabled={!editable} onChange={(v) => set("bands", sorted.map((x, j) => (j === i ? { ...x, upToCents: v } : x)))} /></span>
                 )}
@@ -127,11 +127,11 @@ export default function Negotiation() {
             {n.steps.map((share, i) => {
               const isLast = i === n.steps.length - 1;
               return (
-                <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm text-text">
+                <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border px-3 py-1.5 text-sm text-text">
                   <span className="w-36 font-semibold">{isLast ? "Offre finale" : `Contre-offre ${i + 1}`}</span>
-                  {isLast ? <span className="num w-[5.5rem] text-center font-semibold">100 %</span> : <PercentInput label={`Part de la marge, contre-offre ${i + 1} (%)`} value={share} min={5} max={99} disabled={!editable} onChange={(v) => set("steps", n.steps.map((x, j) => (j === i ? v : x)))} />}
+                  {isLast ? <span className="figure w-[5.5rem] text-center text-base">100 %</span> : <PercentInput label={`Part de la marge, contre-offre ${i + 1} (%)`} value={share} min={5} max={99} disabled={!editable} onChange={(v) => set("steps", n.steps.map((x, j) => (j === i ? v : x)))} />}
                   <span className="text-text-muted">de la marge</span>
-                  <span className="num ml-auto text-text-muted">soit {eur(steps[i]?.priceCents ?? price)} sur l'exemple</span>
+                  <span className="ml-auto text-text-muted">soit <strong className="figure text-base text-text">{eur(steps[i]?.priceCents ?? price)}</strong> sur l'exemple</span>
                   {!isLast && n.steps.length > 2 ? <IconButton label={`Supprimer la contre-offre ${i + 1}`} size="sm" disabled={!editable} onClick={() => set("steps", n.steps.filter((_, j) => j !== i))}><Trash2 /></IconButton> : null}
                 </li>
               );
@@ -173,7 +173,7 @@ export default function Negotiation() {
                 return (
                   <li key={k} className="flex items-center justify-between rounded-lg bg-surface px-3 py-2">
                     <span className="text-text-muted">{k === 0 ? "Mise en ligne" : `Jour ${days}`}</span>
-                    <span className="num font-semibold text-text">{eur(p)}{p < price ? <span className="ml-2 text-xs font-normal text-success">−{pct(1 - p / price)}</span> : null}</span>
+                    <span className="figure text-base text-text">{eur(p)}{p < price ? <span className="ml-2 text-xs font-normal text-success">−{pct(1 - p / price)}</span> : null}</span>
                   </li>
                 );
               })}
