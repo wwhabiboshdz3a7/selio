@@ -190,6 +190,24 @@ export function createToken(ctx: OrgContext, label: string): Promise<{ token: Ex
   });
 }
 
+/** Portée du connecteur MCP : un jeton qui la porte ne sert QUE sur /api/mcp (et jamais sur /api/ext). */
+export const MCP_TOKEN_SCOPE = "mcp";
+
+/**
+ * Jeton du connecteur MCP (Claude Desktop, Claude Code, Cursor…) : personnel, affiché une seule fois, valable un an,
+ * révocable. Il donne les droits du rôle de la personne, montants masqués compris, sur /api/mcp seulement.
+ */
+export function createMcpToken(ctx: OrgContext, label: string): Promise<{ token: ExtensionToken; secret: string }> {
+  requireAction(ctx, "tokens.manage");
+  const prefix = `slx_${newSecret(6).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toLowerCase()}`;
+  const secretPart = newSecret(32);
+  return withOrg(ctx, async (tx) => {
+    const token = await repos.tokens.create(tx, { userId: ctx.userId, label: (label || "Connecteur IA").slice(0, 80), prefix, secretHash: hashSecret(secretPart), scopes: [MCP_TOKEN_SCOPE], expiresAt: new Date(ctx.services.now().getTime() + 365 * 86_400_000).toISOString() });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "token.created", targetType: "mcp_token", targetId: token.id, meta: { label: token.label }, ip: ctx.ip });
+    return { token, secret: `${prefix}.${secretPart}` };
+  });
+}
+
 /**
  * Association automatique de l'extension (0.3.0) : jeton créé pour la personne connectée sur le site Selio
  * (session par cookie), remis par la page du site à l'extension, jamais affiché. Les jetons d'association

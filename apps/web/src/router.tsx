@@ -158,6 +158,8 @@ export const router = createBrowserRouter(withHydrateFallback([
         // Les comptes Vinted ont leur propre menu (« Comptes ») : l'ancienne adresse y redirige.
         { path: "connections", element: <Navigate to="/app/accounts" replace /> },
         { path: "ai", lazy: lazy(() => import("./app/pages/settings/Ai")) },
+        // Connecteur MCP : brancher Selio dans Claude, Cursor… avec un jeton personnel.
+        { path: "connecteur", lazy: lazy(() => import("./app/pages/settings/Connector")) },
         // Thème (clair, sombre, système).
         { path: "apparence", lazy: lazy(() => import("./app/pages/settings/Appearance")) },
         // Parrainage : masqué tant que REFERRAL_ENABLED est faux (proposition dans la démonstration).

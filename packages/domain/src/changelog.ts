@@ -17,6 +17,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "connecteur-mcp",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Connecteur IA : parlez à Selio depuis Claude ou Cursor",
+    summary: "Branchez Selio dans Claude ou Cursor avec un jeton personnel, puis demandez « combien j'ai vendu cette semaine ? », « quels articles dorment ? » ou « crée une règle : doudounes femme, republier après 7 jours ». L'assistant voit ce que votre rôle voit, et ne publie ni n'achète jamais rien sur Vinted.",
+    steps: [
+      "Ouvrez Paramètres › Connecteur IA (MCP) et touchez « Créer un jeton ».",
+      "Copiez la ligne prête pour Claude Code, Claude Desktop ou Cursor.",
+      "Posez vos questions à l'assistant : il demande confirmation avant de modifier quoi que ce soit.",
+    ],
+    link: { label: "Connecteur IA", href: "/app/settings/connecteur" },
+  },
+  {
     id: "relances-claires",
     date: "2026-12-04",
     tag: "amélioré",

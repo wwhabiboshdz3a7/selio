@@ -74,3 +74,4 @@ export { SUPERVISION_FAILURES_BEFORE_ALERT, SUPERVISION_REMINDER_MINUTES } from 
 export * as adminAccounts from "./services/admin-accounts";
 export * as extensionTools from "./services/extension-tools";
 export * as extensionListing from "./services/extension-listing";
+export * as mcp from "./services/mcp";

@@ -36,9 +36,13 @@ export default fp(async function authPlugin(app: FastifyInstance, opts: { servic
 
   app.addHook("onRequest", async (req) => {
     const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : null;
-    if (bearer && req.url.startsWith("/api/ext/")) {
+    // Connecteur MCP : seulement un jeton « mcp », seulement sur /api/mcp.
+    const isMcp = req.url === "/api/mcp" || req.url.startsWith("/api/mcp?") || req.url.startsWith("/api/mcp/");
+    if (bearer && (req.url.startsWith("/api/ext/") || isMcp)) {
       const tok = await connectionsService.authenticateToken(opts.services, bearer);
-      if (!tok) throw new AppError("unauthorized", "Jeton d'extension invalide, expiré ou révoqué.", 401);
+      if (!tok) throw new AppError("unauthorized", isMcp ? "Jeton du connecteur invalide, expiré ou révoqué : créez-en un dans Selio › Paramètres › Connecteur IA." : "Jeton d'extension invalide, expiré ou révoqué.", 401);
+      const mcpToken = tok.scopes.includes(connectionsService.MCP_TOKEN_SCOPE);
+      if (isMcp !== mcpToken) throw new AppError("unauthorized", isMcp ? "Ce jeton n'est pas un jeton de connecteur IA." : "Un jeton de connecteur IA ne sert pas à l'extension.", 401);
       const m = await opts.services.db.withGlobal((tx) => repos.memberships.get(tx, tok.orgId, tok.userId));
       if (!m) throw new AppError("unauthorized", "Le jeton ne correspond plus à un membre actif.", 401);
       const access = await adminAccounts.sessionAccess(opts.services, tok.userId, tok.orgId);
