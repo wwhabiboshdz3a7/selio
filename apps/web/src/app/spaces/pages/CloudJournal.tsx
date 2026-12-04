@@ -7,7 +7,7 @@ import { useClient } from "../../../lib/data/provider";
 import { downloadFile } from "../../../lib/download";
 import { errorMessage } from "../../../lib/errors";
 import type { CloudJournalFilters } from "../../../lib/data/types";
-import { CloudActionStatusBadge, CloudFootnote, actionDuration, actionResult, useCloudAccounts } from "../cloud/shared";
+import { CloudActionStatusBadge, CloudFootnote, actionDuration, actionResult, useCloudAccounts, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 export const JOURNAL_PAGE_SIZE = 10;
 
@@ -54,6 +54,7 @@ export default function CloudJournal() {
         description="Tout ce que Selio a fait sur vos comptes, ou a choisi de ne pas faire, avec la raison. Le texte de vos messages n'y est jamais copié."
         actions={<Button variant="secondary" icon={<Download />} onClick={() => void exportCsv()} loading={exporting}>Exporter CSV</Button>}
       />
+      <InPlainWords points={CLOUD_PLAIN_WORDS.journal} />
       <p className="mb-4 text-sm text-text-muted" data-testid="cloud-journal-retention">Conservé {CLOUD_JOURNAL_RETENTION_DAYS} jours, puis effacé automatiquement.</p>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3">

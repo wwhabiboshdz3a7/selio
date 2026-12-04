@@ -6,7 +6,7 @@ import { Alert, Button, Card, Checkbox, ErrorState, PageHeader, SkeletonRows, bu
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { errorMessage } from "../../../lib/errors";
 import { useAppMutation } from "../../components/hooks";
-import { CLOUD_KEYS, CloudFootnote, CloudOfferNotice, useCanManageCloud, useCloudAvailability, useCloudConsent } from "../cloud/shared";
+import { CLOUD_KEYS, CloudFootnote, CloudOfferNotice, useCanManageCloud, useCloudAvailability, useCloudConsent, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 /** Les risques, chacun dans son encadré, avant le texte complet. */
 const RISKS: { icon: ReactNode; title: string; text: string }[] = [
@@ -46,6 +46,7 @@ export default function CloudConsent() {
   return (
     <>
       <PageHeader eyebrow="Selio Cloud · Extension" title="Accord pour l'automatisation complète (extension ou Cloud)" description="À lire avant toute activation : ce que font l'automatisation complète par l'extension et Selio Cloud, ce qu'ils ne font jamais, et les risques pour votre compte Vinted." />
+      <InPlainWords points={CLOUD_PLAIN_WORDS.consent} />
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
       {av && !av.available ? (
         <Alert tone="info" className="mb-4" title="Valable pour l'extension, quel que soit votre forfait">

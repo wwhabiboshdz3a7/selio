@@ -4,7 +4,7 @@ import { CLOUD_ACTIVE_HOURS_DEFAULT, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE
 import { Card, DescriptionList, ErrorState, PageHeader, SkeletonRows, StatStrip, Tag, formatNumber } from "@selio/ui";
 import { useRequiredSession } from "../../../lib/data/provider";
 import { errorMessage } from "../../../lib/errors";
-import { CloudFootnote, CloudOfferNotice, useCloudAvailability } from "../cloud/shared";
+import { CloudFootnote, CloudOfferNotice, useCloudAvailability, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 const DAY_NAMES = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
@@ -26,6 +26,7 @@ export default function CloudSettings() {
   return (
     <>
       <PageHeader eyebrow="Selio Cloud" title="Réglages" description="Quand Selio agit, à quel rythme et jusqu'où. Ces réglages sont fixés par Selio : vous n'avez rien à régler." />
+      <InPlainWords points={CLOUD_PLAIN_WORDS.settings} />
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
 
       {availability.isPending ? <SkeletonRows rows={2} className="mb-6" /> : availability.isError ? <ErrorState className="mb-6" description={errorMessage(availability.error)} onRetry={() => void availability.refetch()} /> : (
