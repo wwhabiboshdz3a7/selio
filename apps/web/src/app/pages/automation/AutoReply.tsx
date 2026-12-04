@@ -1,6 +1,13 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useClient } from "../../../lib/data/provider";
+import { useAppMutation } from "../../components/hooks";
 import { Link } from "react-router";
-import type { AutomationSettings } from "@selio/contracts";
-import { PageHeader, Segmented, Toggle } from "@selio/ui";
+import { Sparkles, Upload } from "lucide-react";
+import type { AutomationSettings, KeywordSituation } from "@selio/contracts";
+import { REPLY_TEMPLATE_LIBRARY, parseRepliesExport } from "@selio/domain";
+import { Alert, Button, PageHeader, Segmented, Textarea, Toggle } from "@selio/ui";
+import { SituationsEditor } from "./NegotiationAdvanced";
 import { useRequiredSession } from "../../../lib/data/provider";
 import { ChatMock, HonestNote, Journey, JourneyStep, SAMPLE, SaveBar, useAutomationSection } from "./shared";
 import { RuleTruth } from "./status";
@@ -29,7 +36,15 @@ export default function AutoReply() {
   const timing = useRequiredSession().org.settings.automation.negotiation.timing;
   return (
     <>
-      <PageHeader eyebrow="Automatisation" title="Réponse automatique" description="« Il taille comment ? », « Toujours dispo ? » : l'IA répond aux questions courantes à partir de la fiche de l'article, dans votre style. Vous gardez la main sur ce qui part." />
+      <PageHeader eyebrow="Automatisation" title="Réponse automatique" description="« Il taille comment ? », « Toujours dispo ? » : Selio répond aux acheteurs à votre place, dans votre style. Vous gardez la main sur ce qui part." />
+      <div className="card mb-6 flex gap-3 p-5" data-testid="vraie-ia">
+        <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />
+        <div className="text-sm text-text-muted">
+          <p className="text-base font-semibold text-text">Selio est une vraie intelligence artificielle, pas un robot à questions toutes faites</p>
+          <p className="mt-1">Selio lit chaque message de l'acheteur, comprend ce qu'il demande (même mal écrit) et rédige une réponse à partir de la fiche de l'article : taille, mesures, état, envoi. Il n'invente jamais une information qui n'est pas sur la fiche.</p>
+          <p className="mt-1">Vous voulez quand même maîtriser les réponses aux questions banales ? Plus bas, vos <strong className="text-text">réponses types</strong> : quand un message contient leurs mots-clés, c'est votre texte qui part, mot pour mot. Pour tout le reste, l'IA répond.</p>
+        </div>
+      </div>
       <div className="card mb-8 p-5">
         <Toggle label="Répondre automatiquement aux questions des acheteurs" description={r.enabled ? "Activé sur vos comptes Vente." : "Désactivé : aucune réponse générique ne part, les questions restent dans la messagerie."} checked={r.enabled} onChange={(v) => patch({ enabled: v })} disabled={!editable} />
       </div>
@@ -43,7 +58,7 @@ export default function AutoReply() {
           <Segmented ariaLabel="Mode d'envoi" value={r.sendWithoutApproval ? "direct" : "approval"} onChange={(v) => patch({ sendWithoutApproval: v === "direct" })} items={[{ value: "approval", label: "Brouillon à valider" }, { value: "direct", label: "Envoi direct" }]} />
           <p className="text-xs text-text-muted">L'envoi direct demande aussi que la règle de réponse n'exige pas de « Validation avant envoi » ; l'automatisation complète (extension ou Cloud) règle les deux. Les offres de prix ne passent jamais par ici : elles suivent la <Link to="/app/automatisation/negociation" className="font-medium text-accent hover:underline">négociation automatique</Link>. Une situation « transmettre au vendeur » ne reçoit jamais de réponse automatique.</p>
         </JourneyStep>
-        <JourneyStep n={2} level="Intermédiaire" title="Ce que l'IA sait répondre" last done intro={<>L'IA s'appuie <strong className="text-text">uniquement sur la fiche de l'article</strong> (taille, mesures, état, envoi) : si l'information manque, elle ne l'invente pas. Exemples de questions courantes :</>}
+        <JourneyStep n={2} level="Intermédiaire" title="Ce que l'IA sait répondre" done intro={<>L'IA s'appuie <strong className="text-text">uniquement sur la fiche de l'article</strong> (taille, mesures, état, envoi) : si l'information manque, elle ne l'invente pas. Exemples de questions courantes :</>}
           illustration={<ChatMock priceCents={2000} title={SAMPLE.title} caption="Exemples de réponses écrites à partir de la fiche." lines={TOPICS.slice(0, 3).flatMap((t, i) => [{ from: "buyer" as const, text: t.q, time: `1${i}:02` }, { from: "seller" as const, text: t.a, time: `1${i}:05`, auto: true }])} />}>
           <ul className="grid gap-2 sm:grid-cols-2">
             {TOPICS.map((t) => (
@@ -55,9 +70,74 @@ export default function AutoReply() {
           </ul>
           <p className="text-xs text-text-muted">Pas de message d'absence : en dehors des heures actives (de {timing.activeFrom} h à {timing.activeTo} h, réglées dans la négociation), rien ne part ; la réponse part à la reprise. Un défaut signalé, une demande de remboursement ? Réglez des <Link to="/app/automatisation/negociation" className="font-medium text-accent hover:underline">situations par mots-clés</Link> : réponse par gabarit, consigne pour mon IA perso, ou conversation transmise à vous.</p>
         </JourneyStep>
+        <JourneyStep n={3} level="Intermédiaire" title="Vos réponses types" last done={r.situations.some((x) => x.enabled && x.response.kind === "template")}
+          intro={<>Une réponse type = des <strong className="text-text">mots-clés</strong> et <strong className="text-text">votre texte</strong>. Quand le message de l'acheteur contient un des mots-clés, Selio envoie votre texte (avec {"{prenom}"}, {"{article}"}, {"{prix}"} remplacés). Modifiez-les comme vous voulez. Les offres de prix ne passent jamais par ici : elles suivent la négociation automatique.</>}>
+          <TemplatesRule />
+          <TemplatesTools situations={r.situations} onChange={(situations) => patch({ situations })} editable={editable} />
+          <SituationsEditor situations={r.situations} onChange={(situations) => patch({ situations })} editable={editable} />
+        </JourneyStep>
       </Journey>
       <SaveBar dirty={dirty} editable={editable} pending={save.isPending} onSave={() => save.mutate(undefined)} onReset={reset} />
       <HonestNote />
     </>
+  );
+}
+
+/** Ajouter toute la bibliothèque de réponses types, ou importer celles d'un autre outil (export Bleam, CSV, texte). */
+function TemplatesTools({ situations, onChange, editable }: { situations: KeywordSituation[]; onChange: (s: KeywordSituation[]) => void; editable: boolean }) {
+  const missing = REPLY_TEMPLATE_LIBRARY.filter((x) => !situations.some((s) => s.id === x.id));
+  const [pasted, setPasted] = useState("");
+  const [report, setReport] = useState<{ added: number; warnings: string[] } | null>(null);
+  const add = (list: readonly KeywordSituation[]) => {
+    const room = Math.max(0, 50 - situations.length);
+    const next = list.filter((x) => !situations.some((s) => s.id === x.id)).slice(0, room).map((x) => ({ ...x, keywords: [...x.keywords], response: { ...x.response } }));
+    onChange([...situations, ...next]);
+    return next.length;
+  };
+  const importText = (content: string) => {
+    const r = parseRepliesExport(content, `import-${Date.now().toString(36)}`);
+    setReport({ added: add(r.replies), warnings: r.warnings });
+  };
+  if (!editable) return null;
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-surface-muted p-3" data-testid="templates-tools">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" icon={<Sparkles />} disabled={missing.length === 0 || situations.length >= 50} onClick={() => setReport({ added: add(missing), warnings: [] })} data-testid="add-reply-library">
+          {missing.length ? `Ajouter les ${missing.length} réponses types prêtes` : "Toutes les réponses types prêtes sont ajoutées"}
+        </Button>
+        <span className="text-xs text-text-muted">Disponibilité, réservation, mesures, lots, envoi, main propre, authenticité… à relire et modifier ensuite.</span>
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-text">Vous venez de Bleam ou d'un autre outil ? Importez vos réponses</summary>
+        <p className="mt-2 text-text-muted">Exportez vos messages enregistrés depuis Bleam (fichier JSON ou CSV), ou copiez-les simplement : un bloc par réponse, le titre sur la première ligne, le message en dessous, une ligne vide entre deux réponses. Selio range chaque réponse ici, avec des mots-clés tirés du titre et les variables remplacées ({"{prenom}"}, {"{article}"}, {"{prix}"}). Relisez avant d'enregistrer.</p>
+        <label className="mt-2 inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text hover:bg-surface-muted">
+          <Upload className="size-4 text-text-muted" aria-hidden />Choisir le fichier exporté
+          <input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" className="sr-only" aria-label="Fichier de réponses à importer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && f.size <= 1_000_000) void f.text().then(importText); }} />
+        </label>
+        <Textarea className="mt-2" rows={4} aria-label="Réponses à importer" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Disponibilité\nBonjour {prenom}, oui il est toujours disponible !\n\nLots\nJe fais des lots avec une remise."} />
+        <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { importText(pasted); setPasted(""); }} data-testid="import-replies">Importer ces réponses</Button>
+      </details>
+      {report ? <Alert tone={report.added ? "success" : "warning"} title={report.added ? `${report.added} réponse(s) ajoutée(s) : relisez-les puis « Enregistrer »` : "Aucune réponse ajoutée"}>{report.warnings.join(" ") || "Elles sont dans la liste ci-dessous."}</Alert> : null}
+    </div>
+  );
+}
+
+/**
+ * Les réponses types partent par la règle « Situation par mots-clés » : sans règle activée, rien ne part.
+ * Un bouton la crée (validation avant envoi gardée) au lieu d'envoyer l'utilisateur dans le journal des tâches.
+ */
+function TemplatesRule() {
+  const client = useClient();
+  const rules = useQuery({ queryKey: ["rules"], queryFn: () => client.listRules() });
+  const create = useAppMutation(() => client.createRule({ name: "Réponses types", kind: "keyword_situation", enabled: true, requiresApproval: true }), { invalidate: ["rules", "bot-summary", "automation-summary"], success: "Réponses types activées" });
+  if (!rules.data) return null;
+  const on = rules.data.some((x) => x.kind === "keyword_situation" && x.enabled);
+  return on ? (
+    <p className="text-sm text-success" data-testid="templates-rule-on">Activé : vos réponses types partent quand un message contient leurs mots-clés.</p>
+  ) : (
+    <Alert tone="info" title="Vos réponses types ne partent pas encore" data-testid="templates-rule-off">
+      <span className="block">Il faut les activer une fois. Au début, chaque réponse attend votre accord dans Messages ; vous pourrez passer à l'envoi direct ensuite.</span>
+      <Button size="sm" className="mt-2" loading={create.isPending} onClick={() => create.mutate(undefined)}>Activer les réponses types</Button>
+    </Alert>
   );
 }

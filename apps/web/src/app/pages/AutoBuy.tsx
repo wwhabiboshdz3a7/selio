@@ -186,7 +186,7 @@ export function AutoBuyBody({ status }: { status: AutoBuyStatus }) {
             </div>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted"><div className="h-full rounded-full bg-accent-vivid" style={{ width: `${Math.min(100, (spentToday / Math.max(1, status.settings.dailyCapCents)) * 100)}%` }} /></div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-text-muted">{status.active ? "Le worker passe à chaque lecture ; vous pouvez aussi lancer un passage." : "Verrouillé : aucun passage possible."}</p>
+              <p className="text-xs text-text-muted">{status.active ? "Le worker passe à chaque lecture ; vous pouvez aussi lancer un passage." : "Pas encore ouvert : aucun passage possible."}</p>
               <Button variant="secondary" size="sm" icon={<Play />} onClick={() => run.mutate(undefined)} loading={run.isPending} disabled={!canBuy || !status.active}>Lancer maintenant</Button>
             </div>
             {lastRun ? (

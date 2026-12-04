@@ -177,7 +177,8 @@ describe("Selio Compte", () => {
     fireEvent.change(screen.getByLabelText("Délai d'expédition (jours ouvrés)"), { target: { value: "4" } });
     expect((screen.getByLabelText("Règles d'envoi") as HTMLTextAreaElement).value).toContain("Expédition sous 4 jours ouvrés");
     expect(screen.getByRole("button", { name: "Copier « Présentation »" })).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Réponses types" })).getAllByRole("listitem").length).toBe(5);
+    // Les réponses types sont rangées dans Automatisation › Réponse automatique (retour d'Ibrahim).
+    expect(within(screen.getByTestId("reponses-types-ailleurs")).getByRole("link", { name: /mes réponses types/ }).getAttribute("href")).toBe("/app/automatisation/reponse");
   });
 });
 

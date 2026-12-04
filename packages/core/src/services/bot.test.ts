@@ -6,6 +6,7 @@ import type { OrgContext, Services } from "../context";
 import * as automation from "./automation";
 import * as bot from "./bot";
 import * as radar from "./radar";
+import { responseStats } from "./response-stats";
 
 /**
  * Selio Bot sur PostgreSQL, base dédiée selio_test_core_bot (créée si besoin) : synthèse des bots à partir
@@ -142,5 +143,25 @@ describe("Selio Bot (cœur, PostgreSQL)", () => {
     expect(actions).toContain("bot.resumed");
     // Journal d'activité de Selio Manager (`recordActivity`) : « … a tout arrêté dans Selio Bot ».
     expect(actions).toContain("activity.bot.action");
+  });
+});
+
+describe("Analyse des réponses (PostgreSQL)", () => {
+  it("compte les messages aux favoris et les réponses de négociation envoyés, puis les réponses et achats qui suivent", async () => {
+    if (!available) return;
+    const before = await responseStats(ctx);
+    expect(before.map((s) => s.kind)).toEqual(["favorites", "negotiation"]);
+    const fav0 = before.find((s) => s.kind === "favorites")!.sent;
+    await db.withOrg(ctx.orgId, async (tx) => {
+      const customer = await repos.customers.create(tx, { displayName: "Acheteuse", handle: "acheteuse-stats", provider: "vinted" } as never);
+      const conv = await repos.conversations.create(tx, { customerId: customer.id } as never);
+      const job = await repos.jobs.create(tx, { kind: "automation.send_message", status: "queued", dedupeKey: `ext.favorites:stats:${Math.random()}`, payload: { conversationId: conv.id, customerId: customer.id }, runsIn: "browser" });
+      await repos.jobs.update(tx, job.id, { status: "succeeded", finishedAt: new Date(Date.now() - 3_600_000).toISOString() });
+      await repos.messages.create(tx, { conversationId: conv.id, direction: "inbound", source: "buyer", status: "received", body: "Merci, je prends !" } as never);
+    });
+    const after = (await responseStats(ctx)).find((s) => s.kind === "favorites")!;
+    expect(after.sent).toBe(fav0 + 1);
+    expect(after.replied).toBeGreaterThanOrEqual(1);
+    await expect(responseStats({ ...ctx, role: "photo_contributor" as Role })).rejects.toMatchObject({ code: "forbidden" });
   });
 });

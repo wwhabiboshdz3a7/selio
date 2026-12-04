@@ -19,7 +19,7 @@ import { normalizeAutoBuyStatus, normalizePushConfig } from "../radar";
 import type { AiHealthData, OrgPlan } from "../data/types";
 import type { BillingCycle, Invoice, InvoiceView, PaidPlan, TrackSource, UsageCounter, WhiteLabel, WhiteLabelInput } from "@selio/contracts";
 import type { CheckoutOutcome, CloudAccountView, CloudAvailabilityView, CloudJournalFilters, CloudLoginStart } from "../data/types";
-import type { BotSummary } from "@selio/contracts";
+import type { BotSummary, ResponseStats } from "@selio/contracts";
 import type { CloudAccount, CloudAction, CloudActionLevel, CloudConsentView, CloudLoginTicket } from "@selio/contracts";
 import { loginSocketUrl } from "../cloud/login-protocol";
 import type { TrackAdminStatus, TrackAlertRulesInput, TrackFilterAlerts, TrackManualPauseInput } from "@selio/contracts";
@@ -293,6 +293,7 @@ export class ApiClient implements DataClient {
   getAutomationState() { return this.get<AutomationState>("/api/automations/state"); }
   setGlobalPause(paused: boolean) { return this.post<AutomationState>("/api/automations/pause", { paused }); }
   botSummary() { return this.get<BotSummary>("/api/bot"); }
+  responseStats() { return this.get<ResponseStats[]>("/api/bot/response-stats?days=30"); }
   stopBots() { return this.post<BotSummary>("/api/bot/stop", {}); }
   resumeBots() { return this.post<BotSummary>("/api/bot/resume", {}); }
   runRuleNow(id: string) { return this.post<{ evaluated: number; created: number; skipped: { reason: string; count: number }[] }>(`/api/automations/rules/${id}/run`); }

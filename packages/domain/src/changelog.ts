@@ -86,7 +86,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     summary: "La page Relances commence maintenant par l'essentiel : l'interrupteur « Relancer après 24 h sans réponse », le message et un aperçu de la conversation, puis les comptes concernés et les dernières relances. Avant, ce réglage était caché tout au fond de la négociation avancée. La négociation est aussi plus lisible : cartes plus compactes, prix en gras.",
     steps: [
       "Ouvrez Automatisation › Relances.",
-      "Allumez « Relancer après 24 h sans réponse », relisez le message, puis « Enregistrer ».",
+      "Activez « Relancer après 24 h sans réponse », relisez le message, puis « Enregistrer ».",
     ],
     link: { label: "Ouvrir les relances", href: "/app/automatisation/relances" },
   },

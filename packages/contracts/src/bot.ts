@@ -26,12 +26,12 @@ export const BOT_STATES = ["on", "off", "stopped", "waiting_cloud", "locked", "p
 export type BotState = (typeof BOT_STATES)[number];
 
 export const BOT_STATE_LABELS: Record<BotState, string> = {
-  on: "Allumé",
-  off: "Arrêté",
-  stopped: "Tout arrêté",
+  on: "Activé",
+  off: "Désactivé",
+  stopped: "En pause",
   waiting_cloud: "En attente de Selio Cloud",
-  locked: "Verrouillé",
-  plan_unavailable: "Indisponible sur ce forfait",
+  locked: "Pas encore ouvert",
+  plan_unavailable: "Pas dans votre offre",
   soon: "Bientôt",
 };
 
@@ -41,9 +41,9 @@ export type BotPlace = (typeof BOT_PLACES)[number];
 
 export const BOT_PLACE_LABELS: Record<BotPlace, string> = {
   cloud: "Selio Cloud",
-  extension: "Extension",
-  server: "Serveur Selio",
-  none: "Aucun automatisme",
+  extension: "Extension Selio",
+  server: "Selio (à valider par vous)",
+  none: "Rien d'automatique",
 };
 
 /** Dernière action d'un bot, lue dans les journaux existants (tâches, journal Cloud, demandes d'achat). */
@@ -128,3 +128,23 @@ export const BOT_AUTO_BUY_LOCKED_TEXT = "L'achat automatique est en cours d'ouve
 
 /** Ce que coupe « Arrêter toutes les automatisations » (texte du bouton de confirmation et de BOT.md). */
 export const BOT_STOP_TEXT = "Toutes les automatisations s'arrêtent pour toute l'organisation : plus aucune réponse, relance, négociation, republication, ni lecture en direct ou achat automatique de Selio Bot, dans Selio Cloud comme sur le serveur. Les tâches en file attendent la reprise ; une action déjà commencée se termine proprement.";
+
+/**
+ * Analyse des réponses (retour d'Ibrahim) : pour les messages aux favoris et la négociation automatique, combien de
+ * messages Selio a envoyés, combien d'acheteurs ont répondu, combien ont acheté ensuite (30 derniers jours).
+ * Repères : un message excellent convertit autour de 8 % (presque personne n'y arrive), la moyenne est à 4 – 5 %.
+ */
+export const RESPONSE_STATS_KINDS = ["favorites", "negotiation"] as const;
+export type ResponseStatsKind = (typeof RESPONSE_STATS_KINDS)[number];
+export const RESPONSE_BENCHMARKS = { excellentRate: 0.08, averageMinRate: 0.04, averageMaxRate: 0.05, minSent: 20 } as const;
+
+export interface ResponseStats {
+  kind: ResponseStatsKind;
+  days: number;
+  /** Messages envoyés par Selio sur la période. */
+  sent: number;
+  /** Messages suivis d'une réponse de l'acheteur (dans la même conversation). */
+  replied: number;
+  /** Messages suivis d'un achat du même acheteur. */
+  converted: number;
+}
