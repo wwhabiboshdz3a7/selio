@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, CalendarClock, Eye, Heart, History, Images, LineChart, Play, Plus, RefreshCcw, Shirt, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Eye, Heart, History, Images, LineChart, Play, Plus, RefreshCcw, Shirt, Sparkles, Trash2 } from "lucide-react";
 import {
   STOCK_HEAVY_WAITING, inventoryItem, stockRuleLabel,
   type InventoryItem, type RepublishRecipeView, type StockArticleType, type StockAudience, type StockAutopilotOverview, type StockAutopilotSettings, type StockEventStatus, type StockTypeRow, type StockTypeRule,
@@ -18,7 +18,7 @@ import { AccountScopeCard } from "../components/account-select";
  * Gestion de stock intelligente (fille du Dressing intelligent) :
  * - en haut, ce qui se passe : onglets Republié / Prévu / En attente (type d'article, titre, délai, prix) ;
  * - les règles par catégorie du dressing (homme et femme séparés), créées avec « + », et les suggestions ;
- * - les réglages généraux : republication (recettes préfaites ou calendrier), baisse et hausse de prix.
+ * - les réglages généraux : republication (recettes préfaites ou calendrier) et hausse de prix (baisse automatique retirée).
  * Rien n'est fait sur Vinted tant que les actions lourdes ne sont pas ouvertes par le serveur : les décisions
  * restent « En attente ».
  */
@@ -66,7 +66,7 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
     <div className="flex flex-col gap-6">
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <Switch className="min-w-0 flex-1" label="Gestion de stock intelligente" description="Chaque jour, Selio regarde vos annonces en ligne et décide quoi republier, baisser ou monter, selon vos règles." checked={s.enabled} onChange={toggleAll} disabled={!canEdit || save.isPending} onLabel="Activée" offLabel="Coupée" />
+          <Switch className="min-w-0 flex-1" label="Gestion de stock intelligente" description="Chaque jour, Selio regarde vos annonces en ligne et décide quoi republier ou monter, selon vos règles." checked={s.enabled} onChange={toggleAll} disabled={!canEdit || save.isPending} onLabel="Activée" offLabel="Coupée" />
           <Button variant="secondary" icon={<Play />} onClick={() => run.mutate(undefined)} loading={run.isPending} disabled={!canEdit || !overview.settings.enabled}>Lancer un passage maintenant</Button>
         </div>
         {!overview.heavyActionsEnabled ? <Alert tone="info" className="mt-4" title="Rien n'est fait sur Vinted pour l'instant">{STOCK_HEAVY_WAITING}</Alert> : null}
@@ -97,12 +97,10 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
         <h2 className="mb-3 text-lg font-bold text-text">Réglages généraux</h2>
         <Tabs<SettingsTab> value={tab} onChange={setTab} ariaLabel="Réglages généraux de la gestion de stock" items={[
           { value: "republish", label: "Republication" },
-          { value: "drop", label: "Baisse de prix" },
           { value: "raise", label: "Hausse de prix" },
         ]} />
         <div className="mt-4">
           {tab === "republish" ? <RepublishTab s={s} setS={setS} base={base} setBase={setBase} overview={overview} canEdit={canEdit} /> : null}
-          {tab === "drop" ? <DropTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
           {tab === "raise" ? <RaiseTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
         </div>
       </section>
@@ -271,22 +269,6 @@ function RecipeCard({ recipe, selected, onSelect, item, canEdit }: { recipe: Rep
   );
 }
 
-function DropTab({ s, setS, overview, canEdit }: TabProps) {
-  const d = s.priceDrop;
-  const set = (patch: Partial<typeof d>) => setS({ ...s, priceDrop: { ...d, ...patch } });
-  return (
-    <Card>
-      <Toggle label={<span className="inline-flex items-center gap-1.5"><ArrowDownRight className="size-4 text-text-muted" aria-hidden />Baisser le prix d'une annonce qui dort</span>} description="Sans offre et avec peu de favoris depuis le délai choisi (depuis la mise en vente ou le dernier changement de prix), le prix baisse d'un pas. Jamais sous le prix plancher, jamais sans plancher, jamais sous le bas des ventes comparables." checked={d.enabled} onChange={(v) => set({ enabled: v })} disabled={!canEdit} />
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <NumberField label="Après" value={d.afterDays} min={1} max={180} suffix="jours sans activité" onChange={(v) => set({ afterDays: v })} disabled={!canEdit} />
-        <NumberField label="Pas de baisse" value={Math.round(d.rate * 100)} min={1} max={30} suffix="%" onChange={(v) => set({ rate: v / 100 })} disabled={!canEdit} />
-        <NumberField label="« Sans activité » : favoris au plus" value={d.maxFavorites} min={0} max={100} onChange={(v) => set({ maxFavorites: v })} disabled={!canEdit} />
-      </div>
-      <Alert tone="info" className="mt-4" title="Sur quelles données ?">{overview.priceNotice}</Alert>
-    </Card>
-  );
-}
-
 function RaiseTab({ s, setS, overview, canEdit }: TabProps) {
   const r = s.priceRaise;
   const set = (patch: Partial<typeof r>) => setS({ ...s, priceRaise: { ...r, ...patch } });
@@ -339,10 +321,7 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
                 <div className="min-w-0">
                   <p className="text-md font-bold text-text">{stockRuleLabel(r.type, r.audience)}</p>
                   <p className="mt-0.5 text-base text-text">Republier après <span className="num font-bold">{r.republishAfterDays ?? base} jours</span></p>
-                  <p className="text-sm text-text-muted">
-                    {r.dropRate != null || r.dropAfterDays != null ? `Baisse de ${pct(r.dropRate ?? s.priceDrop.rate)} après ${r.dropAfterDays ?? s.priceDrop.afterDays} j sans activité` : "Baisse : réglage général"}
-                    {" · "}{r.raise == null ? "Hausse : réglage général" : r.raise ? "Hausse si très demandé" : "Jamais de hausse"}
-                  </p>
+                  <p className="text-sm text-text-muted">{r.raise == null ? "Hausse : réglage général" : r.raise ? "Hausse si très demandé" : "Jamais de hausse"}</p>
                   {row ? <p className="num mt-1 text-sm text-text-muted">{row.listed} en ligne · <span className="font-semibold text-text">{row.due} à republier</span></p> : <p className="mt-1 text-sm text-text-muted">Plus aucune annonce de cette catégorie en ligne.</p>}
                 </div>
                 {canEdit ? (
@@ -372,7 +351,7 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
         </div>
       ) : null}
 
-      <p className="mt-4 flex items-center gap-1.5 text-sm text-text-muted"><LineChart className="size-4" aria-hidden />Les baisses et hausses suivent les ventes comparables relevées par <Link to="/track" className="font-semibold text-accent hover:underline">Selio Track</Link>. Jamais sous votre prix plancher.</p>
+      <p className="mt-4 flex items-center gap-1.5 text-sm text-text-muted"><LineChart className="size-4" aria-hidden />Les hausses suivent les ventes comparables relevées par <Link to="/track" className="font-semibold text-accent hover:underline">Selio Track</Link>. Jamais sous votre prix plancher.</p>
 
       {adding ? (
         <RuleDialog
@@ -393,14 +372,11 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
   );
 }
 
-/** Créer ou modifier une règle : catégorie du dressing, délai de republication, baisse et hausse de prix. */
+/** Créer ou modifier une règle : catégorie du dressing, délai de republication et hausse de prix (pas de baisse automatique). */
 function RuleDialog({ rows, existing, base, s, saving, onClose, onSave }: { rows: StockTypeRow[]; existing: StockTypeRule | null; base: number; s: StockAutopilotSettings; saving: boolean; onClose: () => void; onSave: (r: StockTypeRule) => void }) {
   const [key, setKey] = useState(rows[0] ? ruleKey(rows[0].type, rows[0].audience) : "");
   const row = rows.find((r) => ruleKey(r.type, r.audience) === key) ?? null;
   const [days, setDays] = useState<number>(existing?.republishAfterDays ?? (row ? SUGGESTED_REPUBLISH_DAYS[row.type] : base));
-  const [drop, setDrop] = useState<"general" | "custom">(existing?.dropRate != null || existing?.dropAfterDays != null ? "custom" : "general");
-  const [dropDays, setDropDays] = useState(existing?.dropAfterDays ?? s.priceDrop.afterDays);
-  const [dropRate, setDropRate] = useState(Math.round((existing?.dropRate ?? s.priceDrop.rate) * 100));
   const [raise, setRaise] = useState<"" | "on" | "off">(existing?.raise == null ? "" : existing.raise ? "on" : "off");
   const clamp = (v: string, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number(v)) || min));
   return (
@@ -411,7 +387,7 @@ function RuleDialog({ rows, existing, base, s, saving, onClose, onSave }: { rows
       description="Choisissez une catégorie de votre dressing et quand la republier."
       footer={<>
         <Button variant="secondary" onClick={onClose}>Annuler</Button>
-        <Button variant="accent" loading={saving} disabled={!row} onClick={() => row && onSave({ type: row.type, audience: row.audience, republishAfterDays: days, dropAfterDays: drop === "custom" ? dropDays : null, dropRate: drop === "custom" ? dropRate / 100 : null, raise: raise === "" ? null : raise === "on" })}>Enregistrer la règle</Button>
+        <Button variant="accent" loading={saving} disabled={!row} onClick={() => row && onSave({ type: row.type, audience: row.audience, republishAfterDays: days, dropAfterDays: null, dropRate: null, raise: raise === "" ? null : raise === "on" })}>Enregistrer la règle</Button>
       </>}
     >
       <div className="flex flex-col gap-4">
@@ -425,16 +401,6 @@ function RuleDialog({ rows, existing, base, s, saving, onClose, onSave }: { rows
         <Field label="Republier après" hint={row ? `Suggestion pour ${row.label.toLowerCase()} : ${SUGGESTED_REPUBLISH_DAYS[row.type]} jours.` : undefined}>
           {(p) => <Input id={p.id} aria-describedby={p.describedBy} type="number" min={1} max={90} suffix="jours" value={days} onChange={(e) => setDays(clamp(e.target.value, 1, 90))} data-testid="stock-rule-days" />}
         </Field>
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-text">Baisse de prix <span className="font-normal text-text-muted">(facultatif)</span></p>
-          <Segmented<"general" | "custom"> ariaLabel="Baisse de prix" value={drop} onChange={setDrop} items={[{ value: "general", label: `Générale (−${pct(s.priceDrop.rate)} après ${s.priceDrop.afterDays} j)` }, { value: "custom", label: "Propre à la catégorie" }]} />
-          {drop === "custom" ? (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="Après">{(p) => <Input id={p.id} type="number" min={1} max={180} suffix="jours sans activité" value={dropDays} onChange={(e) => setDropDays(clamp(e.target.value, 1, 180))} />}</Field>
-              <Field label="Baisse de">{(p) => <Input id={p.id} type="number" min={1} max={30} suffix="%" value={dropRate} onChange={(e) => setDropRate(clamp(e.target.value, 1, 30))} />}</Field>
-            </div>
-          ) : null}
-        </div>
         <Field label="Hausse de prix si très demandé (facultatif)">
           {(p) => <Select id={p.id} value={raise} onChange={(e) => setRaise(e.target.value as "" | "on" | "off")}><option value="">Réglage général ({s.priceRaise.enabled ? "oui" : "non"})</option><option value="on">Oui</option><option value="off">Non</option></Select>}
         </Field>

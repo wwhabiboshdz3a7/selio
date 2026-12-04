@@ -4,7 +4,7 @@ import {
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
-  applyVariant, articleTypeOf, inAccountScope, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
+  applyVariant, articleTypeOf, inAccountScope, withoutPriceDrops, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
   recordRepublication, republicationPlan, resolveRecipe, scoreListing, type RepublishCandidate, type RepublishPlan, type StockDecision, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services } from "../context";
@@ -27,8 +27,9 @@ import { combineEstimate, loadPoolsTx, selectComparables } from "./pricing";
 const SYSTEM_RULE_NAME = "Gestion de stock intelligente";
 const HISTORY_DAYS = 180;
 
+/** Réglages lus : baisse de prix automatique toujours neutralisée (retirée le 4 décembre 2026). */
 function settingsOf(org: Organization): StockAutopilotSettings {
-  return org.settings.stockAutopilot;
+  return withoutPriceDrops(org.settings.stockAutopilot);
 }
 
 // ---------------------------------------------------------------- références de marché
@@ -118,7 +119,8 @@ export async function updateSettings(ctx: OrgContext, raw: unknown): Promise<Sto
   requireAction(ctx, "automations.write");
   const parsed = stockAutopilotUpdate.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", parsed.error.issues[0]?.message ?? "Réglages invalides", 400, parsed.error.flatten());
-  const { settings, republishAfterDays } = parsed.data;
+  const { republishAfterDays } = parsed.data;
+  const settings = withoutPriceDrops(parsed.data.settings);
   const before = await ctx.services.db.withGlobal(async (tx) => {
     const org = await repos.orgs.byId(tx, ctx.orgId);
     const dressing = { ...org.settings.dressing, ...(republishAfterDays ? { republishAfterDays } : {}) };
@@ -137,7 +139,6 @@ export async function updateSettings(ctx: OrgContext, raw: unknown): Promise<Sto
 function settingsSummary(s: StockAutopilotSettings, base?: number): string {
   const parts = [
     `Republication ${s.republish.enabled ? (s.republish.mode === "recipe" ? `recette « ${resolveRecipe(s.republish.recipeId, { timezone: "UTC" }).recipe.name} »` : "calendrier manuel") : "coupée"}`,
-    `baisse ${s.priceDrop.enabled ? `de ${Math.round(s.priceDrop.rate * 100)} % après ${s.priceDrop.afterDays} j sans activité` : "coupée"}`,
     `hausse ${s.priceRaise.enabled ? `de ${Math.round(s.priceRaise.rate * 100)} % (+${Math.round(s.priceRaise.maxTotalRate * 100)} % au plus)` : "coupée"}`,
   ];
   if (base) parts.unshift(`republier après ${base} j`);

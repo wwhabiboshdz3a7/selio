@@ -15,7 +15,7 @@ import { HonestNote, SaveBar, useAutomationSection } from "./shared";
  *   article et le fait publier sur le même compte Vinted (serveur : `relistSoldTx`). Le nouvel article prend la
  *   place du vendu dans la liste, pour la vente suivante.
  * - Par compte (sélecteur de compte commun de l'Agent B) : l'utilisateur coche les articles concernés.
- * - Republier, baisser ou remonter un prix au fil du temps : renvoi vers la gestion de stock intelligente.
+ * - Republier ou remonter un prix au fil du temps : renvoi vers la gestion de stock intelligente.
  */
 export default function AutoStock() {
   const autopilot = useRequiredSession().org.settings.stockAutopilot;
@@ -40,7 +40,7 @@ export default function AutoStock() {
 
       <div className="card mt-6 flex flex-col gap-3 p-5" data-testid="auto-stock-truth">
         <p className="flex flex-wrap items-center gap-2 text-base text-text"><span className="font-semibold">Gestion de stock intelligente</span><StatusBadge tone={autopilot.enabled ? "success" : "muted"}>{autopilot.enabled ? "Activée" : "Arrêtée"}</StatusBadge></p>
-        <p className="text-sm text-text-muted">Pour les articles encore en vente : republier après quelques jours, baisser ou remonter un prix. Selio le fait selon vos règles par catégorie.</p>
+        <p className="text-sm text-text-muted">Pour les articles encore en vente : republier après quelques jours, ou remonter un prix très demandé. Selio le fait selon vos règles par catégorie.</p>
         <div><Link to="/app/gestion-stock" className={buttonClass({ variant: "secondary", size: "sm" })}>Régler la gestion de stock <ArrowRight aria-hidden /></Link></div>
       </div>
       <HonestNote />

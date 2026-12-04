@@ -42,7 +42,7 @@ function PhotoGate({ usage }: { usage: TrackUsageView }) {
     <>
       <PageHeader eyebrow="Selio Track" title="Recherche par photo" description="Une photo de l'article, et son prix de revente estimé." />
       <TrackInPlainWords tool="photo" />
-      <ActivationState testId="photo-activation" label="Disponible prochainement" title="Recherche par photo" does={["Selio lit la photo : marque, catégorie, matière, couleur, état.", "Il estime le prix de revente avec trois stratégies (vente rapide, équilibrée, au meilleur prix) et le délai attendu.", "La photo n'est jamais conservée."]} prepare="ajoutez vos articles avec leurs photos dans Selio Manager : ils seront prêts pour l'estimation." />
+      <ActivationState testId="photo-activation" label="En cours d'activation" title="Recherche par photo" does={["Selio lit la photo : marque, catégorie, matière, couleur, état.", "Il estime le prix de revente avec trois stratégies (vente rapide, équilibrée, au meilleur prix) et le délai attendu.", "La photo n'est jamais conservée."]} prepare="ajoutez vos articles avec leurs photos dans Selio Manager : ils seront prêts pour l'estimation." />
     </>
   );
   return <PhotoSearch usage={usage} />;

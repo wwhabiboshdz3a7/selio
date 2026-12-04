@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "stock-sans-baisse",
+    date: "2026-12-04",
+    tag: "amélioré",
+    title: "Gestion de stock : plus de baisse de prix automatique",
+    summary: "La gestion de stock intelligente republie vos annonces et peut monter le prix d'un article très demandé, mais elle ne baisse plus jamais un prix toute seule, même si ce réglage était allumé avant. Track est aussi plus simple : plus de mentions « prochainement ».",
+    steps: ["Rien à faire : vos règles de republication restent en place."],
+    link: { label: "Gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "connecteur-mcp",
     date: "2026-12-04",
     tag: "nouveau",
