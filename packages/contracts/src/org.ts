@@ -142,6 +142,11 @@ export type RadarSettingsUpdate = z.infer<typeof radarSettingsUpdate>;
 /** Dressing intelligent : à partir de quand une annonce est à republier. */
 export const dressingSettings = z.object({
   republishAfterDays: z.number().int().min(1).max(90).default(7),
+  /**
+   * Sauvegarde automatique (retour d'Ibrahim) : les annonces vues sur son dressing Vinted entrent seules dans le stock
+   * Selio, sans clic. Désactivée : rien n'est enregistré sans « Enregistrer » sur l'annonce.
+   */
+  autoSave: z.boolean().default(true),
 });
 export type DressingSettings = z.infer<typeof dressingSettings>;
 

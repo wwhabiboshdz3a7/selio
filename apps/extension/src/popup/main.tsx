@@ -70,6 +70,13 @@ function Popup() {
             <StatusBadge tone={!auto.enabled ? "muted" : auto.pausedLabel ? "danger" : "success"}>{!auto.enabled ? "désactivée" : auto.pausedLabel ? `en pause (${auto.pausedLabel})` : "active"}</StatusBadge>
           </div>
         ) : null}
+        {auto && !auto.enabled ? (
+          <div className="mt-2 rounded-md bg-surface-muted p-2 text-xs" data-testid="auto-explain">
+            <p className="text-text">Automatisation complète : tant que ce navigateur est ouvert, Selio répond, négocie et relance tout seul sur Vinted, sans que vous validiez chaque message.</p>
+            <p className="mt-1 text-text-muted">Désactivée : Selio prépare les réponses, vous les validez dans Selio. Pour l'activer, lisez l'accord puis cochez la case dans les options.</p>
+            <Button size="sm" className="mt-2" onClick={() => chrome.runtime.openOptionsPage()} data-testid="auto-activate">Activer l'automatisation complète</Button>
+          </div>
+        ) : null}
         {auto?.enabled && auto.lastTickAt ? <p className="text-xs text-text-muted">Dernier réveil {formatRelative(auto.lastTickAt)}{auto.lastOutcome ? ` · ${auto.lastOutcome}` : ""}</p> : null}
       </div>
       <div className="card p-3 text-sm">
@@ -80,7 +87,7 @@ function Popup() {
         <p className="mt-1 truncate text-xs text-text-muted">{tab?.url ?? "—"}</p>
         {supported ? (
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy} data-testid="bot-check">Vérifier cette page</Button>
+            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy} data-testid="bot-check" title="Vérifie que Selio reconnaît bien cette page de Vinted (utile si quelque chose ne marche pas)">Vérifier que Selio lit bien cette page</Button>
             <Button size="sm" variant="secondary" onClick={() => tab?.id && void sendToContent(tab.id, { type: "togglePanel" })}>Panneau</Button>
           </div>
         ) : <p className="mt-2 text-xs text-text-muted">Ouvrez une page article ou une conversation sur vinted.fr.</p>}
