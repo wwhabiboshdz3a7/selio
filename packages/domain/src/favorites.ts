@@ -1,7 +1,8 @@
 import {
-  FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_MAX_DISCOUNT_RATE,
-  type AutomationSettings,
+  FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_MAX_DISCOUNT_RATE, stockRuleLabel,
+  type AutomationSettings, type InventoryItem,
 } from "@selio/contracts";
+import { articleTypeOf, audienceOf } from "./stock-autopilot";
 import { roundOffer } from "./negotiation-journey";
 import { pacedDelay, type PacingState } from "./pacing";
 
@@ -48,8 +49,28 @@ export function favoriteOfferCents(listedCents: number | null, offerRate: number
   return offer < listedCents ? offer : null;
 }
 
+/** Réglage effectif pour un article : règle exacte (type et public), puis règle du type, puis réglage général. */
+export interface FavoriteRule {
+  enabled: boolean;
+  offerRate: number;
+  message: string;
+  /** « Jean · Femme » quand une règle par type s'applique, sinon null. */
+  ruleLabel: string | null;
+}
+
+export function favoriteRuleFor(settings: Pick<FavoritesSettings, "offerRate" | "message" | "byType">, item: Pick<InventoryItem, "title" | "category"> | null): FavoriteRule {
+  const general: FavoriteRule = { enabled: true, offerRate: settings.offerRate, message: settings.message, ruleLabel: null };
+  if (!item || !settings.byType?.length) return general;
+  const type = articleTypeOf(item);
+  const audience = audienceOf(item);
+  const rule = settings.byType.find((r) => r.type === type && r.audience === audience) ?? settings.byType.find((r) => r.type === type && r.audience === null);
+  if (!rule) return general;
+  return { enabled: rule.enabled, offerRate: rule.offerRate ?? settings.offerRate, message: rule.message ?? settings.message, ruleLabel: stockRuleLabel(rule.type, rule.audience) };
+}
+
 export type FavoriteDecisionCode =
   | "disabled"
+  | "type_off"
   | "conversation_exists"
   | "buyer_limit"
   | "item_unavailable"
@@ -81,6 +102,8 @@ export interface FavoriteContext {
   itemAvailable: boolean;
   listedPriceCents: number | null;
   floorPriceCents?: number | null;
+  /** L'article (titre et catégorie) : règles par type d'article. */
+  item?: Pick<InventoryItem, "title" | "category"> | null;
 }
 
 /** Décide d'écrire ou non à un acheteur qui a mis un article en favori. Voir l'en-tête du module. */
@@ -89,13 +112,15 @@ export function decideFavoriteMessage(ctx: FavoriteContext): FavoriteDecision {
   const s = ctx.settings;
   if (!s.enabled) return none("disabled", "Messages aux favoris désactivés.");
   if (!ctx.itemAvailable) return none("item_unavailable", "Article vendu, réservé ou retiré : aucun message.");
+  const rule = favoriteRuleFor(s, ctx.item ?? null);
+  if (!rule.enabled) return none("type_off", `Pas de message aux favoris pour « ${rule.ruleLabel} » (règle par type d'article).`);
   if (ctx.conversationExists) return none("conversation_exists", "Une conversation existe déjà sur cet article avec cet acheteur : aucun message aux favoris.");
   const max = favoritesMaxPerBuyer(s);
   if (s.onlyOncePerBuyer && (ctx.messagesToBuyerEver ?? ctx.messagesToBuyerLast24h) >= 1) return none("buyer_limit", "Cet acheteur a déjà reçu un message aux favoris (une seule fois par acheteur).");
   if (ctx.messagesToBuyerLast24h >= max) return none("buyer_limit", `Déjà ${ctx.messagesToBuyerLast24h} message(s) à cet acheteur sur 24 h : ${max} au plus.`);
   const seen = new Date(ctx.seenAt).getTime();
   const sendAt = new Date((Number.isFinite(seen) ? seen : ctx.now.getTime()) + Math.max(0, s.delayMinutes) * 60_000);
-  const offerCents = favoriteOfferCents(ctx.listedPriceCents, s.offerRate, ctx.floorPriceCents ?? null);
+  const offerCents = favoriteOfferCents(ctx.listedPriceCents, rule.offerRate, ctx.floorPriceCents ?? null);
   if (sendAt.getTime() > ctx.now.getTime()) return { send: false, code: "wait", reason: `Message prévu ${s.delayMinutes} min après le favori.`, offerCents, sendAt: sendAt.toISOString() };
   return { send: true, code: "send", reason: offerCents === null ? "Message sans offre." : "Message avec une offre.", offerCents, sendAt: sendAt.toISOString() };
 }

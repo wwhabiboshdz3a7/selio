@@ -2,7 +2,7 @@ import { z } from "zod";
 import { currency, email, id, isoDate, nameText, nonNegCents, rate, role, slug } from "./common";
 import { RADAR_ALERT_MIN_SCORE_DEFAULT, RADAR_DEFAULT_MAX_PAGES_PER_MINUTE } from "./radar";
 import { FAVORITES_CADENCE_MINUTES_DEFAULT, FAVORITES_CADENCE_MINUTES_MAX, FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_VALIDITY_HOURS } from "./vinted-rules";
-import { stockAutopilotSettings } from "./stock-autopilot";
+import { STOCK_ARTICLE_TYPES, stockArticleType, stockAudience, stockAutopilotSettings } from "./stock-autopilot";
 
 /**
  * Rôles d'opérateur Selio (Selio Admin), tirés de la configuration du serveur à chaque requête :
@@ -309,6 +309,20 @@ export const vintedLimitsMeasurementInput = z.object(vintedLimitValues);
 export type VintedLimitsMeasurementInput = z.infer<typeof vintedLimitsMeasurementInput>;
 
 /** Onglet Automatisation : messages, négociation, après-vente et stock automatique. */
+/**
+ * Messages aux favoris par type d'article (comme les règles de stock : type, homme ou femme) : message et remise
+ * propres, ou aucun message pour ce type. Champ vide = réglage général. Résolution : `favoriteRuleFor` (@selio/domain).
+ */
+export const favoriteTypeRule = z.object({
+  type: stockArticleType,
+  audience: stockAudience.nullable().default(null),
+  /** false : aucun message aux favoris pour ce type. */
+  enabled: z.boolean().default(true),
+  offerRate: rate.nullable().default(null),
+  message: z.string().trim().min(1).max(600).nullable().default(null),
+});
+export type FavoriteTypeRule = z.infer<typeof favoriteTypeRule>;
+
 export const automationSettings = z.object({
   /**
    * Messages aux favoris. Selio regarde les nouveaux favoris toutes les `cadenceMinutes` (5 par défaut,
@@ -337,6 +351,9 @@ export const automationSettings = z.object({
       extraRate: z.number().min(0).max(0.3).default(0.05),
       message: message("Bonjour {prenom} ! Je vois que vous aimez {articles} : je vous fais les {nombre} à {prix}, en une seule livraison (un seul port à payer)."),
     }).default({}),
+    /** Règles par type d'article (doudoune femme, jean homme…) : une seule par type et public. */
+    byType: z.array(favoriteTypeRule).max(STOCK_ARTICLE_TYPES.length * 3).default([])
+      .refine((rules) => new Set(rules.map((r) => `${r.type}:${r.audience ?? ""}`)).size === rules.length, { message: "Une seule règle par type d'article et par public." }),
   }).default({}),
   autoReply: z.object({
     enabled: z.boolean().default(true),
