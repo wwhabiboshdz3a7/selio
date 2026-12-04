@@ -13,6 +13,7 @@ import { BandBadge } from "../../components/deals";
 import { PurchaseStatusBadge, SourceTag, useAutoBuyStatus } from "../../components/radar";
 import { useAutomationSummary } from "../automation/status";
 import { PurchaseModes } from "./shared";
+import { LiveFeed } from "./LiveFeed";
 
 /**
  * Selio Bot, quatrième filiale de Selio : la recherche et l'achat d'articles. Recherches actives
@@ -52,13 +53,15 @@ export default function BotHome() {
       <PageHeader
         eyebrow="Selio Bot"
         title="Selio Bot : recherche et achat d'articles"
-        description="Vos recherches tournent selon vos critères et surveillent les nouvelles annonces ; chaque bonne affaire est notée sur 100, avec la revente estimée et la marge potentielle. Vous achetez en 1 clic, dans vos limites de dépenses. Selio Track analyse le marché ; Selio Bot achète."
+        description="Vos recherches surveillent Vinted en continu. Chaque bonne affaire arrive dans le flux, notée sur 100, avec la revente et le bénéfice estimés : achetez-la en 1 clic, Selio Cloud s'occupe du reste, dans vos limites."
         actions={<>
           <Link to="/app/radar" className={buttonClass({ variant: "primary" })}><Search aria-hidden />Recherches et affaires</Link>
           <Link to="/app/purchase" className={buttonClass({ variant: "secondary" })}>À valider{toReview ? ` (${toReview})` : ""}</Link>
         </>}
       />
       {mode === "demo" ? <p className="mb-4 text-xs text-text-muted">Démonstration : les annonces viennent d'un simulateur (aucune page Vinted lue) et aucun achat n'est réel.</p> : null}
+
+      <LiveFeed hideSimulated={hideSimulated} />
 
       <StatStrip
         className="mb-6 grid-cols-2 lg:grid-cols-4"

@@ -1125,7 +1125,7 @@ export const purchases = {
   async spentSince(tx: Tx, since: string, excludeId: string | null = null): Promise<number> {
     const row = await tx.maybeOne<{ total: number | string | null }>(
       `select coalesce(sum(coalesce(total_cents, max_price_cents)), 0) as total from purchase_requests
-       where org_id = $1 and id is distinct from $2 and mode = 'auto'
+       where org_id = $1 and id is distinct from $2 and (mode = 'auto' or real_purchase_enabled)
          and (status in ('simulated', 'executed', 'awaiting_3ds', 'draft') or (payment_attempted and status in ('blocked', 'cancelled')))
          and coalesce(executed_at, confirmed_at, created_at) >= $3`,
       [tx.orgId, excludeId, since],

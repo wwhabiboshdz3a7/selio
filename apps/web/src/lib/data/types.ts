@@ -337,6 +337,9 @@ export interface AutoBuyStatus {
   settings: AutoBuySettings;
   /** Démonstration : état simulé (serveur de démonstration, Radar Auto fermé). */
   simulated?: boolean;
+  /** Achat instantané en 1 clic par Selio Cloud possible ; sinon pourquoi. */
+  instantAvailable: boolean;
+  instantReasons: string[];
 }
 
 /** Une affaire prête pour le « 1 clic » (miroir de `OpportunityDetail`). */
@@ -955,6 +958,8 @@ export interface DataClient {
   // Bonnes affaires : validation en un clic et achat automatique
   /** « Je l'ai achetée » : report d'un achat fait par le client ; `paidCents` = prix réellement payé (port compris), sinon le coût estimé. */
   quickBuy(opportunityId: string, opts?: { paidCents?: number | null }): Promise<PurchaseRequest>;
+  /** Achat instantané en 1 clic par Selio Cloud (réel), dans les limites et avec la validation bancaire du client. */
+  instantBuy(opportunityId: string): Promise<PurchaseRequest>;
   runAutoBuy(): Promise<AutoBuyRunResult>;
   /** Verrous, réglages et dépense du jour de Radar Auto. */
   autoBuyStatus(): Promise<AutoBuyStatus>;

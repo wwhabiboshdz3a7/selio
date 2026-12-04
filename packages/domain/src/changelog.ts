@@ -17,6 +17,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "bot-flux-achat-instantane",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Selio Bot : flux en direct et achat instantané en 1 clic",
+    summary: "Les bonnes affaires arrivent en direct en grandes cartes : photo, note sur 100, prix d'achat, revente et bénéfice estimés. « Acheter maintenant » : Selio Cloud achète l'article dans les 30 secondes avec le porte-monnaie Vinted de votre compte Achat, dans vos limites (prix maximal par article, budget du jour). Si votre banque demande une validation, vous la recevez sur votre téléphone.",
+    steps: [
+      "Reliez un compte Vinted Achat à Selio Cloud (Selio Bot › Achat automatique).",
+      "Réglez votre prix maximal par article et votre budget du jour.",
+      "Dans le flux en direct, touchez « Acheter maintenant » sur une affaire, puis confirmez.",
+    ],
+    link: { label: "Ouvrir Selio Bot", href: "/bot" },
+  },
+  {
     id: "stock-sans-baisse",
     date: "2026-12-04",
     tag: "amélioré",

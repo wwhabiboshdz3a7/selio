@@ -1000,6 +1000,99 @@ export async function runAutoBuy(ctx: OrgContext, opts: { now?: Date } = {}): Pr
   return { ...base, evaluated, bought, spentCents, awaiting3ds, skipped: [...skipped.entries()].map(([reason, count]) => ({ reason, count })) };
 }
 
+// ---------------------------------------------------------------- achat instantané (1 clic par Selio Cloud)
+
+/** Délai au-delà duquel un achat instantané pas encore lancé est abandonné (l'annonce a pu partir). */
+export const INSTANT_BUY_EXPIRY_MINUTES = 10;
+
+/**
+ * Verrous de l'achat instantané : ceux de l'achat automatique SAUF le réglage « achat automatique activé » (c'est le
+ * client qui décide, affaire par affaire) ; achat réel ouvert sur le serveur, compte Achat actif dans Selio Cloud.
+ */
+async function instantGateTx(tx: Tx, services: Services, org: Organization): Promise<AutoGate> {
+  const reasons: string[] = [];
+  const server = radarAutoServerGate(services, org.id);
+  if (!server.allowed) reasons.push(server.reason!);
+  if (!realPurchaseEnabled(services)) reasons.push("L'achat réel n'est pas ouvert sur le serveur (RADAR_REAL_PURCHASE).");
+  const check = await checkLiveAccountTx(tx, org, org.settings.autoBuy.connectionId, { strict: false });
+  if (!check.ok) reasons.push(check.message);
+  if ((await repos.automationState.get(tx)).globalPaused) reasons.push("Arrêt global des automatisations.");
+  const circuit = await repos.cloudRuntime.get(tx);
+  if (circuit.suspendedUntil && new Date(circuit.suspendedUntil).getTime() > services.now().getTime()) reasons.push("Selio Cloud est suspendu sur la machine après un signal de Vinted.");
+  if ((await repos.purchases.awaiting3dsCount(tx)) > 0) reasons.push("Un achat attend votre validation bancaire : validez-le d'abord.");
+  const connection = check.ok ? check.connection : await purchaseAccountTx(tx, org);
+  return { reasons, connection, live: check.ok ? { connection: check.connection, cloudAccount: check.cloudAccount, vintedHost: check.vintedHost } : null };
+}
+
+/**
+ * Achat instantané en 1 clic : le client choisit l'affaire, Selio Cloud l'achète au passage suivant du worker
+ * (30 s au plus), avec le porte-monnaie Vinted et la validation 3-D Secure du client si sa banque la demande. Mêmes
+ * contrôles que l'achat automatique : prix maximal par article, plafond du jour, budget de la recherche, marge positive,
+ * anti-doublon ; jamais une affaire du simulateur ni sans adresse Vinted.
+ */
+export async function instantBuy(ctx: OrgContext, opportunityId: string): Promise<PurchaseRequest> {
+  requireAction(ctx, "purchase.execute");
+  const now = ctx.services.now();
+  return withOrg(ctx, async (tx) => {
+    const org = await repos.orgs.byId(tx, ctx.orgId);
+    const gate = await instantGateTx(tx, ctx.services, org);
+    if (gate.reasons.length > 0 || !gate.live) throw new AppError("instant_buy_unavailable", gate.reasons[0] ?? "Achat instantané indisponible.", 409, { reasons: gate.reasons });
+    const opp = await repos.opportunities.byId(tx, opportunityId);
+    if (opp.observed.source !== "connector" || !safeVintedUrl(opp.observed.url)) throw new AppError("instant_buy_unavailable", "Cette affaire n'a pas été lue en direct sur Vinted : achat instantané impossible.", 409);
+    if (await repos.purchases.activeForOpportunity(tx, opp.id)) throw new AppError("conflict", "Un achat existe déjà pour cette affaire (prévention des doublons).", 409);
+    const settings = org.settings.autoBuy;
+    const decisionTotal = purchaseCost(opp.observed, org.settings.buyerFees).totalCents;
+    const spentToday = await repos.purchases.spentSince(tx, localDayStart(now, org.settings.timezone).toISOString());
+    const maxTotalCents = autoMaxTotalCents({ decisionTotalCents: decisionTotal, marginCents: opp.estimate.marginCents, shippingShown: opp.observed.shippingShown, maxItemCents: settings.maxItemCents, remainingTodayCents: settings.dailyCapCents - spentToday });
+    const search = await repos.searches.byId(tx, opp.searchId);
+    const confirmedAt = now.toISOString();
+    const checks = runPurchaseChecks({ opportunity: opp, request: { maxPriceCents: maxTotalCents, budgetCents: search.budgetCents, realPurchaseEnabled: true, confirmedAt }, spentTodayCents: spentToday, dailyBudgetCents: settings.dailyCapCents, duplicateExists: false, connectorAllowsPurchase: true, fees: org.settings.buyerFees });
+    const failed = checks.filter((c) => !c.ok);
+    const common = { opportunityId: opp.id, dedupeKey: `purchase:${opp.id}`, maxPriceCents: maxTotalCents, budgetCents: search.budgetCents, mode: "manual" as const, connectionId: gate.live.connection.id, checks: checks.map(({ code, ok, label }) => ({ code, ok, label })), realPurchaseEnabled: true, confirmedAt };
+    if (failed.length > 0 || maxTotalCents < decisionTotal) {
+      const p = await repos.purchases.create(tx, { ...common, status: "blocked", resultNote: `Achat instantané bloqué : ${failed.map((c) => c.label).join(" ; ") || "au-dessus de vos limites (prix maximal par article ou plafond du jour)"}.`.slice(0, 500) });
+      await repos.audit.add(tx, { actorUserId: ctx.userId, action: "purchase.instant", targetType: "purchase_request", targetId: p.id, meta: { outcome: "blocked", score: opp.score }, ip: ctx.ip });
+      return p;
+    }
+    const p = await repos.purchases.create(tx, { ...common, status: "draft", cloudAccountId: gate.live.cloudAccount.id, resultNote: "Achat instantané : Selio Cloud l'achète dans les 30 secondes." });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "purchase.instant", targetType: "purchase_request", targetId: p.id, meta: { outcome: "queued", score: opp.score, maxTotalCents }, ip: ctx.ip });
+    return p;
+  });
+}
+
+/**
+ * Worker : exécute l'achat instantané le plus ancien de l'organisation (un par passage, rythme humain). Une demande
+ * pas lancée au bout de 10 minutes est abandonnée (l'annonce a pu partir) ; un empêchement passager la garde.
+ */
+export async function runInstantBuys(ctx: OrgContext, opts: { now?: Date } = {}): Promise<{ executed: number; expired: number; awaiting3ds: number }> {
+  const now = opts.now ?? ctx.services.now();
+  const out = { executed: 0, expired: 0, awaiting3ds: 0 };
+  const purchaser = ctx.services.radar?.purchaser ?? null;
+  if (!purchaser) return out;
+  const { queue, gate } = await withOrg(ctx, async (tx) => {
+    const org = await repos.orgs.byId(tx, ctx.orgId);
+    const rows = await tx.query<Record<string, unknown>>("select id from purchase_requests where org_id = $1 and status = 'draft' and mode = 'manual' and real_purchase_enabled order by created_at", [tx.orgId]);
+    const queue: PurchaseRequest[] = [];
+    for (const r of rows) {
+      const p = await repos.purchases.byId(tx, String(r.id));
+      if (now.getTime() - new Date(p.confirmedAt ?? p.createdAt).getTime() > INSTANT_BUY_EXPIRY_MINUTES * 60_000) {
+        await repos.purchases.update(tx, p.id, { status: "cancelled", resultNote: `Achat instantané abandonné : pas lancé en ${INSTANT_BUY_EXPIRY_MINUTES} minutes (compte Achat occupé ou aucun navigateur libre). Rien n'a été payé.` });
+        out.expired++;
+        continue;
+      }
+      queue.push(p);
+    }
+    return { queue, gate: await instantGateTx(tx, ctx.services, org) };
+  });
+  const next = queue[0];
+  if (!next || gate.reasons.length > 0 || !gate.live) return out;
+  const opp = await withOrg(ctx, (tx) => repos.opportunities.byId(tx, next.opportunityId));
+  const res = await executePurchase(ctx, next, opp, gate.live, { maxTotalCents: next.maxPriceCents, dryRun: !realPurchaseEnabled(ctx.services), keepDraftOnRetry: true });
+  if (res.purchase?.status === "executed" || res.purchase?.status === "simulated") out.executed++;
+  if (res.purchase?.status === "awaiting_3ds") out.awaiting3ds++;
+  return out;
+}
+
 export type RadarAutoLockKey = "server" | "shared_address" | "organization" | "cloud" | "consent";
 
 export interface RadarAutoLock {
@@ -1024,6 +1117,9 @@ export interface RadarAutoStatus {
   settings: AutoBuySettings;
   /** Compte Achat utilisé (jamais un compte Perso ni un compte de vente). */
   account: { id: string; label: string } | null;
+  /** Achat instantané en 1 clic par Selio Cloud possible (`instantBuy`) ; sinon `instantReasons`. */
+  instantAvailable: boolean;
+  instantReasons: string[];
 }
 
 /**
@@ -1069,6 +1165,7 @@ export async function autoStatus(ctx: OrgContext): Promise<RadarAutoStatus> {
       realPurchase: realPurchaseEnabled(ctx.services),
       settings: org.settings.autoBuy,
       account: gate.connection ? { id: gate.connection.id, label: gate.connection.label } : null,
+      ...(await instantGateTx(tx, ctx.services, org).then((g) => ({ instantAvailable: g.reasons.length === 0 && g.live !== null, instantReasons: g.reasons }))),
     };
   });
 }
@@ -1228,11 +1325,15 @@ function signalOf(outcome: PurchaseRunOutcome): RadarSignal | null {
  * Un signal de Vinted met le compte Cloud en pause (écrite d'abord). Si aucun navigateur n'a été lancé
  * (compte occupé, session illisible, aucun créneau libre), la réservation est retirée : `purchase` null.
  */
-async function executePurchase(ctx: OrgContext, purchase: PurchaseRequest, opp: Opportunity, live: LiveAccount, input: { maxTotalCents: number; dryRun: boolean }): Promise<{ purchase: PurchaseRequest | null; reason?: string }> {
+async function executePurchase(ctx: OrgContext, purchase: PurchaseRequest, opp: Opportunity, live: LiveAccount, input: { maxTotalCents: number; dryRun: boolean; keepDraftOnRetry?: boolean }): Promise<{ purchase: PurchaseRequest | null; reason?: string }> {
   const purchaser = ctx.services.radar!.purchaser!;
   const accountId = live.cloudAccount.id;
   const itemUrl = safeVintedUrl(opp.observed.url);
-  const dropDraft = (reason: string) => withOrg(ctx, async (tx) => { await repos.purchases.deleteDraft(tx, purchase.id); return { purchase: null, reason }; });
+  const dropDraft = (reason: string, retriable = false) => withOrg(ctx, async (tx) => {
+    // Achat instantané : un empêchement passager (compte occupé, aucun navigateur libre) garde la demande pour le passage suivant.
+    if (!(retriable && input.keepDraftOnRetry)) await repos.purchases.deleteDraft(tx, purchase.id);
+    return { purchase: null, reason };
+  });
   if (!itemUrl) return dropDraft("Adresse de l'annonce inconnue");
   const startedAt = ctx.services.now();
   const prep = await withOrg(ctx, async (tx) => {
@@ -1245,7 +1346,7 @@ async function executePurchase(ctx: OrgContext, purchase: PurchaseRequest, opp: 
     }
     return { session, savedAt: locked.sessionSavedAt };
   });
-  if (!prep) return dropDraft("Compte Achat occupé ou session à refaire : achat au prochain passage");
+  if (!prep) return dropDraft("Compte Achat occupé ou session à refaire : achat au prochain passage", true);
   let outcome: PurchaseRunOutcome;
   try {
     outcome = await purchaser.buy({ orgId: ctx.orgId, purchaseId: purchase.id, cloudAccountId: accountId, connectionId: live.connection.id, session: prep.session, itemUrl, externalRef: opp.observed.externalRef ?? null, maxTotalCents: input.maxTotalCents, dryRun: input.dryRun, resume: false, paymentMethod: "vinted_wallet" });
@@ -1255,7 +1356,7 @@ async function executePurchase(ctx: OrgContext, purchase: PurchaseRequest, opp: 
   if (outcome.status === "failed" && outcome.code === "unavailable" && outcome.launched === false) {
     // Aucun navigateur lancé (aucun créneau libre, plafond de la machine) : rien n'a touché Vinted.
     await withOrg(ctx, (tx) => repos.cloudAccounts.unlock(tx, accountId));
-    return dropDraft("Aucun navigateur libre : achat au prochain passage");
+    return dropDraft("Aucun navigateur libre : achat au prochain passage", true);
   }
   const finishedAt = ctx.services.now();
   const signal = signalOf(outcome);

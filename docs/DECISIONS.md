@@ -282,3 +282,11 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Outils** (`packages/core/src/services/mcp.ts`) : résumé de la boutique, lister et voir les articles, règles de stock (lire, créer), filtres Track, brouillon d'annonce. Les deux outils qui modifient Selio sont marqués (`readOnlyHint: false`) pour que le client demande confirmation.
 - **Jamais** : publier, republier, écrire ou acheter sur Vinted par ce canal (extension et Selio Cloud seulement, avec leurs garde-fous) ; jamais de cookie ni de mot de passe Vinted.
 - **Reste** : connexion OAuth (« Se connecter avec Selio ») pour Claude.ai et ChatGPT dans le navigateur, « Bientôt disponible ».
+
+## D81 — Selio Bot : flux en direct et achat instantané en 1 clic (4 décembre 2026, Ibrahim)
+
+- **Modèle** : comme les outils d'achat des revendeurs (V-Tools : achat instantané en 1 clic, AutoCop), le client achète depuis Selio en un clic, sans aller sur Vinted.
+- **Comment** : `instantBuy` (API, rôle titulaire, « purchase.execute ») crée une demande « draft », mode manuel, achat réel ; le worker l'exécute au passage suivant de Radar Auto (30 s au plus) par le navigateur de Selio Cloud du compte Achat, avec le porte-monnaie Vinted et la validation 3-D Secure du client (`runInstantBuys`, un achat par passage). Mêmes contrôles que l'achat automatique : prix maximal par article, plafond du jour (les achats instantanés comptent), budget de la recherche, marge positive, anti-doublon ; jamais une affaire du simulateur ni sans adresse Vinted.
+- **Verrous** : ceux de l'achat automatique sauf le réglage « achat automatique activé » (le client décide affaire par affaire) ; achat réel ouvert sur le serveur (`RADAR_REAL_PURCHASE=true`) ; compte Achat actif dans Selio Cloud ; pas d'arrêt global ni de coupe-circuit ; aucun achat en attente de la banque.
+- **Empêchement passager** (compte occupé, aucun navigateur libre) : la demande reste en file ; non lancée après 10 minutes, elle est abandonnée (rien n'est payé).
+- **Écran** : « Flux en direct » en tête de Selio Bot, cartes rafraîchies toutes les 15 s, « Acheter maintenant » avec confirmation (total, bénéfice, compte, limites) ; sans achat instantané possible, « Ouvrir sur Vinted » et la raison.

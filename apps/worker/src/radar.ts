@@ -457,6 +457,10 @@ export async function radarAutoTick(services: Services, log: TaskLogger, opts: {
     if (opts.shouldStop?.()) break;
     try {
       const org = await services.db.withOrg(orgId, (tx) => repos.orgs.byId(tx, orgId));
+      // Achats instantanés (1 clic) demandés par le client : faits même sans achat automatique activé.
+      const instant = await radar.runInstantBuys(systemContext(services, orgId), opts.now ? { now: opts.now } : {});
+      if (instant.executed || instant.awaiting3ds || instant.expired) log.info({ orgId, ...instant }, "radar : achats instantanés");
+      if (instant.awaiting3ds > 0) await radarAlerts.sendDueAlerts(services, orgId, opts.now ? { now: opts.now } : {}).catch(() => null);
       if (!org.settings.autoBuy.enabled) continue;
       summary.orgs++;
       const r = await radar.runAutoBuy(systemContext(services, orgId), opts.now ? { now: opts.now } : {});
