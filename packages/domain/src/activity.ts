@@ -166,10 +166,24 @@ export function activityLink(row: ActivityRow): string | null {
   return null;
 }
 
+/** Prénom d'un nom affiché (« Ibrahim Benali » → « Ibrahim ») ; une adresse e-mail donne la partie avant le @. */
+export function firstName(displayName: string): string {
+  const base = displayName.includes("@") ? displayName.split("@")[0]! : displayName;
+  return base.trim().split(/\s+/)[0] || displayName;
+}
+
+/** Phrase conjuguée à « vous » : « a lancé » → « avez lancé », « est » → « êtes ». */
+function toYou(summary: string): string {
+  return summary.replace(/^a /, "avez ").replace(/^est /, "êtes ").replace(/^vous transmet /, "vous transmettez ");
+}
+
 /** Ligne affichée : catégorie, acteur nommé, phrase, lien ; prix d'achat retiré sans « finances.read ». */
-export function describeActivity(row: ActivityRow, opts: { finances: boolean; memberName?: (userId: string) => string | null }): ActivityEntry {
+export function describeActivity(row: ActivityRow, opts: { finances: boolean; memberName?: (userId: string) => string | null; viewerUserId?: string | null }): ActivityEntry {
+  // Retour d'Ibrahim : « Vous » pour ses propres actions, le prénom pour les autres membres de l'équipe.
+  const you = row.actorKind === "member" && !!row.actorUserId && row.actorUserId === opts.viewerUserId;
+  const full = row.actorUserId ? opts.memberName?.(row.actorUserId) ?? null : null;
   const name = row.actorKind === "member"
-    ? (row.actorUserId ? opts.memberName?.(row.actorUserId) ?? null : null) ?? "Un membre de l'équipe"
+    ? you ? "Vous" : full ? firstName(full) : "Un ancien membre de l'équipe"
     : ACTIVITY_ACTOR_NAMES[row.actorKind];
   return {
     id: row.id,
@@ -179,7 +193,7 @@ export function describeActivity(row: ActivityRow, opts: { finances: boolean; me
     actor: { kind: row.actorKind, userId: row.actorUserId, name },
     automatic: row.actorKind !== "member",
     status: row.status,
-    summary: activitySummary(row, opts),
+    summary: you ? toYou(activitySummary(row, opts)) : activitySummary(row, opts),
     link: activityLink(row),
     itemId: row.itemId,
     itemTitle: row.itemTitle,

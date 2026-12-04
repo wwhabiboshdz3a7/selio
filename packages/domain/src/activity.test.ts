@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityRow } from "@selio/contracts";
-import { activityLink, counterpartName, describeActivity } from "./activity";
+import { activityLink, counterpartName, describeActivity, firstName } from "./activity";
 
 const base: ActivityRow = {
   id: "r1", at: "2026-11-16T10:00:00.000Z", verb: "item.created", actorKind: "member", actorUserId: "u1", targetType: "item", targetId: "i1",
@@ -69,9 +69,20 @@ describe("journal d'activité : phrases", () => {
   });
 
   it("membre inconnu, article supprimé sans lien, prénom de l'acheteur", () => {
-    expect(describeActivity(row({ actorUserId: "u9" }), { finances: true, memberName: names }).actor.name).toBe("Un membre de l'équipe");
+    expect(describeActivity(row({ actorUserId: "u9" }), { finances: true, memberName: names }).actor.name).toBe("Un ancien membre de l'équipe");
     expect(activityLink(row({ verb: "item.deleted" }))).toBeNull();
     expect(counterpartName("Léa Martin", "lea_m")).toBe("Léa");
     expect(counterpartName("", "lea_m")).toBe("lea_m");
+  });
+
+  it("« Vous » pour ses propres actions (verbe conjugué), le prénom pour les autres membres", () => {
+    const r = row({ verb: "automation.rule_run", actorUserId: "u1" });
+    const mine = describeActivity(r, { finances: true, memberName: () => "Ibrahim Benali", viewerUserId: "u1" });
+    expect(mine.actor.name).toBe("Vous");
+    expect(mine.summary.startsWith("avez ")).toBe(true);
+    const other = describeActivity(r, { finances: true, memberName: () => "Elias Djb", viewerUserId: "u2" });
+    expect(other.actor.name).toBe("Elias");
+    expect(other.summary.startsWith("a ")).toBe(true);
+    expect(firstName("elias.djb@exemple.fr")).toBe("elias.djb");
   });
 });

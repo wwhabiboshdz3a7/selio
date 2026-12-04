@@ -829,7 +829,7 @@ export class DemoClient implements DataClient {
   async listActivity(query: ActivityQuery): Promise<ActivityPage> {
     const st = this.s;
     const names = new Map(st.users.map((u) => [u.id, u.displayName]));
-    return demoActivityPage(demoActivityRows(st, (st as DemoStudioHolder).studio?.preps ?? []), query, { role: this.session().role, memberName: (id) => names.get(id) ?? null });
+    return demoActivityPage(demoActivityRows(st, (st as DemoStudioHolder).studio?.preps ?? []), query, { role: this.session().role, memberName: (id) => names.get(id) ?? null, viewerUserId: this.session().user.id });
   }
   /**
    * Équivalent démo de `recordActivity` (@selio/core) : une action sans trace propre (Selio Bot…) rangée dans le
