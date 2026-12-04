@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { VINTED_OFFER_MAX_DISCOUNT_RATE, stockRuleLabel, type FavoriteTypeRule, type StockArticleType, type StockAudience } from "@selio/contracts";
-import { articleTypeOf, audienceOf } from "@selio/domain";
+import { STOCK_ARTICLE_TYPE_LABELS, VINTED_OFFER_MAX_DISCOUNT_RATE, stockRuleLabel, type FavoriteTypeRule, type StockArticleType, type StockAudience } from "@selio/contracts";
+import { articleTypeOf, audienceOf, favoriteMessagePreset } from "@selio/domain";
 import { Button, IconButton, Select, Switch } from "@selio/ui";
 import { useClient } from "../../../lib/data/provider";
 import { PercentInput, TemplateField, pct } from "./shared";
@@ -53,7 +53,7 @@ export function FavoriteTypeRules({ rules, onChange, generalRate, editable }: { 
                 {r.offerRate === null ? <span className="text-sm text-text-muted">(réglage général, {pct(generalRate)})</span> : editable ? <Button size="sm" variant="ghost" onClick={() => update(i, { offerRate: null })}>Reprendre le réglage général</Button> : null}
               </div>
               {r.message === null ? (
-                editable ? <div><Button size="sm" variant="secondary" onClick={() => update(i, { message: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le laisse à {prix}." })}>Écrire un message propre à ce type</Button> <span className="text-sm text-text-muted">Sinon : le message général.</span></div> : <p className="text-sm text-text-muted">Message général.</p>
+                editable ? <div><Button size="sm" variant="secondary" onClick={() => update(i, { message: favoriteMessagePreset(r.type) })}>Prendre la réponse type « {STOCK_ARTICLE_TYPE_LABELS[r.type]} »</Button> <span className="text-sm text-text-muted">Sinon : le message général.</span></div> : <p className="text-sm text-text-muted">Message général.</p>
               ) : (
                 <div>
                   <TemplateField label={`Message pour ${stockRuleLabel(r.type, r.audience)}`} value={r.message} onChange={(v) => update(i, { message: v || null })} disabled={!editable} />

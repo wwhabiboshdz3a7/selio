@@ -44,3 +44,15 @@ describe("messages aux favoris par type d'article", () => {
     expect(dup.success).toBe(false);
   });
 });
+
+describe("réponses types des favoris", () => {
+  it("un message prêt par type, avec les variables et sans « dernier prix »", async () => {
+    const { FAVORITE_MESSAGE_PRESETS, favoriteMessagePreset } = await import("./favorites");
+    for (const text of Object.values(FAVORITE_MESSAGE_PRESETS)) {
+      expect(text).toContain("{prix}");
+      expect(text).not.toMatch(/dernier prix/i);
+    }
+    expect(favoriteMessagePreset("doudoune")).toMatch(/doudoune/);
+    expect(favoriteMessagePreset("maison")).toContain("{article}");
+  });
+});

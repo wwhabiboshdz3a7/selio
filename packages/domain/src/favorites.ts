@@ -1,6 +1,6 @@
 import {
   FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_MAX_DISCOUNT_RATE, stockRuleLabel,
-  type AutomationSettings, type InventoryItem,
+  type AutomationSettings, type InventoryItem, type StockArticleType,
 } from "@selio/contracts";
 import { articleTypeOf, audienceOf } from "./stock-autopilot";
 import { roundOffer } from "./negotiation-journey";
@@ -123,4 +123,32 @@ export function decideFavoriteMessage(ctx: FavoriteContext): FavoriteDecision {
   const offerCents = favoriteOfferCents(ctx.listedPriceCents, rule.offerRate, ctx.floorPriceCents ?? null);
   if (sendAt.getTime() > ctx.now.getTime()) return { send: false, code: "wait", reason: `Message prévu ${s.delayMinutes} min après le favori.`, offerCents, sendAt: sendAt.toISOString() };
   return { send: true, code: "send", reason: offerCents === null ? "Message sans offre." : "Message avec une offre.", offerCents, sendAt: sendAt.toISOString() };
+}
+
+/**
+ * Réponses types des messages aux favoris, par type d'article : un point de départ prêt à l'emploi (le vendeur le
+ * modifie). Variables : {prenom}, {article}, {prix}. Jamais « dernier prix » ni promesse : le prix vient des réglages.
+ */
+export const FAVORITE_MESSAGE_PRESETS: Partial<Record<StockArticleType, string>> = {
+  doudoune: "Bonjour {prenom} ! Votre doudoune « {article} » est prête pour l'hiver : je vous la laisse à {prix}, envoi rapide et bien protégée.",
+  manteau: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le laisse à {prix}, envoyé soigneusement plié dès demain.",
+  veste: "Bonjour {prenom} ! Bon choix, « {article} » se porte toute l'année : je vous la fais à {prix}, envoi rapide.",
+  pull: "Bonjour {prenom} ! « {article} » est tout doux et en très bon état : je vous le laisse à {prix}.",
+  sweat: "Bonjour {prenom} ! « {article} » vous tente ? Je vous le fais à {prix}, envoi rapide.",
+  tshirt: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le laisse à {prix}, et je peux faire un lot si un autre article vous intéresse.",
+  chemise: "Bonjour {prenom} ! « {article} » est repassée et prête à partir : je vous la fais à {prix}.",
+  robe: "Bonjour {prenom} ! « {article} » vous va sûrement très bien : je vous la laisse à {prix}, envoi rapide.",
+  jupe: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous la fais à {prix}, envoi rapide.",
+  jean: "Bonjour {prenom} ! « {article} » : mesures exactes dans l'annonce si vous hésitez sur la taille. Je vous le laisse à {prix}.",
+  jogging: "Bonjour {prenom} ! « {article} » vous intéresse ? Je vous le fais à {prix}, envoi rapide.",
+  pantalon: "Bonjour {prenom} ! « {article} » : mesures dans l'annonce si besoin. Je vous le laisse à {prix}.",
+  short: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le fais à {prix}, envoi rapide.",
+  chaussures: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous les laisse à {prix}, envoyées dans une boîte bien protégée.",
+  sac: "Bonjour {prenom} ! « {article} » vous fait de l'œil ? Je vous le laisse à {prix}, emballé avec soin.",
+  accessoire: "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le fais à {prix}, et je peux l'ajouter à un lot.",
+};
+
+/** Réponse type d'un type d'article, sinon un message générique. */
+export function favoriteMessagePreset(type: StockArticleType): string {
+  return FAVORITE_MESSAGE_PRESETS[type] ?? "Bonjour {prenom} ! « {article} » vous plaît ? Je vous le laisse à {prix}, envoi rapide.";
 }
