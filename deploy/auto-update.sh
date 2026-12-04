@@ -58,6 +58,24 @@ if grep -qE '^deploy/ai-models\.env$' <<<"$CHANGED" || [[ $FORCE -eq 1 ]]; then
   done < <(grep -E '^[A-Z_]+=' "$REPO/deploy/ai-models.env" 2>/dev/null || true)
 fi
 
+# Interrupteurs versionnés (deploy/features.env) : vérifiés AVANT le redémarrage ; refusés, rien ne change.
+FEATURES="$REPO/deploy/features.env"
+FEATURE_KEYS="CLOUD_ENABLED CLOUD_CHROMIUM_PATH CLOUD_PROFILE_DIR CLOUD_HEAVY_ACTIONS CLOUD_PRO_OPTION CLOUD_MAX_BROWSERS CLOUD_ACTIVE_HOURS TRACK_LIVE_ENABLED TRACK_MAX_PAGES_PER_MINUTE TRACK_READ_INTERVAL_MINUTES TRACK_SELLER_ANALYSIS_ENABLED RADAR_AUTO_ENABLED RADAR_AUTO_ORG_IDS RADAR_REAL_PURCHASE"
+if [[ -f "$FEATURES" ]]; then
+  while IFS='=' read -r key _; do
+    if [[ " $FEATURE_KEYS " != *" $key "* ]]; then
+      echo "$REMOTE" > "$STATE_DIR/failed"
+      log "deploy/features.env : clé non autorisée « $key » (jamais de secret dans ce fichier) : rien n'est changé"; exit 1
+    fi
+  done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$FEATURES" || true)
+  # Valeur effective : la dernière lue dans .env, ai-models.env puis features.env (même ordre que docker compose).
+  effective() { cat "$REPO/deploy/.env" "$REPO/deploy/ai-models.env" "$FEATURES" 2>/dev/null | grep -E "^$1=" | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true; }
+  if [[ "$(effective RADAR_AUTO_ENABLED)" == "true" && -z "$(effective RADAR_AUTO_ORG_IDS)" ]]; then
+    echo "$REMOTE" > "$STATE_DIR/failed"
+    log "RADAR_AUTO_ENABLED=true sans RADAR_AUTO_ORG_IDS : l'API refuserait de démarrer ; rien n'est changé"; exit 1
+  fi
+fi
+
 # Serveur : construit d'abord ; en cas d'échec, les anciens conteneurs continuent de tourner.
 if ! "${COMPOSE[@]}" up -d --build --remove-orphans; then
   echo "$REMOTE" > "$STATE_DIR/failed"
