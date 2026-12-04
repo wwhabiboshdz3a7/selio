@@ -52,6 +52,11 @@ export interface HelpEntry {
   link?: { label: string; href: string };
   /** « planned » : en préparation, rien n'est commercialisé ni disponible. */
   status?: "planned";
+  /**
+   * Vidéo du tutoriel : vraie capture de l'application en démonstration (données fictives), tournée par
+   * `pnpm tutos:video` (scripts/tutos/record-tutos.mjs) et servie depuis /tutos/. Jamais de vidéo inventée.
+   */
+  video?: { src: string; poster: string; seconds: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +229,24 @@ function buildHelpEntries(): HelpEntry[] {
   // ---- Tutoriels pas à pas ------------------------------------------------
   // Une étape par paragraphe (« 1. … »), avec les libellés exacts des boutons de l'application.
   {
+    id: "tuto-tout-connecter",
+    categoryId: "tutoriels",
+    question: "Comment tout connecter, du compte Vinted aux automatisations ?",
+    answer: [
+      "Comptez 10 minutes. Dans l'ordre :",
+      "1. Comptes : reliez votre compte Vinted et choisissez son usage (Vente, Achat ou Perso). Selio n'agit jamais sur un compte Perso.",
+      "2. Extension Selio : installez-la dans Chrome (Paramètres › Extension, ou le premier écran de Selio). Elle relie votre Vinted à Selio sans jamais demander votre mot de passe.",
+      "3. Automatisation complète : dans les options de l'extension, allumez « Automatisation complète dans ce navigateur » et acceptez l'accord. Tant que Chrome est ouvert, Selio peut répondre, relancer et publier pour vous.",
+      "4. Messages aux favoris : réglez la remise et le message, puis une règle par type d'article si vous voulez (doudoune, jean…). Sur la page « Notifications » de Vinted, l'extension affiche vos favoris avec le bouton pour leur écrire.",
+      "5. Relances : allumez « Relancer après 24 h sans réponse » et relisez le message.",
+      "6. Gestion de stock : ajoutez vos règles de republication par catégorie.",
+      "7. Ordinateur éteint : Selio Cloud fait la même chose depuis nos serveurs (offre Agence).",
+    ].join("\n\n"),
+    video: { src: "/tutos/tuto-tout-connecter.mp4", poster: "/tutos/tuto-tout-connecter.jpg", seconds: 32 },
+    keywords: ["tutoriel", "connecter", "tout connecter", "démarrer", "extension", "automatisation complète", "favoris", "relances", "cloud"],
+    link: { label: "Ouvrir les comptes", href: "/app/accounts" },
+  },
+  {
     id: "tuto-relier-vinted",
     categoryId: "tutoriels",
     question: "Comment relier mon compte Vinted à Selio avec l'extension ?",
@@ -270,6 +293,7 @@ function buildHelpEntries(): HelpEntry[] {
       "Prix de vente (facultatif) : Selio affiche la fourchette du marché. Dans la fourchette, tout va bien ; au-dessus, il prévient « prix trop haut » (l'article risque de ne pas partir), en dessous « prix trop bas » (vous perdez de l'argent), avec un bouton pour prendre le prix conseillé.",
       "7. « Enregistrer en brouillon » ou « Publier » (« Publier quand même » si le prix sort de la fourchette) : l'article passe « En vente » dans Selio. La mise en ligne sur Vinted reste un geste de votre part (boutons pour copier le titre et la description).",
     ].join("\n\n"),
+    video: { src: "/tutos/tuto-annonce-studio.mp4", poster: "/tutos/tuto-annonce-studio.jpg", seconds: 40 },
     keywords: ["tutoriel", "studio", "créer une annonce", "photos", "étiquette", "mesures", "mètre ruban", "générer l'annonce", "préparer l'annonce", "ordre des photos", "couverture", "prix trop haut", "prix trop bas", "fourchette"],
     link: { label: "Ouvrir Studio", href: "/app/studio" },
   },
@@ -303,6 +327,7 @@ function buildHelpEntries(): HelpEntry[] {
       "5. Pour l'automatiser, créez dans les règles « Remise en avant d'un article dormant » ou « Baisse de prix d'un article dormant » (jamais sous le plancher). Automatisation › Republication montre leur état.",
       "Le bouton « Arrêter toutes les automatisations » de la page Automatisation coupe tout d'un coup ; la reprise se fait au même endroit.",
     ].join("\n\n"),
+    video: { src: "/tutos/tuto-relances-republication.mp4", poster: "/tutos/tuto-relances-republication.jpg", seconds: 19 },
     keywords: ["tutoriel", "relance", "relancer", "24 h", "republication", "republier", "dormant", "activer les relances", "nouvelle règle"],
     link: { label: "Relances", href: "/app/automatisation/relances" },
   },
@@ -319,6 +344,7 @@ function buildHelpEntries(): HelpEntry[] {
       "5. « Mettre en pause » arrête la relecture d'un filtre sans le perdre ; « Reprendre » le relance.",
       "Tant que la lecture en direct n'est pas ouverte sur le serveur, Track l'indique (« en cours d'activation ») : vos filtres sont enregistrés et lus dès l'ouverture.",
     ].join("\n\n"),
+    video: { src: "/tutos/tuto-filtre-track.mp4", poster: "/tutos/tuto-filtre-track.jpg", seconds: 23 },
     keywords: ["tutoriel", "track", "filtre", "filtres suivis", "alerte", "alertes de tendance", "prix médian", "suivre le marché", "nouveau filtre"],
     link: { label: "Filtres suivis", href: "/track/filtres" },
   },
@@ -364,6 +390,7 @@ function buildHelpEntries(): HelpEntry[] {
       "4. Connectez-vous. L'application se met à jour toute seule à chaque nouvelle version.",
       "5. Pour les alertes : Paramètres › Notifications › « Activer les alertes sur ce téléphone », puis « Envoyer une notification de test ». Si le navigateur a bloqué les notifications, autorisez-les dans les réglages du site et revenez sur cette page.",
     ].join("\n\n"),
+    video: { src: "/tutos/tuto-installer-telephone.mp4", poster: "/tutos/tuto-installer-telephone.jpg", seconds: 19 },
     keywords: ["tutoriel", "installer", "application", "téléphone", "iphone", "android", "écran d'accueil", "notifications", "pwa"],
     link: { label: "Paramètres › Notifications", href: "/app/settings/notifications" },
   },
@@ -744,6 +771,7 @@ function buildHelpEntries(): HelpEntry[] {
     categoryId: "automatisation",
     question: "À quoi servent les messages aux favoris ?",
     answer: `Quand un acheteur ajoute un de vos articles en favori, Vinted vous prévient, et vous pouvez lui écrire ou lui faire une offre. Selio regarde vos nouveaux favoris toutes les ${AUTOMATION.favorites.cadenceMinutes} minutes et écrit à l'acheteur, avec une petite remise si vous le voulez (par défaut ${pct(AUTOMATION.favorites.offerRate)}). Au plus ${AUTOMATION.favorites.maxMessagesPerBuyerPer24h} messages par acheteur sur 24 heures, et jamais si vous avez déjà une conversation avec lui sur cet article. L'offre ne descend jamais à plus de ${pct(VINTED_OFFER_MAX_DISCOUNT_RATE)} sous le prix affiché (règle de Vinted), ni sous votre prix plancher. Cette fonction attend encore la lecture des favoris sur Vinted : aucun message n'est envoyé pour l'instant. La réponse automatique, elle, répond aux questions courantes (disponibilité, taille, état, envoi, lot) à partir de la fiche de l'article. Par type d'article (Automatisation › Messages aux favoris › Par type d'article) : pour chaque type de votre dressing, homme et femme séparés, écrire ou non, avec une remise et un message propres.`,
+    video: { src: "/tutos/messages-favoris.mp4", poster: "/tutos/messages-favoris.jpg", seconds: 24 },
     keywords: ["favori", "favoris", "like", "coeur", "relance", "réponse automatique", "question", "répondre"],
     link: { label: "Messages aux favoris", href: "/app/automatisation/favoris" },
   },
@@ -786,6 +814,7 @@ function buildHelpEntries(): HelpEntry[] {
     categoryId: "dressing",
     question: "Comment régler la republication par catégorie ?",
     answer: "Ouvrez Gestion de stock intelligente, touchez « + Nouvelle règle », choisissez une catégorie de votre dressing (homme et femme séparés, par exemple « Jean · Femme ») et dites après combien de jours la republier. Vous pouvez ajouter une baisse ou une hausse de prix. Selio propose aussi des règles toutes prêtes : doudounes après 7 jours, jeans après 14 jours.\n\nLes onglets Republié, Prévu et En attente montrent ce qui se passe, avec le type d'article, le titre, le délai et la baisse ou la hausse appliquée.",
+    video: { src: "/tutos/gestion-stock-regles.mp4", poster: "/tutos/gestion-stock-regles.jpg", seconds: 23 },
     keywords: ["règle", "catégorie", "republier après", "jours", "homme", "femme", "doudoune", "jean", "baisse de prix", "hausse", "prévu", "en attente", "republié"],
     link: { label: "Gestion de stock", href: "/app/gestion-stock" },
   },

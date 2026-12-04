@@ -305,6 +305,14 @@ function FaqEntry({ entry, open, autoOpenId, onToggle, onCopy, copied, showCateg
       </summary>
       <div className="px-4 pb-4 md:px-5">
         <Paragraphs text={entry.answer} className="max-w-prose text-sm text-text-muted" />
+        {entry.video && isOpen ? (
+          <figure className="mt-3 max-w-prose" data-testid="help-video">
+            <video controls playsInline preload="metadata" poster={entry.video.poster} className="w-full rounded-lg border border-border bg-surface-muted">
+              <source src={entry.video.src} type="video/mp4" />
+            </video>
+            <figcaption className="mt-1 text-xs text-text-muted">Vidéo de {Math.max(1, Math.round(entry.video.seconds / 60))} min, tournée dans la démonstration de Selio (données fictives).</figcaption>
+          </figure>
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           {link ? (
             <Link to={link.href} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">{link.label}<ArrowRight className="size-3.5" aria-hidden /></Link>

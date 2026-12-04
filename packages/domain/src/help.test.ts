@@ -70,6 +70,7 @@ describe("aide : contenu de la FAQ", () => {
 
 describe("aide : tutoriels pas à pas", () => {
   const TUTORIALS = [
+    "tuto-tout-connecter",
     "tuto-relier-vinted",
     "tuto-importer-stock",
     "tuto-annonce-studio",
