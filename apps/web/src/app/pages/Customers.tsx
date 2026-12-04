@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { ChoiceButton } from "../components/choice-button";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import type { CustomerQuery } from "@selio/contracts";
-import { Avatar, Button, Dialog, EmptyState, Field, Input, Money, PageHeader, Pagination, Select, Table, TableEmpty, TableWrap, Td, Th, Tr, Tag, formatRelative } from "@selio/ui";
+import { Avatar, Button, Dialog, EmptyState, Field, Input, Money, PageHeader, Pagination, Table, TableEmpty, TableWrap, Td, Th, Tr, Tag, formatRelative } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
@@ -27,7 +28,7 @@ export default function Customers() {
       <BestCustomers />
       <div className="mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Input placeholder="Rechercher nom, pseudo, ville…" prefix={<Search />} value={query.q ?? ""} onChange={(e) => set("q", e.target.value)} aria-label="Recherche" />
-        <Select value={query.sort} onChange={(e) => set("sort", e.target.value)} aria-label="Tri"><option value="last_contact_desc">Dernier contact</option><option value="name_asc">Nom A→Z</option><option value="orders_desc">Commandes</option><option value="revenue_desc">Meilleurs clients (CA)</option></Select>
+        <ChoiceButton label="Trier" value={(query.sort ?? "last_contact_desc") as NonNullable<CustomerQuery["sort"]>} onChange={(v) => set("sort", v)} testId="customers-sort" options={[{ value: "last_contact_desc", label: "Dernier contact" }, { value: "revenue_desc", label: "Meilleur client (chiffre d'affaires)" }, { value: "orders_desc", label: "Le plus de commandes" }, { value: "name_asc", label: "Nom de A à Z" }]} />
       </div>
       <QueryBoundary query={q} empty={(d) => d.total === 0 && !query.q ? <EmptyState title="Aucun client" description="Les clients sont créés automatiquement à la première conversation ou commande." /> : null}>
         {(d) => (
