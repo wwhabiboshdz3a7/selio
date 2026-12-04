@@ -15,7 +15,7 @@ describe("gestion de stock intelligente (démonstration)", () => {
   it("coupée par défaut ; 8 recettes ; activée, les décisions sont « en attente » et notées au journal", async () => {
     const o = await client.getStockAutopilot();
     expect(o.settings.enabled).toBe(false);
-    expect(o.recipes).toHaveLength(8);
+    expect(o.recipes).toHaveLength(9);
     expect(o.heavyActionsEnabled).toBe(false);
     const after = await client.updateStockAutopilot({ settings: stockAutopilotSettings.parse({ enabled: true }), republishAfterDays: 7 });
     expect(after.settings.enabled).toBe(true);

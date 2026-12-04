@@ -113,11 +113,13 @@ test.describe("parcours de référence en démonstration", () => {
       await expect(page.getByText(/Marge estimée/).first()).toBeVisible();
     });
 
-    await test.step("à valider : achat en un clic, simulé, jamais réel", async () => {
+    await test.step("à valider : expliqué ; mode simulation (case en bas à gauche) pour acheter sans argent réel", async () => {
       await gotoApp(page, "/app/purchase");
-      await expect(page.getByText("Achat réel désactivé")).toBeVisible();
-      await page.getByRole("button", { name: "Valider l'achat" }).first().click();
-      await expect(page.getByText(/Achat validé \(simulé\)|bloqué/).first()).toBeVisible();
+      await expect(page.getByTestId("a-valider-explication")).toContainText("Vous décidez");
+      await page.getByTestId("simulation-switch").click();
+      await expect(page.getByTestId("simulation-banner")).toBeVisible();
+      await page.getByRole("button", { name: "Acheter (simulation)" }).first().click();
+      await expect(page.getByText(/Simulation : achat enregistré|bloqué/).first()).toBeVisible();
       await expect(page.getByRole("heading", { name: "Historique des achats" })).toBeVisible();
     });
 

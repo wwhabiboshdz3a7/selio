@@ -8,7 +8,6 @@ import { Alert, Button, Card, Dialog, EmptyState, FilterChip, Input, Money, Page
 import type { DressingListing, DressingQuery } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
-import { ShopAnalysis } from "./stock/ShopAnalysis";
 import { useAppMutation } from "../components/hooks";
 import { ScoreRing, StackedBar, scoreTextTone, scoreTone } from "../../components/charts";
 
@@ -54,7 +53,6 @@ export default function Dressing() {
       <QueryBoundary query={q}>
         {(d) => (
           <div className="flex flex-col gap-6">
-            <ShopAnalysis />
             <StatStrip
               className="grid-cols-2 lg:grid-cols-[1.25fr_1fr_1fr_1fr_1.5fr]"
               items={[
@@ -319,7 +317,7 @@ function StockAutopilotTile() {
         <span className="mt-1 block text-sm text-text-muted">Republication, baisse et hausse de prix en pilote automatique, à partir des données du Dressing.</span>
       </span>
       <span className="flex items-center justify-between text-sm">
-        <span className={on ? "font-medium text-success" : "text-text-muted"}>{q.data ? (on ? "Activée" : "Coupée") : "…"}{q.data && q.data.counts.waiting ? ` · ${q.data.counts.waiting} en attente` : ""}</span>
+        <span className={on ? "font-medium text-success" : "text-text-muted"}>{q.data ? (on ? "Activée" : "Désactivée") : "…"}{q.data && q.data.counts.waiting ? ` · ${q.data.counts.waiting} en attente` : ""}</span>
         <ArrowRight className="size-4 text-text-muted group-hover:text-accent" aria-hidden />
       </span>
     </Link>

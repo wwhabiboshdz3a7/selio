@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCatalogItems, matchesCatalogCriteria, textHasPhrase } from "./v1-catalog";
+import { editDistance, filterCatalogItems, matchesCatalogCriteria, textHasPhrase, textHasPhraseTolerant } from "./v1-catalog";
 
 const card = (title: string, over: Partial<{ brand: string | null; size: string | null; priceCents: number }> = {}) => ({ title, brand: "Levi's", size: "W32", condition: null, priceCents: 2500, ...over });
 
@@ -39,5 +39,28 @@ describe("filtres de précision (titre, mots interdits, marques écartées, prix
   it("prix minimum et maximum", () => {
     const c = { minPriceCents: 1000, maxPriceCents: 3000 };
     expect(filterCatalogItems([card("a", { priceCents: 999 }), card("b", { priceCents: 1000 }), card("c", { priceCents: 3000 }), card("d", { priceCents: 3001 })], c).map((i) => i.title)).toEqual(["b", "c"]);
+  });
+});
+
+describe("annonces mal rédigées : fautes de frappe tolérées en mode « titre »", () => {
+  it("distance d'édition, inversion de lettres comprise", () => {
+    expect(editDistance("pultomine", "pultomine")).toBe(0);
+    expect(editDistance("pultomine", "pulltomine")).toBe(1);
+    expect(editDistance("pultomine", "plutomine")).toBe(1);
+    expect(editDistance("finger", "fniger")).toBe(1);
+    expect(editDistance("abc", "abcdefgh", 2)).toBe(3);
+  });
+
+  it("une faute par mot de 5 lettres ou plus, mots courts exacts, mots collés retrouvés", () => {
+    expect(textHasPhraseTolerant("Veste Pulltomine Finger vintage", "Pultomine Finger")).toBe(true);
+    expect(textHasPhraseTolerant("veste pultomin fingr", "Pultomine Finger")).toBe(true);
+    expect(textHasPhraseTolerant("veste pultominefinger", "Pultomine Finger")).toBe(true);
+    expect(textHasPhraseTolerant("Jean Levi's 502", "501")).toBe(false);
+    expect(textHasPhraseTolerant("Veste Puma", "Pultomine")).toBe(false);
+  });
+
+  it("« title » tolère les fautes, « word » reste exact", () => {
+    expect(matchesCatalogCriteria(card("Veste Pulltomine Finger"), { keywords: ["Pultomine Finger"], keywordMatch: "title" })).toBe(true);
+    expect(matchesCatalogCriteria(card("Veste Pulltomine Finger"), { keywords: ["Pultomine Finger"], keywordMatch: "word" })).toBe(false);
   });
 });

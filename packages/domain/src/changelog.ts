@@ -17,6 +17,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "stock-moments-journee",
+    date: "2026-12-04",
+    tag: "amélioré",
+    title: "Gestion de stock : règles libres par catégorie et 4 meilleurs moments de la journée",
+    summary: "« Nouvelle règle » marche toujours : choisissez une catégorie de votre dressing (ou n'importe quelle autre) et le nombre de jours que vous voulez. Les republications partent aux 4 meilleurs moments de la journée, tous les jours ; dès 20 ventes, Selio les calcule sur vos propres ventes. Les hausses de prix ont maintenant leurs statuts Fait, Prévu et En attente.",
+    steps: ["Ouvrez Gestion de stock intelligente.", "Touchez « Nouvelle règle », choisissez la catégorie et le nombre de jours, enregistrez.", "Activez la gestion de stock en haut de la page."],
+    link: { label: "Gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
+    id: "bot-mots-cles-simulation",
+    date: "2026-12-04",
+    tag: "amélioré",
+    title: "Selio Bot : ne ratez plus les annonces mal écrites, mode simulation, import V-Tools",
+    summary: "Selio tolère les fautes de frappe des annonces mal rédigées et vous conseille quand vos mots-clés risquent de faire rater une affaire. Les achats sont réels par défaut ; pour essayer sans argent, cochez « Mode simulation » en bas à gauche. Vous venez de V-Tools ? Collez vos liens de recherche Vinted, Selio crée les recherches.",
+    steps: ["Selio Bot › Recherches (filtres) › Nouvelle recherche : gardez 1 ou 2 mots-clés.", "Pour importer depuis V-Tools : « Importer », puis « Vous venez de V-Tools ? » et collez vos liens.", "Pour essayer sans argent réel : cochez « Mode simulation » en bas à gauche."],
+    link: { label: "Mes recherches", href: "/bot/recherches" },
+  },
+  {
     id: "bot-multicop",
     date: "2026-12-04",
     tag: "nouveau",

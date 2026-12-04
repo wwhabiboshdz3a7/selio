@@ -39,7 +39,7 @@ export default function AutoStock() {
       <SaveBar dirty={dirty} editable={editable} pending={save.isPending} onSave={() => save.mutate(undefined)} onReset={reset} />
 
       <div className="card mt-6 flex flex-col gap-3 p-5" data-testid="auto-stock-truth">
-        <p className="flex flex-wrap items-center gap-2 text-base text-text"><span className="font-semibold">Gestion de stock intelligente</span><StatusBadge tone={autopilot.enabled ? "success" : "muted"}>{autopilot.enabled ? "Activée" : "Arrêtée"}</StatusBadge></p>
+        <p className="flex flex-wrap items-center gap-2 text-base text-text"><span className="font-semibold">Gestion de stock intelligente</span><StatusBadge tone={autopilot.enabled ? "success" : "muted"}>{autopilot.enabled ? "Activée" : "Désactivée"}</StatusBadge></p>
         <p className="text-sm text-text-muted">Pour les articles encore en vente : republier après quelques jours, ou remonter un prix très demandé. Selio le fait selon vos règles par catégorie.</p>
         <div><Link to="/app/gestion-stock" className={buttonClass({ variant: "secondary", size: "sm" })}>Régler la gestion de stock <ArrowRight aria-hidden /></Link></div>
       </div>

@@ -200,6 +200,7 @@ export function ImportFiltersDialog({ target, invalidate, label, onClose, initia
   const [dest, setDest] = useState<FilterTarget>(target);
   const [applySettings, setApplySettings] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [pasted, setPasted] = useState("");
   const previewM = useAppMutation((f: { name: string; content: string; target: FilterTarget }) => client.previewFiltersImport({ fileName: f.name, content: f.content, target: f.target }), { onSuccess: setPreview });
   const confirm = useAppMutation(() => client.importFilters({ fileName: file!.name, content: file!.content, target: dest, applySettings }), { invalidate, success: importMessage, onSuccess: onClose });
   const pick = async (files: FileList | null) => {
@@ -239,6 +240,12 @@ export function ImportFiltersDialog({ target, invalidate, label, onClose, initia
             <Segmented ariaLabel="Importer dans" size="sm" value={dest} onChange={changeDest} items={[{ value: "bot", label: "Selio Bot" }, { value: "track", label: "Selio Track" }]} />
           </div>
         </div>
+        <details className="rounded-md border border-border px-3 py-2 text-sm" data-testid="paste-links">
+          <summary className="cursor-pointer font-medium text-text">Vous venez de V-Tools ou d'un autre bot ? Collez vos liens de recherche</summary>
+          <p className="mt-2 text-text-muted">Ces outils ne fournissent pas de fichier d'export. Dans V-Tools, ouvrez chaque recherche, copiez son lien Vinted (il commence par https://www.vinted.fr/catalog) et collez-les ici, un par ligne. Vous pouvez écrire un nom avant le lien : « Nike TN : https://… ».</p>
+          <textarea className="mt-2 min-h-28 w-full rounded-md border border-border-strong bg-surface px-2 py-1.5 font-mono text-xs" aria-label="Liens de recherche Vinted, un par ligne" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Nike TN : https://www.vinted.fr/catalog?search_text=nike%20tn&price_to=40\nhttps://www.vinted.fr/catalog?search_text=carhartt"} />
+          <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { const next = { name: "liens-recherches.txt", content: pasted.slice(0, FILTERS_IMPORT_MAX_BYTES) }; setLocalError(null); setPreview(null); setFile(next); previewM.mutate({ ...next, target: dest }); }}>Lire les liens</Button>
+        </details>
         {localError ? <p role="alert" className="text-sm text-danger">{localError}</p> : null}
         {previewM.isPending ? <p className="text-sm text-text-muted" role="status">Lecture du fichier…</p> : null}
         {preview && preview.format === "unknown" ? <Alert tone="warning" title="Aucun filtre reconnu">{preview.warnings[0] ?? "Vérifiez les colonnes du fichier."}</Alert> : null}

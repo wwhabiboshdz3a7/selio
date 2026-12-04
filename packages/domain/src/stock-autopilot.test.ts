@@ -3,7 +3,7 @@ import { stockAutopilotSettings, type StockAutopilotSettings } from "@selio/cont
 import {
   SUGGESTED_REPUBLISH_DAYS, audienceOf, ruleAudienceFor,
   REPUBLISH_RECIPES, REPUBLISH_SAFETY, SALES_HOURS_MIN_SALES, articleTypeOf, buildDailyDigest, checkStockSettings, effectiveRules, evaluateStockItems, localInstant, manualPlan,
-  planRepublications, recipePrice, recipeViews, republishAfterDaysFor, resolveRecipe, stockDedupeKey, type StockItemInput,
+  DAY_MOMENTS_COUNT, DEFAULT_DAY_MOMENTS, bestDayMoments, windowsLabel, withoutPriceDrops, planRepublications, recipePrice, recipeViews, republishAfterDaysFor, resolveRecipe, stockDedupeKey, type StockItemInput,
 } from "./stock-autopilot";
 import { buildDressing } from "./dressing";
 import { localParts } from "./time";
@@ -151,15 +151,37 @@ describe("planning des republications", () => {
     expect(manualPlan({ ...manual, frequency: "every_n_days", everyDays: 3 }, { now: NOW, lastBatchAt: daysAgo(3) })).not.toBeNull();
   });
 
-  it("8 recettes ; « selon nos données » seulement avec assez de ventes", () => {
-    expect(REPUBLISH_RECIPES).toHaveLength(8);
+  it("9 recettes ; « selon nos données » seulement avec assez de ventes", () => {
+    expect(REPUBLISH_RECIPES).toHaveLength(9);
     const views = recipeViews({ timezone: TZ, saleDates: [] });
     expect(views.filter((v) => v.evidence === "data")).toHaveLength(0);
     const sales = Array.from({ length: SALES_HOURS_MIN_SALES }, (_, i) => `2026-11-${String(2 + (i % 20)).padStart(2, "0")}T19:30:00Z`);
     const r = resolveRecipe("vos_heures", { timezone: TZ, saleDates: sales });
     expect(r.evidence).toBe("data");
     expect(r.recipe.windows[0]).toMatchObject({ startHour: 19, endHour: 21 });
-    expect(recipeViews({ timezone: TZ, saleDates: sales }).filter((v) => v.evidence === "data").map((v) => v.id)).toEqual(["vos_heures"]);
+    expect(recipeViews({ timezone: TZ, saleDates: sales }).filter((v) => v.evidence === "data").map((v) => v.id)).toEqual(["moments_journee", "vos_heures"]);
+  });
+
+  it("4 meilleurs moments de la journée : tous les jours, sans chevauchement, recommandés sans ventes", () => {
+    expect(bestDayMoments([], TZ)).toBeNull();
+    const fallback = resolveRecipe("moments_journee", { timezone: TZ, saleDates: [] });
+    expect(fallback.evidence).toBe("recommended");
+    expect(fallback.recipe.windows.map((w) => w.startHour)).toEqual([...DEFAULT_DAY_MOMENTS]);
+    expect(fallback.recipe.windows.every((w) => w.days.length === 7)).toBe(true);
+    // Ventes à 8 h, 13 h, 19 h et 21 h (heure de Paris en hiver = UTC + 1).
+    const hours = [7, 12, 18, 20];
+    const sales = Array.from({ length: 40 }, (_, i) => `2026-11-${String(2 + (i % 20)).padStart(2, "0")}T${String(hours[i % 4]).padStart(2, "0")}:30:00Z`);
+    const m = bestDayMoments(sales, TZ)!;
+    expect(m.windows).toHaveLength(DAY_MOMENTS_COUNT);
+    const starts = m.windows.map((w) => w.startHour);
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(2);
+    for (const h of [8, 13, 19, 21]) expect(m.windows.some((w) => w.startHour <= h && h < w.endHour)).toBe(true);
+    expect(windowsLabel(m.windows)).toMatch(/^Tous les jours : /);
+  });
+
+  it("anciens réglages (calendrier manuel, relance avec petit prix) ramenés aux moments de la journée", () => {
+    const old = stockAutopilotSettings.parse({ republish: { mode: "manual", recipeId: "relance_petit_prix" } });
+    expect(withoutPriceDrops(old).republish).toMatchObject({ mode: "recipe", recipeId: "moments_journee" });
   });
 });
 

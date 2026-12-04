@@ -3,14 +3,16 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bot, Check, Images, User, X } from "lucide-react";
-import type { PurchaseRequest } from "@selio/contracts";
+import type { Opportunity, PurchaseRequest } from "@selio/contracts";
 import { REVIEW_THRESHOLD, dealEconomics, resolvePurchaseAccount } from "@selio/domain";
-import { Alert, Button, Card, ConfirmDialog, EmptyState, PageHeader, Tag, formatCents, formatDateTime } from "@selio/ui";
+import { Button, Card, ConfirmDialog, EmptyState, PageHeader, Tag, formatCents, formatDateTime } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { OpportunityCard } from "../components/deals";
-import { PurchaseStatusBadge, RADAR_KEYS } from "../components/radar";
+import { PurchaseStatusBadge, RADAR_KEYS, useAutoBuyStatus } from "../components/radar";
+import { useSimulationMode } from "../../lib/simulation";
+import { SimulationSwitch } from "./bot/SimulationSwitch";
 import { ScoreRing } from "../../components/charts";
 
 
@@ -20,7 +22,18 @@ export default function Purchase() {
   const toReview = useQuery({ queryKey: ["opportunities", "to-review"], queryFn: async () => (await client.listOpportunities({ status: "new" })).filter((o) => o.score >= REVIEW_THRESHOLD) });
   const purchases = useQuery({ queryKey: ["purchases"], queryFn: () => client.listPurchaseRequests() });
   const [confirm, setConfirm] = useState<PurchaseRequest | null>(null);
-  const buy = useAppMutation((id: string) => client.quickBuy(id), { invalidate: [...RADAR_KEYS, "items"], success: (p) => (p.status === "blocked" ? "Achat bloqué par les contrôles : voir le détail dans l'historique" : "Achat validé (simulé) en un clic : prix d'achat reporté dans Manager") });
+  const [real, setReal] = useState<Opportunity | null>(null);
+  const simulation = useSimulationMode();
+  const auto = useAutoBuyStatus();
+  const instant = auto.data?.instantAvailable === true;
+  // Mode simulation : achat simulé (tous les contrôles, aucun paiement). Sinon : achat réel par Selio Cloud.
+  const buy = useAppMutation((id: string) => client.quickBuy(id), { invalidate: [...RADAR_KEYS, "items"], success: (p) => (p.status === "blocked" ? "Achat bloqué par les contrôles : voir le détail dans l'historique" : "Simulation : achat enregistré, aucun paiement") });
+  const buyReal = useAppMutation((id: string) => client.instantBuy(id), { invalidate: [...RADAR_KEYS, "items"], success: (p) => (p.status === "blocked" ? "Achat bloqué par vos limites : voir le détail dans l'historique" : "Achat lancé : Selio Cloud l'achète dans les 30 secondes"), onSuccess: () => setReal(null) });
+  const onBuy = (o: Opportunity) => {
+    if (simulation) return buy.mutate(o.id);
+    if (instant) return setReal(o);
+    if (o.observed.url) window.open(o.observed.url, "_blank", "noopener,noreferrer");
+  };
   const dismiss = useAppMutation((id: string) => client.setOpportunityStatus(id, "dismissed"), { invalidate: ["opportunities", "nav-counts"], success: "Affaire écartée" });
   const watch = useAppMutation((id: string) => client.setOpportunityStatus(id, "watching"), { invalidate: ["opportunities", "nav-counts"], success: "Affaire suivie" });
   const confirmMut = useAppMutation((id: string) => client.confirmPurchaseRequest(id), { invalidate: [...RADAR_KEYS, "items"], success: (p) => (p.status === "simulated" ? "Achat simulé de bout en bout (aucun paiement réel)" : p.status === "blocked" ? "Achat bloqué par les contrôles" : "Demande traitée"), onSuccess: () => setConfirm(null) });
@@ -37,10 +50,19 @@ export default function Purchase() {
       <PageHeader
         eyebrow="Selio Bot · achat rapide"
         title="À valider"
-        description={`La liste des bonnes affaires repérées par Selio Bot (note de ${REVIEW_THRESHOLD}/100 ou plus). Vérifiez le calcul achat → revente → bénéfice, puis validez l'achat en un clic, suivez ou écartez. L'historique des achats est en bas de page.`}
+        description={`Les bonnes affaires repérées par Selio Bot (note de ${REVIEW_THRESHOLD}/100 ou plus) qui attendent VOTRE décision. Ce n'est pas l'achat automatique (autocop) : ici, rien n'est acheté sans votre clic.`}
         actions={<><Link to="/app/radar"><Button variant="secondary">Bonnes affaires</Button></Link><Link to="/app/auto-buy"><Button variant="secondary" icon={<Bot />}>Achat automatique</Button></Link></>}
       />
-      <Alert tone="warning" className="mb-5" title="Achat réel désactivé">Valider déclenche un achat SIMULÉ, avec tous les contrôles (prix maximal, budget, plafond du jour, doublon, marge positive). Aucun paiement ni commande chez un vendeur tant qu'un connecteur d'achat autorisé n'existe pas.</Alert>
+      <SimulationSwitch />
+      <Card className="mb-5" data-testid="a-valider-explication">
+        <h2 className="text-md font-semibold text-text">« À valider », comment ça marche ?</h2>
+        <ul className="mt-2 grid gap-2 text-sm text-text-muted md:grid-cols-3">
+          <li><span className="font-semibold text-text">1. Selio trouve.</span> Vos recherches tournent en continu ; chaque annonce est notée sur 100 (prix, revente estimée, état, vendeur).</li>
+          <li><span className="font-semibold text-text">2. Vous décidez.</span> Dès {REVIEW_THRESHOLD}/100, l'affaire arrive ici avec le calcul achat → revente → bénéfice. Achetez, suivez ou écartez.</li>
+          <li><span className="font-semibold text-text">3. Selio achète.</span> {instant ? "« Acheter » : Selio Cloud l'achète dans les 30 secondes avec votre compte Achat, dans vos limites." : "Tant que votre compte Achat n'est pas relié à Selio Cloud, « Ouvrir sur Vinted » vous emmène sur l'annonce pour l'acheter vous-même."}</li>
+        </ul>
+        <p className="mt-2 text-xs text-text-muted">L'achat automatique (autocop), lui, achète tout seul les affaires au-dessus de votre note minimale : <Link to="/app/auto-buy" className="font-medium text-accent hover:underline">le régler</Link>.</p>
+      </Card>
 
       <section className="mb-10">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -55,7 +77,7 @@ export default function Purchase() {
         <QueryBoundary query={toReview} empty={(d) => d.length === 0 ? <EmptyState icon={<Check />} title="Rien à valider" description="Toutes les bonnes affaires ont été traitées. Lancez une analyse dans « Bonnes affaires » pour en trouver d'autres." action={<Link to="/app/radar"><Button variant="secondary">Bonnes affaires</Button></Link>} /> : null}>
           {(list) => (
             <div className="grid gap-3 2xl:grid-cols-2">
-              {list.map((o) => <OpportunityCard key={o.id} o={o} to={`/app/radar/affaires/${o.id}`} canWrite={canBuy} compact onBuy={() => buy.mutate(o.id)} buying={buy.isPending && buy.variables === o.id} onStatus={(s) => (s === "dismissed" ? dismiss.mutate(o.id) : s === "watching" ? watch.mutate(o.id) : undefined)} />)}
+              {list.map((o) => <OpportunityCard key={o.id} o={o} to={`/app/radar/affaires/${o.id}`} canWrite={canBuy} compact onBuy={() => onBuy(o)} buying={(buy.isPending && buy.variables === o.id) || (buyReal.isPending && buyReal.variables === o.id)} buyLabel={simulation ? "Acheter (simulation)" : instant ? "Acheter" : "Ouvrir sur Vinted"} onStatus={(s) => (s === "dismissed" ? dismiss.mutate(o.id) : s === "watching" ? watch.mutate(o.id) : undefined)} />)}
             </div>
           )}
         </QueryBoundary>
@@ -100,6 +122,7 @@ export default function Purchase() {
           )}
         </QueryBoundary>
       </section>
+      <ConfirmDialog open={real !== null} onClose={() => setReal(null)} onConfirm={() => real && buyReal.mutate(real.id)} loading={buyReal.isPending} title="Acheter pour de vrai ?" description={real ? `« ${real.title} » : Selio Cloud l'achète dans les 30 secondes avec le porte-monnaie Vinted de votre compte Achat, dans vos limites. Si votre banque demande une validation, vous la recevez sur votre téléphone.` : ""} confirmLabel="Acheter" />
       <ConfirmDialog open={confirm !== null} onClose={() => setConfirm(null)} onConfirm={() => confirm && confirmMut.mutate(confirm.id)} loading={confirmMut.isPending} title="Confirmer la demande d'achat ?" description="Les contrôles s'exécutent maintenant. L'achat réel étant désactivé, le résultat sera une simulation : aucun paiement, aucune commande chez un vendeur." confirmLabel="Je confirme (simulation)" />
     </>
   );

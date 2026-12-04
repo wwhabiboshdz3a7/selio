@@ -9,6 +9,7 @@ import { ScoreRing } from "../../../components/charts";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
 import { RADAR_KEYS, useAutoBuyStatus } from "../../components/radar";
+import { useSimulationMode } from "../../../lib/simulation";
 
 /**
  * Flux en direct de Selio Bot (comme les outils d'achat des revendeurs) : les bonnes affaires arrivent en cartes,
@@ -32,6 +33,8 @@ export function LiveFeed({ hideSimulated }: { hideSimulated: boolean }) {
       .slice(0, 12),
   });
   const [confirm, setConfirm] = useState<Opportunity | null>(null);
+  const simulation = useSimulationMode();
+  const simulate = useAppMutation((id: string) => client.quickBuy(id), { invalidate: [...RADAR_KEYS, "items"], success: (p) => (p.status === "blocked" ? "Simulation : achat bloqué par vos limites" : "Simulation : achat enregistré, aucun paiement") });
   const buy = useAppMutation((id: string) => client.instantBuy(id), {
     invalidate: [...RADAR_KEYS, "items"],
     success: (p) => (p.status === "blocked" ? "Achat bloqué par vos limites : voir le détail dans l'historique" : p.status === "draft" ? "Achat lancé : Selio Cloud l'achète dans les 30 secondes" : "Achat enregistré"),
@@ -76,7 +79,9 @@ export function LiveFeed({ hideSimulated }: { hideSimulated: boolean }) {
                     <Figure label="Bénéfice" value={`${d.profitCents > 0 ? "+" : ""}${formatCents(d.profitCents)}`} tone={d.profitCents > 0 ? "text-success" : "text-danger"} />
                   </div>
                   <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                    {instant && canBuy ? (
+                    {simulation && canBuy ? (
+                      <Button className="min-w-0 flex-1" variant="secondary" icon={<Zap />} loading={simulate.isPending && simulate.variables === o.id} onClick={() => simulate.mutate(o.id)} data-testid="simulate-buy">Acheter (simulation)</Button>
+                    ) : instant && canBuy ? (
                       <Button className="min-w-0 flex-1" variant="accent" icon={<Zap />} disabled={tooExpensive} onClick={() => setConfirm(o)} data-testid="instant-buy">{tooExpensive ? "Hors limite" : "Acheter maintenant"}</Button>
                     ) : o.observed.url ? (
                       <a href={o.observed.url} target="_blank" rel="noopener noreferrer" className={cn(buttonClass({ variant: "secondary" }), "flex-1")}><ExternalLink aria-hidden />Ouvrir sur Vinted</a>
