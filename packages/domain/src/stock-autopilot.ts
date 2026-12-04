@@ -153,12 +153,44 @@ export const SALES_HOURS_MIN_SALES = 20;
 const WEEKDAYS = [1, 2, 3, 4, 5];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
+/** Nombre de moments de la journée proposés (créneaux de 2 heures, tous les jours, pas de logique week-end). */
+export const DAY_MOMENTS_COUNT = 4;
+/**
+ * Moments recommandés tant que l'organisation n'a pas assez de ventes relevées : trajet du matin (7 h – 9 h), pause
+ * déjeuner (12 h – 14 h), fin de journée (18 h – 20 h), soirée (20 h – 22 h). Heures de début.
+ */
+export const DEFAULT_DAY_MOMENTS = [7, 12, 18, 20] as const;
+
+/**
+ * Les 4 meilleurs moments de la journée d'après les ventes : les 4 créneaux de 2 heures (entre 7 h et 23 h), sans
+ * chevauchement, où se font le plus de ventes, tous les jours. Null sous `SALES_HOURS_MIN_SALES` ventes.
+ */
+export function bestDayMoments(saleDates: readonly string[], timezone: string): { windows: RecipeWindow[]; sales: number } | null {
+  const valid = saleDates.map((d) => new Date(d)).filter((d) => Number.isFinite(d.getTime()));
+  if (valid.length < SALES_HOURS_MIN_SALES) return null;
+  const byHour = new Array(24).fill(0) as number[];
+  for (const d of valid) byHour[localParts(d, timezone).hour]!++;
+  const starts: number[] = [];
+  for (let k = 0; k < DAY_MOMENTS_COUNT; k++) {
+    let best = -1, bestStart = -1;
+    for (let h = 7; h <= 21; h++) {
+      if (starts.some((s) => Math.abs(s - h) < 2)) continue;
+      const n = byHour[h]! + byHour[h + 1]!;
+      if (n > best) { best = n; bestStart = h; }
+    }
+    if (bestStart < 0) break;
+    starts.push(bestStart);
+  }
+  return { windows: starts.sort((a, b) => a - b).map((h) => ({ days: ALL_DAYS, startHour: h, endHour: h + 2 })), sales: valid.length };
+}
+
 /**
  * Les 8 recettes. Les créneaux sont des réglages RECOMMANDÉS (soirées, pause déjeuner, week-end : heures où
  * l'on navigue le plus sur son téléphone), pas une mesure : seule « Vos heures de vente » est calculée sur des
  * données, celles des ventes de l'organisation, dès 20 ventes relevées.
  */
 export const REPUBLISH_RECIPES: readonly RepublishRecipe[] = [
+  { id: "moments_journee", name: "Les 4 meilleurs moments de la journée", summary: "Chaque jour, aux 4 moments où l'on achète le plus sur Vinted, une annonce toutes les 20 minutes, les plus anciennes d'abord. Nouveau titre et nouvelle couverture.", windows: DEFAULT_DAY_MOMENTS.map((h) => ({ days: ALL_DAYS, startHour: h, endHour: h + 2 })), spacingMinutes: 20, maxPerDay: 12, order: "oldest_first", priceAdjustRate: 0, refreshTitle: true, rotatePhotos: true },
   { id: "soiree_semaine", name: "Soirées de semaine", summary: "Le soir en semaine, une annonce toutes les 20 minutes, les plus anciennes d'abord. Nouveau titre et nouvelle couverture.", windows: [{ days: WEEKDAYS, startHour: 19, endHour: 22 }], spacingMinutes: 20, maxPerDay: 9, order: "oldest_first", priceAdjustRate: 0, refreshTitle: true, rotatePhotos: true },
   { id: "dimanche_soir", name: "Dimanche soir", summary: "Tout le lot le dimanche soir, une annonce toutes les 15 minutes.", windows: [{ days: [0], startHour: 18, endHour: 22 }], spacingMinutes: 15, maxPerDay: 15, order: "oldest_first", priceAdjustRate: 0, refreshTitle: true, rotatePhotos: true },
   { id: "pause_dejeuner", name: "Pause déjeuner", summary: "En semaine entre 12 h et 14 h, les annonces qui ont le plus de favoris d'abord.", windows: [{ days: WEEKDAYS, startHour: 12, endHour: 14 }], spacingMinutes: 15, maxPerDay: 6, order: "most_favorites", priceAdjustRate: 0, refreshTitle: false, rotatePhotos: true },
@@ -200,6 +232,7 @@ const DAY_SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
 /** « lun. à ven. 19 h – 22 h » ; « sam., dim. 10 h – 12 h ». */
 export function windowsLabel(windows: readonly RecipeWindow[]): string {
+  if (windows.length > 1 && windows.every((w) => w.days.length === 7)) return `Tous les jours : ${windows.map((w) => `${w.startHour} h – ${w.endHour} h`).join(", ")}`;
   return windows.map((w) => {
     const sorted = [...w.days].sort((a, b) => a - b);
     const days = sorted.length === 7 ? "tous les jours"
@@ -219,6 +252,11 @@ export const RECIPE_ORDER_LABELS: Record<RecipeOrder, string> = {
 /** Recette applicable (créneaux de « Vos heures de vente » calculés si possible) et ce qui l'appuie. */
 export function resolveRecipe(id: RepublishRecipeId, ctx: { saleDates?: readonly string[]; timezone: string }): { recipe: RepublishRecipe; evidence: "data" | "recommended"; evidenceNote: string } {
   const base = recipeById(id);
+  if (base.id === "moments_journee") {
+    const w = bestDayMoments(ctx.saleDates ?? [], ctx.timezone);
+    if (w) return { recipe: { ...base, windows: w.windows }, evidence: "data", evidenceNote: `Calculé sur vos ${w.sales} ventes relevées par Selio : les 4 créneaux de la journée où elles se font le plus.` };
+    return { recipe: base, evidence: "recommended", evidenceNote: `Moments recommandés (trajet du matin, pause déjeuner, fin de journée, soirée). Dès ${SALES_HOURS_MIN_SALES} ventes relevées, Selio les recalcule sur vos ventes.` };
+  }
   if (base.id === "vos_heures") {
     const w = salesWindows(ctx.saleDates ?? [], ctx.timezone);
     if (w) return { recipe: { ...base, windows: w.windows }, evidence: "data", evidenceNote: `Calculé sur vos ${w.sales} ventes relevées par Selio (jours et heures où elles se font).` };
@@ -562,6 +600,8 @@ export function buildDailyDigest(input: DailyDigestInput): DailyDigest | null {
 export function withoutPriceDrops(settings: StockAutopilotSettings): StockAutopilotSettings {
   return {
     ...settings,
+    // D83 : plus de calendrier manuel ni de recette au choix : les 4 meilleurs moments de la journée.
+    republish: { ...settings.republish, mode: "recipe", recipeId: "moments_journee" },
     priceDrop: { ...settings.priceDrop, enabled: false },
     byType: settings.byType.map((r) => ({ ...r, dropAfterDays: null, dropRate: null })),
   };

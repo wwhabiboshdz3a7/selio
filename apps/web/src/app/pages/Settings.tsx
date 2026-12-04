@@ -20,7 +20,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { to: "access", label: "Comptes et accès" },
   { to: "apparence", label: "Apparence", visible: () => true },
   { to: "ai", label: "Assistant IA" },
-  { to: "connecteur", label: "Connecteur IA (MCP)", visible: (r) => can(r, "tokens.manage") },
+  { to: "connecteur", label: "Connecteur IA (MCP)", visible: () => true },
   { to: "billing", label: "Abonnement", visible: seesFinances },
   { to: "invoices", label: "Factures", visible: seesFinances },
   { to: "usage", label: "Utilisation" },

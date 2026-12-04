@@ -51,6 +51,17 @@ describe("Import de filtres : CSV d'un tableur ou d'un autre outil", () => {
     expect(p.rows[1]!.warnings[0]).toMatch(/pas une page de recherche Vinted/);
   });
 
+  it("migration depuis V-Tools : une liste de liens de recherche Vinted collés, un par ligne, avec ou sans nom", () => {
+    const text = "Mes recherches V-Tools\n1. Nike TN : https://www.vinted.fr/catalog?search_text=nike%20tn&price_to=40\nhttps://www.vinted.fr/catalog?search_text=carhartt\n";
+    const p = parseFiltersFile(text, { parseUrl: fakeParseUrl });
+    expect(p.format).toBe("csv");
+    expect(p.rows).toHaveLength(2);
+    expect(p.rows[0]).toMatchObject({ name: "Nike TN", criteria: { keywords: ["nike tn"], maxPriceCents: 4000 }, errors: [] });
+    expect(p.rows[1]!.criteria.keywords).toEqual(["carhartt"]);
+    expect(p.warnings[0]).toMatch(/1 ligne\(s\) sans lien/);
+    expect(parseFiltersFile("bonjour\nrien ici").format).toBe("unknown");
+  });
+
   it("nettoie et borne les textes non fiables (contrôle, longueur, nombre)", () => {
     const longName = "N".repeat(300);
     const brands = Array.from({ length: 30 }, (_, i) => `Marque${i}`).join("|");

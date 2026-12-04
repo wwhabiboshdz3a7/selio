@@ -10,10 +10,11 @@ import { useFeature } from "../../../lib/capabilities";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
 import { BandBadge } from "../../components/deals";
-import { PurchaseStatusBadge, SourceTag, useAutoBuyStatus } from "../../components/radar";
+import { PurchaseStatusBadge, useAutoBuyStatus } from "../../components/radar";
 import { useAutomationSummary } from "../automation/status";
 import { PurchaseModes } from "./shared";
 import { LiveFeed } from "./LiveFeed";
+import { SimulationSwitch } from "./SimulationSwitch";
 
 /**
  * Selio Bot, quatrième filiale de Selio : la recherche et l'achat d'articles. Recherches actives
@@ -56,11 +57,12 @@ export default function BotHome() {
         description="Vos recherches surveillent Vinted en continu. Chaque bonne affaire arrive dans le flux, notée sur 100, avec la revente et le bénéfice estimés : achetez-la en 1 clic, Selio Cloud s'occupe du reste, dans vos limites."
         actions={<>
           <Link to="/app/radar" className={buttonClass({ variant: "primary" })}><Search aria-hidden />Recherches et affaires</Link>
-          <Link to="/app/purchase" className={buttonClass({ variant: "secondary" })}>À valider{toReview ? ` (${toReview})` : ""}</Link>
+          <Link to="/app/purchase" className={buttonClass({ variant: "secondary" })} title="Les affaires qui attendent votre décision (pas l'achat automatique)">À valider{toReview ? ` (${toReview})` : ""}</Link>
         </>}
       />
       {mode === "demo" ? <p className="mb-4 text-xs text-text-muted">Démonstration : les annonces viennent d'un simulateur (aucune page Vinted lue) et aucun achat n'est réel.</p> : null}
 
+      <SimulationSwitch />
       <LiveFeed hideSimulated={hideSimulated} />
 
       <StatStrip
@@ -73,8 +75,24 @@ export default function BotHome() {
         ]}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Section icon={<Bot />} title="Bonnes affaires notées sur 100" link={{ to: "/app/radar", label: "Toutes les affaires" }}>
+      {/* Recherches en large (retour d'Ibrahim) : des cartes côte à côte, pas une longue colonne. */}
+      <Section icon={<Search />} title="Recherches actives" link={{ to: "/bot/recherches", label: "Gérer les recherches (filtres)" }} className="mb-4">
+        <QueryBoundary query={searches} skeleton="spinner" empty={(d) => d.length === 0 ? <EmptyState title="Aucune recherche" description="Créez une recherche : mots-clés, marques, tailles, prix maximal et marge cible." action={<Link to="/app/radar" className={buttonClass({ variant: "secondary", size: "sm" })}>Créer une recherche</Link>} /> : null}>
+          {(list) => (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Recherches" data-testid="bot-searches-wide">
+              {list.slice(0, 8).map((s) => (
+                <li key={s.id} className="min-w-0 rounded-md border border-border px-3 py-2.5">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-text"><span className="truncate">{s.name}</span>{!s.enabled ? <Tag>En pause</Tag> : null}</p>
+                  <p className="text-xs text-text-muted">Prix max {formatCents(s.criteria.maxPriceCents)} · budget {formatCents(s.budgetCents)}</p>
+                  <p className="text-xs text-text-muted">{s.lastReadAt ?? s.lastRunAt ? `Lue ${formatRelative((s.lastReadAt ?? s.lastRunAt)!)}` : "Jamais lue"}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryBoundary>
+      </Section>
+
+      <Section icon={<Bot />} title="Bonnes affaires notées sur 100" link={{ to: "/app/radar", label: "Toutes les affaires" }}>
           <QueryBoundary query={deals} skeleton="spinner" empty={(d) => d.length === 0 ? <EmptyState title="Aucune bonne affaire pour l'instant" description="Selio Bot vous alerte dès qu'une annonce dépasse 75/100 sur une de vos recherches." /> : null}>
             {(list) => (
               <ul className="flex flex-col divide-y divide-border" aria-label="Meilleures affaires">
@@ -83,25 +101,6 @@ export default function BotHome() {
             )}
           </QueryBoundary>
         </Section>
-
-        <Section icon={<Search />} title="Recherches actives" link={{ to: "/bot/recherches", label: "Gérer les recherches" }}>
-          <QueryBoundary query={searches} skeleton="spinner" empty={(d) => d.length === 0 ? <EmptyState title="Aucune recherche" description="Créez une recherche : marques, tailles, prix maximal et marge cible." action={<Link to="/app/radar" className={buttonClass({ variant: "secondary", size: "sm" })}>Créer une recherche</Link>} /> : null}>
-            {(list) => (
-              <ul className="flex flex-col divide-y divide-border" aria-label="Recherches">
-                {list.slice(0, 6).map((s) => (
-                  <li key={s.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-text">{s.name}{!s.enabled ? <Tag>En pause</Tag> : null}</p>
-                      <p className="text-xs text-text-muted">Prix max {formatCents(s.criteria.maxPriceCents)} · budget {formatCents(s.budgetCents)} · {s.lastReadAt ?? s.lastRunAt ? `lue ${formatRelative((s.lastReadAt ?? s.lastRunAt)!)}` : "jamais lue"}</p>
-                    </div>
-                    <span className="shrink-0 whitespace-nowrap"><SourceTag search={s} /></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </QueryBoundary>
-        </Section>
-      </div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <Section icon={<Bell />} title="Alertes" link={{ to: "/app/settings/notifications", label: "Régler les alertes" }}>

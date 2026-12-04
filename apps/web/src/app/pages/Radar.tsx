@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Radar as RadarIcon, RefreshCw, Zap } from "lucide-react";
-import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, RADAR_MAX_PRIORITY_SEARCHES, RADAR_READ_INTERVAL_SECONDS, type ItemCategory, type MarketplaceConnection, type Opportunity, type RadarSearch, type RadarSearchCreate, type RadarSourceKind } from "@selio/contracts";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, RADAR_MAX_PRIORITY_SEARCHES, type ItemCategory, type MarketplaceConnection, type Opportunity, type RadarSearch, type RadarSearchCreate, type RadarSourceKind } from "@selio/contracts";
 import { REVIEW_THRESHOLD, can, isActiveAccount } from "@selio/domain";
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Field, Input, Money, PageHeader, Segmented, Select, Tag, Toggle, cn, formatPercent, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { useFeature } from "../../lib/capabilities";
 import { ActivationState } from "../components/activation";
 import type { AutoBuyStatus, RadarRunResult } from "../../lib/data/types";
-import { canAddPriority, formatDuration, priorityCount, type LiveReadiness } from "../../lib/radar";
+import { canAddPriority, priorityCount, type LiveReadiness } from "../../lib/radar";
 import { MoneyInput, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { OpportunityCard, SCORE_CRITERIA, ScoreLegend } from "../components/deals";
@@ -197,16 +197,19 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
   onClose: () => void;
 }) {
   const client = useClient();
+  const { mode } = useData();
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => client.listConnections() });
   // Comptes « Achat » actifs seulement : jamais un compte Perso ni un compte de vente.
   const purchaseAccounts = (connections.data ?? []).filter((c) => c.usage === "purchase" && isActiveAccount(c));
   const [form, setForm] = useState<SearchForm>({
     name: search?.name ?? (prefill ? `${prefill.brand} · ${ITEM_CATEGORY_LABELS[prefill.category]}` : ""), criteria: search?.criteria ?? { brands: [], categories: prefill ? [prefill.category] : [], sizes: [], conditions: [], maxPriceCents: 3500, keywords: [] }, budgetCents: search?.budgetCents ?? 15000, targetMarginRate: search?.targetMarginRate ?? 0.4, targetMarginCents: search?.targetMarginCents ?? 2000, enabled: search?.enabled ?? true,
-    source: search?.source ?? "demo", priority: search?.priority ?? false, connectionId: search?.connectionId ?? null,
+    // Plus de choix « Simulateur / En direct » (retour d'Ibrahim) : en vrai, toujours en direct ; en démonstration, le simulateur.
+    source: mode === "demo" ? search?.source ?? "cloud" : "cloud", priority: search?.priority ?? false, connectionId: search?.connectionId ?? null,
     brandsText: search?.criteria.brands.join(", ") ?? prefill?.brand ?? "", sizesText: search?.criteria.sizes.join(", ") ?? "", keywordsText: search?.criteria.keywords.join(", ") ?? "",
   });
   const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
-  const source: RadarSourceKind = form.source ?? "demo";
+  const source: RadarSourceKind = form.source ?? "cloud";
+  const keywordWords = split(form.keywordsText).join(" ").split(/\s+/).filter(Boolean);
   const priorityVisible = auto?.serverEnabled === true;
   const priorityFree = canAddPriority(all, search?.id ?? null);
   const payload = (): RadarSearchCreate => ({
@@ -220,21 +223,12 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
   const ready = readiness ? readiness({ connectionId: form.connectionId ?? null }) : null;
   const accountName = (c: MarketplaceConnection) => (typeof c.config.displayHandle === "string" && c.config.displayHandle ? `@${c.config.displayHandle} — ${c.label}` : c.label);
   return (
-    <Dialog open onClose={onClose} title={search ? "Modifier la recherche" : "Nouvelle recherche"} description="Selio Bot ne retient que les annonces qui correspondent à ces filtres, puis les note sur 100." size="md" footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={!form.name.trim()}>{search ? "Enregistrer" : "Créer"}</Button></>}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nom" required className="sm:col-span-2">{(p) => <Input id={p.id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-        <div className="sm:col-span-2">
-          <p className="mb-1.5 text-sm font-medium text-text">Source des annonces</p>
-          <Segmented ariaLabel="Source des annonces" size="sm" value={source} onChange={(v) => setForm({ ...form, source: v, priority: v === "cloud" ? form.priority : false })} items={[{ value: "demo", label: "Simulateur" }, { value: "cloud", label: "En direct (Selio Cloud)" }]} />
-          {source === "cloud" ? (
-            <div className="mt-2 rounded-md bg-surface-muted px-3 py-2.5 text-xs text-text-muted">
-              <p>Lecture des pages de recherche Vinted toutes les {formatDuration(RADAR_READ_INTERVAL_SECONDS)}, depuis votre compte <span className="font-medium text-text">Achat</span> relié à Selio Cloud (jamais un compte Perso ni de vente). Au premier CAPTCHA ou « trop de requêtes », la lecture s'arrête, le compte passe en pause et vous êtes prévenu ; au-delà de 1 blocage pour 1 000 pages, le rythme ralentit tout seul.</p>
-              <LiveReadinessNote readiness={ready} className="mt-2" />
-            </div>
-          ) : <p className="mt-2 text-xs text-text-muted">Annonces fictives du simulateur : rien n'est lu sur Vinted, rien n'est mesuré.</p>}
-        </div>
-        {source === "cloud" ? (
-          <Field label="Compte Achat lu" className="sm:col-span-2" hint={<>Les comptes Vente et Perso ne sont jamais lus. <Link to="/cloud/comptes" className="underline underline-offset-2">Comptes Cloud</Link></>}>
+    <Dialog open onClose={onClose} title={search ? "Modifier la recherche" : "Nouvelle recherche"} description="Selio Bot ne retient que les annonces qui correspondent à ces filtres, puis les note sur 100." size="lg" footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={!form.name.trim() || keywordWords.length === 0}>{search ? "Enregistrer" : "Créer"}</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Nom" required className="sm:col-span-2 lg:col-span-3">{(p) => <Input id={p.id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
+        {source === "cloud" ? <LiveReadinessNote readiness={ready} className="sm:col-span-2 lg:col-span-3" /> : null}
+        {source === "cloud" && purchaseAccounts.length > 1 ? (
+          <Field label="Compte Achat lu" className="sm:col-span-2 lg:col-span-3" hint={<>Les comptes Vente et Perso ne sont jamais lus. <Link to="/cloud/comptes" className="underline underline-offset-2">Comptes Cloud</Link></>}>
             {(p) => (
               <Select id={p.id} aria-describedby={p.describedBy} value={form.connectionId ?? ""} onChange={(e) => setForm({ ...form, connectionId: e.target.value || null })}>
                 <option value="">{purchaseAccounts[0] ? `Automatique : ${accountName(purchaseAccounts[0])}` : "Aucun compte Achat actif"}</option>
@@ -244,7 +238,7 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
           </Field>
         ) : null}
         {source === "cloud" && priorityVisible ? (
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 lg:col-span-3">
             <Toggle
               label="Recherche prioritaire (achat automatique)"
               description={!form.priority && !priorityFree
@@ -258,14 +252,36 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
         ) : null}
         <Field label="Marques" hint="Séparées par des virgules.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={form.brandsText} onChange={(e) => setForm({ ...form, brandsText: e.target.value })} />}</Field>
         <Field label="Tailles">{(p) => <Input id={p.id} value={form.sizesText} onChange={(e) => setForm({ ...form, sizesText: e.target.value })} />}</Field>
-        <Field label="Mots-clés">{(p) => <Input id={p.id} value={form.keywordsText} onChange={(e) => setForm({ ...form, keywordsText: e.target.value })} />}</Field>
+        <Field label="Mots-clés" required hint="Le moins de mots possible : ceux qui figurent dans presque toutes les annonces.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={form.keywordsText} placeholder="ex. Pultomine Finger" onChange={(e) => setForm({ ...form, keywordsText: e.target.value })} data-testid="search-keywords" />}</Field>
         <Field label="Catégories">{(p) => <select id={p.id} multiple className="min-h-24 w-full rounded-md border border-border-strong bg-surface px-2 py-1 text-sm" value={crit.categories} onChange={(e) => setForm({ ...form, criteria: { ...crit, categories: Array.from(e.target.selectedOptions).map((o) => o.value as (typeof ITEM_CATEGORIES)[number]) } })}>{ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{ITEM_CATEGORY_LABELS[c]}</option>)}</select>}</Field>
         <Field label="Prix d'achat maximal">{(p) => <MoneyInput id={p.id} value={crit.maxPriceCents ?? 0} onChange={(v) => setForm({ ...form, criteria: { ...crit, maxPriceCents: v ?? 0 } })} allowEmpty={false} />}</Field>
         <Field label="Budget de la recherche">{(p) => <MoneyInput id={p.id} value={form.budgetCents ?? 0} onChange={(v) => setForm({ ...form, budgetCents: v ?? 0 })} allowEmpty={false} />}</Field>
         <Field label="Marge cible (%)">{(p) => <Input id={p.id} type="number" min={0} max={100} value={Math.round((form.targetMarginRate ?? 0) * 100)} onChange={(e) => setForm({ ...form, targetMarginRate: Number(e.target.value) / 100 })} />}</Field>
         <Field label="Marge cible (€)">{(p) => <MoneyInput id={p.id} value={form.targetMarginCents ?? 0} onChange={(v) => setForm({ ...form, targetMarginCents: v ?? 0 })} allowEmpty={false} />}</Field>
-        <div className="sm:col-span-2"><Toggle label="Recherche active" description={form.enabled ? "Relue au rythme indiqué." : "En pause : plus aucune lecture."} checked={form.enabled !== false} onChange={(v) => setForm({ ...form, enabled: v })} /></div>
+        <KeywordTips words={keywordWords} className="sm:col-span-2 lg:col-span-3" />
+        <div className="sm:col-span-2 lg:col-span-3"><Toggle label="Recherche active" description={form.enabled ? "Relue au rythme indiqué." : "En pause : plus aucune lecture."} checked={form.enabled !== false} onChange={(v) => setForm({ ...form, enabled: v })} /></div>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Bien écrire ses mots-clés pour ne rater aucune bonne affaire (retour d'Ibrahim, comme les conseils de V-Tools) :
+ * Vinted ne montre que les annonces qui contiennent TOUS les mots ; un mot de trop, et une bonne affaire passe à
+ * travers les mailles. Les fautes de frappe des annonces mal rédigées sont tolérées par Selio.
+ */
+export function KeywordTips({ words, className }: { words: string[]; className?: string }) {
+  const tooMany = words.length > 2;
+  return (
+    <div className={cn("rounded-md border border-border bg-surface-muted px-3 py-2.5 text-sm text-text-muted", className)} data-testid="keyword-tips">
+      <p className="font-semibold text-text">Bien choisir ses mots-clés pour ne rater aucune annonce</p>
+      <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5">
+        <li>Vinted ne montre que les annonces qui contiennent <strong className="text-text">tous</strong> vos mots. Exemple : avec « Pultomine Finger colleron », une annonce titrée « Veste Pultomine Finger » est ratée, car « colleron » n'y est pas.</li>
+        <li>Gardez 1 ou 2 mots : le modèle ou la marque. Le reste (taille, état, prix) se règle dans les autres cases.</li>
+        <li>Les annonces mal rédigées sont souvent les meilleures affaires (jusqu'à 3 fois moins chères) : Selio tolère une faute de frappe par mot (« Pulltomine », « Pultomin »).</li>
+        <li>Plusieurs façons de l'écrire ? Créez une recherche par façon (« North Face » et « Northface »).</li>
+      </ul>
+      {tooMany ? <p className="mt-2 font-semibold text-warning" role="note">Attention : {words.length} mots. Vinted exigera les {words.length} dans chaque annonce ; gardez plutôt « {words.slice(0, 2).join(" ")} ».</p> : null}
+    </div>
   );
 }

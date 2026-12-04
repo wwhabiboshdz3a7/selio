@@ -100,7 +100,7 @@ export function ScoreBreakdown({ breakdown, reasons }: { breakdown: Opportunity[
 }
 
 /** Carte d'une affaire : photo, note, calcul complet, actions ; `to` : page « 1 clic » de l'affaire. */
-export function OpportunityCard({ o, canWrite, onBuy, buying, onStatus, compact = false, to }: { o: Opportunity; canWrite: boolean; onBuy: () => void; buying: boolean; onStatus: (s: Opportunity["status"]) => void; compact?: boolean; to?: string }) {
+export function OpportunityCard({ o, canWrite, onBuy, buying, onStatus, compact = false, to, buyLabel = "Valider l'achat" }: { o: Opportunity; canWrite: boolean; onBuy: () => void; buying: boolean; onStatus: (s: Opportunity["status"]) => void; compact?: boolean; to?: string; buyLabel?: string }) {
   const session = useRequiredSession();
   const good = o.score >= REVIEW_THRESHOLD;
   const delay = detectionDelaySeconds(o);
@@ -129,7 +129,7 @@ export function OpportunityCard({ o, canWrite, onBuy, buying, onStatus, compact 
         {!compact ? <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium text-text-muted hover:text-text">Pourquoi {o.score}/100 ?</summary><div className="mt-2"><ScoreBreakdown breakdown={o.breakdown} reasons={o.reasons} /></div></details> : null}
         {canWrite && o.status !== "purchased" ? (
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant={good ? "accent" : "secondary"} icon={<ShoppingCart />} onClick={onBuy} loading={buying}>Valider l'achat</Button>
+            <Button size="sm" variant={good ? "accent" : "secondary"} icon={<ShoppingCart />} onClick={onBuy} loading={buying}>{buyLabel}</Button>
             {o.status !== "watching" ? <Button size="sm" variant="ghost" icon={<Eye />} onClick={() => onStatus("watching")}>Suivre</Button> : null}
             {o.status !== "dismissed" ? <Button size="sm" variant="ghost" icon={<EyeOff />} onClick={() => onStatus("dismissed")}>Écarter</Button> : <Button size="sm" variant="ghost" onClick={() => onStatus("new")}>Restaurer</Button>}
             {to ? <Link to={to} className={buttonClass({ variant: "ghost", size: "sm" })}>Ouvrir l'affaire<ArrowRight aria-hidden /></Link> : null}

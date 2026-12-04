@@ -382,6 +382,25 @@ function selioRows(file: Record<string, unknown>, opts: ParseFiltersOptions, max
   return { rows, settings, warnings, truncated };
 }
 
+const VINTED_LINK = /https?:\/\/(?:www\.)?vinted\.[a-z.]{2,10}\/(?:catalog|vetements)[^\s"'<>]*/i;
+
+/**
+ * Liste de liens de recherche Vinted, un par ligne (migration depuis V-Tools ou un autre bot, qui ne fournissent
+ * pas d'export : on copie le lien Vinted de chaque recherche). Un texte avant le lien sur la même ligne (« Nike
+ * TN : https://… », « Nike TN<tab>https://… ») devient le nom. Null si le texte ne contient aucun lien Vinted.
+ */
+function linkListRows(text: string, opts: ParseFiltersOptions, maxRows: number): ParsedFiltersFile | null {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const found = lines.map((l) => ({ line: l, m: VINTED_LINK.exec(l) })).filter((x): x is { line: string; m: RegExpExecArray } => x.m !== null);
+  if (found.length === 0) return null;
+  const rows = found.slice(0, maxRows).map(({ line, m }, i) => {
+    const name = line.slice(0, m.index).replace(/[\s:;,|\-–—\t]+$/, "").replace(/^[\s\d.)\-–—•*]+/, "").trim();
+    return buildRow({ url: m[0], ...(name ? { name } : {}) }, i + 1, opts);
+  });
+  const ignored = lines.length - found.length;
+  return { format: "csv", rows, settings: null, warnings: ignored > 0 ? [`${ignored} ligne(s) sans lien de recherche Vinted ignorée(s).`] : [], truncated: found.length > maxRows };
+}
+
 /**
  * Lit un fichier de filtres (export Selio, CSV, JSON générique) ligne par ligne. Ne lance jamais : un
  * fichier illisible rend `format: "unknown"` avec une explication.
@@ -419,6 +438,10 @@ export function parseFiltersFile(content: string, opts: ParseFiltersOptions = {}
   }
   const table = parseCsv(text.slice(0, 4_000_000));
   const header = (table[0] ?? []).map((h) => COLUMN_OF.get(headerKey(h)) ?? null);
+  if (!header.some((c) => c !== null && FILTER_SIGNAL.has(c))) {
+    const links = linkListRows(text, opts, maxRows);
+    if (links) return links;
+  }
   if (!header.some((c) => c !== null && FILTER_SIGNAL.has(c))) return { format: "unknown", rows: [], settings: null, warnings: ["Aucune colonne de filtre reconnue (nom, url, mots-clés, marques, tailles, prix max…)."], truncated: false };
   const unknownCols = (table[0] ?? []).filter((_, j) => header[j] === null).map((h) => clean(h, 40)).filter(Boolean);
   const body = table.slice(1);

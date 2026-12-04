@@ -57,19 +57,21 @@ test.describe("nouveaux modules", () => {
     await first.getByRole("button", { name: "J'ai republié avec cette variante" }).click();
     await expect(page.getByText(`Republication enregistrée : ${variantTitle}`)).toBeVisible();
     await expect(dialog).toBeHidden();
-    // Délais et recettes se règlent dans la gestion de stock intelligente : 8 republications préfaites, une seule choisie.
+    // Délais par catégorie et moments de la journée se règlent dans la gestion de stock intelligente.
     await page.getByRole("link", { name: "Configurer", exact: true }).first().click();
     await expect(page).toHaveURL(/\/app\/gestion-stock$/);
     await expect(page.getByRole("heading", { name: "Gestion de stock intelligente" })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Republication préfaite (recette)" })).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByRole("heading", { name: "Soirées de semaine" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^(Choisir|Recette choisie)$/ })).toHaveCount(8);
-    await expect(page.getByRole("button", { name: "Recette choisie" })).toHaveCount(1);
-    await page.getByRole("button", { name: "Choisir", exact: true }).first().click();
-    await expect(page.getByText("Modifications non enregistrées")).toBeVisible();
-    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    // Plus de calendrier manuel ni de recette à choisir : les 4 meilleurs moments de la journée, tous les jours.
+    await expect(page.getByText("Calendrier manuel")).toHaveCount(0);
+    await expect(page.getByText("Relance avec petit prix")).toHaveCount(0);
+    await expect(page.getByTestId("day-moments")).toContainText("Tous les jours : 7 h – 9 h, 12 h – 14 h, 18 h – 20 h, 20 h – 22 h");
+    // « Nouvelle règle » marche toujours : catégorie au choix, nombre de jours libre.
+    await page.getByTestId("stock-rule-add").click();
+    const rule = page.getByRole("dialog");
+    await rule.getByTestId("stock-rule-days").fill("11");
+    await rule.getByRole("button", { name: "Enregistrer la règle" }).click();
     await expect(page.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Recette choisie" })).toHaveCount(1);
+    await expect(page.getByTestId("stock-rule").filter({ hasText: "11 jours" })).toHaveCount(1);
   });
 
   test("Selio Track, achat auto et galerie de graphiques", async ({ page }) => {

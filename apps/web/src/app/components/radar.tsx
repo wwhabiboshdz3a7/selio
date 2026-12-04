@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Cloud, FlaskConical, Gauge, ShieldAlert } from "lucide-react";
+import { Gauge, ShieldAlert } from "lucide-react";
 import { PURCHASE_STATUS_LABELS, RADAR_BLOCKS_PER_1000_THRESHOLD, type PurchaseStatus, type RadarSearch } from "@selio/contracts";
 import { Card, StatStrip, StatusBadge, Tag, cn, formatNumber, formatRelative, type StatusTone } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
@@ -29,11 +29,12 @@ export function useLiveReadiness(): ((search: Pick<RadarSearch, "connectionId"> 
   return (search) => liveReadiness({ search, connections: connections.data, cloudAccounts: cloudAccounts.data ?? [], consent: consent.data ?? null, autoBuyConnectionId: session.org.settings.autoBuy.connectionId });
 }
 
-/** Source d'une recherche : simulateur ou lecture en direct depuis le compte Achat (Selio Cloud). */
-export function SourceTag({ search }: { search: Pick<RadarSearch, "source"> }) {
-  return search.source === "cloud"
-    ? <Tag accent><Cloud className="mr-1 size-3" aria-hidden />En direct · Selio Cloud</Tag>
-    : <Tag><FlaskConical className="mr-1 size-3" aria-hidden />Simulateur</Tag>;
+/**
+ * Source d'une recherche : plus affichée (retour d'Ibrahim : « il n'y a plus d'annonces fictives, c'est du réel »).
+ * Gardé pour les écrans qui l'appellent encore ; ne rend rien.
+ */
+export function SourceTag(_props: { search: Pick<RadarSearch, "source"> }) {
+  return null;
 }
 
 /** Rythme de lecture affiché : intervalle effectif, facteur de ralentissement, dernier blocage. */
@@ -42,7 +43,7 @@ export function SearchRhythm({ search, className }: { search: RadarSearch; class
   const interval = search.intervalSeconds;
   if (search.source !== "cloud") {
     // En démonstration, aucun serveur ne relit le simulateur : seulement « Analyser ».
-    return <p className={cn("text-xs text-text-muted", className)}>Simulateur : aucune page Vinted lue, rien n'est mesuré{interval && mode !== "demo" ? ` · relu toutes les ${formatDuration(interval)} par le serveur` : ""}.</p>;
+    return <p className={cn("text-xs text-text-muted", className)}>Démonstration : annonces fictives, rien n'est lu sur Vinted{interval && mode !== "demo" ? ` · relu toutes les ${formatDuration(interval)} par le serveur` : ""}.</p>;
   }
   const factor = search.slowdownFactor ?? 1;
   return (

@@ -5,6 +5,7 @@ import { can } from "@selio/domain";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
+import { McpKeys } from "./McpKeys";
 
 export default function Security() {
   const client = useClient();
@@ -44,6 +45,7 @@ export default function Security() {
         </ul>
         <Alert tone="info" className="mt-3">L'authentification à deux facteurs n'est pas encore disponible.</Alert>
       </Card>
+      <McpKeys />
       {canReadAudit ? <Card padding="none">
         <h2 className="px-4 pt-4 text-md font-semibold md:px-5">Journal d'audit</h2>
         <QueryBoundary query={audit}>

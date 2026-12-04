@@ -18,7 +18,6 @@ const CHIPS: ListChip<RadarSearch>[] = [
   { value: "all", label: "Toutes", test: () => true },
   { value: "on", label: "Actives", test: (s) => s.enabled },
   { value: "off", label: "En pause", test: (s) => !s.enabled },
-  { value: "live", label: "En direct", test: (s) => s.source === "cloud" },
   { value: "stopped", label: "Arrêtées par Selio", test: (s) => s.suspendedReason !== null },
 ];
 const SORTS: ListSort<RadarSearch>[] = [
@@ -50,7 +49,7 @@ export default function BotSearches() {
     <>
       <PageHeader
         eyebrow={<Link to="/bot" className="inline-flex items-center gap-1 hover:text-text"><ArrowLeft className="size-3.5" aria-hidden />Selio Bot</Link>}
-        title="Recherches"
+        title="Recherches (filtres)"
         description="Toutes vos recherches surveillées. Sélectionnez-en plusieurs pour les activer, les mettre en pause, les dupliquer ou les supprimer d'un coup ; exportez-les ou importez celles d'un fichier."
         actions={<div className="flex flex-wrap gap-2"><FiltersIoMenu scope="bot" target="bot" canImport={canWrite} invalidate={KEYS} label="recherches" />{canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle recherche</Button> : null}</div>}
       />
@@ -68,7 +67,6 @@ export default function BotSearches() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <InlineText value={s.name} label="Nom de la recherche" disabled={!canWrite} onSave={(name) => update.mutate({ id: s.id, patch: { name } })} />
-                          {s.source === "cloud" ? <Tag accent>En direct</Tag> : <Tag>Simulateur</Tag>}
                           {s.suspendedReason ? <Tag>Arrêtée par Selio</Tag> : null}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-text-muted" title={filterSummary(s.criteria)}>{filterSummary(s.criteria) || "Aucun critère"}</p>

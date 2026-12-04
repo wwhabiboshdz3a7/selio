@@ -82,7 +82,11 @@ export type StockTypeRule = z.infer<typeof stockTypeRule>;
 
 // ---------------------------------------------------------------- recettes de republication
 
-export const REPUBLISH_RECIPE_IDS = ["soiree_semaine", "dimanche_soir", "pause_dejeuner", "favoris_dabord", "douceur", "week_end", "relance_petit_prix", "vos_heures"] as const;
+/**
+ * « moments_journee » (D83) : la seule recette proposée à l'écran, les 4 meilleurs moments de la journée, tous les
+ * jours. Les autres restent lisibles (anciens réglages) et sont ramenées à « moments_journee » à la lecture.
+ */
+export const REPUBLISH_RECIPE_IDS = ["moments_journee", "soiree_semaine", "dimanche_soir", "pause_dejeuner", "favoris_dabord", "douceur", "week_end", "relance_petit_prix", "vos_heures"] as const;
 export const republishRecipeId = z.enum(REPUBLISH_RECIPE_IDS);
 export type RepublishRecipeId = z.infer<typeof republishRecipeId>;
 
@@ -104,7 +108,7 @@ export const stockAutopilotSettings = z.object({
   republish: z.object({
     enabled: z.boolean().default(true),
     mode: z.enum(REPUBLISH_MODES).default("recipe"),
-    recipeId: republishRecipeId.default("soiree_semaine"),
+    recipeId: republishRecipeId.default("moments_journee"),
     /** Calendrier manuel (mode « manual ») : tous les N jours, ou chaque semaine tel jour, à telle heure. */
     manual: z.object({
       frequency: z.enum(MANUAL_FREQUENCIES).default("weekly"),

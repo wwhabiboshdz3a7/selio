@@ -84,7 +84,7 @@ function MarketSummary({ filters, trends }: { filters: TrackFilter[]; trends: (T
   const pct = avg === null ? null : Math.round(avg * 1000) / 10;
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="track-summary">
-      <StatCard label="Filtres suivis" value={formatNumber(filters.length)} hint={`${filters.filter((f) => f.enabled).length} actif${filters.filter((f) => f.enabled).length > 1 ? "s" : ""}`} />
+      <StatCard tone="light" label="Filtres suivis" value={formatNumber(filters.length)} hint={`${filters.filter((f) => f.enabled).length} actif${filters.filter((f) => f.enabled).length > 1 ? "s" : ""}`} />
       <StatCard tone="light" label="Prix sur 30 jours" value={pct === null ? "—" : `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct).toLocaleString("fr-FR")} %`} trend={pct === null ? undefined : pct > 0 ? "up" : pct < 0 ? "down" : "flat"} hint="Moyenne des prix médians de vos filtres." />
       <StatCard tone="light" label="Prix qui montent / baissent" value={`${up} / ${down}`} hint={up > down ? "Le marché monte : gardez vos prix." : down > up ? "Le marché baisse : vendez sans trop attendre." : "Marché stable."} />
       <StatCard tone="light" label="Ventes estimées (30 j)" value={formatNumber(gone)} hint="Annonces disparues de vos recherches : la plupart sont vendues." />

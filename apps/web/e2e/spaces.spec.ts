@@ -280,7 +280,7 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByTestId("relist-items")).toContainText("1 article coché en tout");
     const truth = page.getByTestId("auto-stock-truth");
     await expect(truth.getByText("Gestion de stock intelligente", { exact: true })).toBeVisible();
-    await expect(truth.getByText(/^(Activée|Arrêtée)$/)).toBeVisible();
+    await expect(truth.getByText(/^(Activée|Désactivée)$/)).toBeVisible();
     await truth.getByRole("link", { name: /Régler la gestion de stock/ }).click();
     await expect(page).toHaveURL(/\/app\/gestion-stock$/);
     await expect(page.getByRole("heading", { name: "Gestion de stock intelligente" })).toBeVisible();

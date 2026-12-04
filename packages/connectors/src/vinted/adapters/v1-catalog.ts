@@ -526,6 +526,50 @@ export function textHasPhrase(text: string, phrase: string, whole: boolean): boo
   return whole ? t.includes(` ${p} `) : t.includes(p);
 }
 
+/** Distance d'édition (insertion, suppression, remplacement, inversion de deux lettres voisines), arrêtée au-delà de `max`. */
+export function editDistance(a: string, b: string, max = 2): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let rowMin = Infinity;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+      rowMin = Math.min(rowMin, v);
+    }
+    if (rowMin > max) return max + 1;
+  }
+  return d[a.length]![b.length]!;
+}
+
+/** Fautes tolérées pour un mot : aucune sous 5 lettres, 1 de 5 à 8 lettres, 2 au-delà. */
+const typoBudget = (w: string) => (w.length < 5 ? 0 : w.length < 9 ? 1 : 2);
+
+/**
+ * Comme `textHasPhrase` (n'importe où dans le titre), en tolérant les fautes de frappe des annonces mal rédigées :
+ * chaque mot de l'expression doit figurer dans le titre, exact ou à une faute près (« Pultomine » retient
+ * « Pulltomine », « Pultomin »). Les mots courts (moins de 5 lettres) restent exacts. Les bonnes affaires sont
+ * souvent mal rédigées : ne pas les rater.
+ */
+export function textHasPhraseTolerant(text: string, phrase: string): boolean {
+  if (textHasPhrase(text, phrase, false)) return true;
+  const words = matchText(phrase).trim().split(" ").filter(Boolean);
+  if (words.length === 0) return false;
+  const tokens = matchText(text).trim().split(" ").filter(Boolean);
+  const joined = tokens.join("");
+  return words.every((w) => {
+    if (tokens.some((t) => t.includes(w))) return true;
+    const budget = typoBudget(w);
+    if (budget === 0) return false;
+    // Mot collé ou coupé (« pultomine finger » écrit « pultominefinger » ou « pulto mine ») : sur le titre recollé.
+    if (joined.includes(w)) return true;
+    return tokens.some((t) => editDistance(w, t, budget) <= budget || (t.length > w.length && editDistance(w, t.slice(0, w.length), budget) <= budget));
+  });
+}
+
 /**
  * L'annonce (carte du catalogue) répond-elle aux critères ? Marques (et marques écartées), tailles, états, prix
  * minimum et maximum ; mots-clés dans le titre selon `keywordMatch` (tous doivent y figurer) ; mots interdits
@@ -556,7 +600,8 @@ export function matchesCatalogCriteria(item: Pick<CatalogItem, "brand" | "size" 
   const keywords = (criteria.keywords ?? []).filter((k) => k.trim());
   if (mode !== "search" && keywords.length > 0) {
     if (!title.trim()) return false;
-    if (!keywords.every((k) => textHasPhrase(title, k, mode === "word"))) return false;
+    // « title » : fautes de frappe tolérées (annonces mal rédigées) ; « word » : mots entiers exacts.
+    if (!keywords.every((k) => (mode === "word" ? textHasPhrase(title, k, true) : textHasPhraseTolerant(title, k)))) return false;
   }
   const excluded = (criteria.excludedKeywords ?? []).filter((k) => k.trim());
   if (excluded.length > 0 && title && excluded.some((k) => textHasPhrase(title, k, true))) return false;

@@ -234,7 +234,7 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     expect(planned.every((e) => e.status === "planned")).toBe(true);
     const r = await followUp.followUpTick(services, ctx.orgId);
     expect(r.planned).toBe(true);
-    expect(sent.map((m) => m.subject)).toContain("Selio — 2 republications prévues aujourd'hui à partir de 19 h");
+    expect(sent.map((m) => m.subject)).toContainEqual(expect.stringMatching(/^Selio — 2 republications prévues aujourd'hui à partir de (7|12|18|20) h$/));
     expect((await followUp.followUpTick(services, ctx.orgId)).planned).toBe(false);
     for (const e of planned) await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.update(tx, e.jobId!, { status: "succeeded", finishedAt: clock.toISOString() }));
     await stock.runForOrg(services, ctx.orgId, { trigger: "manual" });

@@ -151,10 +151,11 @@ describe("Radar Auto : verrous", () => {
 });
 
 describe("Radar : recherches, priorité et mesures", () => {
-  it("recherche en direct : source, intervalle effectif, facteur de ralentissement, dernier blocage, compte Achat à relier au Cloud", async () => {
+  it("recherche en direct (plus de mention « source ») : intervalle effectif, facteur de ralentissement, dernier blocage, compte Achat à relier au Cloud", async () => {
     await demo();
     mount("/app/radar", "/app/radar", <Radar />);
-    const live = (await screen.findAllByRole("group")).find((g) => /En direct · Selio Cloud/.test(g.textContent ?? ""))!;
+    const live = (await screen.findAllByRole("group")).find((g) => /ralenti × 2/.test(g.textContent ?? ""))!;
+    expect(screen.queryByText(/En direct · Selio Cloud|Simulateur/)).toBeNull();
     expect(within(live).getByText(/Toutes les/).textContent).toMatch(/2 min/);
     expect(within(live).getByText(/ralenti × 2 après un blocage/)).toBeTruthy();
     expect(within(live).getByText(/dernier blocage/)).toBeTruthy();
@@ -188,7 +189,6 @@ describe("Radar : recherches, priorité et mesures", () => {
     expect((await screen.findAllByText("Prioritaire")).length).toBe(3);
     fireEvent.click(screen.getByRole("button", { name: "Nouvelle recherche" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("radio", { name: "En direct (Selio Cloud)" }));
     const toggle = within(dialog).getByRole("switch", { name: /Recherche prioritaire/ }) as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
     expect(within(dialog).getByText(/3 recherches prioritaires au plus/)).toBeTruthy();
