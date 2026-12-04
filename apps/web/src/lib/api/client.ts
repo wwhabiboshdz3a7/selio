@@ -1,4 +1,5 @@
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
+import { cloudWsBaseUrl } from "../env";
 import type { AccountHealthView } from "@selio/contracts";
 import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 import type { MarkSoldOnResult } from "../data/types";
@@ -591,7 +592,8 @@ export class ApiClient implements DataClient {
   async startCloudLogin(accountId: string): Promise<CloudLoginStart> {
     const t = await this.post<CloudLoginTicket>(`/api/cloud/accounts/${encodeURIComponent(accountId)}/login`);
     const href = typeof window !== "undefined" ? window.location.href : "http://localhost/";
-    return { ...t, socketUrl: loginSocketUrl(this.baseUrl, t.loginSessionId, t.ticket, href), simulated: false };
+    // Le relais /api/* de Netlify ne transporte pas les WebSockets : adresse directe de l'API si elle est configurée.
+    return { ...t, socketUrl: loginSocketUrl(cloudWsBaseUrl || this.baseUrl, t.loginSessionId, t.ticket, href), simulated: false };
   }
   cancelCloudLogin(loginSessionId: string) { return this.post<void>(`/api/cloud/login/${encodeURIComponent(loginSessionId)}/cancel`); }
   async completeSimulatedCloudLogin(): Promise<CloudAccount> {
