@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Ellipsis, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
 import { CAPABILITY_LABELS, CONNECTION_USAGE_DESCRIPTIONS, CONNECTION_USAGE_LABELS, CONNECTION_USAGES, SALES_CHANNELS, SALES_CHANNEL_LABELS, SALES_CHANNEL_SYNC_NOTES, channelOfProvider, type AccountHealthView, type Capability, type ConnectionListingCount, type ConnectionUsage, type MarketplaceConnection, type Provider, type SalesChannel } from "@selio/contracts";
 import { can, countByUsage, resolvePurchaseAccount, type AccountStats } from "@selio/domain";
-import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, Tabs, Tag, cn, formatCents, formatRelative, useToast } from "@selio/ui";
+import { Alert, Avatar, Button, ConfirmDialog, Dialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, Segmented, Select, SoonBadge, Tabs, Tag, cn, formatCents, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { ConnectorStatusBadge, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
@@ -107,7 +107,7 @@ export default function Accounts() {
 
       {/* Vente multi-plateforme pas encore prête (règle d'or) : seulement annoncée, sans onglet ni lien. */}
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-text-muted" data-testid="platforms-soon">
-        <Tag>Bientôt disponible</Tag>
+        <SoonBadge />
         <span>Leboncoin, Etsy, Vestiaire Collective et eBay arrivent bientôt dans Selio, avec le retrait automatique d'un article vendu sur les autres plateformes.</span>
       </p>
 
