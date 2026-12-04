@@ -46,7 +46,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     date: "2026-12-04",
     tag: "nouveau",
     title: "Tutoriels en vidéo",
-    summary: "Cinq tutoriels ont maintenant leur vidéo, tournée dans l'application (démonstration, données fictives) avec les explications à l'écran : tout connecter, créer une annonce avec Studio, régler la gestion de stock, suivre un filtre dans Track et installer Selio sur son téléphone.",
+    summary: "Sept tutoriels ont maintenant leur vidéo, tournée dans l'application (démonstration, données fictives) avec les explications à l'écran : tout connecter, créer une annonce avec Studio, régler la gestion de stock, les messages aux favoris par type, les relances, suivre un filtre dans Track et installer Selio sur son téléphone.",
     steps: [
       "Ouvrez l'Aide, catégorie « Tutoriels pas à pas ».",
       "Ouvrez un tutoriel : la vidéo est sous les étapes.",

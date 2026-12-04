@@ -125,6 +125,43 @@ const TUTOS = {
       await caption(page, "Le scan de niche note une marque et une catégorie sur 100.");
     },
   },
+  "messages-favoris": {
+    viewport: DESKTOP,
+    async run(page) {
+      await openDemo(page, "/app");
+      await goto(page, "/app/automatisation/favoris");
+      await caption(page, "Messages aux favoris : un acheteur met un article en favori, Selio lui écrit avec une petite remise.");
+      await caption(page, "Réglez quand écrire, la remise (jamais plus de 40 %) et le message.");
+      const rules = page.getByTestId("favorite-type-rules");
+      await rules.scrollIntoViewIfNeeded();
+      await caption(page, "Par type d'article : une doudoune et un t-shirt ne se négocient pas pareil.");
+      const select = rules.getByRole("combobox", { name: "Type d'article de votre dressing" });
+      const options = await select.locator("option").evaluateAll((os) => os.map((o) => ({ value: o.value, label: o.textContent ?? "" })));
+      const pick = options.find((o) => /^(Jean|Doudoune|Pull)/.test(o.label)) ?? options[0];
+      if (pick) await select.selectOption(pick.value);
+      await tap(rules.getByTestId("favorite-type-add"));
+      const rule = rules.getByTestId("favorite-type-rule").first();
+      await caption(page, "Pour ce type : écrire ou non, et sa propre remise…");
+      const preset = rule.getByRole("button", { name: /Prendre la réponse type/ });
+      if (await preset.count()) await tap(preset);
+      await caption(page, "…et une réponse type prête, à modifier si besoin. Puis « Enregistrer ».");
+    },
+  },
+  "tuto-relances-republication": {
+    viewport: DESKTOP,
+    async run(page) {
+      await openDemo(page, "/app");
+      await goto(page, "/app/automatisation/relances");
+      await caption(page, "Relances : un acheteur ne répond plus depuis 24 h ? Une seule relance, sans prix.");
+      const sw = page.getByTestId("follow-up-settings").getByRole("switch").first();
+      await sw.evaluate((el) => { el.style.outline = "4px solid #7c3aed"; el.style.outlineOffset = "3px"; });
+      await caption(page, "Allumez « Relancer après 24 h sans réponse » et relisez le message.");
+      await page.getByTestId("account-scope-followUps").scrollIntoViewIfNeeded();
+      await caption(page, "Choisissez les comptes concernés. Les dernières relances s'affichent juste en dessous.");
+      await goto(page, "/app/gestion-stock");
+      await caption(page, "La republication de vos annonces, elle, se règle dans la gestion de stock.");
+    },
+  },
   "tuto-installer-telephone": {
     viewport: PHONE,
     async run(page) {
