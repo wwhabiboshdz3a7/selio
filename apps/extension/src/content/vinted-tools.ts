@@ -63,7 +63,21 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
   }
   if (member.state === "unknown") {
     reportStructure("account", ["member"]);
-    return renderManualLink(box, member);
+    const ctx = renderManualLink(box, member);
+    // Vinted peut afficher le menu du compte après le chargement : nouvelles lectures en arrière-plan ; dès que le
+    // compte est reconnu, la saisie du pseudo laisse place à la connexion en un clic (retour d'Ibrahim).
+    let tries = 0;
+    const retry = setInterval(() => {
+      const again = parseCurrentMember(doc());
+      if (again.state === "logged_in" || ++tries >= 6 || !box.isConnected) {
+        clearInterval(retry);
+        if (again.state === "logged_in" && box.isConnected && !ctx.account) {
+          box.remove();
+          void renderAccount(body);
+        }
+      }
+    }, 1000);
+    return ctx;
   }
   const res = await send({ type: "vintedAccounts" });
   if (!res.ok) {
