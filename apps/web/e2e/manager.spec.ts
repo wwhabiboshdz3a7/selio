@@ -16,13 +16,13 @@ test.describe("Selio Manager", () => {
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await gotoApp(page, "/app/journal");
     await expect(page.getByRole("heading", { name: "Journal d'activité", level: 1 })).toBeVisible();
-    const line = page.getByRole("link", { name: new RegExp(`a ajouté l'article « ${title} »`) });
+    const line = page.getByRole("link", { name: new RegExp(`(a|avez) ajouté l'article « ${title} »`) });
     await expect(line).toBeVisible();
     await page.getByRole("radio", { name: /Automatique/ }).click();
     await expect(page).toHaveURL(/mode=auto/);
     await expect(page.getByText(title)).toHaveCount(0);
     await page.getByRole("radio", { name: "Tout", exact: true }).click();
-    await page.getByRole("link", { name: new RegExp(`a ajouté l'article « ${title} »`) }).click();
+    await page.getByRole("link", { name: new RegExp(`(a|avez) ajouté l'article « ${title} »`) }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
 

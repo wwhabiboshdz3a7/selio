@@ -17,6 +17,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "retour-ibrahim-automatisation",
+    date: "2026-12-04",
+    tag: "amélioré",
+    title: "Automatisations plus claires, réponses types et analyse des réponses",
+    summary: "Partout « Activé / Désactivé », et chaque état expliqué en phrases simples. Réponse automatique : 18 réponses types prêtes et modifiables, import depuis Bleam. Messages aux favoris et négociation : combien de messages envoyés, de réponses et d'achats, avec les repères (8 % excellent, 4 à 5 % en moyenne).",
+    steps: ["Automatisation › Réponse automatique › « Vos réponses types » : ajoutez les réponses prêtes, modifiez-les, puis « Activer les réponses types ».", "Messages aux favoris ou Négociation IA : lisez l'analyse des réponses en haut de la page."],
+    link: { label: "Réponse automatique", href: "/app/automatisation/reponse" },
+  },
+  {
+    id: "dressing-sauvegarde-auto",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Dressing : sauvegarde automatique et actions sur plusieurs annonces",
+    summary: "Ouvrez votre dressing Vinted avec l'extension : chaque annonce entre seule dans Selio (réglable). Cochez des annonces, puis republiez, planifiez, baissez ou montez les prix depuis la barre en bas de la page.",
+    steps: ["Ouvrez votre dressing sur Vinted, extension Selio installée.", "Cochez les annonces (ou « Tout sélectionner »).", "Choisissez l'action dans la barre en bas."],
+    link: { label: "Dressing intelligent", href: "/app/dressing" },
+  },
+  {
     id: "stock-moments-journee",
     date: "2026-12-04",
     tag: "amélioré",

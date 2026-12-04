@@ -113,12 +113,12 @@ describe("journal d'activité (API, base réelle)", () => {
     const page = await call("GET", "/api/activity?limit=50");
     expect(page.status).toBe(200);
     const lines = summaries(page.json.entries);
-    expect(lines).toContain("Marie Lefèvre a ajouté l'article « Veste en jean Levi's »");
-    expect(lines).toContain("Marie Lefèvre a changé le prix de « Veste en jean Levi's » : 40,00 € → 38,00 €");
-    expect(lines).toContain("Marie Lefèvre a mis « Veste en jean Levi's » en vente");
-    expect(lines).toContain("Marie Lefèvre a ajouté 2 photos à « Veste en jean Levi's »");
-    expect(lines.some((l) => /^Marie Lefèvre a envoyé une réponse à \S+ avec une proposition à 35,00 €$/.test(l))).toBe(true);
-    expect(lines.some((l) => /^Marie Lefèvre a enregistré la vente de « Veste en jean Levi's » à \S+ pour 35,00 €$/.test(l))).toBe(true);
+    expect(lines).toContain("Vous avez ajouté l'article « Veste en jean Levi's »");
+    expect(lines).toContain("Vous avez changé le prix de « Veste en jean Levi's » : 40,00 € → 38,00 €");
+    expect(lines).toContain("Vous avez mis « Veste en jean Levi's » en vente");
+    expect(lines).toContain("Vous avez ajouté 2 photos à « Veste en jean Levi's »");
+    expect(lines.some((l) => /^Vous avez envoyé une réponse à \S+ avec une proposition à 35,00 €$/.test(l))).toBe(true);
+    expect(lines.some((l) => /^Vous avez enregistré la vente de « Veste en jean Levi's » à \S+ pour 35,00 €$/.test(l))).toBe(true);
     // Jamais le texte d'un message d'acheteur.
     expect(page.text).not.toContain("mon adresse");
     expect(page.text).not.toContain("dernier prix");
@@ -265,7 +265,7 @@ describe("Articles et stock : compteurs, filtres rapides et actions groupées", 
     const after = (await call("GET", `/api/items/${nophoto.json.id}`)).json;
     expect(after.republications).toHaveLength(1);
     const lines = summaries((await call("GET", "/api/activity?limit=100")).json.entries);
-    expect(lines.some((l) => l.startsWith("Marie Lefèvre a republié « "))).toBe(true);
-    expect(lines).toContain("Marie Lefèvre a modifié 1 article d'un coup (republication)");
+    expect(lines.some((l) => l.startsWith("Vous avez republié « "))).toBe(true);
+    expect(lines).toContain("Vous avez modifié 1 article d'un coup (republication)");
   });
 });

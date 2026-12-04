@@ -37,7 +37,7 @@ const TEXT_COLS = ["message", "content", "contenu", "texte", "text", "reponse", 
 const KEY_COLS = ["mots_cles", "mot_cle", "keywords", "keyword", "tags", "declencheurs", "triggers"];
 
 const key = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/[\s-]+/g, "_");
-const clip = (s: unknown, n: number) => (typeof s === "string" ? s.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, n) : "");
+const clip = (s: unknown, n: number) => (typeof s === "string" ? [...s].filter((c) => c === "\n" || c === "\t" || c.charCodeAt(0) >= 32).join("").trim().slice(0, n) : "");
 const STOP = new Set(["le", "la", "les", "un", "une", "des", "de", "du", "et", "ou", "pour", "avec", "sans", "sur", "vous", "votre", "mon", "ma", "mes"]);
 
 /** Mots-clés tirés du titre quand l'export n'en donne pas : les mots de 3 lettres ou plus. */

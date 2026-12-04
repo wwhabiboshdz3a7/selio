@@ -102,8 +102,8 @@ function TemplatesTools({ situations, onChange, editable }: { situations: Keywor
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-surface-muted p-3" data-testid="templates-tools">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" icon={<Sparkles />} disabled={missing.length === 0 || situations.length >= 50} onClick={() => setReport({ added: add(missing), warnings: [] })} data-testid="add-reply-library">
-          {missing.length ? `Ajouter les ${missing.length} réponses types prêtes` : "Toutes les réponses types prêtes sont ajoutées"}
+        <Button size="sm" variant="secondary" className="max-w-full" icon={<Sparkles />} disabled={missing.length === 0 || situations.length >= 50} onClick={() => setReport({ added: add(missing), warnings: [] })} data-testid="add-reply-library">
+          {missing.length ? `Ajouter ${missing.length} réponses prêtes` : "Réponses prêtes ajoutées"}
         </Button>
         <span className="text-xs text-text-muted">Disponibilité, réservation, mesures, lots, envoi, main propre, authenticité… à relire et modifier ensuite.</span>
       </div>
