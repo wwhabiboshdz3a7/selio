@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Upload, Wand2, Zap } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
-import { listingAccounts, suggestFloorPrice } from "@selio/domain";
+import { STUDIO_LOT_MAX_PHOTOS, listingAccounts, nextLotChunk, orderPhotosByRule, photoRuleFor, splitLotArticles, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback } from "@selio/ui";
 import { DataError, type DemoPhotoContent, type StudioDraft, type StudioPrepareRequest } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
@@ -26,7 +26,8 @@ import { QUICK_MODE_CONCURRENCY, descriptionPhotos, mapLimit } from "../../lib/s
 import { quickPrice } from "../../lib/studio/price";
 
 
-const MAX_PHOTOS = STUDIO_MAX_PHOTOS;
+/** Jusqu'à 400 photos en mode rapide (grand lot, retour d'Ibrahim) ; 12 au plus pour la préparation pas à pas. */
+const MAX_PHOTOS = STUDIO_LOT_MAX_PHOTOS;
 
 type StudioPhoto = ReducedPhoto & { content?: DemoPhotoContent };
 
@@ -280,7 +281,9 @@ export default function Studio() {
   };
   const save = useAppMutation(async (publish: boolean) => {
     if (!form) throw new Error("Aucune annonce générée");
-    return persistListing(form, articlePhotoIds, publish, draft?.source ?? "manual");
+    // Règle de classement du type d'article (couverture), sauf ordre choisi par le vendeur.
+    const ids = userOrdered || !ui || listingOrder[ui.prepId] ? articlePhotoIds : orderPhotosByRule(articlePhotoIds, (id) => ui.roles[id]?.role, photoRuleFor(session.org.settings.studio.photoRules, { title: form.title, category: form.category }));
+    return persistListing(form, ids, publish, draft?.source ?? "manual");
   }, { invalidate: ["items", "overview", "nav-counts", "dressing"], success: (r) => (r.published ? "Annonce mise en vente" : "Brouillon enregistré"), onSuccess: (r) => { setSaved(r); setSeries((s) => [r, ...s]); } });
 
   // Mode rapide : tri des photos, puis pour CHAQUE article validation telle quelle, rédaction et enregistrement,
@@ -289,41 +292,63 @@ export default function Studio() {
   const [quickPublish, setQuickPublish] = useState(true);
   const quickRun = useAppMutation(async () => {
     setQuick({ stage: "Tri des photos par article…", total: 0, results: [] });
-    const u = toUiPrep(await client.prepareStudio(prepareInput(photos), simulatorFor(photos)), photos.map((p) => p.id));
     const results: { title: string; item: InventoryItem | null; error?: string }[] = [];
-    let done = 0;
-    setQuick({ stage: `Rédaction de ${u.articles.length} annonce${u.articles.length > 1 ? "s" : ""}…`, total: u.articles.length, results: [] });
-    // Performance : 2 articles à la fois (ordre des résultats gardé), requêtes allégées.
     const toPublish: string[] = [];
-    const out = await mapLimit(u.articles, QUICK_MODE_CONCURRENCY, async (a, i) => {
-      try {
-        // Mode rapide : les lectures à confirmer sont acceptées telles quelles (le vendeur relit ensuite dans le stock).
-        const confirmAll = Object.fromEntries([...LABEL_FIELDS, ...MEASUREMENT_NAMES].map((k) => [k, true]));
-        const built = buildPrepAnswers(a.article, { ...emptyEdits(), confirmed: confirmAll });
-        if (a.article.status !== "validated") await client.validateStudioPrep(a.prepId, built.ok ? built.answers : { fields: {}, measurements: {} });
-        const order = articleOrder(a);
-        const descriptionIds = order.filter((id) => a.roles[id]?.role !== "label" && a.roles[id]?.role !== "tape");
-        const d = await client.generateListing({
-          prepId: a.prepId,
-          photos: await descriptionPhotos(descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : []))),
-          connectionId: account?.id ?? null,
-          hints: { ...(hints.notes.trim() ? { notes: hints.notes.trim() } : {}), ...(hints.purchasePriceCents ? { purchasePriceCents: hints.purchasePriceCents } : {}) },
-        });
-        // Prix du vendeur : dans la fourchette du marché, l'annonce part ; sinon elle reste en stock avec la raison.
-        const price = quickPrice(hints.salePriceCents, d.suggestedPriceCents, d.priceLowCents, d.priceHighCents);
-        const f = { ...toForm(d), priceCents: price.priceCents };
-        const r = await persistListing(f, order, price.publish, d.source);
-        if (r.published) toPublish.push(r.item.id);
-        setSeries((s) => [r, ...s]);
-        return { title: f.title, item: r.item, ...(price.reason ? { error: price.reason } : {}) };
-      } catch (e) {
-        return { title: `Article ${i + 1}`, item: null, error: errorMessage(e) };
-      } finally {
-        done++;
-        setQuick((q) => (q ? { ...q, stage: `${done} annonce${done > 1 ? "s" : ""} sur ${u.articles.length} rédigée${done > 1 ? "s" : ""}…` } : q));
-      }
-    });
-    results.push(...out);
+    const rules = session.org.settings.studio.photoRules;
+    let done = 0;
+    let found = 0;
+    // Grand lot (jusqu'à 400 photos) : parts de 12 photos ; le dernier article d'une part est reporté sur la suivante,
+    // car ses photos peuvent continuer (une annonce n'est jamais coupée en deux).
+    let remaining = photos.map((p) => p.id);
+    let carried: string[] = [];
+    let part = 0;
+    const parts = Math.max(1, Math.ceil(photos.length / STUDIO_MAX_PHOTOS));
+    while (remaining.length > 0 || carried.length > 0) {
+      const chunk = nextLotChunk(remaining, carried);
+      remaining = chunk.rest;
+      part++;
+      const list = chunk.ids.flatMap((id) => (byId.get(id) ? [byId.get(id)!] : []));
+      setQuick((q) => ({ stage: parts > 1 ? `Tri des photos, partie ${Math.min(part, parts)} sur environ ${parts}…` : "Tri des photos par article…", total: found, results: q?.results ?? [] }));
+      const u = toUiPrep(await client.prepareStudio(prepareInput(list), simulatorFor(list)), list.map((p) => p.id));
+      const split = splitLotArticles(u.articles, chunk.last);
+      carried = split.carry;
+      found += split.now.length;
+      setQuick((q) => ({ stage: `Rédaction de ${found} annonce${found > 1 ? "s" : ""}…`, total: found, results: q?.results ?? [] }));
+      // Performance : 2 articles à la fois (ordre des résultats gardé), requêtes allégées.
+      const out = await mapLimit(split.now, QUICK_MODE_CONCURRENCY, async (a, i) => {
+        try {
+          // Mode rapide : les lectures à confirmer sont acceptées telles quelles (le vendeur relit ensuite dans le stock).
+          const confirmAll = Object.fromEntries([...LABEL_FIELDS, ...MEASUREMENT_NAMES].map((k) => [k, true]));
+          const built = buildPrepAnswers(a.article, { ...emptyEdits(), confirmed: confirmAll });
+          if (a.article.status !== "validated") await client.validateStudioPrep(a.prepId, built.ok ? built.answers : { fields: {}, measurements: {} });
+          const base = articleOrder(a);
+          const descriptionIds = base.filter((id) => a.roles[id]?.role !== "label" && a.roles[id]?.role !== "tape");
+          const d = await client.generateListing({
+            prepId: a.prepId,
+            photos: await descriptionPhotos(descriptionIds.flatMap((id) => (byId.get(id) ? [toGeneratorPhoto(byId.get(id)!)] : []))),
+            connectionId: account?.id ?? null,
+            hints: { ...(hints.notes.trim() ? { notes: hints.notes.trim() } : {}), ...(hints.purchasePriceCents ? { purchasePriceCents: hints.purchasePriceCents } : {}) },
+          });
+          // Règle de classement du type d'article (couverture) : appliquée sauf si le vendeur a choisi l'ordre lui-même.
+          const order = userOrdered || listingOrder[a.prepId] ? base : orderPhotosByRule(base, (id) => a.roles[id]?.role, photoRuleFor(rules, { title: d.title, category: d.category }));
+          // Prix du vendeur : dans la fourchette du marché, l'annonce part ; sinon elle reste en stock avec la raison.
+          const price = quickPrice(hints.salePriceCents, d.suggestedPriceCents, d.priceLowCents, d.priceHighCents);
+          const f = { ...toForm(d), priceCents: price.priceCents };
+          const r = await persistListing(f, order, price.publish, d.source);
+          if (r.published) toPublish.push(r.item.id);
+          setSeries((s) => [r, ...s]);
+          return { title: f.title, item: r.item, ...(price.reason ? { error: price.reason } : {}) };
+        } catch (e) {
+          return { title: `Article ${results.length + i + 1}`, item: null, error: errorMessage(e) };
+        } finally {
+          done++;
+          setQuick((q) => (q ? { ...q, stage: `${done} annonce${done > 1 ? "s" : ""} sur ${found} rédigée${done > 1 ? "s" : ""}…` } : q));
+        }
+      });
+      results.push(...out);
+      setQuick((q) => (q ? { ...q, results: [...results] } : q));
+    }
+    const u = { articles: results };
     // Publication sur Vinted par l'extension (si demandée) : une tâche par annonce mise en vente.
     let published: { queued: number; refused: { itemId: string; reason: string }[] } | null = null;
     if (quickPublish && canPublish && toPublish.length) {
@@ -464,13 +489,14 @@ export default function Studio() {
                 <Field label="Taille (facultatif)">{(p) => <Input id={p.id} value={hints.size} onChange={(e) => setHints({ ...hints, size: e.target.value })} placeholder="ex. M, 42" maxLength={40} />}</Field>
                 <Field label="Prix de vente (facultatif)" hint="Votre prix : l'IA le compare au marché et vous prévient s'il est trop haut ou trop bas.">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={hints.salePriceCents} onChange={(v) => setHints({ ...hints, salePriceCents: v })} />}</Field>
               </div>
-              <Button variant="brand" size="lg" fullWidth className="mt-4" icon={<ScanSearch />} disabled={photos.length === 0 || !canWrite || busyPhotos} loading={prepare.isPending} onClick={() => prepare.mutate(undefined)}>
+              <Button variant="brand" size="lg" fullWidth className="mt-4" icon={<ScanSearch />} disabled={photos.length === 0 || photos.length > STUDIO_MAX_PHOTOS || !canWrite || busyPhotos} loading={prepare.isPending} onClick={() => prepare.mutate(undefined)}>
                 Préparer l'annonce
               </Button>
               <Button variant="secondary" size="lg" fullWidth className="mt-2" icon={<Zap />} disabled={photos.length === 0 || !canWrite || busyPhotos || prepare.isPending} loading={quickRun.isPending} onClick={() => quickRun.mutate(undefined)} data-testid="studio-quick">
                 Mode rapide : tout faire
               </Button>
-              <p className="mt-1 text-center text-xs text-text-muted">Toutes les photos d'un coup : tri par article, annonces rédigées et enregistrées, sans étape à valider. Vous relisez ensuite dans le stock.</p>
+              <p className="mt-1 text-center text-xs text-text-muted">Toutes les photos d'un coup, jusqu'à {STUDIO_LOT_MAX_PHOTOS} : Selio reconnaît chaque article, le trie selon vos <Link to="/studio/regles" className="underline underline-offset-2">règles de classement</Link>, rédige et enregistre les annonces, sans étape à valider. Vous relisez ensuite dans le stock.</p>
+              {photos.length > STUDIO_MAX_PHOTOS ? <p className="mt-1 text-center text-xs font-medium text-text" data-testid="studio-lot-note">{photos.length} photos : la préparation pas à pas va jusqu'à {STUDIO_MAX_PHOTOS} photos ; pour ce grand lot, utilisez le mode rapide.</p> : null}
               {canPublish ? (
                 <div className="mt-3 rounded-lg border border-border p-3" data-testid="studio-quick-publish">
                   <Switch label="Publier sur Vinted ensuite ?" description="Par l'extension Selio, Chrome ouvert. Seules les annonces au prix du marché partent." checked={quickPublish} onChange={setQuickPublish} />

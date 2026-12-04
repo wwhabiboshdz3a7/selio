@@ -9,7 +9,8 @@ import type { TrackTrendsView, TrackUsageView } from "../../../lib/data/types";
 import { criteriaTags } from "../../../lib/track";
 import { QueryBoundary } from "../../components/common";
 import { Change, SourceState, TrackGate, TrackNotices, TrackQuotaStrip } from "./shared";
-import { TrackGuide } from "./guide";
+import { TrackGuide, TrackTipsAndAi } from "./guide";
+import { askAssistant } from "../../components/AssistantLauncher";
 
 /**
  * Selio Track · tableau de bord : filtres suivis avec leur tendance sur 30 jours, quotas du mois et
@@ -65,6 +66,7 @@ function Dashboard({ usage }: { usage: TrackUsageView }) {
           </div>
         </div>
         <TrackGuide />
+        <TrackTipsAndAi className="mt-6" onAsk={askAssistant} />
       </div>
     </>
   );

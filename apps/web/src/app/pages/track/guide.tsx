@@ -73,3 +73,36 @@ export function TrackInPlainWords({ tool, className }: { tool: TrackTool; classN
     </aside>
   );
 }
+
+/** Trois conseils de suivi (retour d'Ibrahim §9), pour les débutants. */
+export const TRACK_TIPS: { title: string; text: string }[] = [
+  { title: "Suivez peu, mais précis", text: "5 à 10 filtres bien ciblés (une marque, un type d'article, une fourchette de prix) valent mieux que 50 filtres larges : les chiffres sont plus fiables et vous savez quoi acheter." },
+  { title: "Regardez le délai de vente, pas seulement le prix", text: "Un article qui se vend en 3 jours à 25 € rapporte plus vite qu'un article qui reste 2 mois à 40 €. Visez les niches où ça part vite." },
+  { title: "Revenez une fois par semaine", text: "Les prix bougent avec la saison : une doudoune ne se vend pas au même prix en octobre et en avril. Comparez la semaine avec la précédente avant d'acheter en lot." },
+];
+
+/** Questions prêtes pour l'assistant IA : niches, débuts, passage au bot. */
+const ASK: { label: string; question: string; web?: boolean }[] = [
+  { label: "Quelles niches pour débuter ?", question: "Je débute dans la revente sur Vinted : quelles niches (marque et type d'article) se vendent vite en ce moment, et à quel prix d'achat maximal ?", web: true },
+  { label: "Comment créer mes premiers filtres ?", question: "Comment créer mes premiers filtres dans Selio Track pour suivre une niche ?" },
+  { label: "Passer de Track au bot d'achat", question: "J'ai trouvé une niche qui marche dans Selio Track : comment en faire une recherche dans Selio Bot pour acheter les bonnes affaires ?" },
+];
+
+/** Conseils de suivi et accès à l'assistant IA, sur le tableau de bord de Track. */
+export function TrackTipsAndAi({ className, onAsk }: { className?: string; onAsk: (question: string, web?: boolean) => void }) {
+  return (
+    <section aria-labelledby="track-tips" className={cn("grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", className)} data-testid="track-tips">
+      <div className="card p-5">
+        <h2 id="track-tips" className="text-md font-bold text-text">3 conseils pour bien suivre</h2>
+        <ol className="mt-3 flex flex-col gap-3">
+          {TRACK_TIPS.map((t, i) => <li key={t.title} className="text-sm"><span className="font-semibold text-text">{i + 1}. {t.title}.</span> <span className="text-text-muted">{t.text}</span></li>)}
+        </ol>
+      </div>
+      <div className="card flex flex-col gap-2 p-5" data-testid="track-ask-ai">
+        <h2 className="text-md font-bold text-text">Demandez à l'IA de Selio</h2>
+        <p className="text-sm text-text-muted">Elle vous explique, pas à pas, et peut chercher sur internet les tendances du moment.</p>
+        {ASK.map((a) => <button key={a.label} type="button" onClick={() => onAsk(a.question, a.web)} className="rounded-md border border-border px-3 py-2 text-left text-sm font-medium text-text hover:border-accent hover:text-accent">{a.label}</button>)}
+      </div>
+    </section>
+  );
+}

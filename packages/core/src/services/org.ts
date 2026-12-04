@@ -37,6 +37,7 @@ export async function updateOrg(ctx: OrgContext, raw: unknown): Promise<Organiza
       buyerFees: { ...org.settings.buyerFees, ...(input.buyerFees ?? {}) },
       autoBuy: { ...org.settings.autoBuy, ...(input.autoBuy ?? {}) },
       dressing: { ...org.settings.dressing, ...(input.dressing ?? {}) },
+      studio: { ...org.settings.studio, ...(input.studio ?? {}) },
       // Limites de Vinted : jamais écrites par les réglages. Une mesure ne s'enregistre que par
       // `negotiation.recordLimits` (date fixée par le serveur, audit) : un patch ne peut pas faire passer
       // des valeurs pour « mesurées ».
