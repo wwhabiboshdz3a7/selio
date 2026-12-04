@@ -315,6 +315,7 @@ export class ApiClient implements DataClient {
   radarMetrics(days?: number) { return this.get<RadarMetricsView>("/api/radar/metrics", { days }); }
   updateRadarSettings(input: RadarSettingsUpdate) { return this.patch<RadarSettingsResult>("/api/radar/settings", input); }
 
+  instantBuy(opportunityId: string) { return this.post<PurchaseRequest>(`/api/radar/opportunities/${opportunityId}/instant-buy`, {}); }
   quickBuy(opportunityId: string, opts: { paidCents?: number | null } = {}) { return this.post<PurchaseRequest>(`/api/radar/opportunities/${opportunityId}/buy`, typeof opts.paidCents === "number" ? { paidCents: opts.paidCents } : {}); }
   runAutoBuy() { return this.post<AutoBuyRunResult>("/api/purchases/auto-run"); }
   /** Lu sans confiance : tout verrou absent de la réponse est affiché fermé. */

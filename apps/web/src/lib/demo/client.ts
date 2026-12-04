@@ -1893,6 +1893,19 @@ export class DemoClient implements DataClient {
     return this.confirmPurchaseRequest(req.id, opts);
   }
 
+  /** Achat instantané (démonstration) : mêmes contrôles de limites que le serveur, achat simulé de bout en bout. */
+  async instantBuy(opportunityId: string): Promise<PurchaseRequest> {
+    const opp = this.s.opportunities.find((o) => o.id === opportunityId);
+    if (!opp) throw new DataError("not_found", "Affaire introuvable", 404);
+    const settings = this.s.org.settings.autoBuy;
+    const total = purchaseCost(opp.observed, this.s.org.settings.buyerFees).totalCents;
+    if (total > settings.maxItemCents) throw new DataError("instant_buy_unavailable", `Au-dessus de votre prix maximal par article (${(settings.maxItemCents / 100).toFixed(2).replace(".", ",")} €).`, 409);
+    const p = await this.quickBuy(opportunityId);
+    p.resultNote = "Démonstration : achat instantané simulé (aucun navigateur, aucun paiement). En vrai, Selio Cloud l'achète dans les 30 secondes avec votre porte-monnaie Vinted.";
+    this.persist();
+    return p;
+  }
+
   /** Premier verrou de Radar Auto : le serveur de démonstration le garde FERMÉ (RADAR_AUTO_ENABLED=false). */
   private radarAutoServerGate(): { allowed: boolean; reason: string | null } {
     if (this.options.radarAutoServerEnabled === true) return { allowed: true, reason: null };
@@ -1942,6 +1955,9 @@ export class DemoClient implements DataClient {
       account: account ? { id: account.id, label: account.label } : null,
       settings: st.org.settings.autoBuy,
       simulated: true,
+      // Démonstration : l'achat instantané est montré, simulé de bout en bout (aucun navigateur, aucun paiement).
+      instantAvailable: true,
+      instantReasons: [],
     };
   }
 

@@ -859,6 +859,52 @@ describe("Radar Auto : sûreté de l'argent réel (correctifs)", () => {
     expect(purchases.find((p) => p.opportunityId === sim.id)).toMatchObject({ status: "simulated", resultNote: expect.stringContaining("simulateur") });
   });
 
+  it("achat instantané en 1 clic : sans achat automatique activé, Selio Cloud achète au passage suivant ; limites et doublon respectés", async () => {
+    if (!available) return;
+    services.config = { radarAutoEnabled: true, radarRealPurchase: true };
+    const ctx = await setupOrg();
+    const { search } = await liveSetup(ctx);
+    await subscribe(ctx);
+    // Achat automatique NON activé : l'achat instantané reste possible (c'est le client qui décide).
+    await radar.updateRadarSettings(ctx, { autoBuy: { maxItemCents: 8000, dailyCapCents: 20000 } });
+    expect((await radar.autoStatus(ctx))).toMatchObject({ active: false, instantAvailable: true, instantReasons: [] });
+    const opp = await addOpportunity(ctx, search.id, "7777");
+    const queued = await radar.instantBuy(ctx, opp.id);
+    expect(queued).toMatchObject({ status: "draft", mode: "manual", realPurchaseEnabled: true });
+    await expect(radar.instantBuy(ctx, opp.id)).rejects.toMatchObject({ status: 409 });
+    expect(purchaser.calls).toHaveLength(0);
+    // Le worker l'achète au passage suivant.
+    purchaser.enqueue({ status: "purchased", totalCents: 2620, orderRef: "V-77" });
+    const r = await radar.runInstantBuys(ctx);
+    expect(r).toMatchObject({ executed: 1, expired: 0 });
+    expect(purchaser.calls[0]).toMatchObject({ dryRun: false, paymentMethod: "vinted_wallet", itemUrl: "https://www.vinted.fr/items/7777-pull" });
+    const p = (await radar.listPurchases(ctx)).find((x) => x.id === queued.id)!;
+    expect(p).toMatchObject({ status: "executed", orderRef: "V-77" });
+    // Au-dessus du prix maximal par article : bloqué, rien n'est lancé.
+    await radar.updateRadarSettings(ctx, { autoBuy: { maxItemCents: 1000 } });
+    const opp2 = await addOpportunity(ctx, search.id, "7778");
+    expect(await radar.instantBuy(ctx, opp2.id)).toMatchObject({ status: "blocked" });
+    expect(purchaser.calls).toHaveLength(1);
+  });
+
+  it("achat instantané : refusé sans achat réel ouvert ; aucun navigateur libre → gardé pour le passage suivant, abandonné après 10 min", async () => {
+    if (!available) return;
+    services.config = { radarAutoEnabled: true };
+    const ctx = await setupOrg();
+    const { search } = await liveSetup(ctx);
+    await subscribe(ctx);
+    const opp = await addOpportunity(ctx, search.id, "8801");
+    await expect(radar.instantBuy(ctx, opp.id)).rejects.toMatchObject({ code: "instant_buy_unavailable" });
+    services.config = { radarAutoEnabled: true, radarRealPurchase: true };
+    const queued = await radar.instantBuy(ctx, opp.id);
+    purchaser.enqueue({ status: "failed", code: "unavailable", launched: false });
+    expect(await radar.runInstantBuys(ctx)).toMatchObject({ executed: 0 });
+    expect((await radar.listPurchases(ctx)).find((x) => x.id === queued.id)?.status).toBe("draft");
+    advance(11 * 60);
+    expect(await radar.runInstantBuys(ctx)).toMatchObject({ expired: 1 });
+    expect((await radar.listPurchases(ctx)).find((x) => x.id === queued.id)?.status).toBe("cancelled");
+  });
+
   it("aucun navigateur libre : la réservation est retirée (aucune demande annulée en série)", async () => {
     if (!available) return;
     services.config = { radarAutoEnabled: true };

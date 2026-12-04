@@ -193,6 +193,8 @@ export function normalizeAutoBuyStatus(raw: unknown, fallback: AutoBuySettings):
     serverEnabled,
     orgEnabled: settings.enabled,
     realPurchase: r.realPurchase === true,
+    instantAvailable: r.instantAvailable === true,
+    instantReasons: Array.isArray(r.instantReasons) ? r.instantReasons.filter((x): x is string => typeof x === "string") : [],
     locks,
     reasons,
     notice: str(r.notice) ?? RADAR_AUTO_SHARED_ADDRESS_NOTICE,

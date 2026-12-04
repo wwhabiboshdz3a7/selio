@@ -42,6 +42,8 @@ export default async function radarRoutes(app: FastifyInstance, opts: RadarRoute
   app.get<{ Params: { id: string } }>("/api/radar/opportunities/:id", async (req) => radar.getOpportunity(app.requireCtx(req), req.params.id));
   app.post<{ Params: { id: string } }>("/api/radar/opportunities/:id/status", async (req) => radar.setOpportunityStatus(app.requireCtx(req), req.params.id, ((req.body ?? {}) as { status: Opportunity["status"] }).status));
   // « Je l'ai achetée » : report d'un achat fait par le client sur Vinted ; `paidCents` (facultatif) = prix réellement payé, port compris.
+  // Achat instantané en 1 clic : Selio Cloud achète au passage suivant du worker (30 s au plus).
+  app.post<{ Params: { id: string } }>("/api/radar/opportunities/:id/instant-buy", { config: { doubleSubmit: true, rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => { reply.status(202); return radar.instantBuy(app.requireCtx(req), req.params.id); });
   app.post<{ Params: { id: string } }>("/api/radar/opportunities/:id/buy", { config: { doubleSubmit: true } }, async (req) => radar.quickBuy(app.requireCtx(req), req.params.id, { paidCents: ((req.body ?? {}) as { paidCents?: unknown } | null)?.paidCents }));
 
   // ---------------------------------------------------------------- mesures, alertes, réglages, Radar Auto
