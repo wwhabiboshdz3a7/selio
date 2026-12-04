@@ -29,6 +29,19 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     link: { label: "Ouvrir les relances", href: "/app/automatisation/relances" },
   },
   {
+    id: "favoris-par-type",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Messages aux favoris : une règle par type d'article",
+    summary: "Une doudoune et un t-shirt ne se négocient pas pareil. Pour chaque type de votre dressing (homme et femme séparés), choisissez d'écrire ou non aux favoris, avec une remise et un message propres ; le reste suit le réglage général. La remise ne dépasse jamais 40 % du prix affiché, ni le plancher de l'article.",
+    steps: [
+      "Ouvrez Automatisation › Messages aux favoris.",
+      "Dans « Par type d'article », choisissez un type de votre dressing et touchez « Ajouter une règle ».",
+      "Réglez « Écrire » ou « Non », la remise et le message, puis « Enregistrer ».",
+    ],
+    link: { label: "Messages aux favoris", href: "/app/automatisation/favoris" },
+  },
+  {
     id: "tutos-video",
     date: "2026-12-04",
     tag: "nouveau",
