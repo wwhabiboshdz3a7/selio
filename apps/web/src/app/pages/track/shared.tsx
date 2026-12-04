@@ -154,7 +154,7 @@ export function SourceState({ usage, className }: { usage: TrackUsageView; class
       <p className="mt-1 text-xs text-text-muted">
         {live
           ? "Pages publiques du catalogue lues par Selio Cloud, sans compte, avec les mêmes garde-fous que Radar : arrêt au premier signal de Vinted, ralentissement automatique, aucun contournement. Track n'en tire que des statistiques."
-          : "La lecture en direct des pages publiques du catalogue est en cours d'ouverture, progressivement. En attendant, le simulateur produit des données de démonstration, signalées comme telles."}
+          : "Données du simulateur, signalées comme telles : la lecture en direct n'est pas branchée sur ce serveur."}
       </p>
     </Card>
   );

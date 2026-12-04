@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Camera, Filter, Gauge, Lightbulb, LineChart, Users } from "lucide-react";
+import { Camera, Filter, Gauge, Lightbulb, LineChart } from "lucide-react";
 import { SoonBadge, cn } from "@selio/ui";
 
 /**
  * Selio Track expliqué simplement (vendeurs souvent débutants) : une phrase pour dire à quoi sert chaque outil,
  * une pour dire quoi en faire. Même texte sur le tableau de bord (guide) et en tête de chaque page (« En clair »).
  */
-export type TrackTool = "filters" | "niches" | "photo" | "sales" | "sellers";
+export type TrackTool = "filters" | "niches" | "photo" | "sales";
 
 export const TRACK_GUIDE: Record<TrackTool, { title: string; href: string; icon: ReactNode; what: string; use: string; soon?: boolean }> = {
   filters: {
@@ -37,14 +37,6 @@ export const TRACK_GUIDE: Record<TrackTool, { title: string; href: string; icon:
     icon: <LineChart />,
     what: "Ce qui vient de se vendre sur Vinted, par marque et catégorie, avec le prix habituel.",
     use: "Vous repérez les marques qui partent en ce moment, sans jamais voir de vendeur ni d'annonce précise.",
-  },
-  sellers: {
-    title: "Vendeurs concurrents",
-    href: "/track/vendeurs",
-    icon: <Users />,
-    what: "Comparer votre boutique à celle d'autres vendeurs.",
-    use: "Pas encore disponible : la loi sur les données personnelles doit d'abord être vérifiée.",
-    soon: true,
   },
 };
 

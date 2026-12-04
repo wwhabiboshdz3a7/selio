@@ -475,7 +475,7 @@ export function checkStockSettings(input: StockSettingsCheckInput): StockMissing
   if (!s.enabled) return [];
   const out: StockMissingSetting[] = [];
   if (!s.republish.enabled && !s.priceDrop.enabled && !s.priceRaise.enabled && !s.byType.some((t) => t.raise)) {
-    out.push({ key: "nothing_enabled", title: "aucune action choisie", detail: "La gestion de stock intelligente est activée mais la republication, la baisse et la hausse de prix sont toutes coupées : elle ne fait rien.", to: "/app/gestion-stock" });
+    out.push({ key: "nothing_enabled", title: "les actions de la gestion de stock", detail: "La gestion de stock intelligente est activée mais la republication et la hausse de prix sont coupées : elle ne fait rien.", to: "/app/gestion-stock" });
   }
   if (input.sellingAccounts === 0) {
     out.push({ key: "no_vinted_account", title: "aucun compte Vinted de vente", detail: "La gestion est activée sans compte Vinted de vente relié : rien ne peut être republié ni suivi. Reliez votre compte dans « Comptes Vinted ».", to: "/app/accounts" });
@@ -553,4 +553,16 @@ export function buildDailyDigest(input: DailyDigestInput): DailyDigest | null {
     input.followUps ? n(input.followUps, "relance", "relances") : "",
   ].filter(Boolean);
   return { subject: `Votre journée : ${listFr(headline)}`, title: `Ce que Selio a fait pour « ${input.orgName} » le ${input.dayLabel}`, lines, total };
+}
+
+/**
+ * Baisse de prix automatique RETIRÉE de la gestion de stock (décision d'Ibrahim, 4 décembre 2026) : un réglage
+ * enregistré avant (baisse générale allumée, baisse propre à une catégorie) est neutralisé partout où il est lu.
+ */
+export function withoutPriceDrops(settings: StockAutopilotSettings): StockAutopilotSettings {
+  return {
+    ...settings,
+    priceDrop: { ...settings.priceDrop, enabled: false },
+    byType: settings.byType.map((r) => ({ ...r, dropAfterDays: null, dropRate: null })),
+  };
 }

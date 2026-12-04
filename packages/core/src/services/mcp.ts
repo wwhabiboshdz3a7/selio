@@ -46,8 +46,6 @@ const ruleArgs = z.object({
   type: z.enum(STOCK_ARTICLE_TYPES),
   public: z.enum(["homme", "femme", "tous"]).default("tous"),
   republier_apres_jours: z.number().int().min(1).max(90),
-  baisse_apres_jours: z.number().int().min(1).max(180).optional(),
-  baisse_pourcentage: z.number().min(1).max(30).optional(),
 });
 const draftArgs = z.object({
   titre: z.string().trim().min(3).max(200),
@@ -132,13 +130,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: "ajouter_regle_stock",
     title: "Ajouter une règle de stock",
-    description: "Crée ou remplace la règle d'une catégorie : republier après N jours, et en option une baisse de prix. Ne publie rien sur Vinted.",
+    description: "Crée ou remplace la règle d'une catégorie : republier après N jours. Ne publie rien sur Vinted.",
     inputSchema: { type: "object", properties: {
       type: { type: "string", enum: [...STOCK_ARTICLE_TYPES], description: "Type d'article (jean, doudoune, pull…)." },
       public: { type: "string", enum: ["homme", "femme", "tous"] },
       republier_apres_jours: { type: "integer", minimum: 1, maximum: 90 },
-      baisse_apres_jours: { type: "integer", minimum: 1, maximum: 180 },
-      baisse_pourcentage: { type: "number", minimum: 1, maximum: 30 },
     }, required: ["type", "republier_apres_jours"] },
     readOnly: false,
     async run(ctx, args) {
@@ -147,11 +143,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
       const o = await stockAutopilot.getOverview(ctx);
       const rule: StockTypeRule = {
         type: a.type, audience, republishAfterDays: a.republier_apres_jours,
-        dropAfterDays: a.baisse_apres_jours ?? null, dropRate: a.baisse_pourcentage ? a.baisse_pourcentage / 100 : null, raise: null,
+        dropAfterDays: null, dropRate: null, raise: null,
       };
       const byType = [...o.settings.byType.filter((r) => !(r.type === a.type && r.audience === audience)), rule];
       await stockAutopilot.updateSettings(ctx, { settings: { ...o.settings, byType } });
-      return { ok: true, regle: stockRuleLabel(a.type, audience), republier_apres_jours: a.republier_apres_jours, baisse: a.baisse_pourcentage ? `${a.baisse_pourcentage} % après ${a.baisse_apres_jours ?? "le délai général de"} jours` : null };
+      return { ok: true, regle: stockRuleLabel(a.type, audience), republier_apres_jours: a.republier_apres_jours };
     },
   },
   {

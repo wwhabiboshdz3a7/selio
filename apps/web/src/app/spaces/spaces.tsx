@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BellRing, BookOpen, Bot, Boxes, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, Scale, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, TrendingUp, UserPlus, Users, Workflow, Camera, Inbox } from "lucide-react";
+import { BellRing, BookOpen, Bot, Boxes, CircleUser, ClipboardList, Cloud, FileCheck, Filter, Gauge, Heart, History, LifeBuoy, LineChart, ListFilter, MessageSquare, MessagesSquare, Package, Printer, RefreshCw, HandCoins, LayoutGrid, Lightbulb, FileStack, ListChecks, MoonStar, Palette, Radar, Search, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, TrendingUp, UserPlus, Users, Workflow, Camera, Inbox } from "lucide-react";
 import type { NavGroup, NavItem } from "../layout";
 
 /**
@@ -236,7 +236,6 @@ export const SPACE_GROUPS: Record<Exclude<SpaceArea, "selio">, NavGroup[]> = {
     ] },
     { title: "Agence", items: [
       { to: "/track/ventes", label: "Flux des ventes", icon: <LineChart />, hint: "Par marque et catégorie" },
-      { to: "/track/vendeurs", label: "Vendeurs concurrents", icon: <Scale />, hint: "À valider juridiquement (RGPD)" },
     ] },
     { title: "Dans Selio Bot", crossLinks: true, items: [
       { to: "/app/radar", label: "Bonnes affaires", icon: <Radar />, hint: "Track identifie, Selio Bot achète" },

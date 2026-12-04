@@ -110,13 +110,12 @@ describe("gestion de stock intelligente (PostgreSQL)", () => {
     expect(ids).toEqual([jogging.id, pull.id].sort());
     expect(page.items.every((e) => e.status === "waiting" && e.jobId && e.scheduledFor)).toBe(true);
     expect(page.items[0]!.reason).toContain("action lourde");
-    const drops = (await events(ctx, { kind: "price_drop" })).items;
-    expect(drops).toHaveLength(1);
-    expect(drops[0]).toMatchObject({ itemId: jogging.id, status: "waiting", fromCents: 3000, toCents: 2850 });
+    // Baisse de prix automatique retirée (4 décembre 2026) : aucune baisse, même avec l'ancien réglage par défaut.
+    expect((await events(ctx, { kind: "price_drop" })).total).toBe(0);
+    expect(overview.settings.priceDrop.enabled).toBe(false);
     // Tâche de même forme que les actions manuelles de l'extension : en attente d'un exécuteur, jamais prise par le worker.
-    const job = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.byId(tx, drops[0]!.jobId!));
+    const job = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.byId(tx, page.items[0]!.jobId!));
     expect(job).toMatchObject({ kind: "automation.evaluate", runsIn: "browser", status: "queued" });
-    expect(job.payload).toMatchObject({ listingAction: "price_down", heavy: true, waitingActivation: true, targetPriceCents: 2850, autopilot: true });
     expect((await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, jogging.id))).listedPriceCents).toBe(3000);
     expect(doudoune.id).toBeTruthy();
 
@@ -130,28 +129,25 @@ describe("gestion de stock intelligente (PostgreSQL)", () => {
     expect(d.listings.map((l) => l.item.id).sort()).toEqual([jogging.id, pull.id].sort());
   });
 
-  it("actions lourdes ouvertes : prévues ; tâche faite → prix du stock mis à jour et décision « faite » ; annonce vendue → annulée", async () => {
+  it("actions lourdes ouvertes : republications prévues, aucune baisse de prix (même allumée dans un ancien réglage) ; annonce vendue → annulée", async () => {
     if (!available) return;
     heavy = true;
     const ctx = await setupOrg();
-    const a = await addItem(ctx, { title: "Jogging Adidas", listedAt: daysAgo(20), listedPriceCents: 4000, floorPriceCents: 3000 });
+    await addItem(ctx, { title: "Jogging Adidas", listedAt: daysAgo(20), listedPriceCents: 4000, floorPriceCents: 3000 });
     const b = await addItem(ctx, { title: "Jean Levi's", listedAt: daysAgo(20), listedPriceCents: 4000, floorPriceCents: 3000 });
-    await stock.updateSettings(ctx, { settings: settings({ republish: { ...settings().republish, enabled: false } }) });
-    const drops = (await events(ctx, { kind: "price_drop" })).items;
-    expect(drops.map((e) => e.status)).toEqual(["planned", "planned"]);
-    const dropA = drops.find((e) => e.itemId === a.id)!;
-    await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.update(tx, dropA.jobId!, { status: "succeeded", finishedAt: clock.toISOString() }));
+    await stock.updateSettings(ctx, { settings: settings({ priceDrop: { ...settings().priceDrop, enabled: true }, byType: [{ type: "jean", audience: null, republishAfterDays: 7, dropAfterDays: 3, dropRate: 0.1, raise: null }] }) });
+    expect((await events(ctx, { kind: "price_drop" })).total).toBe(0);
+    const reps = (await events(ctx, { kind: "republish" })).items;
+    expect(reps.length).toBe(2);
+    expect(reps.every((e) => e.status === "planned")).toBe(true);
+    const saved = await services.db.withOrg(ctx.orgId, (tx) => repos.orgs.byId(tx, ctx.orgId));
+    expect(saved.settings.stockAutopilot.priceDrop.enabled).toBe(false);
+    expect(saved.settings.stockAutopilot.byType[0]).toMatchObject({ dropAfterDays: null, dropRate: null });
     await services.db.withOrg(ctx.orgId, (tx) => repos.items.update(tx, b.id, { status: "sold" } as never));
     clock = new Date(T0.getTime() + 86_400_000);
     const r = await stock.runForOrg(services, ctx.orgId, { trigger: "daily" });
-    expect(r).toMatchObject({ reconciled: 1, cancelled: 1 });
-    expect((await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, a.id))).listedPriceCents).toBe(3800);
-    const after = (await events(ctx, { kind: "price_drop" })).items;
-    expect(after.find((e) => e.itemId === a.id)?.status).toBe("done");
-    expect(after.find((e) => e.itemId === b.id)?.status).toBe("cancelled");
-    // Journal filtrable par statut ; une décision de prix « faite » bloque une nouvelle baisse pendant 14 jours.
-    expect((await events(ctx, { status: "done", kind: "price_drop" })).total).toBe(1);
-    expect((await events(ctx, { kind: "price_drop" })).items.filter((e) => e.itemId === a.id)).toHaveLength(1);
+    expect(r.cancelled).toBeGreaterThanOrEqual(1);
+    expect((await events(ctx, { kind: "republish" })).items.find((e) => e.itemId === b.id)?.status).toBe("cancelled");
   });
 
   it("gestion coupée : décisions ouvertes annulées, tâches annulées ; rôle sans gestion refusé", async () => {
@@ -214,10 +210,12 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     if (!available) return;
     const ctx = await setupOrg();
     await addItem(ctx, { title: "Pull", floorPriceCents: null, listedAt: daysAgo(1) });
-    await stock.updateSettings(ctx, { settings: settings() });
+    // Gestion activée mais rien de choisi (republication et hausse coupées) : une alerte. Plus d'alerte « prix
+    // planchers » : elle ne servait qu'à la baisse de prix automatique, retirée.
+    await stock.updateSettings(ctx, { settings: settings({ republish: { ...settings().republish, enabled: false }, priceRaise: { ...settings().priceRaise, enabled: false } }) });
     clock = new Date("2026-11-27T10:30:00.000Z"); // 11 h 30 à Paris
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(1);
-    expect(sent.map((m) => m.subject)).toEqual(["Selio — Attention, vous n'avez pas réglé les prix planchers"]);
+    expect(sent.map((m) => m.subject)).toEqual(["Selio — Attention, vous n'avez pas réglé les actions de la gestion de stock"]);
     clock = new Date("2026-11-30T10:30:00.000Z");
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(0);
     clock = new Date("2026-12-04T10:30:00.000Z");

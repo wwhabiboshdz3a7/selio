@@ -3,7 +3,6 @@ import { Scale } from "lucide-react";
 import { TRACK_SELLER_ANALYSIS_NOTICE } from "@selio/contracts";
 import { Card, IconTile, PageHeader, SoonBadge, buttonClass } from "@selio/ui";
 import { TrackGate } from "./shared";
-import { TrackInPlainWords } from "./guide";
 
 /**
  * Selio Track · analyse d'un vendeur concurrent (Agence) : À VALIDER JURIDIQUEMENT (RGPD). Rien n'est
@@ -17,7 +16,6 @@ function Sellers() {
   return (
     <>
       <PageHeader eyebrow="Selio Track · Agence" title="Vendeurs concurrents" description="Comparer votre boutique à celle d'autres vendeurs : bientôt disponible." />
-      <TrackInPlainWords tool="sellers" />
       <Card className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <IconTile icon={<Scale />} size={44} />

@@ -1,6 +1,6 @@
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
-import { accountHealth, relistDecision, replaceRelisted } from "@selio/domain";
+import { accountHealth, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
 import {
   type AiRequest, type AuditLog, type AutomationRule, type AutomationRuleCreate, type BulkItemAction, type ConnectionCreate, type ConnectionTestResult, type Conversation, type ConversationQuery, type Customer, type CustomerCreate, type CustomerQuery, type CustomerUpdate, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryItemCreate, type InventoryItemUpdate, type InventoryQuery, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderCreate, type OrderQuery, type OrderStatus, type Organization, type OrgSettings, type Page, type Plan, type PurchaseRequest, type RadarSearch, type RadarSearchCreate, type Role, type Shipment, type Subscription, type UsageEvent, type User,
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
@@ -2370,7 +2370,7 @@ export class DemoClient implements DataClient {
   private stockInput(): DemoStockInput {
     const st = this.s as DemoStockHolder;
     return {
-      settings: st.org.settings.stockAutopilot, scope: st.org.settings.automation.scopes.stock, republishAfterDays: st.org.settings.dressing.republishAfterDays, timezone: st.org.settings.timezone,
+      settings: withoutPriceDrops(st.org.settings.stockAutopilot), scope: st.org.settings.automation.scopes.stock, republishAfterDays: st.org.settings.dressing.republishAfterDays, timezone: st.org.settings.timezone,
       items: st.items, orders: st.orders, connections: st.connections, events: st.stockEvents ?? [], now: this.clock(),
     };
   }
@@ -2383,7 +2383,7 @@ export class DemoClient implements DataClient {
     if (!parsed.success) throw new DataError("validation", parsed.error.issues[0]?.message ?? "Réglages invalides", 400);
     const st = this.s as DemoStockHolder;
     const wasOn = st.org.settings.stockAutopilot.enabled;
-    st.org = { ...st.org, settings: { ...st.org.settings, stockAutopilot: parsed.data.settings, dressing: { ...st.org.settings.dressing, ...(parsed.data.republishAfterDays ? { republishAfterDays: parsed.data.republishAfterDays } : {}) } }, updatedAt: this.now() };
+    st.org = { ...st.org, settings: { ...st.org.settings, stockAutopilot: withoutPriceDrops(parsed.data.settings), dressing: { ...st.org.settings.dressing, ...(parsed.data.republishAfterDays ? { republishAfterDays: parsed.data.republishAfterDays } : {}) } }, updatedAt: this.now() };
     const title = wasOn !== parsed.data.settings.enabled ? (parsed.data.settings.enabled ? "Gestion de stock intelligente activée" : "Gestion de stock intelligente coupée") : "Réglages modifiés";
     const now = this.now();
     st.stockEvents = [{ id: newId(), orgId: st.org.id, itemId: null, kind: "settings", status: "done", title, reason: "", fromCents: null, toCents: null, scheduledFor: null, executedAt: now, jobId: null, dedupeKey: null, detail: {}, createdAt: now, updatedAt: now }, ...(st.stockEvents ?? [])];

@@ -70,7 +70,6 @@ function Filters({ usage }: { usage: TrackUsageView }) {
       />
       <TrackInPlainWords tool="filters" />
       <div className="flex flex-col gap-6">
-        {live ? null : <Alert tone="info" title="Selio Track est en cours d'activation">Créez vos filtres dès maintenant : ils seront lus dès l'ouverture de Track, sans rien refaire. Les statistiques apparaîtront alors sur le tableau de bord.</Alert>}
         <Card>
           <UsageMeter label="Filtres suivis" counter={usage.filters} hint={full ? "Retirez un filtre pour en suivre un autre." : "Limite de votre offre (pas un compteur mensuel)."} />
           {full ? <p className="mt-3 text-sm text-text-muted">Quota atteint ({quotaText(usage.filters)}). {usage.plan === "pro" ? <>L'offre Agence en suit 25. <Link to="/app/settings/billing" className="font-medium text-accent hover:underline">Voir les offres</Link></> : null}</p> : null}

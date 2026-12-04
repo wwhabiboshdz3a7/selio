@@ -821,7 +821,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "gestion-stock-regles",
     categoryId: "dressing",
     question: "Comment régler la republication par catégorie ?",
-    answer: "Ouvrez Gestion de stock intelligente, touchez « + Nouvelle règle », choisissez une catégorie de votre dressing (homme et femme séparés, par exemple « Jean · Femme ») et dites après combien de jours la republier. Vous pouvez ajouter une baisse ou une hausse de prix. Selio propose aussi des règles toutes prêtes : doudounes après 7 jours, jeans après 14 jours.\n\nLes onglets Republié, Prévu et En attente montrent ce qui se passe, avec le type d'article, le titre, le délai et la baisse ou la hausse appliquée.",
+    answer: "Ouvrez Gestion de stock intelligente, touchez « + Nouvelle règle », choisissez une catégorie de votre dressing (homme et femme séparés, par exemple « Jean · Femme ») et dites après combien de jours la republier. Vous pouvez autoriser une hausse de prix si l'article est très demandé (pas de baisse automatique). Selio propose aussi des règles toutes prêtes : doudounes après 7 jours, jeans après 14 jours.\n\nLes onglets Republié, Prévu et En attente montrent ce qui se passe, avec le type d'article, le titre, le délai et la hausse appliquée.",
     video: { src: "/tutos/gestion-stock-regles.mp4", poster: "/tutos/gestion-stock-regles.jpg", seconds: 23 },
     keywords: ["règle", "catégorie", "republier après", "jours", "homme", "femme", "doudoune", "jean", "baisse de prix", "hausse", "prévu", "en attente", "republié"],
     link: { label: "Gestion de stock", href: "/app/gestion-stock" },

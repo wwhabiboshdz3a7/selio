@@ -236,7 +236,8 @@ export const router = createBrowserRouter(withHydrateFallback([
       { path: "niches", lazy: lazy(() => import("./app/pages/track/Niches")) },
       { path: "photo", lazy: lazy(() => import("./app/pages/track/Photo")) },
       { path: "ventes", lazy: lazy(() => import("./app/pages/track/Sales")) },
-      { path: "vendeurs", lazy: lazy(() => import("./app/pages/track/Sellers")) },
+      // Vendeurs concurrents : retiré du menu tant que l'analyse anonymisée (D79) n'est pas construite.
+      { path: "vendeurs", element: <Navigate to="/track" replace /> },
       { path: "*", element: <Navigate to="/track" replace /> },
     ]),
   },
