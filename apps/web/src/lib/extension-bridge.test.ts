@@ -34,7 +34,8 @@ describe("association automatique de l'extension", () => {
     const { posted } = fakeExtension({});
     const issueToken = vi.fn(async () => ({ secret: "slx_abcd.0123456789abcdefABCDEF" }));
     const stop = startExtensionBridge({ win: window, session: { orgId: "org-1", canPair: true }, demo: false, issueToken, apiBaseUrl: "" });
-    await wait();
+    // Attente du résultat (et non d'un délai fixe : 20 ms ne suffisaient pas toujours sur la machine de CI).
+    await vi.waitFor(() => expect(getExtensionBridgeState().status).toBe("paired"), { timeout: 2000 });
     expect(issueToken).toHaveBeenCalledTimes(1);
     const pair = posted.find((p) => p.data.type === "pair")!;
     expect(pair.target).toBe(ORIGIN);

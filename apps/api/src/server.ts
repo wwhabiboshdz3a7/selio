@@ -20,6 +20,7 @@ import betaGatePlugin from "./plugins/beta-gate";
 import authRoutes from "./routes/auth";
 import orgRoutes from "./routes/org";
 import itemRoutes from "./routes/items";
+import mcpRoutes from "./routes/mcp";
 import customerRoutes from "./routes/customers";
 import conversationRoutes from "./routes/conversations";
 import orderRoutes from "./routes/orders";
@@ -183,6 +184,7 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(authRoutes, { cookieSecure: env.COOKIE_SECURE, operatorEmails });
   await app.register(orgRoutes);
   await app.register(itemRoutes);
+  await app.register(mcpRoutes);
   // Selio Manager : journal d'activité et raccourcis de l'utilisateur.
   await app.register(activityRoutes);
   await app.register(customerRoutes);

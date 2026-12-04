@@ -247,6 +247,14 @@ function buildHelpEntries(): HelpEntry[] {
     link: { label: "Ouvrir les comptes", href: "/app/accounts" },
   },
   {
+    id: "connecteur-ia-mcp",
+    categoryId: "demarrer",
+    question: "Puis-je utiliser Selio depuis Claude, ChatGPT ou Cursor ?",
+    answer: "Oui, avec le connecteur IA (MCP) : Paramètres › Connecteur IA, « Créer un jeton », puis copiez la ligne prête pour Claude Code, Claude Desktop ou Cursor. L'assistant peut résumer vos ventes, lister vos articles, lire et créer vos règles de stock, voir vos filtres Track et préparer un brouillon d'annonce. Il voit ce que votre rôle voit (montants masqués compris), demande confirmation avant de modifier, et ne publie, n'écrit ni n'achète jamais sur Vinted. Claude.ai et ChatGPT dans le navigateur demandent une connexion « Se connecter avec Selio » : bientôt disponible.",
+    keywords: ["mcp", "connecteur", "claude", "chatgpt", "cursor", "ia", "assistant", "jeton", "api"],
+    link: { label: "Connecteur IA", href: "/app/settings/connecteur" },
+  },
+  {
     id: "tuto-relier-vinted",
     categoryId: "tutoriels",
     question: "Comment relier mon compte Vinted à Selio avec l'extension ?",

@@ -498,6 +498,7 @@ export class ApiClient implements DataClient {
   listExtensionTokens() { return this.get<ExtensionToken[]>("/api/extension-tokens"); }
   createExtensionToken(input: { label: string }) { return this.post<{ token: ExtensionToken; secret: string }>("/api/extension-tokens", input); }
   revokeExtensionToken(id: string) { return this.del<void>(`/api/extension-tokens/${id}`); }
+  createMcpToken(input: { label: string }) { return this.post<{ token: ExtensionToken; secret: string }>("/api/mcp-tokens", input); }
   issueExtensionPairingToken() { return this.post<{ secret: string; tokenId: string; expiresAt: string }>("/api/extension-tokens/auto", {}); }
 
   getAiStatus() { return this.get<AiStatus>("/api/ai/status"); }

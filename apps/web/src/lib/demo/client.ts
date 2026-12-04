@@ -2839,6 +2839,16 @@ export class DemoClient implements DataClient {
   async issueExtensionPairingToken(): Promise<{ secret: string; tokenId: string; expiresAt: string }> {
     throw new DataError("demo_unavailable", "En démonstration, l'extension ne se relie pas : utilisez Selio en mode connecté.", 409);
   }
+  async createMcpToken(input: { label: string }): Promise<{ token: ExtensionToken; secret: string }> {
+    const now = this.clock();
+    const prefix = `slx_${newId().slice(0, 5)}`;
+    const secret = `${prefix}.${newId().replace(/-/g, "")}${newId().replace(/-/g, "").slice(0, 8)}`;
+    const token: ExtensionToken = { id: newId(), orgId: this.s.org.id, userId: this.s.user.id, label: input.label.trim() || "Connecteur IA", prefix, scopes: ["mcp"], expiresAt: new Date(now.getTime() + 365 * 86_400_000).toISOString(), lastUsedAt: null, revokedAt: null, createdAt: now.toISOString() };
+    this.s.tokens.unshift(token);
+    this.audit("token.created", "mcp_token", token.id, { label: token.label });
+    this.persist();
+    return { token, secret };
+  }
   async revokeExtensionToken(id: string): Promise<void> {
     const t = this.s.tokens.find((x) => x.id === id);
     if (!t) throw new DataError("not_found", "Jeton introuvable", 404);

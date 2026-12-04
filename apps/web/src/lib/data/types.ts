@@ -1091,6 +1091,8 @@ export interface DataClient {
   listExtensionTokens(): Promise<ExtensionToken[]>;
   createExtensionToken(input: { label: string }): Promise<{ token: ExtensionToken; secret: string }>;
   revokeExtensionToken(id: string): Promise<void>;
+  /** Jeton du connecteur MCP (Claude, Cursor…) : portée « mcp », affiché une seule fois. */
+  createMcpToken(input: { label: string }): Promise<{ token: ExtensionToken; secret: string }>;
   /** Association automatique : jeton remis par la page à l'extension Selio, jamais affiché ni gardé (mode connecté seulement). */
   issueExtensionPairingToken(): Promise<{ secret: string; tokenId: string; expiresAt: string }>;
   // IA

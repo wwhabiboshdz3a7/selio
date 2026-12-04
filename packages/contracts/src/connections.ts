@@ -148,7 +148,8 @@ export const extensionToken = z.object({
   label: z.string().trim().min(1).max(80),
   /** Préfixe public du jeton (jamais le secret). */
   prefix: z.string().min(4).max(12),
-  scopes: z.array(z.enum(["capture:items", "read:rules", "draft:messages", "sync:conversations"])).default([]),
+  /** « mcp » : jeton du connecteur MCP (Claude, Cursor…), valable seulement sur /api/mcp. */
+  scopes: z.array(z.enum(["capture:items", "read:rules", "draft:messages", "sync:conversations", "mcp"])).default([]),
   expiresAt: isoDate,
   lastUsedAt: isoDate.nullable().default(null),
   revokedAt: isoDate.nullable().default(null),
