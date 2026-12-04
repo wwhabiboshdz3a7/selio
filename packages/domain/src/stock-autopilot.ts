@@ -30,8 +30,9 @@ const TYPE_KEYWORDS: { type: StockArticleType; kw: string[] }[] = [
   { type: "jogging", kw: ["jogging", "jogger", "survetement", "pantalon de survetement"] },
   { type: "sweat", kw: ["sweat", "hoodie", "sweatshirt", "polaire"] },
   { type: "pull", kw: ["pull", "gilet", "cardigan", "pullover", "maille", "col roule"] },
-  { type: "chemise", kw: ["chemise", "chemisier", "blouse", "shirt"] },
+  // T-shirt avant chemise : « t-shirt » contient « shirt ».
   { type: "tshirt", kw: ["t shirt", "tshirt", "tee shirt", "tee", "top", "debardeur", "polo", "maillot", "crop top"] },
+  { type: "chemise", kw: ["chemise", "chemisier", "blouse", "shirt"] },
   { type: "robe", kw: ["robe", "combinaison", "dress"] },
   { type: "jupe", kw: ["jupe", "skirt"] },
   { type: "jean", kw: ["jean", "jeans", "denim"] },

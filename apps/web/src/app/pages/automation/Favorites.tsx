@@ -6,6 +6,7 @@ import { PageHeader, Toggle, formatCents, formatDate } from "@selio/ui";
 import { useClient } from "../../../lib/data/provider";
 import { BUYER, ChatMock, HonestNote, Journey, JourneyStep, NumberInput, PercentInput, SAMPLE, SaveBar, Sentence, TemplateField, pct, sample, type ChatLine } from "./shared";
 import { useAutomationSection } from "./shared";
+import { FavoriteTypeRules } from "./FavoriteTypeRules";
 
 const PRICE = 2000;
 
@@ -67,7 +68,10 @@ export default function Favorites() {
             </>
           ) : null}
         </JourneyStep>
-        <JourneyStep n={4} level="Avancé" title="Le message" last done intro={<>Court, chaleureux, avec le prénom et l'article. L'IA adapte la tournure ; <strong className="text-text">le prix vient de vos réglages</strong>.</>}
+        <JourneyStep n={4} level="Avancé" title="Par type d'article" done intro={<>Une doudoune et un t-shirt ne se négocient pas pareil : pour chaque type de <strong className="text-text">votre dressing</strong> (homme et femme séparés), une remise et un message propres, ou aucun message.</>}>
+          <FavoriteTypeRules rules={f.byType} onChange={(byType) => patch({ byType })} generalRate={f.offerRate} editable={editable} />
+        </JourneyStep>
+        <JourneyStep n={5} level="Avancé" title="Le message" last done intro={<>Court, chaleureux, avec le prénom et l'article. L'IA adapte la tournure ; <strong className="text-text">le prix vient de vos réglages</strong>.</>}
           illustration={<ChatMock priceCents={PRICE} caption={`Exemple avec « ${SAMPLE.title} ».`} lines={[{ from: "seller", text: sample(f.message, offer, PRICE), time: "12:15", auto: true }]} />}>
           <TemplateField label="Message aux favoris" value={f.message} onChange={(v) => patch({ message: v })} disabled={!editable} />
         </JourneyStep>

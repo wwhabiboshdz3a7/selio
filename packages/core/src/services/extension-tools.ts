@@ -3,7 +3,7 @@ import {
   type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos } from "@selio/db";
-import { can, inAccountScope, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
+import { can, inAccountScope, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoriteOfferCents, favoriteRuleFor, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { createConnection } from "./connections";
 
@@ -99,8 +99,12 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     const item = r.itemExternalRef ? (await repos.items.all(tx)).find((i) => i.externalRef === r.itemExternalRef) ?? null : null;
     const listed = item?.listedPriceCents ?? null;
     const floor = item ? item.floorPriceCents ?? suggestFloorPrice(item, org.settings.margin) : 0;
-    const offer = listed !== null ? Math.max(floor, Math.round((listed * (1 - fav.offerRate)) / 10) * 10) : null;
-    const text = fillTemplate(fav.message, { prenom: r.buyerHandle, article: item?.title ?? r.itemTitle ?? "cet article", prix: offer !== null ? euros(offer) : "un petit prix" }).slice(0, 2000);
+    // Règle par type d'article (doudoune femme, jean homme…), sinon le réglage général.
+    const rule = favoriteRuleFor(fav, item);
+    if (!rule.enabled) throw new AppError("favorites_type_off", `Pas de message aux favoris pour « ${rule.ruleLabel} » (Automatisation › Messages aux favoris › Par type d'article).`, 409);
+    // Même calcul que partout ailleurs : jamais plus de 40 % sous le prix affiché (règle de Vinted), jamais sous le plancher.
+    const offer = listed !== null ? favoriteOfferCents(listed, rule.offerRate, floor) ?? listed : null;
+    const text = fillTemplate(rule.message, { prenom: r.buyerHandle, article: item?.title ?? r.itemTitle ?? "cet article", prix: offer !== null ? euros(offer) : "un petit prix" }).slice(0, 2000);
 
     // Règles des messages aux favoris (D66) : 2 messages au plus par acheteur sur 24 h, ou un seul si
     // « une seule fois par acheteur » est réglé. Chaque relance a sa propre clé (préfixe commun + rang).
