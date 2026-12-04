@@ -113,7 +113,8 @@ function BundleStep({ n, set, msg, margin, editable, price }: { n: NegotiationAu
 
 // ---------------------------------------------------------------- relance après 24 h
 
-function FollowUpStep({ n, msg, editable }: { n: NegotiationAutomation; msg: (k: keyof NegotiationAutomation["messages"], v: string) => void; editable: boolean }) {
+/** Relance après 24 h : affichée aussi en tête de la page Relances (étape 1, seule de son parcours). */
+export function FollowUpStep({ n, msg, editable, step = 12 }: { n: NegotiationAutomation; msg: (k: keyof NegotiationAutomation["messages"], v: string) => void; editable: boolean; step?: number }) {
   const client = useClient();
   const session = useRequiredSession();
   const sub = useQuery({ queryKey: ["subscription"], queryFn: () => client.getSubscription(), staleTime: 30_000 });
@@ -137,8 +138,8 @@ function FollowUpStep({ n, msg, editable }: { n: NegotiationAutomation; msg: (k:
   ];
   return (
     <JourneyStep
-      n={12}
-      level="Avancé"
+      n={step}
+      level={step === 1 ? "Essentiel" : "Avancé"}
       title="Relance après 24 h"
       done={active}
       intro={<>L'acheteur n'a pas répondu depuis 24 h ? Une <strong className="text-text">seule relance</strong>, courte et sans prix, relance la conversation. Jamais deux, jamais en dehors de vos heures actives (de {n.timing.activeFrom} h à {n.timing.activeTo} h), plus rien au-delà de 7 jours.</>}

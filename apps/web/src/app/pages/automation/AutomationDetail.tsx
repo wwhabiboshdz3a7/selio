@@ -8,6 +8,10 @@ import { Card, PageHeader, Toggle, buttonClass, formatRelative } from "@selio/ui
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
 import { useAppMutation } from "../../components/hooks";
+import type { ReactNode } from "react";
+import type { NegotiationAutomation } from "@selio/contracts";
+import { FollowUpStep } from "./NegotiationAdvanced";
+import { Journey, SaveBar, useAutomationSection } from "./shared";
 import { AUTOMATION_PATHS, BotPlaceLine, BotRecent, BotStateBadge, CloudLine, LEGACY_BOT_SLUGS, STOP_KEYS, StopAllButton, StoppedAlert, useAutomationSummary } from "./status";
 
 /**
@@ -15,7 +19,7 @@ import { AUTOMATION_PATHS, BotPlaceLine, BotRecent, BotStateBadge, CloudLine, LE
  * réglages à elle (relances, republication). État, où elle tourne, limite du forfait, ses règles (allumer
  * ou arrêter ; horaires et limites dans le journal des tâches), liens vers les réglages et dernières actions.
  */
-function AutomationDetail({ id }: { id: BotId }) {
+function AutomationDetail({ id, top }: { id: BotId; top?: ReactNode }) {
   const q = useAutomationSummary();
   const bot = q.data?.bots.find((b) => b.id === id);
   return (
@@ -26,13 +30,31 @@ function AutomationDetail({ id }: { id: BotId }) {
         description={bot?.description}
         actions={q.data ? <StopAllButton summary={q.data} /> : null}
       />
+      {top}
       <QueryBoundary query={q} skeleton="spinner">{(s) => (bot ? <DetailBody summary={s} bot={bot} /> : null)}</QueryBoundary>
     </>
   );
 }
 
+/**
+ * Relances : le réglage d'abord (interrupteur, message, aperçu), puis l'état, les comptes concernés et les dernières
+ * actions. Le réglage est le même que l'étape « Relance après 24 h » de la négociation avancée.
+ */
 export function FollowUpPage() {
-  return <AutomationDetail id="follow_up" />;
+  return <AutomationDetail id="follow_up" top={<FollowUpSettings />} />;
+}
+
+function FollowUpSettings() {
+  const { draft: n, setDraft, dirty, editable, save, reset } = useAutomationSection("negotiation");
+  const msg = (k: keyof NegotiationAutomation["messages"], v: string) => setDraft((d) => ({ ...d, messages: { ...d.messages, [k]: v } }));
+  return (
+    <div className="mb-8" data-testid="follow-up-settings">
+      <Journey label="Réglage de la relance">
+        <FollowUpStep n={n} msg={msg} editable={editable} step={1} />
+      </Journey>
+      {dirty ? <SaveBar dirty={dirty} editable={editable} pending={save.isPending} onSave={() => save.mutate(undefined)} onReset={reset} /> : null}
+    </div>
+  );
 }
 
 export function RepublishPage() {
