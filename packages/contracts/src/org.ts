@@ -85,6 +85,11 @@ export const autoBuySettings = z.object({
   /** Compte « Achat » utilisé (null = le premier compte Achat actif). Jamais un compte Perso. */
   connectionId: id.nullable().default(null),
   /**
+   * MultiCop (D82) : plusieurs comptes Achat utilisés à tour de rôle (le compte prêt qui a acheté le moins récemment).
+   * Vide : le seul compte `connectionId` (ou le premier compte Achat actif).
+   */
+  connectionIds: z.array(id).max(25).default([]),
+  /**
    * Traçabilité : date et auteur de la dernière activation (absents tant que jamais activé). Fixés
    * par le serveur (`radar.updateRadarSettings`), jamais par le client. Facultatifs dans le type pour
    * que les réglages enregistrés avant ce champ restent lisibles tels quels.

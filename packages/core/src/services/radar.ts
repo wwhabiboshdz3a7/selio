@@ -16,7 +16,7 @@ import { AppError, nowIso, requireAction, requireOperatorCapability, withOrg, ty
 import { enqueueAutoSuspendedAlert, enqueueBlockedAlert, enqueueOpportunityAlert, enqueuePaymentAlert, enqueueSearchSuspendedAlert, localDayStart, sendDueAlerts, type SendAlertsSummary } from "./alerts";
 import * as cloud from "./cloud";
 import * as pricing from "./pricing";
-import { checkLiveAccountTx, readLiveSessionTx, safeVintedUrl, sourceFor, type LiveAccount, type PurchaseRunOutcome, type RadarSignal, type RadarSourceResult } from "./radar-sources";
+import { checkLiveAccountTx, readLiveSessionTx, safeVintedUrl, sourceFor, type LiveAccount, type LiveAccountCheck, type PurchaseRunOutcome, type RadarSignal, type RadarSourceResult } from "./radar-sources";
 
 /**
  * Selio Radar et Radar Auto (prompt §5.8).
@@ -739,6 +739,32 @@ export function setOpportunityStatus(ctx: OrgContext, id: string, status: Opport
 export const listPurchases = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.purchases.list(tx));
 
 /** Compte « Achat » utilisé : celui choisi dans l'achat auto, sinon le premier compte Achat actif (jamais un compte Perso). */
+/**
+ * MultiCop (D82) : compte Achat prêt pour un achat, parmi ceux cochés (`autoBuy.connectionIds`), le moins récemment
+ * utilisé d'abord ; un compte tenu par un achat (banque en attente) ou pas prêt dans Selio Cloud est passé. Sans liste :
+ * le compte unique habituel. Rendu : le premier compte prêt, sinon l'empêchement du premier compte.
+ */
+export async function pickPurchaseAccountTx(tx: Tx, services: Services, org: Organization): Promise<LiveAccountCheck> {
+  const ids = org.settings.autoBuy.connectionIds ?? [];
+  if (ids.length === 0) return checkLiveAccountTx(tx, org, org.settings.autoBuy.connectionId, { strict: false });
+  const last = new Map((await tx.query<{ connectionId: string; at: Date | string }>(
+    "select connection_id, max(created_at) as at from purchase_requests where org_id = $1 and connection_id = any($2) group by connection_id",
+    [tx.orgId, ids],
+  )).map((r) => [String(r.connectionId), new Date(r.at).getTime()]));
+  const order = [...ids].sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0));
+  const nowMs = services.now().getTime();
+  let first: LiveAccountCheck | null = null;
+  for (const id of order) {
+    const check = await checkLiveAccountTx(tx, org, id, { strict: true });
+    first ??= check;
+    if (!check.ok) continue;
+    const held = await repos.cloudAccounts.heldUntil(tx, check.cloudAccount.id);
+    if (held && new Date(held).getTime() > nowMs) continue;
+    return check;
+  }
+  return first ?? checkLiveAccountTx(tx, org, null, { strict: false });
+}
+
 async function purchaseAccountTx(tx: Tx, org: Organization): Promise<MarketplaceConnection | null> {
   return resolvePurchaseAccount(await repos.connections.list(tx), org.settings.autoBuy.connectionId);
 }
@@ -888,7 +914,7 @@ async function autoGateTx(tx: Tx, services: Services, org: Organization): Promis
       ? `L'achat automatique a été arrêté par Selio : ${org.settings.autoBuy.suspendedReason}`
       : "L'achat automatique n'est pas activé dans les réglages de l'organisation.");
   }
-  const check = await checkLiveAccountTx(tx, org, org.settings.autoBuy.connectionId, { strict: false });
+  const check = await pickPurchaseAccountTx(tx, services, org);
   if (!check.ok) reasons.push(check.message);
   if ((await repos.automationState.get(tx)).globalPaused) reasons.push("Arrêt global des automatisations.");
   const circuit = await repos.cloudRuntime.get(tx);
@@ -1014,7 +1040,7 @@ async function instantGateTx(tx: Tx, services: Services, org: Organization): Pro
   const server = radarAutoServerGate(services, org.id);
   if (!server.allowed) reasons.push(server.reason!);
   if (!realPurchaseEnabled(services)) reasons.push("L'achat réel n'est pas ouvert sur le serveur (RADAR_REAL_PURCHASE).");
-  const check = await checkLiveAccountTx(tx, org, org.settings.autoBuy.connectionId, { strict: false });
+  const check = await pickPurchaseAccountTx(tx, services, org);
   if (!check.ok) reasons.push(check.message);
   if ((await repos.automationState.get(tx)).globalPaused) reasons.push("Arrêt global des automatisations.");
   const circuit = await repos.cloudRuntime.get(tx);
@@ -1136,7 +1162,7 @@ export async function autoStatus(ctx: OrgContext): Promise<RadarAutoStatus> {
     const serverOn = c.radarAutoEnabled === true;
     const server = radarAutoServerGate(ctx.services, org.id);
     const teamList = c.radarAutoOrgIds ?? [];
-    const check = await checkLiveAccountTx(tx, org, org.settings.autoBuy.connectionId, { strict: false });
+    const check = await pickPurchaseAccountTx(tx, ctx.services, org);
     const consentOk = await cloud.hasValidConsent(tx);
     const cloudOk = check.ok || check.reason === "no_consent";
     const a = org.settings.autoBuy;
@@ -1465,6 +1491,15 @@ export async function updateRadarSettings(ctx: OrgContext, raw: unknown): Promis
     if (parsed.data.autoBuy?.connectionId) {
       const c = await repos.connections.byId(tx, parsed.data.autoBuy.connectionId).catch(() => null);
       if (!c || c.usage !== "purchase" || !isActiveAccount(c)) throw new AppError("validation", "L'achat automatique n'utilise qu'un compte Vinted « Achat » actif (jamais un compte Perso).", 400);
+    }
+    // MultiCop : seulement des comptes Vinted « Achat » actifs, sans doublon.
+    if (parsed.data.autoBuy?.connectionIds) {
+      const unique = [...new Set(parsed.data.autoBuy.connectionIds)];
+      for (const cid of unique) {
+        const c = await repos.connections.byId(tx, cid).catch(() => null);
+        if (!c || c.usage !== "purchase" || !isActiveAccount(c) || c.provider !== "vinted") throw new AppError("validation", "MultiCop : seuls des comptes Vinted « Achat » actifs peuvent être cochés.", 400);
+      }
+      autoBuy.connectionIds = unique;
     }
     const updated = await repos.orgs.update(tx, ctx.orgId, { settings: { ...org.settings, radar, autoBuy } });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "radar.settings_updated", targetType: "organization", targetId: ctx.orgId, meta: { radar: parsed.data.radar ?? null, autoBuy: parsed.data.autoBuy ? { ...parsed.data.autoBuy } : null, enabling }, ip: ctx.ip });
