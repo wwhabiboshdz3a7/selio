@@ -50,11 +50,18 @@ export function radarConfigFromEnv(env: Record<string, string | undefined> = pro
   return { radarAutoEnabled: isTrue(env.RADAR_AUTO_ENABLED), radarAutoOrgIds: ids.length ? ids : undefined, radarRealPurchase: isTrue(env.RADAR_REAL_PURCHASE) };
 }
 
-/** Premier verrou de Radar Auto, côté serveur : RADAR_AUTO_ENABLED (et la liste des comptes de l'équipe si elle est renseignée). */
+/** Valeur de RADAR_AUTO_ORG_IDS qui ouvre l'achat automatique à toutes les organisations (D78). */
+export const RADAR_AUTO_ALL_ORGS = "all";
+
+/**
+ * Premier verrou de Radar Auto, côté serveur : RADAR_AUTO_ENABLED, puis la liste des organisations autorisées si elle
+ * est renseignée (`all` : toutes, D78). Les verrous de chaque organisation (réglage, compte Achat dans le Cloud,
+ * accord, budget, 3-D Secure validé par le client) restent en place.
+ */
 export function radarAutoServerGate(services: Pick<Services, "config">, orgId: string): { allowed: boolean; reason: string | null } {
   const c = services.config ?? {};
   if (c.radarAutoEnabled !== true) return { allowed: false, reason: `L'achat automatique est désactivé sur le serveur (RADAR_AUTO_ENABLED) : ${RADAR_AUTO_SHARED_ADDRESS_NOTICE}` };
-  if (c.radarAutoOrgIds && c.radarAutoOrgIds.length > 0 && !c.radarAutoOrgIds.includes(orgId)) return { allowed: false, reason: `Organisation hors des comptes de l'équipe autorisés (RADAR_AUTO_ORG_IDS) : ${RADAR_AUTO_SHARED_ADDRESS_NOTICE}` };
+  if (c.radarAutoOrgIds && c.radarAutoOrgIds.length > 0 && !c.radarAutoOrgIds.includes(RADAR_AUTO_ALL_ORGS) && !c.radarAutoOrgIds.includes(orgId)) return { allowed: false, reason: `Organisation hors des comptes de l'équipe autorisés (RADAR_AUTO_ORG_IDS) : ${RADAR_AUTO_SHARED_ADDRESS_NOTICE}` };
   return { allowed: true, reason: null };
 }
 
@@ -1040,9 +1047,9 @@ export async function autoStatus(ctx: OrgContext): Promise<RadarAutoStatus> {
     const locks: RadarAutoLock[] = [
       { key: "server", label: "Verrou du serveur (RADAR_AUTO_ENABLED)", ok: serverOn, detail: serverOn ? "Ouvert sur ce serveur, pour les tests de l'équipe." : "Fermé : Radar Auto est désactivé sur ce serveur." },
       {
-        key: "shared_address", label: "Adresse partagée : comptes de l'équipe seulement", ok: server.allowed,
+        key: "shared_address", label: teamList.includes(RADAR_AUTO_ALL_ORGS) ? "Organisations autorisées : toutes" : "Adresse partagée : comptes de l'équipe seulement", ok: server.allowed,
         detail: server.allowed
-          ? `${teamList.length > 0 ? "Organisation de l'équipe Selio (RADAR_AUTO_ORG_IDS)." : "Aucune liste d'organisations : toutes sont traitées comme comptes de test (hors production seulement)."} ${RADAR_AUTO_SHARED_ADDRESS_NOTICE}`
+          ? `${teamList.includes(RADAR_AUTO_ALL_ORGS) ? "Ouvert à toutes les organisations (RADAR_AUTO_ORG_IDS=all)." : teamList.length > 0 ? "Organisation de l'équipe Selio (RADAR_AUTO_ORG_IDS)." : "Aucune liste d'organisations : toutes sont traitées comme comptes de test (hors production seulement)."} ${RADAR_AUTO_SHARED_ADDRESS_NOTICE}`
           : RADAR_AUTO_SHARED_ADDRESS_NOTICE,
       },
       {
