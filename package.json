@@ -31,7 +31,8 @@
     "prix:eval": "pnpm --filter @selio/pricing eval",
     "track:check": "pnpm --filter @selio/worker track:check",
     "studio:eval": "pnpm --filter @selio/studio-eval eval",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "tutos:video": "node scripts/tutos/record-tutos.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

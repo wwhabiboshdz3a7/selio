@@ -23,10 +23,11 @@ describe("Aide écrite (page séparée de la page Aide)", () => {
     for (const e of helpEntries()) expect(document.getElementById(e.id), e.id).toBeTruthy();
   });
 
-  it("la vidéo de présentation est annoncée « bientôt », sans fausse vidéo", () => {
+  it("la vidéo de présentation est une vraie capture de la démonstration (servie depuis /tutos/), aucune vidéo externe", () => {
     mount();
-    expect(screen.getByTestId("help-video-placeholder").textContent).toMatch(/Vidéo de présentation : bientôt/);
-    expect(document.querySelector("video, iframe")).toBeNull();
+    expect(screen.getByTestId("help-video-overview").querySelector("source")?.getAttribute("src")).toBe("/tutos/tuto-tout-connecter.mp4");
+    expect(screen.getByTestId("help-video-overview").textContent).toMatch(/démonstration de Selio/);
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("recherche : ne garde que les réponses qui correspondent", () => {

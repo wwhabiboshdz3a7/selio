@@ -81,10 +81,12 @@ export default function HelpWritten() {
           {visible(overview) ? (
             <Card>
               <Question entry={overview} />
-              <div className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-border-strong bg-surface-muted px-4 py-5 text-sm text-text-muted" data-testid="help-video-placeholder">
-                <PlayCircle className="size-6 shrink-0" aria-hidden />
-                <p><span className="font-medium text-text">Vidéo de présentation : bientôt.</span> Elle n'est pas encore tournée ; en attendant, ce texte dit l'essentiel.</p>
-              </div>
+              <figure className="mt-4" data-testid="help-video-overview">
+                <video controls playsInline preload="metadata" poster="/tutos/tuto-tout-connecter.jpg" className="w-full rounded-lg border border-border bg-surface-muted">
+                  <source src="/tutos/tuto-tout-connecter.mp4" type="video/mp4" />
+                </video>
+                <figcaption className="mt-1 flex items-center gap-1.5 text-xs text-text-muted"><PlayCircle className="size-3.5" aria-hidden />Tout connecter en 30 secondes, tourné dans la démonstration de Selio (données fictives).</figcaption>
+              </figure>
             </Card>
           ) : null}
           {groups.map(({ filiale, items }) => (items.length === 0 ? null : (

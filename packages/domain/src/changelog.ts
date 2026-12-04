@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "tutos-video",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Tutoriels en vidéo",
+    summary: "Cinq tutoriels ont maintenant leur vidéo, tournée dans l'application (démonstration, données fictives) avec les explications à l'écran : tout connecter, créer une annonce avec Studio, régler la gestion de stock, suivre un filtre dans Track et installer Selio sur son téléphone.",
+    steps: [
+      "Ouvrez l'Aide, catégorie « Tutoriels pas à pas ».",
+      "Ouvrez un tutoriel : la vidéo est sous les étapes.",
+    ],
+    link: { label: "Ouvrir l'aide", href: "/app/help" },
+  },
+  {
     id: "stock-comptes-concernes",
     date: "2026-12-03",
     tag: "amélioré",
