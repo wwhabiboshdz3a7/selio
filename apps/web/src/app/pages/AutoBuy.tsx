@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bot, Check, CheckCircle2, Clock, Lock, LockOpen, Play, ShieldCheck, Smartphone, X } from "lucide-react";
 import { RADAR_3DS_TIMEOUT_MINUTES, type AutoBuySettings, type BuyerFees, type MarketplaceConnection } from "@selio/contracts";
 import { can, isActiveAccount, purchaseCost, scoreBand } from "@selio/domain";
-import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select, StatusBadge, Toggle, cn, formatCents, formatDateTime } from "@selio/ui";
+import { Alert, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Select, StatusBadge, Toggle, cn, formatCents, formatDateTime } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import type { AutoBuyRunResult, AutoBuyStatus, RadarAutoLock } from "../../lib/data/types";
 import { MoneyInput, QueryBoundary } from "../components/common";
@@ -145,6 +145,7 @@ export function AutoBuyBody({ status }: { status: AutoBuyStatus }) {
               <Field label="Délai pour annuler">{(p) => <Select id={p.id} value={String(settings.cancelWindowMinutes)} onChange={(e) => setSettings({ ...settings, cancelWindowMinutes: Number(e.target.value) })} disabled={!editable}>{[0, 10, 15, 30, 60, 120].map((m) => <option key={m} value={m}>{m === 0 ? "Aucun" : `${m} min`}</option>)}</Select>}</Field>
             </div>
             <PurchaseAccountField accounts={purchaseAccounts} value={settings.connectionId} onChange={(id) => setSettings({ ...settings, connectionId: id })} disabled={!editable} />
+            <MultiCopField accounts={purchaseAccounts} value={settings.connectionIds ?? []} onChange={(ids) => setSettings({ ...settings, connectionIds: ids })} disabled={!editable} />
             {editable ? (
               <div className="mt-4 flex justify-end gap-2">
                 {settingsDirty ? <Button variant="ghost" onClick={() => setSettings(status.settings)}>Annuler</Button> : null}
@@ -295,5 +296,24 @@ function PurchaseAccountField({ accounts, value, onChange, disabled }: { account
         </Select>
       )}
     </Field>
+  );
+}
+
+/**
+ * MultiCop : plusieurs comptes Achat, utilisés à tour de rôle (le compte prêt qui a acheté le moins récemment). Un
+ * compte occupé (banque en attente) ou à reconnecter dans Selio Cloud est passé : l'achat part sur un autre.
+ */
+function MultiCopField({ accounts, value, onChange, disabled }: { accounts: MarketplaceConnection[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
+  if (accounts.length < 2) return null;
+  const name = (c: MarketplaceConnection) => (typeof c.config.displayHandle === "string" && c.config.displayHandle ? `@${c.config.displayHandle}` : c.label);
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <fieldset className="mt-4 rounded-md border border-border p-3" data-testid="multicop">
+      <legend className="px-1 text-sm font-semibold text-text">Acheter avec plusieurs comptes (MultiCop)</legend>
+      <p className="text-xs text-text-muted">Cochez au moins deux comptes : Selio les utilise à tour de rôle, et passe à un autre si l'un est occupé ou à reconnecter. Aucun coché : le compte ci-dessus.</p>
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+        {accounts.map((c) => <Checkbox key={c.id} label={name(c)} checked={value.includes(c.id)} onChange={() => toggle(c.id)} disabled={disabled} />)}
+      </div>
+    </fieldset>
   );
 }

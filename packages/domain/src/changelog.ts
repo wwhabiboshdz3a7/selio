@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "bot-multicop",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Selio Bot : acheter avec plusieurs comptes (MultiCop)",
+    summary: "Cochez plusieurs comptes Vinted Achat : Selio Bot les utilise à tour de rôle pour l'achat instantané et l'achat automatique, en commençant par celui qui a acheté le moins récemment. Si un compte est occupé ou à reconnecter, l'achat part sur un autre.",
+    steps: ["Ouvrez Selio Bot › Achat automatique.", "Dans « Acheter avec plusieurs comptes (MultiCop) », cochez au moins deux comptes Achat reliés à Selio Cloud, puis enregistrez."],
+    link: { label: "Achat automatique", href: "/bot/achat-auto" },
+  },
+  {
     id: "bot-flux-achat-instantane",
     date: "2026-12-04",
     tag: "nouveau",

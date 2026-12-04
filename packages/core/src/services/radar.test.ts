@@ -887,6 +887,28 @@ describe("Radar Auto : sûreté de l'argent réel (correctifs)", () => {
     expect(purchaser.calls).toHaveLength(1);
   });
 
+  it("MultiCop : deux comptes Achat cochés, utilisés à tour de rôle (le moins récemment utilisé d'abord) ; compte hors liste refusé", async () => {
+    if (!available) return;
+    services.config = { radarAutoEnabled: true, radarRealPurchase: true };
+    const ctx = await setupOrg();
+    const first = await liveSetup(ctx);
+    const secondId = `conn-radar-multi-${++seq}`;
+    await services.db.withOrg(ctx.orgId, (tx) => repos.connections.create(tx, { id: secondId, provider: "vinted", label: "Compte achats 2", status: "connected", usage: "purchase" }));
+    const enabled = await cloud.enableAccount(ctx, secondId);
+    const ticket = await cloud.startLogin(ctx, enabled.id);
+    await cloud.completeLogin(services, ticket.loginSessionId, vintedState());
+    await expect(radar.updateRadarSettings(ctx, { autoBuy: { connectionIds: [first.connectionId, "inconnu"] } })).rejects.toMatchObject({ status: 400 });
+    const saved = await radar.updateRadarSettings(ctx, { autoBuy: { connectionIds: [first.connectionId, secondId, first.connectionId], maxItemCents: 8000, dailyCapCents: 20000 } });
+    expect(saved.autoBuy.connectionIds).toEqual([first.connectionId, secondId]);
+    const o1 = await addOpportunity(ctx, first.search.id, "9101");
+    const p1 = await radar.instantBuy(ctx, o1.id);
+    advance(60);
+    const o2 = await addOpportunity(ctx, first.search.id, "9102");
+    const p2 = await radar.instantBuy(ctx, o2.id);
+    // Le second achat part sur l'autre compte (le premier vient d'acheter).
+    expect(new Set([p1.connectionId, p2.connectionId])).toEqual(new Set([first.connectionId, secondId]));
+  });
+
   it("achat instantané : refusé sans achat réel ouvert ; aucun navigateur libre → gardé pour le passage suivant, abandonné après 10 min", async () => {
     if (!available) return;
     services.config = { radarAutoEnabled: true };

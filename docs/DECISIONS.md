@@ -290,3 +290,8 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Verrous** : ceux de l'achat automatique sauf le réglage « achat automatique activé » (le client décide affaire par affaire) ; achat réel ouvert sur le serveur (`RADAR_REAL_PURCHASE=true`) ; compte Achat actif dans Selio Cloud ; pas d'arrêt global ni de coupe-circuit ; aucun achat en attente de la banque.
 - **Empêchement passager** (compte occupé, aucun navigateur libre) : la demande reste en file ; non lancée après 10 minutes, elle est abandonnée (rien n'est payé).
 - **Écran** : « Flux en direct » en tête de Selio Bot, cartes rafraîchies toutes les 15 s, « Acheter maintenant » avec confirmation (total, bénéfice, compte, limites) ; sans achat instantané possible, « Ouvrir sur Vinted » et la raison.
+
+## D82 — MultiCop : plusieurs comptes Achat à tour de rôle (4 décembre 2026, Ibrahim)
+
+- `autoBuy.connectionIds` : comptes Vinted « Achat » cochés (25 au plus, vérifiés à l'enregistrement : Achat, actifs, Vinted). Pour chaque achat, automatique ou instantané, `pickPurchaseAccountTx` prend le compte prêt (actif dans Selio Cloud, session, accord) le moins récemment utilisé ; un compte tenu par un achat en attente de la banque ou pas prêt est passé. Liste vide : le compte unique habituel.
+- Inchangés : un achat par passage du worker (rythme humain), aucun autre achat tant que la banque attend une validation, mêmes contrôles et limites (le plafond du jour compte tous les comptes ensemble).
