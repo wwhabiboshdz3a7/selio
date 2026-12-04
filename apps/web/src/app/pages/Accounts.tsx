@@ -275,7 +275,7 @@ function AccountNumbers({ account: c, stats, usedByAutoBuy }: { account: Marketp
   const items: { label: string; value: ReactNode }[] =
     c.usage === "purchase"
       ? [
-          { label: "Achats (simulés)", value: v(stats?.purchases) },
+          { label: "Achats", value: v(stats?.purchases) },
           { label: "Montant", value: stats ? formatCents(stats.purchasesSpentCents) : "…" },
           { label: "Achat auto", value: usedByAutoBuy ? "Ce compte" : "Non" },
         ]
