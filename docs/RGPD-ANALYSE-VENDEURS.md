@@ -1,7 +1,7 @@
 # Fiche interne d'analyse RGPD : analyse anonymisée des vendeurs concurrents (Selio Track)
 
-> **Statut : brouillon à valider par Ibrahim** (responsable du traitement). Tant que la case « Validée » en bas
-> de page n'est pas cochée et datée, la fonction reste fermée (`TRACK_SELLER_ANALYSIS_ENABLED=false`, D79).
+> **Statut : validée par Ibrahim le 4 décembre 2026** (responsable du traitement). La fonction s'ouvre dans
+> `deploy/features.env` (`TRACK_SELLER_ANALYSIS_ENABLED=true`) une fois la lecture en direct construite et vérifiée.
 > Base : avis transmis par Ibrahim le 4 décembre 2026 (extrait non signé, `docs/DECISIONS.md` D79).
 
 ## 1. Le traitement en une phrase
@@ -47,9 +47,9 @@ désigner un vendeur précis. Les niches restent larges (marque × type, sans ta
 ## 6. Droits des personnes
 
 - **Information** : mention dans la politique de confidentialité de Selio (section « Statistiques de marché »).
-- **Opposition** : aucune donnée n'étant gardée, il n'y a rien à effacer. Une personne qui s'oppose à être
-  comptée peut écrire à Selio ; sa demande est traitée par une liste d'exclusion. **À décider par Ibrahim** :
-  tenir cette liste (un pseudo gardé dans ce seul but) ou répondre qu'aucune donnée n'est conservée.
+- **Opposition** : aucune donnée n'étant gardée, il n'y a rien à effacer. Une personne qui écrit à Selio reçoit
+  cette réponse : aucune donnée la concernant n'est conservée, seules des statistiques d'au moins 10 vendeurs
+  existent. Pas de liste d'exclusion (elle obligerait à garder des pseudos) ; à revoir si des demandes arrivent.
 
 ## 7. Sécurité et contrôle
 
@@ -64,4 +64,4 @@ service peut être interrompu ou limité si Vinted change ses pages ou ses règl
 
 ## Validation
 
-- [ ] **Validée** par Ibrahim, le ____ : la fonction peut être ouverte dans `deploy/features.env`.
+- [x] **Validée** par Ibrahim, le 4 décembre 2026.
