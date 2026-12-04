@@ -1063,6 +1063,7 @@ describe("Selio Radar : alertes réservées aux membres actuels, purge des donn�
     const o = (await oppsOf(ctx))[0]!;
     expect(o.reasons).toEqual(["Marge estimée 15 € : +20/40.", repos.SELLER_REASON_PURGED]);
     expect(o.observed.sellerReviews).toBeNull();
-    expect(JSON.stringify(o)).not.toMatch(/4\.8|23 avis/);
+    // Sans les dates (une heure « 14.8xxZ » contiendrait « 4.8 ») : seulement les textes et ce qui vient de l'annonce.
+    expect(JSON.stringify({ reasons: o.reasons, breakdown: o.breakdown, observed: { ...o.observed, seenAt: null, detectedAt: null, publishedAt: null } })).not.toMatch(/4[.,]8\b|23 avis/);
   });
 });
