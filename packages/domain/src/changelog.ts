@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "relances-claires",
+    date: "2026-12-04",
+    tag: "amélioré",
+    title: "Relances : tout le réglage sur une seule page",
+    summary: "La page Relances commence maintenant par l'essentiel : l'interrupteur « Relancer après 24 h sans réponse », le message et un aperçu de la conversation, puis les comptes concernés et les dernières relances. Avant, ce réglage était caché tout au fond de la négociation avancée. La négociation est aussi plus lisible : cartes plus compactes, prix en gras.",
+    steps: [
+      "Ouvrez Automatisation › Relances.",
+      "Allumez « Relancer après 24 h sans réponse », relisez le message, puis « Enregistrer ».",
+    ],
+    link: { label: "Ouvrir les relances", href: "/app/automatisation/relances" },
+  },
+  {
     id: "favoris-par-type",
     date: "2026-12-04",
     tag: "nouveau",

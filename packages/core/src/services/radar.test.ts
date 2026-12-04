@@ -532,6 +532,11 @@ describe("Radar Auto : verrous, 3-D Secure et prix d'achat reporté dans Manager
     services.config = { radarAutoEnabled: true, radarAutoOrgIds: ["org-de-l-equipe"] };
     expect((await radar.runAutoBuy(ctx)).reasons[0]).toMatch(/RADAR_AUTO_ORG_IDS/);
     expect(purchaser.calls).toHaveLength(0);
+    // « all » (D78) : toutes les organisations passent le verrou du serveur ; restent ceux de l'organisation.
+    services.config = { radarAutoEnabled: true, radarAutoOrgIds: ["all"] };
+    expect(radar.radarAutoServerGate(services, ctx.orgId)).toEqual({ allowed: true, reason: null });
+    expect((await radar.runAutoBuy(ctx)).reasons.join(" ")).not.toMatch(/RADAR_AUTO_ORG_IDS/);
+    expect(purchaser.calls).toHaveLength(0);
   });
 
   it("verrous ouverts mais compte Achat hors du Cloud : désactivé avec la raison", async () => {
