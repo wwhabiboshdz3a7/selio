@@ -1,5 +1,5 @@
 import {
-  STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, STOCK_PRICE_DATA_NOTICE, stockEvent, stockEventQuery,
+  STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, VINTED_PRICE_CHANGES_OPEN, STOCK_PRICE_DATA_NOTICE, stockEvent, stockEventQuery,
   type InventoryItem, type MarketplaceConnection, type Order, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockEventQuery, type StockRunSummary, type StockTypeRow, type StockAudience,
 } from "@selio/contracts";
 import {
@@ -124,6 +124,8 @@ export function demoRunStock(input: DemoStockInput & { orgId: string; trigger: "
   const week = `w${Math.floor(now.getTime() / (7 * 86_400_000))}`;
   for (const d of decisions) {
     const item = byId.get(d.itemId)!;
+    // Changements de prix sur Vinted fermés (D87), comme sur le serveur.
+    if (d.kind !== "republish" && !VINTED_PRICE_CHANGES_OPEN) continue;
     if (d.status === "skip") {
       const key = `stock:skip:${d.kind}:${d.itemId}:${week}`;
       if (has(key)) continue;

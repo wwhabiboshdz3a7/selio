@@ -1,5 +1,5 @@
 import {
-  STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, STOCK_PRICE_DATA_NOTICE, stockAutopilotUpdate, stockEventQuery,
+  STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, VINTED_PRICE_CHANGES_OPEN, STOCK_PRICE_DATA_NOTICE, stockAutopilotUpdate, stockEventQuery,
   type InventoryItem, type Job, type Organization, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockRunSummary, type StockTypeRow, type StockAudience,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
@@ -211,9 +211,10 @@ async function reconcileTx(ctx: OrgContext, tx: Tx, items: Map<string, Inventory
   return { reconciled, cancelled };
 }
 
-async function cancelAllOpenTx(tx: Tx, why: string): Promise<number> {
+async function cancelAllOpenTx(tx: Tx, why: string, only?: (ev: StockEvent) => boolean): Promise<number> {
   let n = 0;
   for (const ev of await repos.stockEvents.open(tx)) {
+    if (only && !only(ev)) continue;
     const job = ev.jobId ? await repos.jobs.byId(tx, ev.jobId).catch(() => null) : null;
     if (job && (job.status === "queued" || job.status === "awaiting_approval")) await repos.jobs.update(tx, job.id, { status: "cancelled" });
     await repos.stockEvents.update(tx, ev.id, { status: "cancelled", reason: `${ev.reason} ${why}`.trim().slice(0, 1000) });
@@ -276,6 +277,8 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
     const scope = org.settings.automation.scopes.stock;
     const listed = items.filter((i) => i.status === "listed" && !(i.connectionId && personal.has(i.connectionId)) && inAccountScope(scope, i.connectionId));
     summary.evaluated = listed.length;
+    // Changements de prix fermés (D87) : les décisions de prix encore ouvertes sont annulées.
+    if (!VINTED_PRICE_CHANGES_OPEN) summary.cancelled += await cancelAllOpenTx(tx, "Annulée : Selio ne change pas les prix sur Vinted (décision du 5 décembre).", (ev) => ev.kind === "price_raise" || ev.kind === "price_drop");
     const market = await marketRefsTx(ctx, tx, listed);
     const open = await repos.stockEvents.open(tx);
     const history = historyFor(await repos.stockEvents.doneForItems(tx, new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString()), open);
@@ -288,6 +291,8 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
     // Décisions de prix (et décisions écartées, une fois par semaine).
     for (const d of decisions) {
       const item = byId.get(d.itemId)!;
+      // Changements de prix sur Vinted fermés (D87) : aucune décision de prix n'est créée, même écartée.
+      if (d.kind !== "republish" && !VINTED_PRICE_CHANGES_OPEN) continue;
       if (d.status === "skip") {
         const key = `stock:skip:${d.kind}:${d.itemId}:${weekKey(now)}`;
         if (await repos.stockEvents.byDedupe(tx, key)) continue;

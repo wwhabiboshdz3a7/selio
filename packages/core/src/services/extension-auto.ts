@@ -1,7 +1,7 @@
 import { notifyTeam } from "./notifications";
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
-  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost,
+  CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost, VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN,
   type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
@@ -241,6 +241,11 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
           return { action: "delete_listing", jobId: job.id, itemUrl: `https://${host}/items/${ref}`, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         if (job.payload.cloudKind === "edit_price") {
+          // Changements de prix sur Vinted fermés (D87) : une tâche déjà en file est annulée, jamais exécutée.
+          if (!VINTED_PRICE_CHANGES_OPEN) {
+            await repos.jobs.update(tx, job.id, { status: "cancelled", finishedAt: nowIso, error: VINTED_PRICE_CHANGES_CLOSED_TEXT.slice(0, 500) });
+            continue;
+          }
           const edit = await prepareEditPriceTx(tx, job, auto.connectionId, host, now);
           if (edit === "skip") continue;
           return { action: "edit_price", jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };

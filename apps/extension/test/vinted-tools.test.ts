@@ -168,7 +168,7 @@ describe("outils de la page", () => {
       ...linked,
       dressingInfo: () => ({ ok: true, data: [{ externalRef: "4242", itemId: "i1", title: "Pull", marginCents: 1200, daysInStock: 23, daysOnline: 20, score: 55, suggestedAction: "En ligne depuis 20 jours : republiez" }, ...(saved ? [{ externalRef: "999", itemId: "i2", title: "Veste", marginCents: null, daysInStock: 0, daysOnline: 0, score: null, suggestedAction: null }] : [])] }),
       autoSaveListings: () => { saved = true; return { ok: true, data: { enabled: true, created: 1 } }; },
-      listingAction: () => ({ ok: true, data: { state: "waiting_activation", message: "Baisse de prix enregistrée, en attente d'activation.", targetPriceCents: 2520, scheduledFor: "2026-11-29T00:00:00.000Z", jobId: "j1" } }),
+      listingAction: () => ({ ok: true, data: { state: "planned", message: "Republication planifiée.", targetPriceCents: null, scheduledFor: "2026-11-29T00:00:00.000Z", jobId: "j1" } }),
     });
     t.openPanel();
     await tick();
@@ -186,15 +186,18 @@ describe("outils de la page", () => {
     expect(boxes).toHaveLength(2);
     t.byText("Tout sélectionner")!.click();
     expect(t.text()).toContain("2 annonces sélectionnées");
-    t.byText("Baisse de prix")!.click();
+    // Changements de prix fermés (D87) : ni « Baisse » ni « Hausse », seulement la republication.
+    expect(t.byText("Baisse de prix")).toBeUndefined();
+    expect(t.byText("Hausse de prix")).toBeUndefined();
+    t.byText("Republier")!.click();
     await tick();
     await tick();
     const actions = t.sent.filter((m) => m.type === "listingAction");
     expect(actions).toEqual([
-      { type: "listingAction", externalRef: "4242", action: "price_down", percent: 10, runAt: null },
-      { type: "listingAction", externalRef: "999", action: "price_down", percent: 10, runAt: null },
+      { type: "listingAction", externalRef: "4242", action: "republish", percent: 10, runAt: null },
+      { type: "listingAction", externalRef: "999", action: "republish", percent: 10, runAt: null },
     ]);
-    expect(t.text()).toContain("2 en attente d'activation");
+    expect(t.text()).toContain("Republier : 2/2 enregistrée(s) dans Selio");
   });
 
   it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {
