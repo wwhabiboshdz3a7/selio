@@ -171,7 +171,7 @@ describe("synchronisation du stock (PostgreSQL)", () => {
     expect((await sync.overview(ctx)).manualCount).toBe(0);
   });
 
-  it("vendu sur Leboncoin (« Vendu sur … ») : l'annonce Vinted attend tant que les actions lourdes sont fermées, puis part par Selio Cloud", async () => {
+  it("vendu sur Leboncoin (« Vendu sur … ») : l'annonce Vinted attend ; le retrait automatique par Selio Cloud reste fermé (D89), même actions lourdes ouvertes", async () => {
     if (!available) return;
     const ctx = await setupOrg();
     const conns = { vinted: await addConnection(ctx, "vinted"), etsy: await addConnection(ctx, "etsy"), lbc: await addConnection(ctx, "leboncoin") };
@@ -183,31 +183,21 @@ describe("synchronisation du stock (PostgreSQL)", () => {
     expect(after.find((x) => x.id === v.id)).toMatchObject({ status: "pending_removal", removalMode: "cloud", removalState: "waiting", removalReason: "heavy_disabled", removalJobId: null });
     // Etsy sans jetons : tâche manuelle.
     expect(after.find((x) => x.id === e.id)).toMatchObject({ removalState: "manual", removalReason: "etsy_not_configured" });
-
-    // Rien ne part tant que c'est fermé.
     expect((await sync.dispatchRemovals(services, ctx.orgId)).queuedCloud).toBe(0);
 
-    // Actions lourdes ouvertes et autorisées sur le compte : la tâche Cloud est créée au passage suivant.
+    // Actions lourdes ouvertes et autorisées sur le compte : toujours aucune tâche Cloud de retrait.
     services.config = { ...services.config, cloudHeavyActions: true };
     await cloud.updateSettings(ctx, account.id, { levels: ["light", "heavy"] });
-    expect((await sync.dispatchRemovals(services, ctx.orgId)).queuedCloud).toBe(1);
-    after = await listingsOf(ctx, item.id);
-    const queued = after.find((x) => x.id === v.id)!;
-    expect(queued).toMatchObject({ removalState: "queued", removalReason: null });
-    expect(queued.removalJobId).toBeTruthy();
-    // Un second passage ne crée pas de seconde tâche.
     expect((await sync.dispatchRemovals(services, ctx.orgId)).queuedCloud).toBe(0);
-
-    // Exécution par le Cloud (exécuteur factice) : action « hide_listing » lourde sur l'adresse de l'annonce.
-    const executor = new cloud.FakeCloudExecutor();
-    const run = await cloud.runDueCloudJobs(services, ctx.orgId, executor, { rng: () => 0 });
-    expect(run.done).toBe(1);
-    expect(executor.calls[0]!.action).toMatchObject({ kind: "hide_listing", level: "heavy", itemUrl: "https://www.vinted.fr/items/123456-veste" });
     after = await listingsOf(ctx, item.id);
-    expect(after.find((x) => x.id === v.id)).toMatchObject({ status: "removed", removalState: "done" });
+    expect(after.find((x) => x.id === v.id)).toMatchObject({ status: "pending_removal", removalState: "waiting", removalJobId: null });
+
+    // Le vendeur la retire lui-même sur Vinted puis la coche : c'est fini.
+    await sync.updateItemListing(ctx, v.id, { status: "removed" });
+    expect((await listingsOf(ctx, item.id)).find((x) => x.id === v.id)).toMatchObject({ status: "removed" });
   });
 
-  it("tâche Cloud écartée (actions lourdes refermées entre-temps) : l'annonce repasse en attente, jamais perdue ; échec → à retirer à la main", async () => {
+  it("vendu ailleurs avec actions lourdes ouvertes : aucune tâche de retrait, rien ne part sur Vinted (D89)", async () => {
     if (!available) return;
     const ctx = await setupOrg();
     const vinted = await addConnection(ctx, "vinted");
@@ -217,20 +207,10 @@ describe("synchronisation du stock (PostgreSQL)", () => {
     const v = await sync.addItemListing(ctx, item.id, { connectionId: vinted, url: "https://www.vinted.fr/items/777" });
     await sync.addItemListing(ctx, item.id, { connectionId: lbc });
     await sync.markSoldOn(ctx, item.id, { connectionId: lbc });
-    expect((await listingsOf(ctx, item.id)).find((x) => x.id === v.id)).toMatchObject({ removalState: "queued" });
-
-    services.config = { ...services.config, cloudHeavyActions: false };
-    await cloud.runDueCloudJobs(services, ctx.orgId, new cloud.FakeCloudExecutor(), { rng: () => 0 });
-    expect((await listingsOf(ctx, item.id)).find((x) => x.id === v.id)).toMatchObject({ status: "pending_removal", removalState: "waiting", removalReason: "heavy_disabled", removalJobId: null });
-
-    // Réouvert : nouvelle tâche ; le bouton n'est pas trouvé → échec, à vérifier et retirer à la main.
-    services.config = { ...services.config, cloudHeavyActions: true };
-    await sync.dispatchRemovals(services, ctx.orgId);
-    clock = new Date(clock.getTime() + 30 * 60_000);
-    const executor = new cloud.FakeCloudExecutor().enqueue({ ok: false, code: "selector_missing", message: "bouton", sideEffects: "none" });
+    expect((await listingsOf(ctx, item.id)).find((x) => x.id === v.id)).toMatchObject({ status: "pending_removal", removalState: "waiting", removalJobId: null });
+    const executor = new cloud.FakeCloudExecutor();
     await cloud.runDueCloudJobs(services, ctx.orgId, executor, { rng: () => 0 });
-    expect((await listingsOf(ctx, item.id)).find((x) => x.id === v.id)).toMatchObject({ status: "pending_removal", removalState: "failed", removalReason: "cloud_failed" });
-    expect((await sync.overview(ctx)).manualCount).toBe(1);
+    expect(executor.calls).toHaveLength(0);
   });
 
   it("annonces : refus d'un lien non https, d'un doublon ; article déjà vendu → la nouvelle annonce est aussitôt à retirer ; remise en ligne seulement à la main", async () => {

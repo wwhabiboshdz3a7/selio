@@ -110,7 +110,7 @@ export const REMOVAL_REASONS = [
 export type RemovalReason = (typeof REMOVAL_REASONS)[number];
 
 export const REMOVAL_REASON_LABELS: Record<RemovalReason, string> = {
-  heavy_disabled: "Les actions lourdes de Selio Cloud (masquer une annonce) ne sont pas encore ouvertes : la demande attend. Retirez l'annonce vous-même en attendant.",
+  heavy_disabled: "Selio ne retire pas les annonces Vinted à votre place : retirez-la vous-même sur Vinted (lien ci-dessous), puis marquez-la comme retirée.",
   level_not_allowed: "Ce compte Cloud n'autorise que les actions légères : autorisez les actions lourdes dans Selio Cloud, ou retirez l'annonce vous-même.",
   no_cloud_account: "Selio Cloud n'est pas activé sur ce compte Vinted : retirez l'annonce vous-même sur Vinted.",
   cloud_not_active: "Le compte Selio Cloud est en pause ou doit être reconnecté : la demande attend sa reprise.",

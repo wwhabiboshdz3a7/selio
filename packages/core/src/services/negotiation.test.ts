@@ -316,13 +316,14 @@ describe("négociation avancée et migration (PostgreSQL)", () => {
     expect((await automation.runRuleNow(ctx, r.id)).created).toBe(1);
     const job = (await automation.listJobs(ctx, {})).items.find((j) => j.ruleId === r.id)!;
     expect(job.status).toBe("succeeded");
-    expect(job.payload).toMatchObject({ decision: "counter", bundle: { itemIds: [a.id, b.id], itemCount: 2, floorCents: 5250 } });
+    expect(job.payload).toMatchObject({ decision: "counter", bundle: { itemIds: [a.id, b.id], itemCount: 2, floorCents: 6160 } });
+    // D89 : la remise de lot vient de l'IA (12 % ici, moyenne pondérée par le prix) : 7000 × 0,88 = 6160, au-dessus des planchers.
     const counter = job.payload.offerCents as number;
-    expect(counter).toBeGreaterThanOrEqual(5250);
+    expect(counter).toBeGreaterThanOrEqual(6160);
     const sent = (await messaging.getConversation(ctx, conv.id)).messages.at(-1)!;
     expect(sent.body).toMatch(/lot de 2 articles/);
     expect(sent.body).not.toMatch(/meilleur prix/i);
-    expect(sent.body.includes("dernier prix")).toBe(counter === 5250);
+    expect(sent.body.includes("dernier prix")).toBe(counter === 6160);
     const split = (job.payload.bundle as { perItemAllocationCents: number[] }).perItemAllocationCents;
     expect(split.reduce((x, y) => x + y, 0)).toBe(counter);
 

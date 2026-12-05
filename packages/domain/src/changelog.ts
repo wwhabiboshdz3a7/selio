@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "ia-par-defaut-lots",
+    date: "2026-12-05",
+    tag: "amélioré",
+    title: "Prix de l'IA activé d'office, remise de lot décidée par l'IA",
+    summary: "Le prix décidé par l'IA à chaque republication est maintenant activé pour tous ; désactivez-le pour republier toujours au même prix. La remise d'un lot vient aussi de l'IA, à partir de l'analyse de chaque article du lot. Et Selio ne retire plus vos annonces Vinted à votre place quand un article est vendu ailleurs : il vous donne le lien pour le faire vous-même.",
+    steps: ["Gestion de stock › Réglages généraux : « Prix décidé par l'IA à chaque republication » (activé).", "Négociation automatique › Lots : la remise suit l'IA, il ne reste qu'à choisir le nombre d'articles minimum.", "Vendu ailleurs : Synchronisation du stock vous liste les annonces Vinted à retirer, avec le lien."],
+    link: { label: "Gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "prix-decide-par-ia",
     date: "2026-12-05",
     tag: "nouveau",

@@ -21,6 +21,7 @@ import { effectiveLimitsTx, limitsContextFor } from "./negotiation";
 import { pacingByConnectionTx, pacingForConnectionTx } from "./pacing";
 import { alertEmail } from "@selio/email";
 import { AppError, requireAction, sendEmail, webLink, withOrg, type OrgContext, type Services, type ServicesConfig } from "../context";
+import { SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN } from "@selio/contracts";
 
 /**
  * Selio Cloud : automatisation quand l'ordinateur du client est éteint.
@@ -1309,6 +1310,11 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
 async function prepareHideListingTx(tx: Tx, job: Job, account: CloudAccount, level: CloudActionLevel, sessionSavedAt: string | null, session: CloudStorageState | null, nowIso: string, refuse: (reason: string) => Promise<PrepareResult>): Promise<PrepareResult> {
   const claimed = await repos.jobs.claimCloud(tx, job.id, nowIso);
   if (!claimed) return refuse("already_claimed");
+  // Retrait automatique d'une annonce vendue ailleurs fermé (D89) : une tâche déjà en file n'est jamais faite.
+  if (!SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN) {
+    await skipJobTx(tx, claimed, account, "listing_obsolete", nowIso);
+    return refuse("listing_obsolete");
+  }
   const listingId = typeof job.payload.itemListingId === "string" ? job.payload.itemListingId : null;
   const listing = listingId ? await repos.itemListings.byId(tx, listingId).catch(() => null) : null;
   const connection = await repos.connections.byId(tx, account.connectionId).catch(() => null);

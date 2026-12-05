@@ -65,7 +65,7 @@
   </div>
   <div>
     <div class="meta">
-      <div class="kpi"><b>6</b><span>Pull Requests fusionnées ou en cours (n° 21 à 26)</span></div>
+      <div class="kpi"><b>7</b><span>Pull Requests fusionnées ou en cours (n° 21 à 27)</span></div>
       <div class="kpi"><b>12 / 12</b><span>sections du PDF traitées, parties A et B</span></div>
       <div class="kpi"><b>253</b><span>tests navigateur verts (ordinateur, tablette, téléphone)</span></div>
     </div>
@@ -85,12 +85,13 @@
       <li>Retour d'Ibrahim, parties A et B (n° 21, 22, 23)</li>
       <li>Import de fichiers et dossiers, de tout type (n° 24)</li>
       <li>Republication ouverte, changements de prix directs fermés (n° 25)</li>
+      <li>Prix décidé par l'IA, en négociation et à la republication (n° 26)</li>
     </ul>
   </div>
   <div class="card">
     <h3>En cours de vérification</h3>
     <ul>
-      <li>Prix décidé par l'IA, en négociation et à la republication (n° 26) : fusionné dès que les tests de GitHub sont verts</li>
+      <li>Tes réponses «&nbsp;oui, oui, non&nbsp;» (n° 27) : prix de l'IA activé pour tous, remise de lot par l'IA, retrait automatique fermé</li>
     </ul>
   </div>
 </div>
@@ -112,12 +113,13 @@
 <div class="keep"><h3>Les interrupteurs</h3>
 <table>
   <tr><th>Où</th><th>Activé</th><th>Désactivé</th><th>Par défaut</th></tr>
-  <tr><td>Gestion de stock</td><td>Prix de la republication décidé par l'IA</td><td>Toujours republié au même prix</td><td><span class="pill warn">Désactivé</span></td></tr>
+  <tr><td>Gestion de stock</td><td>Prix de la republication décidé par l'IA</td><td>Toujours republié au même prix</td><td><span class="pill ok">Activé</span></td></tr>
   <tr><td>Négociation</td><td>Remise décidée par l'IA pour chaque article</td><td>Selio ne baisse jamais, propose le prix affiché</td><td><span class="pill ok">Activé</span></td></tr>
+  <tr><td>Lots</td><td>Remise du lot = moyenne des remises de l'IA pour chaque article, pondérée par le prix</td><td>Suit l'interrupteur de la négociation</td><td><span class="pill ok">Activé</span></td></tr>
 </table></div>
 <div class="callout no">
   <b class="t">Retiré des écrans («&nbsp;manuellement, non&nbsp;»)</b>
-  Tranches de prix et paliers de la négociation, baisses automatiques à pourcentage fixe, «&nbsp;Remise maximale (%)&nbsp;» de la prise en main, boutons «&nbsp;Hausse&nbsp;» et «&nbsp;Baisse&nbsp;» de l'extension. Restent les garde-fous : prix plancher, marge minimale, remise de lot.
+  Tranches de prix et paliers de la négociation, baisses automatiques à pourcentage fixe, «&nbsp;Remise maximale (%)&nbsp;» de la prise en main, boutons «&nbsp;Hausse&nbsp;» et «&nbsp;Baisse&nbsp;» de l'extension. Pourcentages de lot saisis à la main. Restent les garde-fous : prix plancher, marge minimale, nombre d'articles minimum d'un lot.
 </div>
 <div class="callout warn">
   <b class="t">Si l'IA ne répond pas</b>
@@ -136,16 +138,16 @@
 <table>
   <tr><th>Action sur Vinted</th><th>État</th><th>Comment</th></tr>
   <tr><td>Republier</td><td><span class="pill ok">Ouvert</span></td><td>Gestion de stock, barre du dressing, Selio Cloud. La copie est publiée, puis l'ancienne annonce supprimée.</td></tr>
-  <tr><td>Baisse à la republication</td><td><span class="pill ac">Par l'IA</span></td><td>Seulement si l'interrupteur est activé, jamais sous le plancher.</td></tr>
+  <tr><td>Baisse à la republication</td><td><span class="pill ac">Par l'IA</span></td><td>Interrupteur activé par défaut, jamais sous le plancher.</td></tr>
   <tr><td>Hausse / baisse directe (5&nbsp;%, 10&nbsp;%)</td><td><span class="pill no">Fermé</span></td><td>Refusée par le serveur, boutons retirés, tâche déjà en file annulée.</td></tr>
-  <tr><td>Retrait d'une annonce vendue ailleurs</td><td><span class="pill ok">Ouvert</span></td><td>Même catégorie d'action que la republication. À fermer si tu n'en veux pas.</td></tr>
+  <tr><td>Retrait d'une annonce vendue ailleurs</td><td><span class="pill no">Fermé</span></td><td>Ta réponse «&nbsp;non&nbsp;». Selio donne le lien de l'annonce dans «&nbsp;Synchronisation du stock&nbsp;» ; tu la retires toi-même.</td></tr>
 </table>
 <div class="callout ok">
   <b class="t">Correction trouvée en vérifiant</b>
   Les republications décidées par la gestion de stock créaient une tâche qu'aucun exécuteur ne prenait : elles ne partaient jamais. Elles passent maintenant par l'extension, comme «&nbsp;Republier&nbsp;» du dressing.
 </div>
 
-<h2 class="page-break"><span class="num">4</span>Le retour d'Ibrahim, section par section</h2>
+<h2><span class="num">4</span>Le retour d'Ibrahim, section par section</h2>
 <table>
   <tr><th>Section</th><th>Ce qui est fait</th><th>État</th></tr>
   <tr><td>§1 Extension</td><td>Bouton «&nbsp;Activer l'automatisation complète&nbsp;» expliqué ; compte reconnu tout seul, même si Vinted affiche le menu en retard ; sauvegarde automatique des annonces (réglable) ; cases à cocher et barre d'actions en bas du dressing Vinted.</td><td><span class="pill ok">En ligne</span></td></tr>
@@ -199,9 +201,6 @@
 <h2><span class="num">8</span>Ce qu'il reste à trancher</h2>
 <table>
   <tr><th>Sujet</th><th>Question</th></tr>
-  <tr><td>Retrait d'annonce</td><td>Garder le retrait automatique d'une annonce vendue sur un autre site, ouvert en même temps que la republication ?</td></tr>
-  <tr><td>Remise de lot</td><td>Elle reste un pourcentage réglé à la main (2 articles, 3 et plus). La confier aussi à l'IA ?</td></tr>
-  <tr><td>Prix à la republication</td><td>Activer l'interrupteur par défaut pour tous, ou le laisser désactivé (choix actuel, plus prudent) ?</td></tr>
   <tr><td>Export Bleam</td><td>Un vrai dossier de bilans pour vérifier la lecture.</td></tr>
   <tr><td>Concurrents</td><td>Captures ou PDF des changelogs de V-Tools et ResellTrack.</td></tr>
   <tr><td>Offre bêta</td><td>Les dates, à voir ensemble.</td></tr>

@@ -51,7 +51,7 @@ async function negotiationExtrasTx(tx: Tx, ctx: OrgContext, conv: Conversation, 
   // Transmission : toute situation « transmettre au vendeur » qui correspond, même moins spécifique qu'une autre.
   const escalation = escalationFor(org, lastInbound.body);
   const match = escalation ?? situationFor(org, lastInbound.body);
-  const bundle = lastInbound.offerCents ? await evaluateConversationBundleTx(tx, org, conv, lastInbound, { roundsSoFar: conv.negotiationRounds, now: ctx.services.now() }) : null;
+  const bundle = lastInbound.offerCents ? await evaluateConversationBundleTx(tx, org, conv, lastInbound, { ctx, roundsSoFar: conv.negotiationRounds, now: ctx.services.now() }) : null;
   return {
     bundleOffer: bundle ? { offerCents: bundle.signal.offerCents, itemIds: bundle.items.map((i) => i.id), purchaseTotalCents: bundle.items.reduce((sum, i) => sum + i.purchasePriceCents + i.purchaseFeesCents, 0), evaluation: await limitedTx(tx, org, conv, msgs, ctx.services.now(), applySituationOverride(bundle.result, escalation)) } : null,
     situation: match ? { id: match.situation.id, name: match.situation.name, matchedKeywords: match.matchedKeywords, escalate: situationEscalates(match) } : null,

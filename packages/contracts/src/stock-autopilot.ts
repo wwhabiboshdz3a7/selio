@@ -110,10 +110,10 @@ export const stockAutopilotSettings = z.object({
     mode: z.enum(REPUBLISH_MODES).default("recipe"),
     recipeId: republishRecipeId.default("moments_journee"),
     /**
-     * Prix à la republication (D88) : vrai, l'IA analyse chaque article et décide la baisse (0 à 30 %, jamais sous
-     * le plancher) ; faux (par défaut), l'annonce est toujours republiée au même prix.
+     * Prix à la republication (D88, activé par défaut depuis D89) : vrai, l'IA analyse chaque article et décide la
+     * baisse (0 à 30 %, jamais sous le plancher) ; faux, l'annonce est toujours republiée au même prix.
      */
-    aiPrice: z.boolean().default(false),
+    aiPrice: z.boolean().default(true),
     /** Calendrier manuel (mode « manual ») : tous les N jours, ou chaque semaine tel jour, à telle heure. */
     manual: z.object({
       frequency: z.enum(MANUAL_FREQUENCIES).default("weekly"),
@@ -229,6 +229,12 @@ export const STOCK_PRICE_DATA_NOTICE = "Les baisses et les hausses s'appuient su
  * republication, elle, est ouverte. Rouvrir : passer à `true` (Pull Request datée).
  */
 export const VINTED_PRICE_CHANGES_OPEN = false;
+/**
+ * Retrait automatique sur Vinted d'une annonce vendue sur un autre canal (Selio Cloud, « masquer l'annonce ») :
+ * FERMÉ (décision du 5 décembre 2026, D89), même avec les actions lourdes ouvertes pour la republication. Le vendeur
+ * est prévenu et retire l'annonce lui-même. Rouvrir : passer à `true` (Pull Request datée).
+ */
+export const SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN = false;
 export const VINTED_PRICE_CHANGES_CLOSED_TEXT = "Selio ne change pas les prix sur Vinted (décision du 5 décembre) : changez-le vous-même sur Vinted si besoin. La republication, elle, est ouverte.";
 
 /** Statut d'attente d'une action lourde (republication ou prix sur Vinted) quand le serveur ne l'autorise pas. */

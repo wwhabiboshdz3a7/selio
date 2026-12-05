@@ -40,7 +40,7 @@ export default function StockSync() {
           const auto = d.pending.filter((l) => !needsSellerAction(l));
           return (
             <div className="flex flex-col gap-6">
-              {!d.heavyActionsEnabled ? <Alert tone="info">Selio Cloud ne masque pas encore les annonces Vinted (actions lourdes non ouvertes) : les retraits Vinted attendent, retirez-les vous-même en attendant.</Alert> : null}
+              {!d.heavyActionsEnabled ? <Alert tone="info">Selio ne retire pas vos annonces Vinted à votre place : quand un article est vendu ailleurs, son annonce Vinted vous attend ici avec le lien. Retirez-la sur Vinted, puis marquez-la comme retirée.</Alert> : null}
               <Card>
                 <h2 className="mb-1 text-md font-semibold">À retirer manuellement <span className="num font-normal text-text-muted">{manual.length}</span></h2>
                 <p className="mb-2 text-sm text-text-muted">Ouvrez le lien, retirez ou désactivez l'annonce sur la plateforme, puis cliquez « C'est fait ».</p>

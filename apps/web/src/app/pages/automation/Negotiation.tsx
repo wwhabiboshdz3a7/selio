@@ -3,7 +3,7 @@ import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { KeywordSituation, MarginRules, NegotiationAutomation } from "@selio/contracts";
-import { can, lotDiscountRate, roundOffer, stepPrices } from "@selio/domain";
+import { can, roundOffer, stepPrices } from "@selio/domain";
 import { PageHeader, Segmented, Toggle, buttonClass, formatCents } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
@@ -53,7 +53,8 @@ export default function Negotiation() {
   const first = steps[0]!;
   const final = steps[steps.length - 1]!;
   const lotTotal = price + 1200;
-  const lotRate = lotDiscountRate(2, n.lot);
+  // Remise de lot d'exemple : celle que l'IA a décidée pour les articles d'exemple (15 %), 0 si la remise IA est coupée.
+  const lotRate = n.lot.enabled ? aiRate : 0;
 
   return (
     <>
@@ -117,7 +118,7 @@ export default function Negotiation() {
           level="Intermédiaire"
           title="Négociation de lot"
           done={n.lot.enabled}
-          intro={<>Quand un acheteur prend <strong className="text-text">plusieurs articles</strong>, Selio lui propose une remise de lot, en plus de la négociation article par article.</>}
+          intro={<>Quand un acheteur prend <strong className="text-text">plusieurs articles</strong>, Selio lui propose une remise de lot. Pas de pourcentage à régler : la remise du lot vient des remises que <strong className="text-text">l'IA a décidées pour chaque article</strong> (moyenne au prorata des prix).</>}
           illustration={<ChatMock priceCents={price} caption={n.lot.enabled ? <>Lot de 2 articles ({eur(lotTotal)}) : remise de {pct(lotRate)} → {eur(roundOffer(lotTotal * (1 - lotRate)))}.</> : "Remise de lot désactivée : chaque article se négocie seul."} lines={[
             { from: "buyer", text: `Je prends aussi « ${SAMPLE.second?.title ?? "le pull rayé"} », vous faites un prix pour les deux ?`, time: "18:40" },
             ...(n.lot.enabled ? [
@@ -127,7 +128,7 @@ export default function Negotiation() {
           ]} />}
         >
           <Toggle label="Proposer une remise de lot" checked={n.lot.enabled} onChange={(v) => set("lot", { ...n.lot, enabled: v })} disabled={!editable} />
-          <Sentence>Pour 2 articles : <PercentInput label="Remise pour 2 articles (%)" value={n.lot.twoItemsRate} min={0} max={60} disabled={!editable || !n.lot.enabled} onChange={(v) => set("lot", { ...n.lot, twoItemsRate: v })} /> de remise ; pour 3 articles et plus : <PercentInput label="Remise pour 3 articles et plus (%)" value={n.lot.threePlusRate} min={0} max={60} disabled={!editable || !n.lot.enabled} onChange={(v) => set("lot", { ...n.lot, threePlusRate: v })} />.</Sentence>
+          <p className="text-xs text-text-muted">{n.aiDiscount ? "Exemple : deux articles pour lesquels l'IA a décidé 15 % → remise de lot de 15 %. Jamais sous la somme des prix planchers." : "Remise IA désactivée (étape 1) : pas de remise de lot, le lot est proposé au prix affiché."}</p>
         </JourneyStep>
 
         <JourneyStep

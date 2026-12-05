@@ -2,6 +2,7 @@ import type { Customer, InventoryItem } from "@selio/contracts";
 import { repos } from "@selio/db";
 import { isAutomatable, suggestBundles as suggestBundlesPolicy, type BundleSuggestion, type BuyerInterest } from "@selio/domain";
 import { requireAction, withOrg, type OrgContext } from "../context";
+import { cachedAdvice, priceAdviceTx } from "./price-advice";
 
 /**
  * Lots intelligents (§5.14) : propositions de lots calculées à la demande à partir du stock en ligne et
@@ -44,7 +45,20 @@ export function suggestBundles(ctx: OrgContext): Promise<BundleSuggestionsView> 
     const buyerInterest: BuyerInterest[] = [...byCustomer.values()].map((g) => ({ customerId: g.customerId, itemIds: [...g.ids] }));
     // Conversation où proposer le lot : la plus récente de cet acheteur sur un article du lot.
     const conversationFor = (s: BundleSuggestion) => (s.customerId ? open.find((c) => c.customerId === s.customerId && c.itemId !== null && s.itemIds.includes(c.itemId))?.id ?? null : null);
-    const suggestions = suggestBundlesPolicy({ items, signals: { buyerInterest }, negotiation: org.settings.automation.negotiation, rules: org.settings.margin, settings: org.settings.bundles, now: ctx.services.now() });
+    // Remise de lot décidée par l'IA (D89) : analyses déjà faites, et au plus 20 nouvelles par affichage.
+    const nego = org.settings.automation.negotiation;
+    const rates = new Map<string, number | null>();
+    if (nego.aiDiscount) {
+      let calls = 0;
+      for (const it of items) {
+        const full = await repos.items.byId(tx, it.id).catch(() => null);
+        if (!full) { rates.set(it.id, null); continue; }
+        const cached = cachedAdvice(full, ctx.services.now());
+        const advice = cached ?? (calls < 20 ? (calls++, await priceAdviceTx(ctx, tx, full)) : null);
+        rates.set(it.id, advice ? advice.negotiationMaxPercent / 100 : null);
+      }
+    }
+    const suggestions = suggestBundlesPolicy({ items, signals: { buyerInterest }, negotiation: nego, rules: org.settings.margin, settings: org.settings.bundles, now: ctx.services.now(), aiRateOf: nego.aiDiscount ? (id) => rates.get(id) ?? null : () => 0 });
     const byId = new Map(items.map((i) => [i.id, i]));
     const customers = new Map<string, Pick<Customer, "id" | "displayName">>();
     for (const s of suggestions) {

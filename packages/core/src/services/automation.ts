@@ -468,7 +468,7 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
       if (rule.kind === "auto_negotiate") {
         if (last.direction !== "inbound" || !last.offerCents) { skip("Aucune offre à traiter"); continue; }
         // Lot (« les deux pour 40 € ») : plancher de lot, jamais sous la somme des planchers réels ; sinon l'article seul.
-        const bundle = await evaluateConversationBundleTx(tx, org, conv, last, { roundsSoFar: conv.negotiationRounds, now });
+        const bundle = await evaluateConversationBundleTx(tx, org, conv, last, { roundsSoFar: conv.negotiationRounds, now, ctx });
         let ev: NegotiationResult | BundleNegotiationResult;
         if (bundle) ev = bundle.result;
         else {
