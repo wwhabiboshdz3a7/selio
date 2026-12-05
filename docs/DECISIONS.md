@@ -315,3 +315,9 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Fiche d'un compte** : identité, état expliqué, automatisations qui l'utilisent, analyses de ses articles.
 - **Selio Agent et Cloud** : rôles cliquables (ce que chacun peut faire), rôle des membres modifiable sur place, marque blanche expliquée, « En clair » sur chaque page du Cloud.
 - **Extension et Dressing** : sauvegarde automatique des annonces vues sur son dressing (`dressing.autoSave`, activée par défaut, `POST /api/ext/listings/auto-save`, jamais de modification d'une annonce déjà connue) ; cases à cocher et barre d'actions en bas de page (republier, planifier, baisse, hausse) à la place des icônes sous chaque annonce ; bouton d'activation de l'automatisation complète expliqué ; compte reconnu après le chargement de la page sans taper le pseudo.
+
+## D85 — Studio et Track (retour d'Ibrahim §8, §9) (4 décembre 2026, Ibrahim)
+
+- **Règles de classement** (`/studio/regles`, `org.settings.studio.photoRules`) : par type d'article, la photo de couverture (face, dos, détail) et son style (pliée, à plat, portée, sur cintre). La couverture est appliquée seule à l'ordre des photos de l'annonce (`orderPhotosByRule`), sauf si le vendeur a choisi l'ordre lui-même ; le style est une consigne de prise de vue (rien ne le détecte sur la photo).
+- **Grand lot** : jusqu'à 400 photos en mode rapide (`STUDIO_LOT_MAX_PHOTOS`), par parts de 12 ; le dernier article d'une part est reporté sur la suivante (`nextLotChunk`, `splitLotArticles`) pour ne jamais couper une annonce en deux. La préparation pas à pas reste à 12 photos.
+- **Track** : 3 conseils de suivi et 3 questions prêtes pour l'Assistant Selio (`askAssistant`), dont une avec la recherche sur internet cochée (niches du moment).

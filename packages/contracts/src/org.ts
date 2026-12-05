@@ -140,6 +140,24 @@ export const radarSettingsUpdate = z.object({
 export type RadarSettingsUpdate = z.infer<typeof radarSettingsUpdate>;
 
 /** Dressing intelligent : à partir de quand une annonce est à republier. */
+/**
+ * Règles de classement des photos (Selio Studio, retour d'Ibrahim §8), par type d'article : quelle photo en
+ * couverture (face, dos, détail) et le style de couverture voulu (pliée, à plat, portée, sur cintre). Le rôle de
+ * couverture est appliqué tout seul à l'ordre des photos de l'annonce ; le style sert de consigne de prise de vue.
+ */
+export const STUDIO_COVER_STYLES = ["any", "folded", "flat", "worn", "hanger"] as const;
+export const STUDIO_COVER_STYLE_LABELS: Record<(typeof STUDIO_COVER_STYLES)[number], string> = { any: "Peu importe", folded: "Pliée", flat: "À plat", worn: "Portée", hanger: "Sur cintre" };
+export const STUDIO_COVER_ROLES = ["front", "back", "detail"] as const;
+export const studioPhotoRule = z.object({
+  type: stockArticleType,
+  coverRole: z.enum(STUDIO_COVER_ROLES).default("front"),
+  coverStyle: z.enum(STUDIO_COVER_STYLES).default("any"),
+});
+export type StudioPhotoRule = z.infer<typeof studioPhotoRule>;
+export const studioSettings = z.object({
+  photoRules: z.array(studioPhotoRule).max(40).refine((l) => new Set(l.map((r) => r.type)).size === l.length, "Type d'article en double").default([]),
+});
+
 export const dressingSettings = z.object({
   republishAfterDays: z.number().int().min(1).max(90).default(7),
   /**
@@ -505,6 +523,7 @@ export const orgSettings = z.object({
   autoBuy: autoBuySettings.default({}),
   radar: radarSettings.default({}),
   dressing: dressingSettings.default({}),
+  studio: studioSettings.default({}),
   /** Gestion de stock intelligente (republication, baisse et hausse de prix), coupée par défaut. */
   stockAutopilot: stockAutopilotSettings.default({}),
   automation: automationSettings.default({}),

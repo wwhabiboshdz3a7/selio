@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "studio-regles-grand-lot",
+    date: "2026-12-04",
+    tag: "nouveau",
+    title: "Studio : règles de classement des photos et lots de 400 photos",
+    summary: "Dites une fois quelle photo vous voulez en couverture pour chaque type d'article (jean plié, robe portée…) : Selio range les photos de chaque annonce tout seul. Le mode rapide traite maintenant jusqu'à 400 photos d'un coup : il reconnaît chaque article et rédige toutes les annonces.",
+    steps: ["Studio › Règles de classement : ajoutez une règle par type d'article, puis « Enregistrer ».", "Studio : ajoutez toutes vos photos (jusqu'à 400), puis « Mode rapide : tout faire »."],
+    link: { label: "Règles de classement", href: "/studio/regles" },
+  },
+  {
     id: "retour-ibrahim-automatisation",
     date: "2026-12-04",
     tag: "amélioré",

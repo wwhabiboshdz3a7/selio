@@ -10,6 +10,13 @@ import { errorMessage } from "../../lib/errors";
 import { matchIntents } from "./assistant-intents";
 import { Star3D } from "./star-tour";
 
+/** Événement qui ouvre l'assistant avec une question déjà écrite (`askAssistant`). */
+export const ASK_ASSISTANT_EVENT = "selio:ask-assistant";
+/** Ouvre l'Assistant Selio avec une question prête à envoyer ; `web` : recherche sur internet cochée. */
+export function askAssistant(question: string, web = false): void {
+  window.dispatchEvent(new CustomEvent(ASK_ASSISTANT_EVENT, { detail: { question, web } }));
+}
+
 /** Questions « comment faire » proposées à l'ouverture. */
 export const ASSISTANT_SUGGESTIONS = [
   "Je veux ajouter un compte Vinted",
@@ -52,6 +59,17 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+  // « Demander à l'assistant » depuis une page (Track…) : la discussion s'ouvre avec la question déjà écrite.
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const d = (e as CustomEvent<{ question?: string; web?: boolean }>).detail ?? {};
+      setOpen(true);
+      if (typeof d.question === "string") setInput(d.question.slice(0, 500));
+      if (d.web) setWeb(true);
+    };
+    window.addEventListener(ASK_ASSISTANT_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_ASSISTANT_EVENT, onAsk);
+  }, []);
 
   const ask = async (raw: string) => {
     const question = raw.trim();
