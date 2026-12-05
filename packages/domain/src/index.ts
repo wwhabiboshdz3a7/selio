@@ -50,3 +50,4 @@ export * from "./groq-search";
 export * from "./seller-niches";
 export * from "./reply-templates";
 export * from "./studio-rules";
+export * from "./page-info";

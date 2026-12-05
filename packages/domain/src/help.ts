@@ -828,9 +828,9 @@ function buildHelpEntries(): HelpEntry[] {
     id: "analyse-boutique",
     categoryId: "dressing",
     question: "Où voir l'analyse de ma boutique ?",
-    answer: "En haut du Dressing intelligent : vos ventes des 30 derniers jours (et l'écart avec les 30 jours d'avant), le chiffre d'affaires (masqué si votre rôle ne voit pas les montants), le délai moyen pour vendre, la part du stock vendue et la catégorie qui vend le plus. « Toutes les analyses » ouvre le détail.",
+    answer: "Dans Analyses : vos ventes sur la période choisie (et l'écart avec la période d'avant), le chiffre d'affaires et la marge (masqués si votre rôle ne voit pas les montants), le panier moyen, le délai moyen pour vendre et la part du stock vendue. Le Dressing intelligent, lui, note chaque annonce en ligne sur 100.",
     keywords: ["analyse", "boutique", "ventes", "chiffre d'affaires", "rotation", "écoulement", "meilleure catégorie"],
-    link: { label: "Dressing intelligent", href: "/app/dressing" },
+    link: { label: "Analyses", href: "/app/analytics" },
   },
   {
     id: "gestion-stock-regles",
