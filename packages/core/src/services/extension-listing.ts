@@ -192,6 +192,23 @@ function connectionOfItem(connections: { id: string; provider: string; status: s
   return itemConnectionId && vinted.some((c) => c.id === itemConnectionId) ? itemConnectionId : vinted.length === 1 ? vinted[0]!.id : null;
 }
 
+/**
+ * Republication décidée par la gestion de stock : même tâche que « Republier » du dressing (copie publiée par
+ * l'extension, puis l'ancienne annonce supprimée), avec le prix et le titre de la republication. Null sans annonce
+ * Vinted connue ou sans compte Vinted identifiable.
+ */
+export async function queueAutopilotRepublishTx(tx: Tx, item: { id: string; externalRef: string | null; connectionId: string | null }, d: { scheduledFor: string; dedupeKey: string; priceCents: number | null; title: string | null; extra: Record<string, unknown> }) {
+  if (!item.externalRef) return null;
+  const connectionId = connectionOfItem(await repos.connections.list(tx), item.connectionId);
+  if (!connectionId) return null;
+  return repos.jobs.create(tx, {
+    kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1, dedupeKey: d.dedupeKey,
+    payload: { extAuto: true, connectionId, cloudKind: "publish_listing", heavy: true, itemId: item.id, republishOf: item.externalRef, listingAction: "republish", autopilot: true, ruleName: "Gestion de stock intelligente", ...(d.priceCents !== null ? { priceCents: d.priceCents } : {}), ...(d.title ? { title: d.title } : {}), ...d.extra },
+    result: { awaitingBrowser: true, note: "Republication faite par l'extension." },
+    scheduledFor: d.scheduledFor, createdAt: d.scheduledFor,
+  });
+}
+
 /** Tâche « publier sur Vinted » (republication : `republishOf` = ancienne annonce, supprimée après la publication). */
 export async function queuePublishTx(tx: Tx, itemId: string, connectionId: string, scheduledFor: string, republishOf: string | null = null) {
   return repos.jobs.create(tx, {

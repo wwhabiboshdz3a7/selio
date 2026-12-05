@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio — Rapport détaillé · 5 décembre 2026</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink: #171a2b; --muted: #5d6275; --line: #e3e5ee; --soft: #f5f6fb; --accent: #5b3fd6; --accent-soft: #efebff; --ok: #12805c; --ok-soft: #e7f6ef; --warn: #a15c07; --warn-soft: #fff4e2; --no: #b42318; --no-soft: #fdecea; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Inter", sans-serif; font-size: 9.6pt; line-height: 1.5; color: var(--ink); margin: 0; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { font-family: "Inter Display", "Inter", sans-serif; letter-spacing: -0.01em; margin: 0; }
+  h1 { font-size: 30pt; font-weight: 700; line-height: 1.08; }
+  h2 { font-size: 15pt; font-weight: 650; margin: 22px 0 8px; padding-top: 4px; break-after: avoid; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 11pt; font-weight: 600; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  .muted { color: var(--muted); }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .brand { font-family: "Inter Display"; font-weight: 700; font-size: 13pt; color: var(--accent); letter-spacing: 0.02em; }
+  .cover .sub { font-size: 12.5pt; color: var(--muted); margin-top: 10px; max-width: 135mm; }
+  .cover .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-family: "Inter Display"; font-size: 20pt; font-weight: 650; line-height: 1.1; }
+  .kpi span { color: var(--muted); font-size: 8.8pt; }
+  .callout { border-radius: 10px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  .callout.accent { background: var(--accent-soft); }
+  .callout.ok { background: var(--ok-soft); }
+  .callout.warn { background: var(--warn-soft); }
+  .callout.no { background: var(--no-soft); }
+  .callout b.t { display: block; margin-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; break-inside: auto; }
+  th { text-align: left; font-weight: 600; font-size: 8.6pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.5px solid var(--ink); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 7px 8px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  .pill { display: inline-block; font-size: 8pt; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.no { background: var(--no-soft); color: var(--no); }
+  .pill.ac { background: var(--accent-soft); color: var(--accent); }
+  ul { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .timeline { border-left: 2px solid var(--accent-soft); margin: 6px 0 12px 6px; padding-left: 14px; }
+  .timeline div { position: relative; margin: 6px 0; }
+  .timeline div::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .check li { list-style: none; position: relative; padding-left: 4px; }
+  .check li::before { content: "☐"; position: absolute; left: -18px; color: var(--accent); }
+  .foot { color: var(--muted); font-size: 8.4pt; border-top: 1px solid var(--line); margin-top: 18px; padding-top: 8px; }
+  code { font-family: "JetBrains Mono"; font-size: 8.4pt; background: var(--soft); padding: 0 4px; border-radius: 4px; }
+  .page-break { break-before: page; }
+  .keep { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="brand">SELIO</div>
+    <h1 style="margin-top:40mm">Rapport détaillé<br>du retour d'Ibrahim</h1>
+    <p class="sub">Tout ce qui a été fait depuis le PDF «&nbsp;Retour pour Ibrahim&nbsp;», ce qui est en ligne, les décisions prises en route, ce qu'il reste à trancher et ce qu'il faut tester ce soir.</p>
+  </div>
+  <div>
+    <div class="meta">
+      <div class="kpi"><b>6</b><span>Pull Requests fusionnées ou en cours (n° 21 à 26)</span></div>
+      <div class="kpi"><b>12 / 12</b><span>sections du PDF traitées, parties A et B</span></div>
+      <div class="kpi"><b>253</b><span>tests navigateur verts (ordinateur, tablette, téléphone)</span></div>
+    </div>
+    <p class="muted" style="margin-top:14px">5 décembre 2026 · Agent A (avec les tâches de l'Agent B) · Selio</p>
+  </div>
+</section>
+
+<h2><span class="num">1</span>En une minute</h2>
+<div class="callout accent">
+  <b class="t">Ce qui change pour toi</b>
+  Selio est plus clair (chaque état expliqué en mots simples), le dressing Vinted se gère avec des cases à cocher et une barre d'actions, la republication part pour de vrai, et <b>le prix est désormais décidé par l'IA, article par article</b> : plus de barème. On peut importer des fichiers ou des dossiers entiers partout.
+</div>
+<div class="grid2">
+  <div class="card">
+    <h3>En ligne</h3>
+    <ul>
+      <li>Retour d'Ibrahim, parties A et B (n° 21, 22, 23)</li>
+      <li>Import de fichiers et dossiers, de tout type (n° 24)</li>
+      <li>Republication ouverte, changements de prix directs fermés (n° 25)</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>En cours de vérification</h3>
+    <ul>
+      <li>Prix décidé par l'IA, en négociation et à la republication (n° 26) : fusionné dès que les tests de GitHub sont verts</li>
+    </ul>
+  </div>
+</div>
+<div class="callout warn">
+  <b class="t">À savoir</b>
+  Tout est testé automatiquement, mais rien n'a encore été essayé sur un vrai compte Vinted ni sur le PC de production. C'est l'objet de la liste «&nbsp;À tester ce soir&nbsp;» (section 7).
+</div>
+
+<h2><span class="num">2</span>Le prix, décidé par l'IA</h2>
+<p>Ta demande : <i>«&nbsp;pas des barèmes faits par robot ; l'IA analyse l'article et donne directement le pourcentage ; manuellement, non ; et une encoche désactivée, par exemple tu republies toujours au même prix&nbsp;».</i></p>
+<h3>Comment l'IA décide</h3>
+<p>Pour <b>chaque article</b>, l'IA lit : le prix face au marché (ventes comparables), le nombre de jours en ligne, les vues, les favoris, les offres reçues, les republications déjà faites, l'état, la marque, et la marge (prix d'achat, prix plancher). Elle répond deux pourcentages et une phrase d'explication pour le vendeur :</p>
+<table>
+  <tr><th>Pourcentage</th><th>À quoi il sert</th><th>Limites fixes</th></tr>
+  <tr><td>Baisse à la republication</td><td>Prix de la copie republiée, si l'article dort. 0&nbsp;% si l'article est récent, très mis en favori ou déjà sous le marché.</td><td>0 à 30&nbsp;%, jamais sous le prix plancher</td></tr>
+  <tr><td>Remise en négociation</td><td>Remise maximale acceptée d'un acheteur. Selio y descend petit à petit, contre-offre après contre-offre.</td><td>0 à 40&nbsp;% (règle de Vinted), jamais sous le plancher ni la marge minimale</td></tr>
+</table>
+<p>L'analyse est gardée sur l'article 3 jours, ou refaite dès que le prix change. La raison («&nbsp;en ligne depuis 40 jours, peu de favoris…&nbsp;») est écrite dans la conversation, dans «&nbsp;Prévu&nbsp;» et dans le journal.</p>
+<div class="keep"><h3>Les interrupteurs</h3>
+<table>
+  <tr><th>Où</th><th>Activé</th><th>Désactivé</th><th>Par défaut</th></tr>
+  <tr><td>Gestion de stock</td><td>Prix de la republication décidé par l'IA</td><td>Toujours republié au même prix</td><td><span class="pill warn">Désactivé</span></td></tr>
+  <tr><td>Négociation</td><td>Remise décidée par l'IA pour chaque article</td><td>Selio ne baisse jamais, propose le prix affiché</td><td><span class="pill ok">Activé</span></td></tr>
+</table></div>
+<div class="callout no">
+  <b class="t">Retiré des écrans («&nbsp;manuellement, non&nbsp;»)</b>
+  Tranches de prix et paliers de la négociation, baisses automatiques à pourcentage fixe, «&nbsp;Remise maximale (%)&nbsp;» de la prise en main, boutons «&nbsp;Hausse&nbsp;» et «&nbsp;Baisse&nbsp;» de l'extension. Restent les garde-fous : prix plancher, marge minimale, remise de lot.
+</div>
+<div class="callout warn">
+  <b class="t">Si l'IA ne répond pas</b>
+  Republication : même prix. Négociation : l'offre t'est transmise, aucune remise n'est inventée.
+</div>
+
+<h2><span class="num">3</span>Republication et changements de prix</h2>
+<p>Vérifié dans le journal des décisions avant de toucher à quoi que ce soit :</p>
+<div class="timeline">
+  <div><b>1er décembre</b> : un changement de prix accepté partait tout seul par l'extension (hausse ou baisse en %).</div>
+  <div><b>4 décembre</b> : «&nbsp;enlève la baisse de prix&nbsp;» de la republication automatique.</div>
+  <div><b>PDF d'Ibrahim</b> : la hausse (+5&nbsp;%) gardée en onglet réservé à l'offre Agence.</div>
+  <div><b>5 décembre, matin</b> : «&nbsp;la republication oui, les changements de prix de 5&nbsp;%, 10&nbsp;%, non&nbsp;».</div>
+  <div><b>5 décembre, après-midi</b> : le pourcentage doit venir de l'IA, article par article, désactivable.</div>
+</div>
+<table>
+  <tr><th>Action sur Vinted</th><th>État</th><th>Comment</th></tr>
+  <tr><td>Republier</td><td><span class="pill ok">Ouvert</span></td><td>Gestion de stock, barre du dressing, Selio Cloud. La copie est publiée, puis l'ancienne annonce supprimée.</td></tr>
+  <tr><td>Baisse à la republication</td><td><span class="pill ac">Par l'IA</span></td><td>Seulement si l'interrupteur est activé, jamais sous le plancher.</td></tr>
+  <tr><td>Hausse / baisse directe (5&nbsp;%, 10&nbsp;%)</td><td><span class="pill no">Fermé</span></td><td>Refusée par le serveur, boutons retirés, tâche déjà en file annulée.</td></tr>
+  <tr><td>Retrait d'une annonce vendue ailleurs</td><td><span class="pill ok">Ouvert</span></td><td>Même catégorie d'action que la republication. À fermer si tu n'en veux pas.</td></tr>
+</table>
+<div class="callout ok">
+  <b class="t">Correction trouvée en vérifiant</b>
+  Les republications décidées par la gestion de stock créaient une tâche qu'aucun exécuteur ne prenait : elles ne partaient jamais. Elles passent maintenant par l'extension, comme «&nbsp;Republier&nbsp;» du dressing.
+</div>
+
+<h2 class="page-break"><span class="num">4</span>Le retour d'Ibrahim, section par section</h2>
+<table>
+  <tr><th>Section</th><th>Ce qui est fait</th><th>État</th></tr>
+  <tr><td>§1 Extension</td><td>Bouton «&nbsp;Activer l'automatisation complète&nbsp;» expliqué ; compte reconnu tout seul, même si Vinted affiche le menu en retard ; sauvegarde automatique des annonces (réglable) ; cases à cocher et barre d'actions en bas du dressing Vinted.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§1 / §4 Choix</td><td>Comptes et tri des Clients : un bouton qui ouvre la liste, modèle de Clients.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§2 Dressing</td><td>Analyse de la boutique et carré noir retirés.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§3 Stock</td><td>«&nbsp;Nouvelle règle&nbsp;» toujours disponible, jours libres par catégorie, 4 meilleurs moments de la journée, réglages inutiles retirés, prix par l'IA (section 2).</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§4 Détection</td><td>Catégories, marques et types détectés depuis les annonces (titre, puis catégorie).</td><td><span class="pill ok">Vérifié</span></td></tr>
+  <tr><td>§5 Automatisation</td><td>«&nbsp;Activé / désactivé&nbsp;» partout ; chaque état en phrases simples ; plus de «&nbsp;2 000 actions&nbsp;» ; Relances et Négociation expliquées ; «&nbsp;7 minutes&nbsp;» en gras ; 17 réponses types modifiables et import Bleam ; analyse des réponses (8&nbsp;% excellent, 4 à 5&nbsp;% en moyenne).</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§6 Comptes</td><td>Fiche complète du compte avec analyses ; «&nbsp;Vous&nbsp;» et prénoms dans les journaux ; différence tâches / activité expliquée ; cause de l'erreur d'elias.djb corrigée (voir section 6).</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§7 Cloud</td><td>«&nbsp;En clair&nbsp;» sur chaque page ; rôles cliquables et modifiables ; marque blanche expliquée.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§8 Studio</td><td>Règles de classement (couverture par type d'article) ; jusqu'à 400 photos d'un coup en mode rapide.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§9 Track</td><td>3 conseils de suivi et 3 questions prêtes pour l'IA.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§10 Bot</td><td>Plus de «&nbsp;simulateur / en direct&nbsp;» ; recherches en large ; mots-clés guidés ; fautes de frappe tolérées ; «&nbsp;À valider&nbsp;» expliqué ; mode simulation en bas à gauche ; import V-Tools.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§11 Paramètres</td><td>Connecteur IA expliqué, clés dans Sécurité ; textes «&nbsp;simulés&nbsp;» corrigés.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td>§12 Concurrents</td><td>Sites de V-Tools et ResellTrack bloqués depuis mon environnement : analyse en attente de captures.</td><td><span class="pill warn">En attente</span></td></tr>
+</table>
+
+<div class="keep"><h2><span class="num">5</span>Import : fichiers ET dossiers, de tout type</h2>
+<p>Partout où l'on importe : «&nbsp;Importer des fichiers&nbsp;», «&nbsp;Importer un dossier entier&nbsp;» (sous-dossiers compris) et le glisser-déposer. Aucun type refusé au choix : chaque écran garde ce qui lui sert et dit ce qu'il laisse de côté.</p>
+<table>
+  <tr><th>Écran</th><th>Ce qu'on importe</th></tr>
+  <tr><td>Studio (PC)</td><td>Un dossier de photos d'un coup, jusqu'à 400, dans l'ordre des noms.</td></tr>
+  <tr><td>Studio (téléphone)</td><td>Photos, ou «&nbsp;Prendre une photo&nbsp;».</td></tr>
+  <tr><td>Photos d'un article</td><td>Tout type d'image ; trop lourdes ou HEIC (iPhone) converties en JPEG.</td></tr>
+  <tr><td>Recherches et filtres</td><td>Plusieurs fichiers ou un dossier, un aperçu par fichier.</td></tr>
+  <tr><td>Réponses types</td><td>Le dossier d'export de Bleam en entier.</td></tr>
+  <tr><td>Articles (CSV)</td><td>Plusieurs fichiers ou un dossier, les lignes s'additionnent.</td></tr>
+  <tr><td>Migration</td><td>Le dossier de bilans de l'extension Bleam, compressé dans le navigateur puis analysé ; une archive .zip seule reste acceptée.</td></tr>
+</table></div>
+
+<h2><span class="num">6</span>Problèmes trouvés et corrigés en route</h2>
+<div class="grid2">
+  <div class="card"><h3>Connexion d'elias.djb</h3><p>La fenêtre de connexion de Selio Cloud passe par une «&nbsp;WebSocket&nbsp;», que le relais de Netlify ne transporte pas : la liaison se coupait aussitôt. Elle va maintenant directement au PC.</p></div>
+  <div class="card"><h3>Republications de la gestion de stock</h3><p>Elles ne partaient jamais (tâche sans exécuteur). Elles passent maintenant par l'extension.</p></div>
+  <div class="card"><h3>Test instable</h3><p>Un test échouait selon l'heure («&nbsp;14.8xxZ&nbsp;» contenait «&nbsp;4.8&nbsp;»). Rendu indépendant de l'heure.</p></div>
+  <div class="card"><h3>Textes trompeurs</h3><p>«&nbsp;Achats (simulés)&nbsp;», «&nbsp;Simulateur&nbsp;», «&nbsp;Coupée&nbsp;», «&nbsp;Allumé&nbsp;» : remplacés par des mots justes et simples.</p></div>
+</div>
+
+<h2><span class="num">7</span>À tester ce soir, dans cet ordre</h2>
+<ul class="check">
+  <li><b>Connexion d'elias.djb</b> dans Comptes Cloud : la fenêtre doit rester ouverte jusqu'à la fin.</li>
+  <li><b>Dressing Vinted avec l'extension</b> : les annonces entrent seules ; coche 2 annonces, puis «&nbsp;Republier&nbsp;» ; vérifie qu'elles remontent en tête et que l'ancienne disparaît.</li>
+  <li><b>Gestion de stock</b> : une «&nbsp;Nouvelle règle&nbsp;» (ex. jean, 10 jours), puis active la gestion ; regarde «&nbsp;Prévu&nbsp;».</li>
+  <li><b>Prix par l'IA à la republication</b> : active l'interrupteur, relance un passage, lis la raison donnée pour chaque article.</li>
+  <li><b>Négociation</b> : fais une offre basse depuis un autre compte ; la contre-offre doit citer la remise décidée par l'IA.</li>
+  <li><b>Studio sur PC</b> : «&nbsp;Importer un dossier entier&nbsp;» avec 30 à 50 photos, puis mode rapide.</li>
+  <li><b>Migration</b> : «&nbsp;Fichiers ou dossier&nbsp;» avec le dossier de bilans de Bleam.</li>
+  <li><b>Réponses types</b> : «&nbsp;Ajouter 17 réponses prêtes&nbsp;», puis «&nbsp;Activer les réponses types&nbsp;».</li>
+</ul>
+
+<h2><span class="num">8</span>Ce qu'il reste à trancher</h2>
+<table>
+  <tr><th>Sujet</th><th>Question</th></tr>
+  <tr><td>Retrait d'annonce</td><td>Garder le retrait automatique d'une annonce vendue sur un autre site, ouvert en même temps que la republication ?</td></tr>
+  <tr><td>Remise de lot</td><td>Elle reste un pourcentage réglé à la main (2 articles, 3 et plus). La confier aussi à l'IA ?</td></tr>
+  <tr><td>Prix à la republication</td><td>Activer l'interrupteur par défaut pour tous, ou le laisser désactivé (choix actuel, plus prudent) ?</td></tr>
+  <tr><td>Export Bleam</td><td>Un vrai dossier de bilans pour vérifier la lecture.</td></tr>
+  <tr><td>Concurrents</td><td>Captures ou PDF des changelogs de V-Tools et ResellTrack.</td></tr>
+  <tr><td>Offre bêta</td><td>Les dates, à voir ensemble.</td></tr>
+</table>
+
+<h2><span class="num">9</span>Pas encore promis</h2>
+<ul>
+  <li><b>Bot à 0,5 seconde</b> : le rythme de lecture reste prudent pour ne pas faire bloquer les comptes ; je mesure d'abord en vrai.</li>
+  <li><b>«&nbsp;Aucune erreur de catégorie&nbsp;» et vitesse du Studio</b> : à vérifier sur tes vraies photos, avec le PC.</li>
+  <li><b>Vidéo d'explication du bot</b> : à tourner une fois le mode simulation validé.</li>
+  <li><b>Choix d'un dossier sur téléphone</b> : dépend du navigateur ; testé sur ordinateur et tablette.</li>
+</ul>
+
+<div class="foot">Selio · Rapport du 5 décembre 2026 · Décisions D83 à D88 dans <code>docs/DECISIONS.md</code> · Pull Requests n° 21 à 26 sur GitHub.</div>
+</body>
+</html>

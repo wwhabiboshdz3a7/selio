@@ -15,17 +15,18 @@ test.describe("réglages : négociation, comptes et accès, assistant IA", () =>
     await expect(page.getByRole("radio", { name: /Prudent|Équilibré|Écouler vite/ })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Étapes de la négociation automatique" }).getByRole("heading", { level: 2 })).toHaveCount(10);
 
-    // Article d'exemple à 15 € : tranche 10 à 19,99 €, marge 15 % → jamais sous 12,50 €.
-    const step1 = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Règles de négociation/ }) });
+    // Plus de barème : la remise est décidée par l'IA, article par article (exemple 15 % → jamais sous 12,50 € sur 15 €).
+    await expect(page.getByLabel("Marge de la tranche 2 (%)")).toHaveCount(0);
+    const step1 = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /La remise décidée par l'IA/ }) });
     await expect(step1.getByText(/jamais sous/)).toContainText("12,50");
-    await page.getByLabel("Marge de la tranche 2 (%)").fill("30");
-    await expect(step1.getByText(/jamais sous/)).toContainText("10,50");
+    await step1.getByRole("switch", { name: /L'IA décide la remise de chaque article/ }).click();
+    await expect(step1.getByText(/propose toujours le prix affiché/).first()).toBeVisible();
     await expect(page.getByText("Modifications non enregistrées.")).toBeVisible();
 
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Négociation enregistrée", { exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Marge de la tranche 2 (%)")).toHaveValue("30");
+    await expect(page.getByRole("switch", { name: /L'IA décide la remise de chaque article/ })).toHaveAttribute("aria-checked", "false");
   });
 
   test("organisation : réglages généraux seulement, avec renvoi vers les règles de vente et d'achat", async ({ page }) => {

@@ -145,6 +145,7 @@ export class MockAIProvider implements AIProvider {
     }
     if (req.schemaName === "photo_description") return mockPhotoDescription(hints);
     if (req.schemaName === "price_explanation") return { explanation: mockPriceExplanation(hints) };
+    if (req.schemaName === "price_advice") return mockPriceAdvice(req.prompt);
     if (req.schemaName === "help_answer") return mockHelpAnswer(req.prompt);
     if (req.schemaName === "photo_sort") return mockPhotoSort(req.prompt);
     if (req.schemaName === "label_read") return mockLabelRead(req.prompt);
@@ -762,4 +763,18 @@ function mockAccountTexts(h: Hints): Record<string, unknown> {
     ],
     hashtags: [...d.hashtags],
   };
+}
+
+
+/** Simulateur de l'analyse de prix (démonstration, tests) : déterministe, d'après l'ancienneté, les favoris et le marché. */
+export function mockPriceAdvice(prompt: string): { republishDropPercent: number; negotiationMaxPercent: number; reason: string } {
+  const n = (k: string) => Number.parseInt(prompt.match(new RegExp(`\\[\\[${k}:\\s*(\\d+)\\]\\]`))?.[1] ?? "0", 10);
+  const days = n("days"), fav = n("favorites"), price = n("priceCents"), median = n("median");
+  const above = median > 0 && price > median * 1.1;
+  const drop = fav >= 8 ? 0 : days >= 45 ? (above ? 15 : 10) : days >= 20 ? (above ? 8 : 5) : 0;
+  const nego = fav >= 8 ? 8 : above ? 20 : 12;
+  const reason = drop === 0
+    ? (fav >= 8 ? "Article très mis en favori : on garde le prix, et on négocie peu." : "Article récent : on garde le prix pour l'instant.")
+    : `En ligne depuis ${days} jours${above ? ", au-dessus du prix du marché" : ""} : une baisse de ${drop} % à la republication aide à le vendre.`;
+  return { republishDropPercent: drop, negotiationMaxPercent: nego, reason };
 }

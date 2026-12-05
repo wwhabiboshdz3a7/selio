@@ -230,7 +230,8 @@ function ConversationView({ id }: { id: string }) {
                   <dl className="mt-2 grid gap-1.5 text-xs">
                     <div className="flex justify-between"><dt className="text-text-muted">Prix plancher</dt><dd className="num font-medium"><Money cents={item.floorPriceCents ?? 0} /></dd></div>
                     <div className="flex justify-between"><dt className="text-text-muted">Coût d'acquisition</dt><dd className="num font-medium"><Money cents={item.purchasePriceCents + item.purchaseFeesCents} /></dd></div>
-                    <div className="flex justify-between"><dt className="text-text-muted">Marge min. / remise max.</dt><dd className="num font-medium">{formatPercent(rules.minMarginRate)} · {formatPercent(rules.maxDiscountRate)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-text-muted">Marge minimale</dt><dd className="num font-medium">{formatPercent(rules.minMarginRate)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-text-muted">Remise max. (décidée par l'IA)</dt><dd className="num font-medium">{item.attributes.aiPricing ? `${item.attributes.aiPricing.negotiationMaxPercent} %` : "à la première offre"}</dd></div>
                   </dl>
                 </div>
               ) : <p className="text-sm text-text-muted">Aucun article lié.</p>}

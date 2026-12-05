@@ -161,7 +161,6 @@ function buildHelpEntries(): HelpEntry[] {
   const LIMITS = ruleLimits.parse({});
   const SCHEDULE = schedule.parse({});
   const AUTOMATION = orgSettings.parse({}).automation;
-  const NEGO = AUTOMATION.negotiation;
   return [
   // ---- Démarrer -----------------------------------------------------------
   {
@@ -310,11 +309,11 @@ function buildHelpEntries(): HelpEntry[] {
     categoryId: "tutoriels",
     question: "Comment régler la négociation par l'IA, étape par étape ?",
     answer: [
-      "La règle décide toujours du prix ; l'IA ne fait que rédiger les messages. Seuls le titulaire et les administrateurs peuvent modifier ces réglages.",
+      "Pas de barème : pour chaque article, l'IA décide la remise maximale (prix du marché, ancienneté, vues, favoris, votre marge), sans jamais passer sous votre prix plancher ni votre marge minimale. Seuls le titulaire et les administrateurs peuvent modifier ces réglages.",
       "1. Renseignez le prix d'achat de vos articles (fiche de l'article) : c'est lui qui fixe le prix plancher, sous lequel Selio n'accepte jamais une offre.",
-      "2. Ouvrez Automatisation › Négociation automatique et suivez les étapes de haut en bas. D'abord la marge de négociation par tranche de prix (« Ajouter une tranche »), puis la marge minimale en euros et en pourcentage.",
-      "3. Réglez les paliers de réduction : chaque contre-offre accorde une part de votre marge, la dernière est l'offre finale (« Ajouter une contre-offre » pour un palier de plus).",
-      "4. Décidez des lots (« Proposer une remise de lot ») et des baisses de prix des articles qui ne partent pas.",
+      "2. Ouvrez Automatisation › Négociation automatique. Laissez « L'IA décide la remise de chaque article » activé (désactivé : Selio ne baisse jamais et propose le prix affiché).",
+      "3. Réglez vos garde-fous : la marge minimale en pourcentage et en euros, que l'IA ne franchit jamais.",
+      "4. Décidez des lots (« Proposer une remise de lot »). Les articles qui ne partent pas sont republiés par la gestion de stock intelligente, où l'IA peut aussi décider d'en baisser le prix.",
       "5. Personnalisez les messages (accueil, contre-offre, offre finale, acceptation, repli) et les horaires de réponse (« Je réponds entre … »). À droite, une conversation d'exemple suit vos réglages.",
       "6. Activez « Négociation automatique activée » et enregistrez. La règle s'applique aux offres de vos comptes Vente ; les comptes Perso ne sont jamais concernés.",
       "Par défaut, chaque réponse reste un brouillon à valider dans la messagerie (Paramètres › Assistant IA › validation avant envoi). Avec l'automatisation complète (options de l'extension, navigateur ouvert, ouverte à tous pendant la bêta ; ou Selio Cloud, ordinateur éteint), les réponses de négociation partent seules, dans vos marges. Une offre que la négociation fait attendre ou vous transmet ne reçoit jamais de réponse générique.",
@@ -748,7 +747,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "regles-marge",
     categoryId: "automatisation",
     question: "Où régler mes marges et ma négociation ?",
-    answer: `Dans Automatisation › Négociation automatique, un parcours en ${10} étapes, de la plus simple à la plus avancée. D'abord la marge de négociation par tranche de prix (par défaut ${NEGO.bands.map((b) => pct(b.marginRate)).join(", ")} selon le prix), puis les paliers de réduction : chaque contre-offre accorde une part de cette marge (${NEGO.steps.map((x) => pct(x)).join(", puis ")} : la dernière est l'offre finale). Ensuite les lots, les baisses de prix, les messages (contre-offre, offre finale, acceptation, repli) et les délais d'envoi. Chaque étape montre, à droite, une conversation d'exemple qui suit vos réglages. Il n'y a plus de profil tout fait : vous réglez, l'IA rédige les messages, et votre marge minimale reste un garde-fou. Seuls le propriétaire et les administrateurs peuvent modifier ces règles.`,
+    answer: `Dans Automatisation › Négociation automatique, un parcours en ${10} étapes, de la plus simple à la plus avancée. D'abord la remise décidée par l'IA : pour chaque article, elle analyse le prix du marché, l'ancienneté, les vues, les favoris et votre marge, puis fixe la remise maximale (0 à 40 %) ; Selio y descend petit à petit, contre-offre après contre-offre. Désactivée, Selio ne baisse jamais. Ensuite vos garde-fous (marge minimale), les lots, les messages (contre-offre, offre finale, acceptation, repli) et les délais d'envoi. Chaque étape montre, à droite, une conversation d'exemple. Il n'y a plus de barème à régler à la main : l'IA décide la remise et rédige les messages, votre prix plancher et votre marge minimale restent des garde-fous. Seuls le propriétaire et les administrateurs peuvent modifier ces réglages.`,
     keywords: ["marge", "négociation", "règles", "remise", "paliers", "tranche de prix", "contre-offre", "offre finale", "réglages vente"],
     link: { label: "Négociation automatique", href: "/app/automatisation/negociation" },
   },

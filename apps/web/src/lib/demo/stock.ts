@@ -1,9 +1,10 @@
+import { buildPriceAdviceRequest, mockPriceAdvice } from "@selio/ai";
 import {
   STOCK_ARTICLE_TYPES, stockRuleLabel, STOCK_HEAVY_WAITING, VINTED_PRICE_CHANGES_OPEN, STOCK_PRICE_DATA_NOTICE, stockEvent, stockEventQuery,
   type InventoryItem, type MarketplaceConnection, type Order, type Page, type StockAutopilotOverview, type StockAutopilotSettings, type StockEvent, type StockEventQuery, type StockRunSummary, type StockTypeRow, type StockAudience,
 } from "@selio/contracts";
 import {
-  articleTypeOf, audienceOf, inAccountScope, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews, republicationPlan, resolveRecipe, scoreListing,
+  articleTypeOf, audienceOf, inAccountScope, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipeViews, roundOffer, daysOnline, republicationPlan, resolveRecipe, scoreListing,
   type RepublishPlan, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 
@@ -155,10 +156,17 @@ export function demoRunStock(input: DemoStockInput & { orgId: string; trigger: "
         if (has(d.dedupeKey)) continue;
         const item = byId.get(slot.itemId)!;
         const variant = republicationPlan(item, { now, republishAfterDays: base }).next;
-        const priceCents = recipe ? recipePrice(item.listedPriceCents, item.floorPriceCents, recipe.priceAdjustRate) : item.listedPriceCents;
+        // Prix de la republication (D88) : décidé par l'IA (simulateur en démonstration), ou le même prix.
+        let priceCents = item.listedPriceCents;
+        let priceNote = "Même prix (prix décidé par l'IA désactivé).";
+        if (settings.republish.aiPrice && item.listedPriceCents !== null) {
+          const advice = demoPriceAdvice(item, now, market.get(item.id) ?? null);
+          priceCents = Math.max(roundOffer(item.listedPriceCents * (1 - advice.republishDropPercent / 100)), item.floorPriceCents ?? 0, 100);
+          priceNote = advice.republishDropPercent > 0 && priceCents < item.listedPriceCents ? `L'IA baisse le prix de ${advice.republishDropPercent} % : ${advice.reason}` : `L'IA garde le prix : ${advice.reason}`;
+        }
         add(ev(iso, orgId, {
           kind: "republish", status: "waiting", itemId: item.id, title: `Republication : ${item.title}`.slice(0, 300),
-          reason: `${d.reason} ${recipe ? `Recette « ${recipe.name} »` : "Calendrier manuel"}. ${STOCK_HEAVY_WAITING}`.slice(0, 1000),
+          reason: `${d.reason} ${recipe ? `Recette « ${recipe.name} »` : "Calendrier manuel"}. ${priceNote} Démonstration : rien n'est fait sur Vinted.`.slice(0, 1000),
           fromCents: item.listedPriceCents, toCents: priceCents, scheduledFor: slot.at, dedupeKey: d.dedupeKey,
           detail: { type: d.type, audience: d.audience, daysOnline: d.daysOnline, dayKey: slot.dayKey, variantId: variant?.id ?? null, recipeId: recipe?.id ?? null, priceCents },
         }));
@@ -179,4 +187,15 @@ export function demoStockJournal(events: readonly StockEvent[], raw: StockEventQ
   const list = events.filter((e) => (!q.kind || e.kind === q.kind) && (!q.status || e.status === q.status) && (!q.itemId || e.itemId === q.itemId));
   const start = (q.page - 1) * q.pageSize;
   return { items: list.slice(start, start + q.pageSize), total: list.length, page: q.page, pageSize: q.pageSize, pageCount: Math.max(1, Math.ceil(list.length / q.pageSize)) };
+}
+
+
+/** Analyse de prix de l'IA en démonstration : même requête que sur le serveur, rendue par le simulateur. */
+export function demoPriceAdvice(item: InventoryItem, now: Date, market: { p25: number | null; p50: number | null; p75: number | null } | null) {
+  return mockPriceAdvice(buildPriceAdviceRequest({
+    item: { title: item.title, brand: item.brand, category: item.category, condition: item.condition, size: item.size },
+    listedPriceCents: item.listedPriceCents ?? 0, floorPriceCents: item.floorPriceCents, purchasePriceCents: item.purchasePriceCents ?? null,
+    daysOnline: daysOnline(item, now) ?? null, views: item.listingStats.views, favorites: item.listingStats.favorites, offers: item.listingStats.offers, republications: item.republications.length,
+    market: market && market.p50 !== null ? { medianCents: market.p50, lowCents: market.p25 ?? market.p50, highCents: market.p75 ?? market.p50, count: 0 } : null,
+  }).prompt);
 }

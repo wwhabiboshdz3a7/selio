@@ -203,6 +203,12 @@ export type BundleOfferPolicy = z.infer<typeof bundleOfferPolicy>;
  */
 export const negotiationAutomation = z.object({
   enabled: z.boolean().default(true),
+  /**
+   * Remise décidée par l'IA (D88) : vrai (par défaut), l'IA analyse l'article et fixe la remise maximale acceptable
+   * (0 à 40 %, jamais sous le plancher) ; faux, Selio ne baisse jamais : il propose le prix affiché.
+   * Les tranches et paliers ci-dessous ne sont plus réglés à la main ; ils restent pour les anciens comptes.
+   */
+  aiDiscount: z.boolean().default(true),
   bands: z.array(priceBand).min(1).max(8).default([
     { upToCents: 999, marginRate: 0.1 },
     { upToCents: 1999, marginRate: 0.15 },

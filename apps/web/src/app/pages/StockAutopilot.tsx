@@ -182,6 +182,17 @@ function RepublishTab({ s, setS, overview, canEdit }: TabProps) {
         <Toggle label="Republier automatiquement" description="Une annonce arrivée au délai de sa catégorie est remise en tête des nouveautés, avec un nouveau titre et une nouvelle photo de couverture." checked={r.enabled} onChange={(v) => set({ enabled: v, mode: "recipe", recipeId: "moments_journee" })} disabled={!canEdit} />
         <p className="mt-2 text-xs text-text-muted">Garde-fous : 20 republications par jour au plus, 10 minutes au moins entre deux. Le délai se règle dans « Règles par catégorie », plus haut.</p>
       </Card>
+      <Card data-testid="ai-price-card">
+        <Toggle
+          label="Prix décidé par l'IA à chaque republication"
+          description={r.aiPrice
+            ? "Activé : avant chaque republication, l'IA analyse l'article (prix du marché, ancienneté, vues, favoris, offres, votre marge) et décide s'il faut baisser, et de combien : jusqu'à 30 %, jamais sous votre prix plancher. Pas de barème fixe : chaque article a son pourcentage, expliqué dans « Prévu »."
+            : "Désactivé : vos annonces sont toujours republiées au même prix."}
+          checked={r.aiPrice}
+          onChange={(v) => set({ aiPrice: v })}
+          disabled={!canEdit}
+        />
+      </Card>
       {moments ? <MomentsCard recipe={moments} item={overview.sampleItem} /> : null}
     </div>
   );

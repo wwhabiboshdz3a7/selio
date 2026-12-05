@@ -4,13 +4,15 @@ import {
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
-  applyVariant, articleTypeOf, inAccountScope, withoutPriceDrops, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, recipePrice, recipeViews,
+  applyVariant, articleTypeOf, inAccountScope, withoutPriceDrops, audienceOf, ruleAudienceFor, checkStockSettings, effectiveRules, evaluateStockItems, isAutomatable, localDayKey, manualPlan, newId, planRepublications, roundOffer, recipeViews,
   recordRepublication, republicationPlan, resolveRecipe, scoreListing, type RepublishCandidate, type RepublishPlan, type StockDecision, type StockItemHistory, type StockMarketRef,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services } from "../context";
 import { cloudSettings } from "./cloud";
 import { updateItemTx } from "./items";
 import { combineEstimate, loadPoolsTx, selectComparables } from "./pricing";
+import { cachedAdvice, priceAdviceTx } from "./price-advice";
+import { queueAutopilotRepublishTx } from "./extension-listing";
 
 /**
  * Gestion de stock intelligente (« notre cycle de vie ») : réglages, passage quotidien du moteur, journal.
@@ -167,6 +169,9 @@ const LISTING_ACTION = { republish: "republish", price_drop: "price_down", price
 const EVENT_TITLE = { republish: "Republication", price_drop: "Baisse de prix", price_raise: "Hausse de prix" } as const;
 
 /** Tâche d'action lourde (même forme que les actions manuelles de l'extension), en attente d'un exécuteur. */
+/** Analyses de prix par l'IA au plus par passage (les autres articles gardent leur prix jusqu'au passage suivant). */
+const AI_ADVICE_MAX_PER_RUN = 25;
+
 async function createHeavyJobTx(ctx: OrgContext, tx: Tx, d: { kind: StockDecision["kind"]; itemId: string; externalRef: string | null; targetPriceCents: number | null; scheduledFor: string; dedupeKey: string; heavy: boolean; extra?: Record<string, unknown> }): Promise<Job> {
   return repos.jobs.create(tx, {
     kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1, dedupeKey: d.dedupeKey,
@@ -325,21 +330,38 @@ export async function runForOrg(services: Services, orgId: string, opts: { ctx?:
         const perDay = new Map<string, number>();
         for (const e of open) if (e.kind === "republish" && typeof e.detail.dayKey === "string") perDay.set(e.detail.dayKey, (perDay.get(e.detail.dayKey) ?? 0) + 1);
         const candidates: RepublishCandidate[] = due.map((d) => { const i = byId.get(d.itemId)!; return { itemId: i.id, daysOnline: d.daysOnline, favorites: i.listingStats.favorites, views: i.listingStats.views, score: scores.get(i.id) }; });
+        let aiCalls = 0;
         for (const slot of planRepublications(candidates, plan, { now, timezone: tz, alreadyPlanned: (k) => perDay.get(k) ?? 0 })) {
           const d = due.find((x) => x.itemId === slot.itemId)!;
           if (await repos.stockEvents.byDedupe(tx, d.dedupeKey)) continue;
           const item = byId.get(slot.itemId)!;
           const variant = republicationPlan(item, { now, republishAfterDays: base }).next;
-          const priceCents = recipe ? recipePrice(item.listedPriceCents, item.floorPriceCents, recipe.priceAdjustRate) : item.listedPriceCents;
+          // Prix de la republication (D88) : décidé par l'IA pour CET article (analyse gardée 3 jours), ou le même prix.
+          let priceCents = item.listedPriceCents;
+          let priceNote = "Même prix (prix décidé par l'IA désactivé).";
+          if (settings.republish.aiPrice && item.listedPriceCents !== null) {
+            const cached = cachedAdvice(item, now);
+            const advice = cached ?? (aiCalls < AI_ADVICE_MAX_PER_RUN ? (aiCalls++, await priceAdviceTx(ctx, tx, item, { market: market.get(item.id) ?? null })) : null);
+            if (advice) {
+              const target = roundOffer(item.listedPriceCents * (1 - advice.republishDropPercent / 100));
+              priceCents = Math.max(target, item.floorPriceCents ?? 0, 100);
+              priceNote = advice.republishDropPercent > 0 && priceCents < item.listedPriceCents ? `L'IA baisse le prix de ${advice.republishDropPercent} % : ${advice.reason}` : `L'IA garde le prix : ${advice.reason}`;
+            } else priceNote = "Analyse de prix de l'IA indisponible pour l'instant : même prix.";
+          }
+          const title = variant && recipe?.refreshTitle ? variant.title : null;
           const extra = { variantId: variant?.id ?? null, recipeId: recipe?.id ?? null, refreshTitle: recipe?.refreshTitle ?? false, rotatePhotos: recipe?.rotatePhotos ?? false };
-          const job = await createHeavyJobTx(ctx, tx, { kind: "republish", itemId: item.id, externalRef: item.externalRef, targetPriceCents: priceCents !== item.listedPriceCents ? priceCents : null, scheduledFor: slot.at, dedupeKey: d.dedupeKey, heavy, extra });
+          // Republication ouverte : la copie part par l'extension (puis l'ancienne annonce est supprimée).
+          const job = (heavy ? await queueAutopilotRepublishTx(tx, item, { scheduledFor: slot.at, dedupeKey: d.dedupeKey, priceCents: priceCents !== item.listedPriceCents ? priceCents : null, title, extra }) : null)
+            ?? await createHeavyJobTx(ctx, tx, { kind: "republish", itemId: item.id, externalRef: item.externalRef, targetPriceCents: priceCents !== item.listedPriceCents ? priceCents : null, scheduledFor: slot.at, dedupeKey: d.dedupeKey, heavy: false, extra });
+          const sent = job.payload.extAuto === true;
           const how = recipe ? `Recette « ${recipe.name} »` : "Calendrier manuel";
+          const blocked = heavy && !sent ? " En attente : l'annonce n'est pas reliée à un compte Vinted (ou pas encore sur Vinted)." : waitNote;
           await repos.stockEvents.add(tx, {
-            kind: "republish", status, itemId: item.id, title: `Republication : ${item.title}`.slice(0, 300), reason: `${d.reason} ${how}.${waitNote}`.slice(0, 1000),
+            kind: "republish", status: sent ? "planned" : "waiting", itemId: item.id, title: `Republication : ${item.title}`.slice(0, 300), reason: `${d.reason} ${how}. ${priceNote}${blocked}`.slice(0, 1000),
             fromCents: item.listedPriceCents, toCents: priceCents, scheduledFor: slot.at, jobId: job.id, dedupeKey: d.dedupeKey, detail: { type: d.type, audience: d.audience, daysOnline: d.daysOnline, dayKey: slot.dayKey, ...extra, priceCents },
           });
           summary.created++;
-          if (heavy) summary.planned++; else summary.waiting++;
+          if (sent) summary.planned++; else summary.waiting++;
         }
       }
     }

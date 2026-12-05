@@ -165,3 +165,23 @@ describe("Analyse des réponses (PostgreSQL)", () => {
     await expect(responseStats({ ...ctx, role: "photo_contributor" as Role })).rejects.toMatchObject({ code: "forbidden" });
   });
 });
+
+describe("Remise de négociation décidée par l'IA (D88, PostgreSQL)", () => {
+  it("la remise maximale vient de l'analyse de l'IA (gardée sur l'article) ; désactivée : 0 %", async () => {
+    if (!available) return;
+    const { negotiationRulesTx } = await import("./price-advice");
+    const item = await db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Veste Carhartt", category: "men", condition: "good", status: "listed", listedPriceCents: 4000, floorPriceCents: 2000, listedAt: new Date(Date.now() - 60 * 86_400_000).toISOString() } as never));
+    const on = await db.withOrg(ctx.orgId, async (tx) => negotiationRulesTx(ctx, tx, await repos.orgs.byId(tx, ctx.orgId), item));
+    expect(on.unavailable).toBe(false);
+    expect(on.advice?.negotiationMaxPercent).toBeGreaterThan(0);
+    expect(on.rules.maxDiscountRate).toBeCloseTo(on.advice!.negotiationMaxPercent / 100);
+    const stored = await db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id));
+    expect(stored.attributes.aiPricing?.negotiationMaxPercent).toBe(on.advice!.negotiationMaxPercent);
+    const off = await db.withOrg(ctx.orgId, async (tx) => {
+      const org = await repos.orgs.byId(tx, ctx.orgId);
+      const disabled = { ...org, settings: { ...org.settings, automation: { ...org.settings.automation, negotiation: { ...org.settings.automation.negotiation, aiDiscount: false } } } };
+      return negotiationRulesTx(ctx, tx, disabled, stored);
+    });
+    expect(off.rules.maxDiscountRate).toBe(0);
+  });
+});

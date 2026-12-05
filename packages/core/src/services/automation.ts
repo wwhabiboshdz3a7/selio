@@ -13,6 +13,7 @@ import { sendMessageTx } from "./messaging";
 import { updateItemTx } from "./items";
 import { effectiveLimitsTx, escalationFor, evaluateConversationBundleTx, limitsContextFor, pacedLimits, situationFor } from "./negotiation";
 import { pacingForConnectionTx } from "./pacing";
+import { negotiationRulesTx } from "./price-advice";
 
 export const listRules = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.rules.list(tx));
 
@@ -473,7 +474,12 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
         else {
           if (!conv.itemId) { skip("Aucune offre à traiter"); continue; }
           const item = await repos.items.byId(tx, conv.itemId);
-          ev = evaluateOffer({ item, offerCents: last.offerCents, rules: org.settings.margin, roundsSoFar: conv.negotiationRounds, now });
+          // Remise maximale décidée par l'IA pour cet article (D88) ; IA indisponible : transmis au vendeur.
+          const nego = await negotiationRulesTx(ctx, tx, org, item);
+          ev = nego.unavailable
+            ? { decision: "escalate", counterCents: null, requiresApproval: true, floorCents: item.floorPriceCents ?? 0, marginAtOfferCents: 0, marginRateAtOffer: 0, reasons: ["Analyse de prix de l'IA indisponible pour cet article : offre transmise au vendeur, aucune remise inventée."] } as NegotiationResult
+            : evaluateOffer({ item, offerCents: last.offerCents, rules: nego.rules, roundsSoFar: conv.negotiationRounds, now });
+          if (nego.advice) ev = { ...ev, reasons: [...ev.reasons, `Remise maximale décidée par l'IA pour cet article : ${nego.advice.negotiationMaxPercent} % (${nego.advice.reason})`] };
         }
         // Situation « transmettre au vendeur » (défaut, remboursement…) puis limites de Vinted (au rythme du compte, D66).
         // Toute situation de transmission qui correspond compte, même masquée par une situation plus spécifique.
