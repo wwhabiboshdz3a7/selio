@@ -93,6 +93,7 @@ import { DEFAULT_ALERT_RULES, completeCriteria, demoAdminTrack, demoFilterAlerts
 import { activityRecordInput as activityRecordInputSchema, adjustedPrice, type ActivityRecordInput, userPreferences as userPreferencesSchema, userPreferencesUpdate as userPreferencesUpdateSchema, type ActivityPage, type ActivityQuery, type ItemSummary, type UserPreferences, type UserPreferencesUpdate } from "@selio/contracts";
 import { demoActivityPage, demoActivityRows } from "./activity";
 import { trackAlertRules as trackAlertRulesSchema, trackManualPauseInput as trackManualPauseInputSchema, type TrackAdminStatus, type TrackAlertRulesInput, type TrackFilterAlerts, type TrackManualPauseInput } from "@selio/contracts";
+import { demoPriceAdvice } from "./stock";
 
 function paginate<T>(items: T[], page = 1, pageSize = 25): Page<T> {
   const total = items.length;
@@ -299,7 +300,7 @@ export class DemoClient implements DataClient {
     const item = conv.itemId ? this.s.items.find((i) => i.id === conv.itemId) : null;
     const lastInbound = [...this.s.messages].filter((m) => m.conversationId === conv.id && m.direction === "inbound").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop();
     if (!item || !lastInbound?.offerCents) return null;
-    return { offerCents: lastInbound.offerCents, evaluation: evaluateOffer({ item, offerCents: lastInbound.offerCents, rules: this.margin(), roundsSoFar: conv.negotiationRounds, now: this.clock() }) };
+    return { offerCents: lastInbound.offerCents, evaluation: evaluateOffer({ item, offerCents: lastInbound.offerCents, rules: this.negotiationRules(item), roundsSoFar: conv.negotiationRounds, now: this.clock() }) };
   }
   /** Ventes comparables : celles de l'atelier + celles observées sur le marché simulé. */
   private comparables(): Comparable[] {
@@ -1037,11 +1038,18 @@ export class DemoClient implements DataClient {
     this.persist();
     return m;
   }
+  /** Remise maximale décidée par l'IA pour cet article (simulateur), ou 0 % si la remise IA est désactivée (D88). */
+  private negotiationRules(item: InventoryItem) {
+    const margin = this.margin();
+    if (!this.s.org.settings.automation.negotiation.aiDiscount) return { ...margin, maxDiscountRate: 0 };
+    return { ...margin, maxDiscountRate: demoPriceAdvice(item, this.clock(), null).negotiationMaxPercent / 100 };
+  }
+
   async evaluateOffer(conversationId: string, offerCents: number): Promise<NegotiationResult> {
     const conv = this.convById(conversationId);
     if (!conv.itemId) throw new DataError("validation", "Cette conversation n'est liée à aucun article.", 400);
     const item = this.itemById(conv.itemId);
-    return evaluateOffer({ item, offerCents, rules: this.margin(), roundsSoFar: conv.negotiationRounds, now: this.clock() });
+    return evaluateOffer({ item, offerCents, rules: this.negotiationRules(item), roundsSoFar: conv.negotiationRounds, now: this.clock() });
   }
   async suggestReply(conversationId: string): Promise<SuggestionResult> {
     const st = this.s;

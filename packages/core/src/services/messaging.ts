@@ -8,6 +8,7 @@ import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import type { ConversationDetail, SuggestionResult } from "../types-data";
 import { effectiveLimitsTx, escalationFor, evaluateConversationBundleTx, limitsContextFor, situationFor } from "./negotiation";
+import { negotiationRulesTx } from "./price-advice";
 
 export function listConversations(ctx: OrgContext, raw: unknown) {
   const q = conversationQuery.safeParse(raw ?? {});
@@ -22,7 +23,9 @@ async function lastOfferTx(tx: Tx, ctx: OrgContext, conv: Conversation, msgs: Me
   const lastInbound = [...msgs].reverse().find((m) => m.direction === "inbound" && m.offerCents);
   if (!lastInbound?.offerCents) return null;
   const org = await repos.orgs.byId(tx, ctx.orgId);
-  const evaluation = evaluateOffer({ item, offerCents: lastInbound.offerCents, rules: org.settings.margin, roundsSoFar: conv.negotiationRounds, now: ctx.services.now() });
+  // Remise maximale décidée par l'IA pour cet article (D88).
+  const nego = await negotiationRulesTx(ctx, tx, org, item);
+  const evaluation = evaluateOffer({ item, offerCents: lastInbound.offerCents, rules: nego.rules, roundsSoFar: conv.negotiationRounds, now: ctx.services.now() });
   // Une situation réglée « transmettre au vendeur » (défaut, remboursement…) l'emporte sur la décision de prix,
   // puis les limites de Vinted (au-delà des contre-offres : vendeur), comme pour la négociation automatique.
   return { offerCents: lastInbound.offerCents, evaluation: await limitedTx(tx, org, conv, msgs, ctx.services.now(), applySituationOverride(evaluation, escalationFor(org, lastInbound.body))) };
@@ -170,7 +173,7 @@ export function evaluateConversationOffer(ctx: OrgContext, conversationId: strin
     if (!conv.itemId) throw new AppError("validation", "Cette conversation n'est liée à aucun article.", 400);
     const item = await repos.items.byId(tx, conv.itemId);
     const org = await repos.orgs.byId(tx, ctx.orgId);
-    return evaluateOffer({ item, offerCents, rules: org.settings.margin, roundsSoFar: conv.negotiationRounds, now: ctx.services.now() });
+    return evaluateOffer({ item, offerCents, rules: (await negotiationRulesTx(ctx, tx, org, item)).rules, roundsSoFar: conv.negotiationRounds, now: ctx.services.now() });
   });
 }
 

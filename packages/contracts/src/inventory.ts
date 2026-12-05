@@ -66,6 +66,17 @@ export const itemAttributes = z.object({
   material: z.string().trim().max(60).nullable().default(null),
   /** Origine du texte de l'annonce : IA, gabarit de repli ou saisie manuelle. */
   generatedBy: z.enum(["ai", "fallback", "manual"]).nullable().default(null),
+  /**
+   * Dernière analyse de prix par l'IA (D88) : baisse à la republication et remise maximale en négociation, en
+   * pourcentages entiers, avec la raison. Refaite au-delà de 3 jours ou si le prix affiché change.
+   */
+  aiPricing: z.object({
+    republishDropPercent: z.number().int().min(0).max(30),
+    negotiationMaxPercent: z.number().int().min(0).max(40),
+    reason: z.string().max(400),
+    at: z.string(),
+    priceCents: z.number().int().min(0),
+  }).nullable().optional(),
 });
 export type ItemAttributes = z.infer<typeof itemAttributes>;
 

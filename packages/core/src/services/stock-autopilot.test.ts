@@ -89,7 +89,7 @@ async function setupOrg(): Promise<OrgContext> {
 
 const quiet = { views: 20, favorites: 0, offers: 0, updatedAt: null };
 async function addItem(ctx: OrgContext, over: Record<string, unknown>) {
-  return services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Pull en laine Zara", category: "women", condition: "very_good", status: "listed", listedPriceCents: 3000, floorPriceCents: 2000, listingStats: quiet, listedAt: daysAgo(10), ...over } as never));
+  return services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Pull en laine Zara", category: "women", condition: "very_good", status: "listed", listedPriceCents: 3000, floorPriceCents: 2000, listingStats: quiet, listedAt: daysAgo(10), externalRef: String(Math.floor(Math.random() * 1e9)), ...over } as never));
 }
 const settings = (over: Partial<StockAutopilotSettings> = {}) => stockAutopilotSettings.parse({ enabled: true, ...over });
 const events = (ctx: OrgContext, q = {}) => stock.listEvents(ctx, q);
@@ -220,6 +220,31 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(0);
     clock = new Date("2026-12-04T10:30:00.000Z");
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(1);
+  });
+
+  it("prix à la republication (D88) : même prix par défaut ; décidé par l'IA quand c'est activé, jamais sous le plancher ; tâche remise à l'extension", async () => {
+    if (!available) return;
+    heavy = true;
+    const ctx = await setupOrg();
+    const old = await addItem(ctx, { title: "Jogging Nike", listedAt: daysAgo(50), listedPriceCents: 4000, floorPriceCents: 3700 });
+    await stock.updateSettings(ctx, { settings: settings() });
+    const same = (await events(ctx, { kind: "republish" })).items.find((e) => e.itemId === old.id)!;
+    expect(same).toMatchObject({ status: "planned", toCents: 4000 });
+    expect(same.reason).toMatch(/Même prix/);
+    const job = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.byId(tx, same.jobId!));
+    expect(job.payload).toMatchObject({ extAuto: true, cloudKind: "publish_listing", republishOf: old.externalRef, listingAction: "republish" });
+    expect(job.payload.priceCents).toBeUndefined();
+    // Prix décidé par l'IA (simulateur : 50 jours en ligne, peu de favoris → 10 %), plancher de 37 € respecté.
+    const ctx2 = await setupOrg();
+    const dormant = await addItem(ctx2, { title: "Jogging Puma", listedAt: daysAgo(50), listedPriceCents: 4000, floorPriceCents: 3700 });
+    await stock.updateSettings(ctx2, { settings: settings({ republish: { ...settings().republish, aiPrice: true } }) });
+    const ai = (await events(ctx2, { kind: "republish" })).items.find((e) => e.itemId === dormant.id)!;
+    expect(ai.toCents).toBe(3700);
+    expect(ai.reason).toMatch(/L'IA baisse le prix de \d+ %/);
+    const aiJob = await services.db.withOrg(ctx2.orgId, (tx) => repos.jobs.byId(tx, ai.jobId!));
+    expect(aiJob.payload.priceCents).toBe(3700);
+    const saved = await services.db.withOrg(ctx2.orgId, (tx) => repos.items.byId(tx, dormant.id));
+    expect(saved.attributes.aiPricing).toMatchObject({ priceCents: 4000 });
   });
 
   it("planning des republications : « prévues » puis « toutes faites » ; rien quand elles sont en attente", async () => {

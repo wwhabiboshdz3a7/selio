@@ -233,3 +233,30 @@ export const priceModelStatus = z.object({
   label: z.string(),
 });
 export type PriceModelStatus = z.infer<typeof priceModelStatus>;
+
+// ---------------------------------------------------------------- prix décidé par l'IA (D88)
+
+/** Plafonds des pourcentages proposés par l'IA (garde-fous fixes, jamais dépassés). */
+export const AI_REPUBLISH_DROP_MAX_PERCENT = 30;
+/** Règle de Vinted : une offre ne descend jamais à plus de 40 % sous le prix affiché. */
+export const AI_NEGOTIATION_MAX_PERCENT = 40;
+/** Une analyse de prix est refaite au-delà de ce délai, ou si le prix affiché a changé. */
+export const AI_PRICE_ADVICE_TTL_DAYS = 3;
+
+/**
+ * Analyse de prix d'UN article par l'IA (retour d'Ibrahim : « pas des barèmes faits par robot ») : la baisse à
+ * appliquer à la prochaine republication, et la remise maximale acceptable en négociation, en pourcentages entiers.
+ */
+export const priceAdviceOutput = z.object({
+  republishDropPercent: z.number().int().min(0).max(AI_REPUBLISH_DROP_MAX_PERCENT),
+  negotiationMaxPercent: z.number().int().min(0).max(AI_NEGOTIATION_MAX_PERCENT),
+  reason: z.string().trim().min(10).max(400),
+});
+export type PriceAdviceOutput = z.infer<typeof priceAdviceOutput>;
+
+/** Analyse gardée sur l'article (`attributes.aiPricing`). */
+export interface StoredPriceAdvice extends PriceAdviceOutput {
+  at: string;
+  /** Prix affiché au moment de l'analyse (refaite s'il change). */
+  priceCents: number;
+}

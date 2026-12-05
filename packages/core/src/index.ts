@@ -76,3 +76,4 @@ export * as extensionTools from "./services/extension-tools";
 export * as extensionListing from "./services/extension-listing";
 export * as mcp from "./services/mcp";
 export * as responseStats from "./services/response-stats";
+export * as priceAdvice from "./services/price-advice";

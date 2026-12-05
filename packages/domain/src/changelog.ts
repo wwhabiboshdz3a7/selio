@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "prix-decide-par-ia",
+    date: "2026-12-05",
+    tag: "nouveau",
+    title: "Le prix est décidé par l'IA, article par article",
+    summary: "Plus de barème : l'IA analyse chaque article (prix du marché, ancienneté, vues, favoris, votre marge) et décide la remise en négociation, et la baisse éventuelle à la republication. Jamais sous votre prix plancher. Vous pouvez la désactiver : vos annonces sont alors republiées au même prix, et Selio ne baisse jamais en négociation.",
+    steps: ["Gestion de stock › Réglages généraux : « Prix décidé par l'IA à chaque republication ».", "Négociation automatique : « L'IA décide la remise de chaque article »."],
+    link: { label: "Gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "republication-ouverte-prix-fermes",
     date: "2026-12-05",
     tag: "amélioré",

@@ -293,9 +293,10 @@ async function preparePublishTx(tx: Tx, job: Job, connectionId: string, host: st
   void host;
   return {
     itemId: item.id,
-    title: item.title.slice(0, 200),
+    // Republication de la gestion de stock : titre et prix de la republication (prix décidé par l'IA, jamais sous le plancher).
+    title: (typeof job.payload.title === "string" && job.payload.title.trim() ? job.payload.title : item.title).slice(0, 200),
     description: (item.description ?? "").slice(0, 5000),
-    priceCents: item.listedPriceCents!,
+    priceCents: typeof job.payload.priceCents === "number" && job.payload.priceCents >= 100 ? Math.max(job.payload.priceCents, item.floorPriceCents ?? 0) : item.listedPriceCents!,
     brand: item.brand ?? null,
     size: item.size ?? null,
     condition: item.condition ? ITEM_CONDITION_LABELS[item.condition] : null,

@@ -109,6 +109,11 @@ export const stockAutopilotSettings = z.object({
     enabled: z.boolean().default(true),
     mode: z.enum(REPUBLISH_MODES).default("recipe"),
     recipeId: republishRecipeId.default("moments_journee"),
+    /**
+     * Prix à la republication (D88) : vrai, l'IA analyse chaque article et décide la baisse (0 à 30 %, jamais sous
+     * le plancher) ; faux (par défaut), l'annonce est toujours republiée au même prix.
+     */
+    aiPrice: z.boolean().default(false),
     /** Calendrier manuel (mode « manual ») : tous les N jours, ou chaque semaine tel jour, à telle heure. */
     manual: z.object({
       frequency: z.enum(MANUAL_FREQUENCIES).default("weekly"),

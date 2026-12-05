@@ -2,15 +2,17 @@ import { AccountScopeCard } from "../../components/account-select";
 import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useState } from "react";
 import { Link } from "react-router";
-import { Plus, Trash2 } from "lucide-react";
 import type { KeywordSituation, MarginRules, NegotiationAutomation } from "@selio/contracts";
-import { bandFor, bandLabels, can, droppedPrice, lotDiscountRate, lowestPrice, roundOffer, stepPrices } from "@selio/domain";
-import { Button, IconButton, PageHeader, Segmented, Toggle, buttonClass, formatCents } from "@selio/ui";
+import { can, lotDiscountRate, roundOffer, stepPrices } from "@selio/domain";
+import { PageHeader, Segmented, Toggle, buttonClass, formatCents } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
 import { AdvancedNegotiation, situationProblems, wordingProblems } from "./NegotiationAdvanced";
 import { RuleTruth } from "./status";
-import { BUYER, ChatMock, HonestNote, InlineMoney, Journey, JourneyStep, NumberInput, PercentInput, PhoneCard, SAMPLE, SaveBar, Sentence, TemplateField, pct, sample, type ChatLine } from "./shared";
+import { BUYER, ChatMock, HonestNote, InlineMoney, Journey, JourneyStep, NumberInput, PercentInput, SAMPLE, SaveBar, Sentence, TemplateField, pct, sample, type ChatLine } from "./shared";
+
+/** Remise d'exemple pour les illustrations (la vraie remise est décidée par l'IA, article par article). */
+const AI_EXAMPLE_RATE = 0.15;
 
 const EXAMPLES = [800, 1500, 3000, 6000] as const;
 const eur = (c: number) => formatCents(c);
@@ -43,14 +45,13 @@ export default function Negotiation() {
   const msg = (k: keyof NegotiationAutomation["messages"], v: string) => setN((x) => ({ ...x, messages: { ...x.messages, [k]: v } }));
 
   const price = example;
-  const band = bandFor(price, n.bands);
-  const steps = stepPrices(price, n);
-  const floor = lowestPrice(price, n);
+  // Illustration : remise décidée par l'IA pour l'article d'exemple (15 %), ou 0 % si la remise IA est désactivée.
+  const aiRate = n.aiDiscount ? AI_EXAMPLE_RATE : 0;
+  const steps = stepPrices(price, { bands: [{ upToCents: null, marginRate: aiRate }], steps: n.steps });
+  const floor = roundOffer(price * (1 - aiRate));
   const low = roundOffer(price * 0.6);
   const first = steps[0]!;
   const final = steps[steps.length - 1]!;
-  const sorted = [...n.bands].sort((a, b) => (a.upToCents ?? Infinity) - (b.upToCents ?? Infinity));
-  const labels = bandLabels(sorted, eur);
   const lotTotal = price + 1200;
   const lotRate = lotDiscountRate(2, n.lot);
 
@@ -77,70 +78,38 @@ export default function Negotiation() {
         <JourneyStep
           n={1}
           level="Essentiel"
-          title="Règles de négociation"
+          title="La remise décidée par l'IA"
           done
-          intro={<>La <strong className="text-text">marge de négociation</strong>, c'est la remise maximale que vous acceptez, selon le prix de l'article. Un petit article se négocie peu, un gros un peu plus. Selio ne descend jamais plus bas.</>}
-          illustration={<ChatMock priceCents={price} caption={<>Article à {eur(price)} : tranche « {labels[sorted.indexOf(band)]} », marge {pct(band.marginRate)} → jamais sous <strong className="text-text">{eur(floor)}</strong>.</>} lines={[
+          intro={<>Pas de barème : pour <strong className="text-text">chaque article</strong>, l'IA analyse le prix du marché, l'ancienneté de l'annonce, les vues, les favoris et votre marge, puis décide la <strong className="text-text">remise maximale</strong> à accepter. Selio descend petit à petit, contre-offre après contre-offre, jamais plus bas.</>}
+          illustration={<ChatMock priceCents={price} caption={n.aiDiscount ? <>Exemple : pour cet article à {eur(price)}, l'IA a décidé {pct(aiRate)} de remise au plus → jamais sous <strong className="text-text">{eur(floor)}</strong>.</> : <>Remise IA désactivée : Selio propose toujours le prix affiché ({eur(price)}).</>} lines={[
             { from: "buyer", text: `Bonjour, vous me le laissez à ${eur(low)} ?`, time: "14:02" },
             { from: "offer", by: "buyer", cents: low, originalCents: price, status: "proposée" },
-            { from: "event", text: `Marge de ${pct(band.marginRate)} : prix le plus bas ${eur(floor)}`, tone: "accent" },
-            { from: "seller", text: sample(n.messages.counter, first.priceCents, price), time: "14:07", auto: true },
+            { from: "event", text: n.aiDiscount ? `L'IA : remise de ${pct(aiRate)} au plus pour cet article` : "Remise IA désactivée : prix affiché", tone: "accent" },
+            { from: "seller", text: sample(n.messages.counter, n.aiDiscount ? first.priceCents : price, price), time: "14:07", auto: true },
           ]} />}
         >
-          <ul className="flex flex-col gap-2">
-            {sorted.map((b, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border px-3 py-1.5 text-sm text-text">
-                {b.upToCents === null ? <span className="w-44 font-semibold">{labels[i]}</span> : (
-                  <span className="flex w-44 items-center gap-1.5 font-semibold">Jusqu'à <InlineMoney label={`Plafond de la tranche ${i + 1}`} value={b.upToCents} disabled={!editable} onChange={(v) => set("bands", sorted.map((x, j) => (j === i ? { ...x, upToCents: v } : x)))} /></span>
-                )}
-                <span className="text-text-muted">→ marge de négociation</span>
-                <PercentInput label={`Marge de la tranche ${i + 1} (%)`} value={b.marginRate} min={0} max={80} disabled={!editable} onChange={(v) => set("bands", sorted.map((x, j) => (j === i ? { ...x, marginRate: v } : x)))} />
-                {b.upToCents !== null && sorted.length > 1 ? <IconButton label={`Supprimer la tranche ${i + 1}`} size="sm" className="ml-auto" disabled={!editable} onClick={() => set("bands", sorted.filter((_, j) => j !== i))}><Trash2 /></IconButton> : null}
-              </li>
-            ))}
-          </ul>
-          {editable && sorted.length < 8 ? (
-            <Button variant="ghost" size="sm" icon={<Plus />} className="self-start" onClick={() => {
-              const open = sorted.filter((b) => b.upToCents !== null);
-              const last = open.at(-1)?.upToCents ?? 999;
-              set("bands", [...open, { upToCents: last + 2000, marginRate: band.marginRate }, ...sorted.filter((b) => b.upToCents === null)]);
-            }}>Ajouter une tranche</Button>
-          ) : null}
-          <Sentence hint="Garde-fou calculé sur le prix d'achat de chaque article (le prix plancher d'un article saisi à la main reste prioritaire).">
-            Et quoi qu'il arrive, je garde au moins <PercentInput label="Marge minimale (%)" value={margin.minMarginRate} min={0} max={90} disabled={!editable} onChange={(v) => setMargin((m) => ({ ...m, minMarginRate: v }))} /> et <InlineMoney label="Marge minimale (€)" value={margin.minMarginCents} disabled={!editable} onChange={(v) => setMargin((m) => ({ ...m, minMarginCents: v }))} /> de marge par article.
-          </Sentence>
+          <Toggle
+            label="L'IA décide la remise de chaque article"
+            description={n.aiDiscount
+              ? "Activé : chaque article a sa propre remise maximale, décidée par l'IA (0 à 40 %, la limite de Vinted). Elle est réanalysée tous les 3 jours, ou dès que le prix change. Si l'IA est indisponible, l'offre vous est confiée : aucune remise n'est inventée."
+              : "Désactivé : Selio ne baisse jamais ; à une offre plus basse, il propose le prix affiché."}
+            checked={n.aiDiscount}
+            onChange={(v) => set("aiDiscount", v)}
+            disabled={!editable}
+          />
+          <p className="text-xs text-text-muted">La raison de chaque décision (« en ligne depuis 40 jours, peu de favoris… ») est écrite dans la conversation et dans le journal.</p>
         </JourneyStep>
 
         <JourneyStep
           n={2}
           level="Essentiel"
-          title="Étapes de réduction de prix"
+          title="Vos garde-fous"
           done
-          intro={<>Selio ne lâche pas toute la marge d'un coup : chaque contre-offre en accorde <strong className="text-text">une part de plus</strong>. Par exemple 60 % de la marge, puis 75 %, puis 100 % : la dernière étape est l'offre finale.</>}
-          illustration={<ChatMock priceCents={price} caption={<>Trois offres trop basses de {BUYER} : Selio descend {steps.map((s) => eur(s.priceCents)).join(" → ")}, puis s'arrête.</>} lines={[
-            { from: "offer", by: "buyer", cents: low, status: "refusée", time: "14:02" },
-            ...steps.flatMap((s, i): ChatLine[] => [
-              { from: "offer", by: "seller", cents: s.priceCents, originalCents: price, status: s.final ? "finale" : "proposée", auto: true, time: `14:${String(7 + i * 9).padStart(2, "0")}` },
-              ...(s.final ? [] : [{ from: "offer", by: "buyer", cents: roundOffer(low + (i + 1) * 100), status: "refusée" } as ChatLine]),
-            ]),
-          ]} />}
+          intro={<>Quoi que décide l'IA, Selio ne descend jamais sous <strong className="text-text">votre prix plancher</strong>, ni sous votre marge minimale, ni à plus de 40 % sous le prix affiché (règle de Vinted).</>}
         >
-          <ol className="flex flex-col gap-2">
-            {n.steps.map((share, i) => {
-              const isLast = i === n.steps.length - 1;
-              return (
-                <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border px-3 py-1.5 text-sm text-text">
-                  <span className="w-36 font-semibold">{isLast ? "Offre finale" : `Contre-offre ${i + 1}`}</span>
-                  {isLast ? <span className="figure w-[5.5rem] text-center text-base">100 %</span> : <PercentInput label={`Part de la marge, contre-offre ${i + 1} (%)`} value={share} min={5} max={99} disabled={!editable} onChange={(v) => set("steps", n.steps.map((x, j) => (j === i ? v : x)))} />}
-                  <span className="text-text-muted">de la marge</span>
-                  <span className="ml-auto text-text-muted">soit <strong className="figure text-base text-text">{eur(steps[i]?.priceCents ?? price)}</strong> sur l'exemple</span>
-                  {!isLast && n.steps.length > 2 ? <IconButton label={`Supprimer la contre-offre ${i + 1}`} size="sm" disabled={!editable} onClick={() => set("steps", n.steps.filter((_, j) => j !== i))}><Trash2 /></IconButton> : null}
-                </li>
-              );
-            })}
-          </ol>
-          {editable && n.steps.length < 5 ? <Button variant="ghost" size="sm" icon={<Plus />} className="self-start" onClick={() => set("steps", [...n.steps.slice(0, -1), Math.min(0.95, (n.steps.at(-2) ?? 0.5) + 0.1), 1].sort((a, b) => a - b))}>Ajouter une contre-offre</Button> : null}
-          <p className="text-xs text-text-muted">Une offre au-dessus de l'étape en cours est acceptée tout de suite. Les parts sont rangées de la plus petite à la plus grande.</p>
+          <Sentence hint="Garde-fou calculé sur le prix d'achat de chaque article (le prix plancher d'un article saisi à la main reste prioritaire).">
+            Quoi qu'il arrive, je garde au moins <PercentInput label="Marge minimale (%)" value={margin.minMarginRate} min={0} max={90} disabled={!editable} onChange={(v) => setMargin((m) => ({ ...m, minMarginRate: v }))} /> et <InlineMoney label="Marge minimale (€)" value={margin.minMarginCents} disabled={!editable} onChange={(v) => setMargin((m) => ({ ...m, minMarginCents: v }))} /> de marge par article.
+          </Sentence>
         </JourneyStep>
 
         <JourneyStep
@@ -164,28 +133,11 @@ export default function Negotiation() {
         <JourneyStep
           n={4}
           level="Intermédiaire"
-          title="Réductions de prix"
-          done={n.priceDrops.enabled}
-          intro={<>Un article qui ne part pas peut <strong className="text-text">baisser tout seul</strong>, petit à petit, sans jamais passer sous un plancher. Les acheteurs qui l'ont en favori sont prévenus par Vinted.</>}
-          illustration={<PhoneCard title="Votre annonce, jour après jour" caption={n.priceDrops.enabled ? `Baisse de ${pct(n.priceDrops.rate)} tous les ${n.priceDrops.afterDays} jours, jamais sous ${pct(n.priceDrops.floorRate)} du prix de départ.` : "Baisses automatiques désactivées : le prix ne bouge pas."}>
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {[0, 1, 2, 3, 6].map((k) => {
-                const days = k * n.priceDrops.afterDays;
-                const p = droppedPrice(price, days, n.priceDrops);
-                return (
-                  <li key={k} className="flex items-center justify-between rounded-lg bg-surface px-3 py-2">
-                    <span className="text-text-muted">{k === 0 ? "Mise en ligne" : `Jour ${days}`}</span>
-                    <span className="figure text-base text-text">{eur(p)}{p < price ? <span className="ml-2 text-xs font-normal text-success">−{pct(1 - p / price)}</span> : null}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </PhoneCard>}
+          title="Articles qui ne partent pas"
+          done
+          intro={<>Pas de baisse automatique à pourcentage fixe. Si un article dort, c'est la <Link to="/app/gestion-stock" className="font-medium text-accent hover:underline">gestion de stock intelligente</Link> qui le republie, et l'IA peut décider d'en baisser le prix à ce moment-là (vous pouvez le désactiver : il est alors republié au même prix).</>}
         >
-          <Toggle label="Baisser le prix des articles qui ne partent pas" checked={n.priceDrops.enabled} onChange={(v) => set("priceDrops", { ...n.priceDrops, enabled: v })} disabled={!editable} />
-          <Sentence hint="Le dressing intelligent continue de proposer les republications ; les deux se combinent.">
-            Tous les <NumberInput label="Jours entre deux baisses" value={n.priceDrops.afterDays} min={1} max={90} width="w-16" disabled={!editable || !n.priceDrops.enabled} onChange={(v) => set("priceDrops", { ...n.priceDrops, afterDays: v })} /> jours sans vente, je baisse de <PercentInput label="Baisse (%)" value={n.priceDrops.rate} min={1} max={30} disabled={!editable || !n.priceDrops.enabled} onChange={(v) => set("priceDrops", { ...n.priceDrops, rate: v })} />, sans descendre sous <PercentInput label="Plancher (% du prix de départ)" value={n.priceDrops.floorRate} min={10} max={100} disabled={!editable || !n.priceDrops.enabled} onChange={(v) => set("priceDrops", { ...n.priceDrops, floorRate: v })} /> du prix de départ.
-          </Sentence>
+          <Link to="/app/gestion-stock" className={buttonClass({ variant: "secondary", size: "sm" })}>Régler la republication</Link>
         </JourneyStep>
 
         <JourneyStep
