@@ -1343,7 +1343,15 @@ export class DemoClient implements DataClient {
   async responseStats(): Promise<ResponseStats[]> {
     return [
       { kind: "favorites", days: 30, sent: 146, replied: 31, converted: 9 },
-      { kind: "negotiation", days: 30, sent: 88, replied: 52, converted: 6 },
+      {
+        kind: "negotiation", days: 30, sent: 88, replied: 52, converted: 6,
+        outcomes: {
+          conversations: 41, accepted: 9, countered: 63, handedToSeller: 7, sold: 6,
+          missed: { no_reply: 19, replied_no_sale: 11, handed_to_seller: 5 },
+          topHandoffReasons: [{ reason: "Offre sous le prix plancher", count: 4 }, { reason: "Analyse de prix de l'IA indisponible pour cet article", count: 2 }, { reason: "Situation transmise : article abîmé", count: 1 }],
+          medianHoursToSale: 9.5,
+        },
+      },
     ];
   }
 

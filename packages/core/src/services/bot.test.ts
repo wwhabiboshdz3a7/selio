@@ -164,6 +164,42 @@ describe("Analyse des réponses (PostgreSQL)", () => {
     expect(after.replied).toBeGreaterThanOrEqual(1);
     await expect(responseStats({ ...ctx, role: "photo_contributor" as Role })).rejects.toMatchObject({ code: "forbidden" });
   });
+
+  it("négociation : conversations vendues, raisons quand ça n'a pas marché, délai médian jusqu'à la vente", async () => {
+    if (!available) return;
+    const base = (await responseStats(ctx)).find((s) => s.kind === "negotiation")!.outcomes!;
+    await db.withOrg(ctx.orgId, async (tx) => {
+      const rule = (await repos.rules.list(tx)).find((r) => r.kind === "auto_negotiate") ?? (await repos.rules.create(tx, { name: "Négo stats", kind: "auto_negotiate", enabled: false, requiresApproval: true, runsIn: "browser", schedule, limits, config: {} }));
+      const hours = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+      const nego = async (handle: string, decision: string, opts: { reply?: boolean; soldAfterHours?: number; reason?: string }) => {
+        const customer = await repos.customers.create(tx, { displayName: handle, handle, provider: "vinted" } as never);
+        const conv = await repos.conversations.create(tx, { customerId: customer.id } as never);
+        const job = await repos.jobs.create(tx, { kind: "automation.send_message", status: "queued", ruleId: rule.id, dedupeKey: `nego-stats:${handle}:${Math.random()}`, payload: { conversationId: conv.id, customerId: customer.id, decision, reasons: [opts.reason ?? "ok"] }, runsIn: "browser" } as never);
+        await repos.jobs.update(tx, job.id, { status: decision === "escalate" ? "awaiting_approval" : "succeeded", finishedAt: hours(10) });
+        if (opts.reply) await repos.messages.create(tx, { conversationId: conv.id, direction: "inbound", source: "buyer", status: "received", body: "Hmm" } as never);
+        if (opts.soldAfterHours !== undefined) {
+          const item = await repos.items.create(tx, { title: `Article ${handle}`, status: "sold", listedPriceCents: 2000 } as never);
+          const order = await repos.orders.create(tx, { itemId: item.id, customerId: customer.id, dedupeKey: `nego-stats-order:${handle}:${Math.random()}`, status: "completed", salePriceCents: 1800 } as never);
+          await tx.query("update orders set created_at = now() + ($2 || ' hours')::interval where id = $1", [order.id, String(opts.soldAfterHours)]);
+        }
+      };
+      await nego("vendu-2h", "counter", { reply: true, soldAfterHours: 2 });
+      await nego("silence", "counter", {});
+      await nego("repond", "accept", { reply: true });
+      await nego("vendeur", "escalate", { reason: "Offre sous le plancher" });
+    });
+    const o = (await responseStats(ctx)).find((s) => s.kind === "negotiation")!.outcomes!;
+    expect(o.conversations - base.conversations).toBe(4);
+    expect(o.sold - base.sold).toBe(1);
+    expect(o.countered - base.countered).toBe(2);
+    expect(o.accepted - base.accepted).toBe(1);
+    expect(o.handedToSeller - base.handedToSeller).toBe(1);
+    expect(o.missed.no_reply - base.missed.no_reply).toBe(1);
+    expect(o.missed.replied_no_sale - base.missed.replied_no_sale).toBe(1);
+    expect(o.missed.handed_to_seller - base.missed.handed_to_seller).toBe(1);
+    expect(o.topHandoffReasons).toContainEqual(expect.objectContaining({ reason: "Offre sous le plancher" }));
+    expect(o.medianHoursToSale).not.toBeNull();
+  });
 });
 
 describe("Remise de négociation décidée par l'IA (D88, PostgreSQL)", () => {

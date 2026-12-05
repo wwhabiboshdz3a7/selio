@@ -10,6 +10,9 @@
   base = "/"
   command = "corepack enable && pnpm install --frozen-lockfile && pnpm build:site"
   publish = "apps/web/dist"
+  # Coût : seule la branche de production (main) est construite. Aperçus de Pull Request et branches : jamais
+  # construits (code de sortie 0 = construction annulée, sans minutes de build). Décision du 5 décembre 2026.
+  ignore = "test \"$CONTEXT\" != production"
 
 [build.environment]
   NODE_VERSION = "22"

@@ -11,6 +11,13 @@ test.describe("réglages : négociation, comptes et accès, assistant IA", () =>
     await expect(page.getByRole("heading", { name: "Négociation automatique", level: 1 })).toBeVisible();
     await gotoApp(page, "/app/selling-rules");
     await expect(page).toHaveURL(/\/app\/automatisation\/negociation$/);
+    // Ce que sont devenues les négociations : vendues, délai, et pourquoi ça n'a pas marché (démonstration : 41 conversations).
+    const outcomes = page.getByTestId("nego-outcomes");
+    await expect(outcomes).toContainText("Conversations négociées");
+    await expect(outcomes).toContainText("10 h");
+    await expect(outcomes.getByTestId("nego-miss-no_reply")).toContainText("L'acheteur n'a plus répondu");
+    await expect(outcomes.getByTestId("nego-miss-no_reply")).toContainText("19");
+    await expect(outcomes).toContainText("Offre sous le prix plancher (4)");
     // Plus de profils « Prudent / Équilibré / Écouler vite » : dix étapes, de haut en bas.
     await expect(page.getByRole("radio", { name: /Prudent|Équilibré|Écouler vite/ })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Étapes de la négociation automatique" }).getByRole("heading", { level: 2 })).toHaveCount(10);
