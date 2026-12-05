@@ -116,7 +116,7 @@ test.describe("Selio et ses filiales", () => {
     // Photos d'exemple de la démonstration : un jean (face, dos, étiquette, mètre ruban) et un pull (face, étiquette peu lisible).
     await page.getByRole("button", { name: "Essayer avec des photos d'exemple" }).click();
     await expect(page.getByText("Couverture", { exact: true })).toBeVisible();
-    await expect(page.getByText(/6\/12/)).toBeVisible();
+    await expect(page.getByText(/6\/400/)).toBeVisible();
     await page.getByRole("button", { name: "Préparer l'annonce" }).click();
     await expect(page.getByRole("heading", { name: "Tri des photos" })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/6 photos rangées en 2 articles/)).toBeVisible();
