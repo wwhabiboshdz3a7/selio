@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import type { MarketplaceConnection } from "@selio/contracts";
 import { can, cleanScope, selectableAccounts } from "@selio/domain";
-import { Button, Checkbox, Select, cn } from "@selio/ui";
+import { Button, Select, cn } from "@selio/ui";
+import { MultiChoiceButton } from "./choice-button";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { useAppMutation } from "./hooks";
 
@@ -84,7 +85,6 @@ export function AccountScopeCard({ section }: { section: ScopeSection }) {
     const automation = session.org.settings.automation;
     return client.updateOrg({ settings: { automation: { ...automation, scopes: { ...automation.scopes, [section]: cleanScope(draft, data ?? []) } } } });
   }, { invalidate: ["session"], success: "Comptes enregistrés" });
-  const toggle = (id: string) => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
 
   return (
     <section className="card mb-6 p-5" aria-labelledby={`scope-${section}`} data-testid={`account-scope-${section}`}>
@@ -92,10 +92,8 @@ export function AccountScopeCard({ section }: { section: ScopeSection }) {
       <p className="mt-0.5 text-sm text-text-muted">{SECTION_TEXT[section]} Seuls vos comptes Vinted connectés sont proposés.</p>
       {isLoading ? null : accounts.length === 0 ? <div className="mt-3"><NoAccount /></div> : (
         <div className="mt-3 flex flex-col gap-2">
-          <Checkbox label={<span><strong>Tous mes comptes</strong> ({accounts.length})</span>} checked={all} onChange={() => setDraft([])} disabled={!editable} />
-          <div className="flex flex-wrap gap-x-5 gap-y-2 pl-1">
-            {accounts.map((c) => <Checkbox key={c.id} label={accountLabel(c)} checked={!all && draft.includes(c.id)} onChange={() => toggle(c.id)} disabled={!editable} />)}
-          </div>
+          {/* Un bouton qui s'ouvre sur la liste des comptes (modèle Clients), plus de cases à cocher à la suite. */}
+          <MultiChoiceButton label="Comptes" allLabel="Tous mes comptes" selected={all ? [] : draft} options={accounts.map((c) => ({ value: c.id, label: accountLabel(c) }))} onChange={setDraft} disabled={!editable} testId={`account-scope-button-${section}`} />
           {editable && dirty ? (
             <div className="mt-1 flex gap-2">
               <Button size="sm" onClick={() => save.mutate(undefined)} loading={save.isPending}>Enregistrer</Button>

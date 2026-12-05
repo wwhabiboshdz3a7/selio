@@ -193,7 +193,7 @@ export function AutomationStatusBoard({ summary }: { summary: BotSummary }) {
       <StatStrip
         className="mb-4 grid-cols-2 lg:grid-cols-3"
         items={[
-          { label: "Automatisations allumées", value: <>{formatNumber(on)}<span className="text-base font-medium text-text-muted"> / {list.length}</span></>, sub: summary.stopped ? "coupées par l'arrêt d'urgence" : "les autres sont arrêtées, en attente ou bientôt là" },
+          { label: "Automatisations activées", value: <>{formatNumber(on)}<span className="text-base font-medium text-text-muted"> / {list.length}</span></>, sub: summary.stopped ? "coupées par l'arrêt d'urgence" : "les autres sont désactivées, en attente ou bientôt là" },
           { label: "Actions aujourd'hui", value: formatNumber(summary.actionsToday), sub: "au rythme humain, pauses comprises" },
           { label: "Selio Cloud", value: summary.cloud.ready ? "Prêt" : "Pas encore", sub: summary.cloud.ready ? `${summary.cloud.activeAccounts} compte(s) actif(s)` : "les automatisations passent par l'extension" },
         ]}
@@ -235,9 +235,10 @@ export function RuleTruth({ botId, className }: { botId: BotId; className?: stri
   if (!bot) return null;
   return (
     <div className={cn("card flex flex-col gap-2 p-4", className)} data-testid={`rule-truth-${botId}`}>
-      <p className="flex flex-wrap items-center gap-2 text-sm text-text"><span className="font-semibold">État réel</span><BotStateBadge state={bot.state} /><span className="text-text-muted">{bot.rulesEnabled}/{bot.rulesTotal} règle{bot.rulesTotal > 1 ? "s" : ""} allumée{bot.rulesEnabled > 1 ? "s" : ""}</span></p>
-      <p className="text-sm text-text-muted">{bot.stateDetail}</p>
-      <BotPlaceLine place={bot.place} detail={bot.placeDetail} />
+      <p className="flex flex-wrap items-center gap-2 text-sm text-text"><span className="font-semibold">Ce que Selio fait vraiment en ce moment</span><BotStateBadge state={bot.state} /></p>
+      <p className="text-xs text-text-muted">« État réel » : ce n'est pas seulement l'interrupteur de cette page, c'est ce que Selio applique vraiment (vos règles, ce réglage, la pause générale, le compte qui envoie).</p>
+      <p className="text-sm text-text">{bot.stateDetail}</p>
+      <p className="text-sm text-text-muted"><span className="font-medium text-text">Comment ça part :</span> {bot.placeDetail}</p>
       <Link to="/app/automations" className="text-xs font-medium text-accent hover:underline">Règles, horaires et file des tâches</Link>
     </div>
   );

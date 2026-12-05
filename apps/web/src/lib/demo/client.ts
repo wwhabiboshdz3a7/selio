@@ -28,7 +28,7 @@ import { CYCLE_LABELS, addCycle, inTrial as trialRunning, isRunning, periodLabel
 import { advisorRequestInput, helpAskInput, type AdvisorRequest, type AdvisorRequestInput, type AdvisorRequestResult, type HelpAnswer } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { botActionStatus, botForRuleKind, describeBots } from "@selio/domain";
-import { CLOUD_ACTIVE_HOURS_DEFAULT, PURCHASE_STATUS_LABELS, RULE_KIND_LABELS, type BotAction, type BotId, type BotSummary } from "@selio/contracts";
+import { CLOUD_ACTIVE_HOURS_DEFAULT, PURCHASE_STATUS_LABELS, RULE_KIND_LABELS, type BotAction, type BotId, type BotSummary, type ResponseStats } from "@selio/contracts";
 import { normalizeReferralCode, type Photo } from "@selio/contracts";
 import { PAYMENT_METHOD_KEYS, offerInvoiceLineLabel, offerMonthsPerInstallment, redemptionDiscountFor, type PaymentMethodKey, type PaymentMethodSettings, type CommercialOffer, type InvoiceExtraLine, type OfferInput, type OfferRedemption, type OfferUpdate, type PromoCheckResult, type PublicOffer } from "@selio/contracts";
 import type { OfferDeleteResult, PromoApplyResult } from "../data/types";
@@ -829,7 +829,7 @@ export class DemoClient implements DataClient {
   async listActivity(query: ActivityQuery): Promise<ActivityPage> {
     const st = this.s;
     const names = new Map(st.users.map((u) => [u.id, u.displayName]));
-    return demoActivityPage(demoActivityRows(st, (st as DemoStudioHolder).studio?.preps ?? []), query, { role: this.session().role, memberName: (id) => names.get(id) ?? null });
+    return demoActivityPage(demoActivityRows(st, (st as DemoStudioHolder).studio?.preps ?? []), query, { role: this.session().role, memberName: (id) => names.get(id) ?? null, viewerUserId: this.session().user.id });
   }
   /**
    * Équivalent démo de `recordActivity` (@selio/core) : une action sans trace propre (Selio Bot…) rangée dans le
@@ -1331,6 +1331,14 @@ export class DemoClient implements DataClient {
   }
   // ---------- Selio Bot ----------
   /** Synthèse des bots (mêmes règles que le serveur : `describeBots`) ; démonstration : rien n'est envoyé ni acheté. */
+  /** Démonstration : chiffres fictifs d'un vendeur actif (30 jours), pour voir l'analyse des réponses. */
+  async responseStats(): Promise<ResponseStats[]> {
+    return [
+      { kind: "favorites", days: 30, sent: 146, replied: 31, converted: 9 },
+      { kind: "negotiation", days: 30, sent: 88, replied: 52, converted: 6 },
+    ];
+  }
+
   async botSummary(): Promise<BotSummary> {
     this.requireCan("automations.read", "Votre rôle ne voit pas les automatisations.");
     const st = this.s;

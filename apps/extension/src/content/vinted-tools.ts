@@ -63,7 +63,21 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
   }
   if (member.state === "unknown") {
     reportStructure("account", ["member"]);
-    return renderManualLink(box, member);
+    const ctx = renderManualLink(box, member);
+    // Vinted peut afficher le menu du compte après le chargement : nouvelles lectures en arrière-plan ; dès que le
+    // compte est reconnu, la saisie du pseudo laisse place à la connexion en un clic (retour d'Ibrahim).
+    let tries = 0;
+    const retry = setInterval(() => {
+      const again = parseCurrentMember(doc());
+      if (again.state === "logged_in" || ++tries >= 6 || !box.isConnected) {
+        clearInterval(retry);
+        if (again.state === "logged_in" && box.isConnected && !ctx.account) {
+          box.remove();
+          void renderAccount(body);
+        }
+      }
+    }, 1000);
+    return ctx;
   }
   const res = await send({ type: "vintedAccounts" });
   if (!res.ok) {
@@ -384,17 +398,37 @@ export function renderOwnItemTools(body: HTMLElement, ctx: ToolsContext): void {
   body.append(box);
 }
 
-/** Son propre dressing : bouton qui affiche, sous chaque annonce, les infos Selio et les icônes d'action. */
+/**
+ * Son propre dressing (retour d'Ibrahim, façon Bleam) : à l'ouverture, Selio s'affiche tout seul sous chaque annonce,
+ * enregistre les annonces qu'il ne connaît pas (sauvegarde automatique, réglable dans le Dressing intelligent), met
+ * une case à cocher sur chaque annonce et une barre d'actions en bas de la page pour agir sur la sélection.
+ */
 export function renderWardrobe(body: HTMLElement, ctx: ToolsContext): void {
   const wardrobe = wardrobeMemberId(location.href);
   if (!wardrobe || ctx.member.state !== "logged_in" || ctx.member.memberId !== wardrobe) return;
-  const out = msg("");
-  const show = button("Afficher Selio sous mes annonces", "btn primary");
-  show.addEventListener("click", async () => {
-    show.disabled = true;
-    setMsg(out, await overlayWardrobe(), "ok");
+  const out = msg("Chargement de vos annonces…");
+  const again = button("Actualiser", "btn");
+  again.addEventListener("click", async () => {
+    again.disabled = true;
+    setMsg(out, await overlayWardrobe(ctx), "ok");
+    again.disabled = false;
   });
-  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), el("div", { className: "actions" }, [show]), out]));
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Cochez des annonces, puis choisissez l'action dans la barre en bas de la page."), out, el("div", { className: "actions" }, [again])]));
+  void overlayWardrobe(ctx).then((text) => setMsg(out, text, "ok"));
+}
+
+/** Titre et prix lus sur une carte du dressing (lien, image, texte « 12,00 € ») ; null si rien d'exploitable. */
+export function cardListing(anchor: HTMLAnchorElement, card: HTMLElement, ref: string): { externalRef: string; url: string; title: string; priceCents: number | null } | null {
+  const img = card.querySelector("img");
+  const raw = (anchor.getAttribute("title") || img?.getAttribute("alt") || anchor.textContent || "").replace(/\s+/g, " ").trim();
+  // L'attribut alt de Vinted peut contenir « Titre, marque : X, taille : Y, 12,00 € » : on garde le début.
+  const title = raw.split(/,\s*(?:marque|brand|taille|size|état|condition)\s*:/i)[0]!.slice(0, 200).trim();
+  if (!title) return null;
+  const price = /(\d{1,5})(?:[,.](\d{2}))?\s*€/.exec(card.textContent ?? "");
+  const url = new URL(anchor.getAttribute("href") ?? "", location.href);
+  url.hash = "";
+  url.search = "";
+  return { externalRef: ref, url: url.toString(), title, priceCents: price ? Number(price[1]) * 100 + Number(price[2] ?? 0) : null };
 }
 
 const CARD_ATTR = "data-selio-card";
@@ -421,17 +455,42 @@ function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> 
   return map;
 }
 
-/** Infos Selio et icônes sous chaque carte, dans un hôte isolé (shadow DOM fermé) ; le DOM de Vinted n'est pas modifié ailleurs. */
-export async function overlayWardrobe(): Promise<string> {
+const BAR_ATTR = "data-selio-bar";
+
+/**
+ * Infos Selio et case à cocher sous chaque carte (hôte isolé, shadow DOM fermé), barre d'actions en bas de la page ;
+ * le DOM de Vinted n'est pas modifié ailleurs. Les annonces inconnues sont d'abord enregistrées (sauvegarde auto).
+ */
+export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
   const found = cards();
   if (found.size === 0) {
     reportStructure("wardrobe", ["items"]);
     return "Aucune annonce reconnue sur cette page.";
   }
-  const r = await send({ type: "dressingInfo", externalRefs: [...found.keys()] });
+  const refs = [...found.keys()];
+  let r = await send({ type: "dressingInfo", externalRefs: refs });
   if (!r.ok) return r.message;
-  const info = new Map((r.data as { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }[]).map((e) => [e.externalRef, e]));
-  for (const [ref, { anchor, card }] of found) {
+  let known = new Set((r.data as { externalRef: string }[]).map((e) => e.externalRef));
+  // Sauvegarde automatique des annonces inconnues (le serveur respecte le réglage du Dressing intelligent).
+  const unknown = refs.filter((ref) => !known.has(ref)).map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
+  let saved = 0;
+  let autoOff = false;
+  if (unknown.length) {
+    const s = await send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: unknown.slice(0, 60) });
+    if (s.ok) {
+      const d = s.data as { enabled: boolean; created: number };
+      saved = d.created;
+      autoOff = !d.enabled;
+      if (saved > 0) {
+        r = await send({ type: "dressingInfo", externalRefs: refs });
+        if (r.ok) known = new Set((r.data as { externalRef: string }[]).map((e) => e.externalRef));
+      }
+    }
+  }
+  const info = new Map(((r.ok ? r.data : []) as { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }[]).map((e) => [e.externalRef, e]));
+  const selected = new Set<string>();
+  const bar = selectionBar(selected, refs);
+  for (const [ref, { card }] of found) {
     card.querySelector(`[${CARD_ATTR}]`)?.remove();
     const host = document.createElement("div");
     host.setAttribute(CARD_ATTR, ref);
@@ -440,12 +499,83 @@ export async function overlayWardrobe(): Promise<string> {
     style.textContent = PANEL_CSS;
     shadow.append(style);
     const e = info.get(ref);
-    const line = e ? [e.marginCents !== null ? `Marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j en stock`, e.score !== null ? `note ${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : "Inconnue de Selio : enregistrez-la depuis l'annonce.";
-    const itemUrl = new URL(anchor.getAttribute("href") ?? "", location.href);
-    itemUrl.hash = "";
-    itemUrl.search = "";
-    shadow.append(el("div", { className: "card-info" }, [el("span", { className: "badge accent", text: "Selio" }), el("span", { text: line })]), actionBar(ref, { onSave: null, onTransfer: null, itemUrl: itemUrl.toString() }));
+    const line = e ? [e.marginCents !== null ? `Marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j en stock`, e.score !== null ? `note ${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : autoOff ? "Pas dans Selio (sauvegarde automatique désactivée)." : "Pas encore dans Selio.";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "Sélectionner cette annonce");
+    box.addEventListener("change", () => { if (box.checked) selected.add(ref); else selected.delete(ref); bar.refresh(); });
+    bar.boxes.set(ref, box);
+    shadow.append(el("label", { className: "card-info" }, [box, el("span", { className: "badge accent", text: "Selio" }), el("span", { text: line })]));
     card.append(host);
   }
-  return `Selio affiché sous ${found.size} annonce(s) (${info.size} connue(s) de Selio).`;
+  return `${found.size} annonce(s) sur la page, ${known.size} dans Selio${saved ? ` (${saved} enregistrée(s) automatiquement)` : ""}${autoOff ? " · sauvegarde automatique désactivée dans le Dressing intelligent" : ""}.`;
+}
+
+/** Barre d'actions fixée en bas de la page : sélection, puis republier, planifier, baisse ou hausse de prix. */
+function selectionBar(selected: Set<string>, all: string[]): { refresh: () => void; boxes: Map<string, HTMLInputElement> } {
+  document.querySelector(`[${BAR_ATTR}]`)?.remove();
+  const host = document.createElement("div");
+  host.setAttribute(BAR_ATTR, "1");
+  host.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483646;";
+  const shadow = host.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = `${PANEL_CSS}
+.selbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 16px rgba(0,0,0,.08);font-size:var(--text-sm);color:var(--text)}
+.selbar .count{font-weight:600;margin-right:6px}.selbar input[type=number]{width:56px}`;
+  shadow.append(style);
+  const boxes = new Map<string, HTMLInputElement>();
+  const count = el("span", { className: "count", text: "0 annonce sélectionnée" });
+  const out = msg("");
+  const pct = el("input");
+  pct.type = "number"; pct.min = "1"; pct.max = "50"; pct.value = "10";
+  pct.setAttribute("aria-label", "Pourcentage de baisse ou de hausse");
+  const when = el("input");
+  when.type = "datetime-local";
+  when.setAttribute("aria-label", "Date de la republication planifiée");
+  const selectAll = button("Tout sélectionner", "btn");
+  const actions: HTMLButtonElement[] = [];
+  const run = async (action: ListingAction, runAt: string | null) => {
+    const list = [...selected];
+    if (list.length === 0) return;
+    for (const b of actions) b.disabled = true;
+    setMsg(out, `Envoi à Selio de ${list.length} annonce(s)…`);
+    let ok = 0;
+    let waiting = 0;
+    let last = "";
+    for (const ref of list) {
+      const r = await send({ type: "listingAction", externalRef: ref, action, percent: Math.min(50, Math.max(1, Math.round(Number(pct.value) || 10))), runAt });
+      if (r.ok) { ok++; if ((r.data as { state: string }).state === "waiting_activation") waiting++; } else last = r.message;
+    }
+    for (const b of actions) b.disabled = false;
+    setMsg(out, `${ACTION_LABELS[action]} : ${ok}/${list.length} enregistrée(s) dans Selio${waiting ? `, ${waiting} en attente d'activation` : ""}.${last ? ` Erreur : ${last}` : ""}`, last ? "warn" : "ok");
+  };
+  const act = (label: string, f: () => void, primary = false) => {
+    const b = button(label, primary ? "btn primary" : "btn");
+    b.addEventListener("click", f);
+    actions.push(b);
+    return b;
+  };
+  selectAll.addEventListener("click", () => {
+    const every = selected.size < all.length;
+    for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
+    refresh();
+  });
+  const refresh = () => {
+    count.textContent = `${selected.size} annonce${selected.size > 1 ? "s" : ""} sélectionnée${selected.size > 1 ? "s" : ""}`;
+    selectAll.textContent = selected.size < all.length ? "Tout sélectionner" : "Tout désélectionner";
+    for (const b of actions) b.disabled = selected.size === 0;
+  };
+  const bar = el("div", { className: "selbar" }, [
+    el("span", { className: "badge accent", text: "Selio" }), count, selectAll,
+    act("Republier", () => void run("republish", null), true),
+    act("Baisse de prix", () => void run("price_down", null)),
+    act("Hausse de prix", () => void run("price_up", null)),
+    el("label", {}, ["% ", pct]),
+    act("Planifier la republication", () => { const t = Date.parse(when.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez une date pour planifier.", "err"); void run("republish", new Date(t).toISOString()); }),
+    when, out,
+  ]);
+  shadow.append(bar);
+  document.body.append(host);
+  refresh();
+  return { refresh, boxes };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { AccountSheet, STATUS_EXPLAINED } from "./AccountSheet";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Ellipsis, Pencil, Plus, Puzzle, RefreshCw, ShieldCheck, ShoppingBag, Store, Trash2, Unplug, UserRound } from "lucide-react";
@@ -183,6 +184,7 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const handle = handleOf(c);
   const extension = c.transport === "extension";
   const setUsage = useAppMutation((usage: ConnectionUsage) => client.updateConnection(c.id, { usage }), {
@@ -221,6 +223,7 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
         {usedByAutoBuy ? <Tag accent>Utilisé par l'achat auto</Tag> : null}
       </div>
 
+      <p className="text-xs text-text-muted" data-testid="status-explained">{STATUS_EXPLAINED[c.status]}</p>
       {vinted && health && c.usage !== "personal" ? <AccountHealthNote health={health} /> : null}
       {vinted ? <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} /> : null}
       <p className="num text-xs text-text-muted" data-testid="listing-count">
@@ -239,7 +242,8 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
       {testResult ? <Alert tone={testResult.ok ? "success" : "warning"}>{testResult.message}{testResult.simulated ? " (simulation)" : ""}</Alert> : null}
 
       {manage ? (
-        <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
+        <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {vinted ? <Button size="sm" onClick={() => setSheet(true)} data-testid="open-account-sheet">Voir la fiche</Button> : null}
           <Button size="sm" variant="secondary" onClick={() => test.mutate(undefined)} loading={test.isPending}>Tester</Button>
           {vinted ? <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={onSync} loading={sync.isPending} disabled={!usable}>Synchroniser</Button> : null}
           {c.provider === "etsy" ? <Button size="sm" variant={c.status === "connected" ? "secondary" : "primary"} onClick={() => etsyLink.mutate(undefined)} loading={etsyLink.isPending}>{c.status === "connected" ? "Relier à nouveau" : "Relier à Etsy"}</Button> : null}
@@ -257,6 +261,7 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
       ) : null}
 
       {editing ? <EditAccountDialog account={c} onClose={() => setEditing(false)} /> : null}
+      {sheet ? <AccountSheet account={c} stats={stats} handle={handle} onClose={() => setSheet(false)} /> : null}
       <ConfirmDialog open={revoking} onClose={() => setRevoking(false)} onConfirm={() => disconnect.mutate(undefined)} loading={disconnect.isPending} title={`Révoquer l'accès de « ${c.label} » ?`} description="Selio cesse d'utiliser ce compte et efface les secrets éventuels. Les articles et conversations liés sont conservés." confirmLabel="Révoquer" />
       <ConfirmDialog open={removing} onClose={() => setRemoving(false)} onConfirm={() => remove.mutate(undefined)} loading={remove.isPending} danger title={`Supprimer « ${c.label} » ?`} description="Les articles et conversations liés restent, sans compte associé. Les secrets éventuels sont détruits." confirmLabel="Supprimer" />
     </article>

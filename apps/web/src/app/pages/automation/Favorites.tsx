@@ -1,4 +1,5 @@
 import { AccountScopeCard } from "../../components/account-select";
+import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useQuery } from "@tanstack/react-query";
 import { FAVORITES_CADENCE_MINUTES_MAX, FAVORITES_CADENCE_MINUTES_MIN, FAVORITES_MAX_MESSAGES_PER_BUYER_PER_24H, VINTED_OFFER_MAX_DISCOUNT_RATE } from "@selio/contracts";
 import { favoriteOfferCents, favoritesMaxPerBuyer } from "@selio/domain";
@@ -37,8 +38,9 @@ export default function Favorites() {
       </div>
       <AccountScopeCard section="favorites" />
       <PacingNotices />
+      <ResponseAnalysis kind="favorites" className="mb-8" />
       <Journey label="Réglages des messages aux favoris">
-        <JourneyStep n={1} level="Essentiel" title="Quand écrire" done intro={<>Selio regarde vos nouveaux favoris toutes les <strong className="text-text">{f.cadenceMinutes} minutes</strong> et écrit {delay}. Jamais deux fois sur le même article : s'il y a déjà une conversation avec cet acheteur, Selio ne lui écrit pas.</>}
+        <JourneyStep n={1} level="Essentiel" title="Quand écrire" done intro={<>Selio regarde vos nouveaux favoris toutes les <strong className="text-text">{f.cadenceMinutes} minutes</strong> et écrit <strong className="text-text">{delay}</strong>. Jamais deux fois sur le même article : s'il y a déjà une conversation avec cet acheteur, Selio ne lui écrit pas.</>}
           illustration={<ChatMock priceCents={PRICE} caption={`Message envoyé ${delay === "dès qu'il le voit" ? "dès que Selio voit le favori" : `${delay} le favori`}.`} lines={[
             { from: "event", text: `${BUYER} a ajouté l'article à ses favoris`, tone: "accent", time: "12:10" },
             { from: "event", text: `Selio le voit en ${f.cadenceMinutes} min au plus`, tone: "muted" },

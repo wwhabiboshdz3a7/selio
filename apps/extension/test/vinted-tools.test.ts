@@ -161,30 +161,40 @@ describe("outils de la page", () => {
     expect(t.sent.find((m) => m.type === "transferClose")).toEqual({ type: "transferClose", id: "t1", outcome: "done", targetMemberId: "777" });
   });
 
-  it("dressing intelligent : infos Selio et icônes sous chaque annonce, au clic ; action lourde « en attente d'activation »", async () => {
+  it("dressing intelligent : tout seul à l'ouverture, sauvegarde automatique des inconnues, cases à cocher et barre d'actions en bas", async () => {
     if (!script) return;
+    let saved = false;
     const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), {
       ...linked,
-      dressingInfo: () => ({ ok: true, data: [{ externalRef: "4242", itemId: "i1", title: "Pull", marginCents: 1200, daysInStock: 23, daysOnline: 20, score: 55, suggestedAction: "En ligne depuis 20 jours : republiez" }] }),
+      dressingInfo: () => ({ ok: true, data: [{ externalRef: "4242", itemId: "i1", title: "Pull", marginCents: 1200, daysInStock: 23, daysOnline: 20, score: 55, suggestedAction: "En ligne depuis 20 jours : republiez" }, ...(saved ? [{ externalRef: "999", itemId: "i2", title: "Veste", marginCents: null, daysInStock: 0, daysOnline: 0, score: null, suggestedAction: null }] : [])] }),
+      autoSaveListings: () => { saved = true; return { ok: true, data: { enabled: true, created: 1 } }; },
       listingAction: () => ({ ok: true, data: { state: "waiting_activation", message: "Baisse de prix enregistrée, en attente d'activation.", targetPriceCents: 2520, scheduledFor: "2026-11-29T00:00:00.000Z", jobId: "j1" } }),
     });
     t.openPanel();
     await tick();
-    expect(types(t.sent)).not.toContain("dressingInfo");
-    t.byText("Afficher Selio sous mes annonces")!.click();
     await tick();
+    // Sans clic : les infos Selio s'affichent, l'annonce inconnue (999) est enregistrée automatiquement.
     expect(t.sent.find((m) => m.type === "dressingInfo")).toEqual({ type: "dressingInfo", externalRefs: ["4242", "999"] });
-    const cards = t.win.document.querySelectorAll("[data-selio-card]");
-    expect(cards).toHaveLength(2);
+    expect(t.sent.find((m) => m.type === "autoSaveListings")).toEqual({ type: "autoSaveListings", connectionId: "c1", listings: [{ externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste", priceCents: null }] });
+    expect(t.win.document.querySelectorAll("[data-selio-card]")).toHaveLength(2);
     expect(t.text()).toContain("23 j en stock");
-    // Icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier (sous chaque carte).
-    expect(t.buttons().filter((b) => b.getAttribute("aria-label") === "Planifier")).toHaveLength(2);
+    expect(t.text()).toContain("1 enregistrée(s) automatiquement");
+    // Plus d'icônes sous chaque annonce : une case à cocher, et la barre d'actions en bas de la page.
+    expect(t.buttons().filter((b) => b.getAttribute("aria-label") === "Planifier")).toHaveLength(0);
+    expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
+    const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
+    expect(boxes).toHaveLength(2);
+    t.byText("Tout sélectionner")!.click();
+    expect(t.text()).toContain("2 annonces sélectionnées");
     t.byText("Baisse de prix")!.click();
-    expect(types(t.sent)).not.toContain("listingAction");
-    t.byText("Confirmer : Baisse de prix")!.click();
     await tick();
-    expect(t.sent.find((m) => m.type === "listingAction")).toEqual({ type: "listingAction", externalRef: "4242", action: "price_down", percent: 10, runAt: null });
-    expect(t.text()).toContain("En attente d'activation");
+    await tick();
+    const actions = t.sent.filter((m) => m.type === "listingAction");
+    expect(actions).toEqual([
+      { type: "listingAction", externalRef: "4242", action: "price_down", percent: 10, runAt: null },
+      { type: "listingAction", externalRef: "999", action: "price_down", percent: 10, runAt: null },
+    ]);
+    expect(t.text()).toContain("2 en attente d'activation");
   });
 
   it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {

@@ -44,7 +44,7 @@ export async function listActivity(ctx: OrgContext, raw: unknown): Promise<Activ
     const page = rows.slice(0, q.limit);
     const entries = page.flatMap((r) => {
       const row = toRow(r);
-      return row ? [describeActivity(row, { finances, memberName: (id) => names.get(id) ?? null })] : [];
+      return row ? [describeActivity(row, { finances, memberName: (id) => names.get(id) ?? null, viewerUserId: ctx.userId })] : [];
     });
     const last = page[page.length - 1];
     return { entries, nextCursor: rows.length > q.limit && last ? activityCursor(last) : null };

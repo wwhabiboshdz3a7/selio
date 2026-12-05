@@ -162,6 +162,11 @@ export default function AgencyBranding() {
         title="Marque blanche"
         description="L'outil Selio aux couleurs de votre agence : votre nom, votre logo texte et votre couleur, pour vos clients. L'aperçu se met à jour pendant que vous tapez."
       />
+      <div className="card mb-5 p-5" data-testid="marque-blanche-explication">
+        <p className="text-base font-semibold text-text">La marque blanche, c'est quoi ?</p>
+        <p className="mt-1 text-sm text-text-muted">C'est <strong className="text-text">proposer Selio sous votre propre marque</strong>. Exemple : vous avez une agence « Revente Pro » et vous gérez les boutiques Vinted de vos clients. Avec la marque blanche, vos clients voient « Revente Pro », votre logo et votre couleur, pas « Selio ». Pour eux, c'est votre outil.</p>
+        <p className="mt-1 text-sm text-text-muted">À quoi ça sert : faire pro auprès de vos clients, et vendre l'outil avec vos services. Pour un vendeur seul, ce n'est pas utile : vous pouvez ignorer cette page.</p>
+      </div>
       <PreviewNotice space="agents">{mode === "demo" ? "La marque blanche s'enregistre dans la démonstration pour que vous puissiez l'essayer ; elle ne s'applique pas encore à l'outil de vos clients." : "Aperçu : la marque blanche ne s'applique pas encore à l'outil de vos clients."}</PreviewNotice>
       <QueryBoundary query={q}>{(saved) => <Editor key={saved?.updatedAt ?? "nouvelle"} saved={saved} />}</QueryBoundary>
     </>

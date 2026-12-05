@@ -222,3 +222,40 @@ export function actionResult(a: Pick<CloudAction, "detail">): string {
 export function actionDuration(a: Pick<CloudAction, "detail">): string {
   return typeof a.detail.durationMs === "number" ? `${(a.detail.durationMs / 1000).toFixed(1).replace(".", ",")} s` : "—";
 }
+
+/** « En clair » : l'explication pour quelqu'un qui ne connaît rien, en tête de chaque page de Selio Cloud (retour d'Ibrahim §7). */
+export function InPlainWords({ points, testId }: { points: string[]; testId?: string }) {
+  return (
+    <div className="card mb-5 p-4" data-testid={testId ?? "cloud-plain-words"}>
+      <p className="text-sm font-semibold text-text">En clair</p>
+      <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm text-text-muted">{points.map((p) => <li key={p}>{p}</li>)}</ul>
+    </div>
+  );
+}
+
+export const CLOUD_PLAIN_WORDS: Record<"dashboard" | "consent" | "accounts" | "journal" | "settings", string[]> = {
+  dashboard: [
+    "Selio Cloud, c'est Selio qui travaille sur nos serveurs à votre place : il répond, négocie et relance même quand votre ordinateur est éteint.",
+    "Pour qu'il marche : 1) lisez et acceptez l'accord, 2) reliez votre compte Vinted dans « Comptes Cloud » en vous connectant vous-même, 3) c'est tout.",
+    "Vous gardez la main : un bouton met tout en pause, et chaque action est écrite dans le journal.",
+  ],
+  consent: [
+    "Avant que Selio agisse seul sur votre compte Vinted, vous devez lire et accepter cet accord : c'est obligatoire.",
+    "Il explique ce que Selio fait (répondre, négocier dans vos limites, relancer) et ce qu'il ne fait jamais (payer, changer votre mot de passe, contourner une protection de Vinted).",
+    "Le risque : Vinted n'autorise pas officiellement les outils automatiques. Selio agit à un rythme humain pour limiter ce risque, mais il n'est jamais nul. Vous pouvez retirer votre accord à tout moment.",
+  ],
+  accounts: [
+    "Ici, vous reliez chaque compte Vinted à Selio Cloud. Vous vous connectez vous-même dans une fenêtre sécurisée : Selio ne voit jamais votre mot de passe.",
+    "« Actif » : Selio peut travailler sur ce compte. « En pause » : il ne fait rien jusqu'à ce que vous repreniez.",
+    "Si Vinted vous déconnecte, le compte passe « à reconnecter » : refaites simplement la connexion.",
+  ],
+  journal: [
+    "Le journal des actions liste tout ce que Selio Cloud a fait sur vos comptes, avec l'heure.",
+    "Il note aussi ce que Selio a choisi de NE PAS faire, avec la raison (hors des heures actives, limite atteinte, compte en pause…). C'est normal et voulu.",
+    "Le texte de vos messages n'y est jamais copié : seulement l'action et son résultat.",
+  ],
+  settings: [
+    "Ces réglages disent quand Selio agit (ses heures actives), à quel rythme (comme un humain, jamais en rafale) et jusqu'où (limites par jour).",
+    "Ils sont fixés par Selio pour protéger vos comptes : vous n'avez rien à régler.",
+  ],
+};

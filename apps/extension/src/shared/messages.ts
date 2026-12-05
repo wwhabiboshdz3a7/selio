@@ -102,6 +102,8 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("dressingInfo"), externalRefs: z.array(ref).min(1).max(60) }),
   z.object({ type: z.literal("listingAction"), externalRef: ref, action: z.enum(["republish", "price_up", "price_down"]), percent: z.number().int().min(1).max(50), runAt: z.string().datetime().nullable() }),
   z.object({ type: z.literal("listingSync"), listing: listingFields }),
+  /** Sauvegarde automatique : annonces lues sur les cartes de son dressing Vinted (titre, prix, lien). */
+  z.object({ type: z.literal("autoSaveListings"), connectionId: z.string().min(1).max(64).nullable(), listings: z.array(z.object({ externalRef: ref, url: z.string().url().max(500), title: z.string().min(1).max(200), priceCents: z.number().int().min(0).max(10_000_000).nullable() })).min(1).max(60) }),
 ]);
 export type ToBackground = z.infer<typeof toBackground>;
 

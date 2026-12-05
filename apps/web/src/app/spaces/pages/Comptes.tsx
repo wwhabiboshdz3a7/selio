@@ -132,11 +132,10 @@ export default function Comptes() {
         <CopyBlock title="Présentation" text={texts.presentation} />
         <CopyBlock title="Règles d'envoi" text={texts.shippingRules} />
       </div>
-      <Card className="mt-4">
+      <Card className="mt-4" data-testid="reponses-types-ailleurs">
         <h3 className="text-md font-semibold text-text">Réponses types</h3>
-        <ul className="mt-3 grid gap-4 md:grid-cols-2" aria-label="Réponses types">
-          {texts.replies.map((r) => <li key={r.id}><CopyBlock title={r.label} text={r.text} bare /></li>)}
-        </ul>
+        <p className="mt-1 text-sm text-text-muted">Elles sont rangées avec la réponse automatique : Selio les envoie lui-même quand un acheteur pose la question, et vous les modifiez au même endroit.</p>
+        <Link to="/app/automatisation/reponse" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">Voir et modifier mes réponses types<ArrowRight className="size-4" aria-hidden /></Link>
       </Card>
     </>
   );

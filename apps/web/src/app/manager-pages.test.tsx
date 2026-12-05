@@ -41,7 +41,7 @@ describe("Journal d'activité", () => {
     const item = await getDemoClient().createItem({ title: "Veste du journal", listedPriceCents: 3000, status: "listed" });
     const router = renderRoutes([{ path: "app/journal", element: <Journal /> }], "/app/journal");
     expect(await screen.findByRole("heading", { name: "Journal d'activité", level: 1 })).toBeTruthy();
-    const line = await screen.findByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Marie Lefèvre a ajouté l'article « Veste du journal »");
+    const line = await screen.findByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Vous avez ajouté l'article « Veste du journal »");
     expect(line.closest("a")?.getAttribute("href")).toBe(`/app/items/${item.id}`);
     expect(screen.getByRole("region", { name: "Aujourd'hui" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Automatique/ }));

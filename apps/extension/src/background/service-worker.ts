@@ -191,6 +191,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   dressingInfo: ["vinted"],
   listingAction: ["vinted"],
   listingSync: ["vinted"],
+  autoSaveListings: ["vinted"],
 };
 
 function manifestInfo() {
@@ -304,6 +305,8 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
         return { ok: true, data: await api("POST", "/api/ext/listing-actions", { externalRef: m.externalRef, action: m.action, percent: m.percent, runAt: m.runAt }) };
       case "listingSync":
         return { ok: true, data: await api("POST", "/api/ext/listing-sync", m.listing) };
+      case "autoSaveListings":
+        return { ok: true, data: await api("POST", "/api/ext/listings/auto-save", { connectionId: m.connectionId, listings: m.listings }) };
     }
   } catch (e) {
     if (e instanceof ExtApiError) return { ok: false, code: e.code, message: e.message };

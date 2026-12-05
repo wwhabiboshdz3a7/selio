@@ -10,7 +10,7 @@ import { errorMessage } from "../../../lib/errors";
 import type { CloudAccountView } from "../../../lib/data/types";
 import { useAppMutation } from "../../components/hooks";
 import { SecureLoginWindow } from "../cloud/SecureLoginWindow";
-import { CLOUD_KEYS, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, handleOf, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
+import { CLOUD_KEYS, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, handleOf, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 type Confirm = { kind: "stop" | "session"; account: CloudAccountView } | null;
 
@@ -53,6 +53,7 @@ export default function CloudAccounts() {
         description="Pour chaque compte Vinted : reliez-le, puis connectez-vous vous-même à Vinted. Vous pouvez mettre en pause ou arrêter à tout moment."
         actions={<span className="num rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-text-muted" data-testid="cloud-accounts-limit"><span className="font-semibold text-text">{formatNumber(used)}</span> / {formatNumber(max)} comptes Cloud</span>}
       />
+      <InPlainWords points={CLOUD_PLAIN_WORDS.accounts} />
       {av ? <CloudOfferNotice availability={av} className="mb-4" /> : null}
       {av?.serverEnabled === false ? <ServerOffNotice /> : null}
       {consent.data && !consentOk ? <ConsentRequired hadPrevious={consent.data.accepted !== null} className="mb-4" /> : null}

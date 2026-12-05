@@ -94,6 +94,12 @@ export default async function extToolsRoutes(app: FastifyInstance) {
     reply.status(201);
     return extensionListing.planListingAction(ctx, req.body ?? {});
   });
+  // Sauvegarde automatique : annonces de son dressing Vinted encore inconnues → stock Selio (réglage du Dressing).
+  app.post("/api/ext/listings/auto-save", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
+    const ctx = app.requireCtx(req);
+    requireScope(req, "capture:items");
+    return extensionListing.autoSaveListings(ctx, req.body ?? {});
+  });
   // « Enregistrer les modifications de l'annonce » : champs lus sur la page Vinted → stock Selio.
   app.post("/api/ext/listing-sync", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
     const ctx = app.requireCtx(req);

@@ -4,6 +4,12 @@ const optionalText = z.string().optional().default("");
 
 const schema = z.object({
   VITE_API_BASE_URL: optionalText,
+  /**
+   * Adresse DIRECTE de l'API pour la fenêtre de connexion de Selio Cloud (WebSocket). Le relais /api/* de Netlify
+   * ne transporte pas les WebSockets : sans cette adresse, la liaison se coupe aussitôt (« La liaison avec la
+   * fenêtre de connexion a été interrompue »). Vide : même adresse que l'API.
+   */
+  VITE_CLOUD_WS_BASE_URL: optionalText,
   /** Site Selio Admin seulement : adresse du site public (lien « Ouvrir le site Selio », mot de passe oublié). Facultatif. */
   VITE_PUBLIC_SITE_URL: optionalText,
   VITE_SHOW_INDICATIVE_PRICING: z.enum(["true", "false"]).optional().default("true"),
@@ -17,6 +23,7 @@ const schema = z.object({
 /** Configuration publique validée au démarrage (jamais de secret ici). */
 export const env = schema.parse({
   VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+  VITE_CLOUD_WS_BASE_URL: import.meta.env.VITE_CLOUD_WS_BASE_URL,
   VITE_PUBLIC_SITE_URL: import.meta.env.VITE_PUBLIC_SITE_URL,
   VITE_SHOW_INDICATIVE_PRICING: import.meta.env.VITE_SHOW_INDICATIVE_PRICING,
   VITE_INVOICE_ISSUER_NAME: import.meta.env.VITE_INVOICE_ISSUER_NAME,
@@ -27,6 +34,8 @@ export const env = schema.parse({
 });
 
 export const apiBaseUrl = env.VITE_API_BASE_URL.replace(/\/+$/, "");
+/** Base de la WebSocket de connexion Cloud : adresse directe de l'API si fournie (https://…), sinon celle de l'API. */
+export const cloudWsBaseUrl = /^https?:\/\//.test(env.VITE_CLOUD_WS_BASE_URL.trim()) ? env.VITE_CLOUD_WS_BASE_URL.trim().replace(/\/+$/, "") : "";
 /** Adresse du site public, vue du site Selio Admin (vide : aucun lien vers lui). */
 export const publicSiteUrl = /^https?:\/\//.test(env.VITE_PUBLIC_SITE_URL.trim()) ? env.VITE_PUBLIC_SITE_URL.trim().replace(/\/+$/, "") : "";
 /** Mode connecté disponible seulement si une API est configurée. */

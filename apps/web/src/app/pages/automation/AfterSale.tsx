@@ -25,7 +25,7 @@ export default function AfterSale() {
           ]} />}>
           <Toggle label="Envoyer un message après la vente" checked={a.soldMessage.enabled} onChange={(v) => patch({ soldMessage: { ...a.soldMessage, enabled: v } })} disabled={!editable} />
           <TemplateField label="Message après la vente" value={a.soldMessage.text} onChange={(v) => patch({ soldMessage: { ...a.soldMessage, text: v } })} disabled={!editable || !a.soldMessage.enabled} vars={["{prenom}", "{article}", "{prix}"]} />
-          <p className="text-xs text-text-muted">Le message part seulement si une règle « Message après-vente » est allumée (<Link to="/app/automations" className="font-medium text-accent hover:underline">Règles</Link>) ; une règle avec son propre gabarit garde le sien.</p>
+          <p className="text-xs text-text-muted">Le message part seulement si une règle « Message après-vente » est activée (<Link to="/app/automations" className="font-medium text-accent hover:underline">Règles</Link>) ; une règle avec son propre gabarit garde le sien.</p>
         </JourneyStep>
       </Journey>
       <section className="card mt-6 p-5" aria-labelledby="after-sale-soon" data-testid="after-sale-soon">

@@ -61,7 +61,7 @@ describe("Selio Bot : recherche et achat d'articles (démonstration)", () => {
     // Deux modes : achat rapide en 1 clic (disponible) et achat automatique, verrouillé avec la phrase « ouverture progressive ».
     expect(await screen.findByTestId("mode-assisted")).toBeTruthy();
     const auto = screen.getByTestId("mode-auto");
-    expect(within(auto).getByText("Verrouillé")).toBeTruthy();
+    expect(within(auto).getByText("Pas encore ouvert")).toBeTruthy();
     expect(within(auto).getByText(BOT_AUTO_BUY_LOCKED_TEXT)).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll('[data-server-lock="closed"]').length).toBe(2));
     // Plus aucune automatisation de compte dans Selio Bot : elles sont dans Selio Manager.
@@ -134,6 +134,6 @@ describe("Selio Manager › Automatisation : état et arrêt de toutes les autom
     mount("/app/automatisation/relances", "/app/automatisation/relances", <FollowUpPage />);
     expect(await screen.findByRole("heading", { name: "Relances", level: 1 })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Texte de la relance" }).getAttribute("href")).toBe("/app/automatisation/negociation");
-    expect(await screen.findByRole("heading", { name: "Règles" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Vos règles" })).toBeTruthy();
   });
 });

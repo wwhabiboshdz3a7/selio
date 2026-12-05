@@ -1,4 +1,5 @@
 import { can } from "@selio/domain";
+import { JournalsExplainer } from "../components/journals-explainer";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -24,6 +25,7 @@ export default function Automations() {
   return (
     <>
       <PageHeader eyebrow="Automatisation" title="Journal des tâches" description="Ce que les automatisations ont fait ou s'apprêtent à faire : la file des tâches, les validations en attente et les règles détaillées (horaires, limites). Les actions sensibles attendent votre validation par défaut." actions={state.data ? (state.data.globalPaused ? <Button variant="secondary" icon={<Play />} onClick={() => pause.mutate(false)} loading={pause.isPending} disabled={!canWrite}>Reprendre</Button> : <Button variant="danger" icon={<Pause />} onClick={() => setConfirmPause(true)} disabled={!canWrite}>Arrêt global</Button>) : null} />
+      <JournalsExplainer current="tasks" />
       {state.data?.globalPaused ? <Alert tone="warning" title="Arrêt global actif" className="mb-4">Aucune règle ne s'exécute depuis le {state.data.pausedAt ? formatDateTime(state.data.pausedAt) : "—"}. Les tâches en attente restent visibles.</Alert> : null}
       <Alert tone="info" className="mb-4" title="Où s'exécutent les règles">Les actions qui lisent ou écrivent sur Vinted passent par l'extension et exigent un navigateur ouvert : elles ne sont jamais promises 24 h/24. Les calculs (décision de négociation, baisse de prix dans Selio) tournent sur le serveur.</Alert>
       <Tabs ariaLabel="Sections" value={tab} onChange={(t) => { const p = new URLSearchParams(params); p.set("tab", t); setParams(p, { replace: true }); }} items={[{ value: "rules", label: "Règles" }, { value: "jobs", label: "File et historique" }]} className="mb-4" />

@@ -7,7 +7,7 @@ import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader,
 import { useClient } from "../../../lib/data/provider";
 import { errorMessage } from "../../../lib/errors";
 import { useAppMutation } from "../../components/hooks";
-import { CloudActionStatusBadge, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, actionResult, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent } from "../cloud/shared";
+import { CloudActionStatusBadge, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, actionResult, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 /** Selio Cloud — tableau de bord : état du Cloud, comptes, dernières actions et pause globale. */
 export default function CloudDashboard() {
@@ -38,6 +38,7 @@ export default function CloudDashboard() {
           ? <Button variant="secondary" icon={<Play />} onClick={() => pause.mutate(false)} loading={pause.isPending} disabled={!canManage}>Reprendre le Cloud</Button>
           : <Button variant="danger" icon={<Pause />} onClick={() => setConfirmPause(true)} disabled={!canManage}>Tout mettre en pause</Button>) : null}
       />
+      <InPlainWords points={CLOUD_PLAIN_WORDS.dashboard} />
 
       {paused ? (
         <Alert tone="warning" className="mb-4" title="Selio Cloud en pause">

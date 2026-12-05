@@ -1,4 +1,5 @@
 import { AccountScopeCard } from "../../components/account-select";
+import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Plus, Trash2 } from "lucide-react";
@@ -70,6 +71,7 @@ export default function Negotiation() {
       </div>
       <RuleTruth botId="negotiation" className="-mt-4 mb-8" />
       <AccountScopeCard section="negotiation" />
+      <ResponseAnalysis kind="negotiation" className="mb-8" />
 
       <Journey label="Étapes de la négociation automatique">
         <JourneyStep

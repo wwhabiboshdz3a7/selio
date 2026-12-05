@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { JournalsExplainer } from "../components/journals-explainer";
 import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Bot, CircleDollarSign, History } from "lucide-react";
@@ -71,6 +72,7 @@ export default function Journal() {
         title="Journal d'activité"
         description="Tout ce que Selio Manager et ses automatisations, Studio, Selio Bot et votre équipe ont fait, en phrases simples : articles ajoutés, annonces rédigées, photos, prix, réponses, offres négociées, commandes et achats."
       />
+      <JournalsExplainer current="activity" />
       <div className="mb-4 flex flex-col gap-3">
         <div role="radiogroup" aria-label="Automatique ou manuel" className="flex gap-1 overflow-x-auto pb-1 scrollbar-thin">
           <FilterChip active={!mode} onClick={() => set("mode", "")}>Tout</FilterChip>

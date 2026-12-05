@@ -126,7 +126,7 @@ export function demoActivityRows(st: DemoState, preps: StudioPrepView[]): Activi
 }
 
 /** Page du journal : filtres, tri (plus récent d'abord), curseur, rôle (« org.read », finances). */
-export function demoActivityPage(rows: ActivityRow[], raw: ActivityQuery, ctx: { role: Role; memberName: (id: string) => string | null }): ActivityPage {
+export function demoActivityPage(rows: ActivityRow[], raw: ActivityQuery, ctx: { role: Role; memberName: (id: string) => string | null; viewerUserId?: string | null }): ActivityPage {
   if (!can(ctx.role, "org.read")) throw new DataError("forbidden", "Votre rôle ne permet pas de consulter le journal d'activité.", 403);
   const parsed = activityQuery.safeParse(raw ?? {});
   if (!parsed.success) throw new DataError("validation", "Filtres du journal invalides", 400);
@@ -155,5 +155,5 @@ export function demoActivityPage(rows: ActivityRow[], raw: ActivityQuery, ctx: {
   const page = rest.slice(0, q.limit);
   const finances = can(ctx.role, "finances.read");
   const last = page[page.length - 1];
-  return { entries: page.map((r) => describeActivity(r, { finances, memberName: ctx.memberName })), nextCursor: rest.length > q.limit && last ? activityCursor(last) : null };
+  return { entries: page.map((r) => describeActivity(r, { finances, memberName: ctx.memberName, viewerUserId: ctx.viewerUserId ?? null })), nextCursor: rest.length > q.limit && last ? activityCursor(last) : null };
 }

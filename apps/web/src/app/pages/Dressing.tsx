@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarClock, Check, ClipboardCopy, Eye, Heart, Images, Lightbulb, MessageCircle, Pencil, RefreshCcw, RefreshCw, Search, Settings2, Sparkles, Trophy } from "lucide-react";
 import { REPUBLISH_VARIANT_NAMES, type ListingTip, type RepublishVariant } from "@selio/domain";
-import { Alert, Button, Card, Dialog, EmptyState, FilterChip, Input, Money, PageHeader, Select, StatStrip, Tag, cn, formatCents, formatDate, formatNumber, formatPercent } from "@selio/ui";
+import { Alert, Button, Card, Dialog, EmptyState, FilterChip, Input, Money, PageHeader, Select, StatStrip, Tag, Toggle, cn, formatCents, formatDate, formatNumber, formatPercent } from "@selio/ui";
 import type { DressingListing, DressingQuery } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { QueryBoundary } from "../components/common";
@@ -134,6 +134,7 @@ export default function Dressing() {
                   <RepublishDelay current={d.republishAfterDays} />
                   {mode === "demo" ? <p className="mt-3 text-xs text-text-muted">Démonstration : les statistiques des annonces sont simulées. En mode connecté, l'extension Selio relève vues et favoris sur Vinted.</p> : null}
                 </Card>
+                <AutoSaveCard />
                 <StockAutopilotTile />
               </aside>
             </div>
@@ -292,7 +293,7 @@ function InsightDialog({ listing, onClose, onRepublish }: { listing: DressingLis
 function RepublishDelay({ current }: { current: number }) {
   const client = useClient();
   const session = useRequiredSession();
-  const save = useAppMutation((days: number) => client.updateOrg({ settings: { dressing: { republishAfterDays: days } } }), { invalidate: ["session", "dressing", "nav-counts", "overview"], success: (o) => `Republication conseillée après ${o.settings.dressing.republishAfterDays} jours` });
+  const save = useAppMutation((days: number) => client.updateOrg({ settings: { dressing: { ...session.org.settings.dressing, republishAfterDays: days } } }), { invalidate: ["session", "dressing", "nav-counts", "overview"], success: (o) => `Republication conseillée après ${o.settings.dressing.republishAfterDays} jours` });
   const canEdit = session.role === "owner" || session.role === "admin";
   return (
     <label className="mt-3 flex items-center justify-between gap-2 text-sm">
@@ -301,6 +302,23 @@ function RepublishDelay({ current }: { current: number }) {
         {[5, 7, 10, 14, 21, 30].map((n) => <option key={n} value={n}>{n} jours</option>)}
       </Select>
     </label>
+  );
+}
+
+/**
+ * Sauvegarde automatique (retour d'Ibrahim) : les annonces vues sur votre dressing Vinted (avec l'extension) entrent
+ * seules dans le stock Selio. Désactivée : rien n'est enregistré sans « Enregistrer » sur l'annonce.
+ */
+function AutoSaveCard() {
+  const client = useClient();
+  const session = useRequiredSession();
+  const on = session.org.settings.dressing.autoSave;
+  const canEdit = session.role === "owner" || session.role === "admin";
+  const save = useAppMutation((v: boolean) => client.updateOrg({ settings: { dressing: { ...session.org.settings.dressing, autoSave: v } } }), { invalidate: ["session"], success: (o) => (o.settings.dressing.autoSave ? "Sauvegarde automatique activée" : "Sauvegarde automatique désactivée") });
+  return (
+    <Card data-testid="auto-save-card">
+      <Toggle label="Sauvegarde automatique des annonces" description={on ? "Activée : quand vous ouvrez votre dressing Vinted (extension Selio), chaque annonce entre seule dans Selio. Rien à cliquer." : "Désactivée : une annonce n'entre dans Selio que si vous l'enregistrez depuis sa page."} checked={on} onChange={(v) => save.mutate(v)} disabled={!canEdit || save.isPending} />
+    </Card>
   );
 }
 

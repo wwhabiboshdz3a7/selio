@@ -18,7 +18,7 @@ export interface MarkSoldOnResult {
   item: StockItem;
   sync: { event: { id: string } | null; removals: { cloud: number; api: number; manual: number }; doubleSale: boolean };
 }
-import type { BotSummary } from "@selio/contracts";
+import type { BotSummary, ResponseStats } from "@selio/contracts";
 import type { CloudAccount, CloudAction, CloudActionKind, CloudActionLevel, CloudActionStatus, CloudAvailability, CloudConsentView, CloudLoginTicket } from "@selio/contracts";
 import type { AutoBuySettings, PushSubscriptionInput, PushSubscriptionView, RadarAlertPayload, RadarMetrics, RadarReadOutcome, RadarSettings, RadarSettingsUpdate, RadarSourceKind } from "@selio/contracts";
 import type { GarmentKind, GeneratorPhoto, ItemCategory, LabelFieldName, MeasurementName, NamedMeasurementField, PhotoRole, PhotoRoleSource, SellerQuestion, StudioDrop, StudioFields, StudioPrep, StudioPrepArticle, StudioSellerHints, WornPhotoJob } from "@selio/contracts";
@@ -933,6 +933,8 @@ export interface DataClient {
   setGlobalPause(paused: boolean): Promise<AutomationState>;
   // Selio Bot : état de chaque bot (règles, Selio Cloud, Radar Auto) et « Tout arrêter » (titulaire et administrateur)
   botSummary(): Promise<BotSummary>;
+  /** Analyse des réponses : messages aux favoris et négociation (30 jours). */
+  responseStats(): Promise<ResponseStats[]>;
   stopBots(): Promise<BotSummary>;
   resumeBots(): Promise<BotSummary>;
   runRuleNow(id: string): Promise<{ evaluated: number; created: number; skipped: { reason: string; count: number }[] }>;

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { bot } from "@selio/core";
+import { bot, responseStats } from "@selio/core";
 
 /**
  * Selio Bot (préfixe /api/bot) : synthèse des bots (tous les rôles qui lisent les automatisations) et
@@ -18,5 +18,9 @@ export default async function botRoutes(app: FastifyInstance, opts: BotRouteOpti
   const o = { cloudServerEnabled: opts.cloudServerEnabled, cloudActiveHours: opts.cloudActiveHours };
   app.get("/api/bot", async (req) => bot.summary(app.requireCtx(req), o));
   app.post("/api/bot/stop", async (req) => bot.stopAll(app.requireCtx(req), o));
+  app.get("/api/bot/response-stats", async (req) => {
+    const days = Number((req.query as { days?: string }).days ?? 30);
+    return responseStats.responseStats(app.requireCtx(req), Number.isFinite(days) ? days : 30);
+  });
   app.post("/api/bot/resume", async (req) => bot.resumeAll(app.requireCtx(req), o));
 }

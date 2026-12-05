@@ -1,4 +1,5 @@
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
+import { cloudWsBaseUrl } from "../env";
 import type { AccountHealthView } from "@selio/contracts";
 import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 import type { MarkSoldOnResult } from "../data/types";
@@ -19,7 +20,7 @@ import { normalizeAutoBuyStatus, normalizePushConfig } from "../radar";
 import type { AiHealthData, OrgPlan } from "../data/types";
 import type { BillingCycle, Invoice, InvoiceView, PaidPlan, TrackSource, UsageCounter, WhiteLabel, WhiteLabelInput } from "@selio/contracts";
 import type { CheckoutOutcome, CloudAccountView, CloudAvailabilityView, CloudJournalFilters, CloudLoginStart } from "../data/types";
-import type { BotSummary } from "@selio/contracts";
+import type { BotSummary, ResponseStats } from "@selio/contracts";
 import type { CloudAccount, CloudAction, CloudActionLevel, CloudConsentView, CloudLoginTicket } from "@selio/contracts";
 import { loginSocketUrl } from "../cloud/login-protocol";
 import type { TrackAdminStatus, TrackAlertRulesInput, TrackFilterAlerts, TrackManualPauseInput } from "@selio/contracts";
@@ -293,6 +294,7 @@ export class ApiClient implements DataClient {
   getAutomationState() { return this.get<AutomationState>("/api/automations/state"); }
   setGlobalPause(paused: boolean) { return this.post<AutomationState>("/api/automations/pause", { paused }); }
   botSummary() { return this.get<BotSummary>("/api/bot"); }
+  responseStats() { return this.get<ResponseStats[]>("/api/bot/response-stats?days=30"); }
   stopBots() { return this.post<BotSummary>("/api/bot/stop", {}); }
   resumeBots() { return this.post<BotSummary>("/api/bot/resume", {}); }
   runRuleNow(id: string) { return this.post<{ evaluated: number; created: number; skipped: { reason: string; count: number }[] }>(`/api/automations/rules/${id}/run`); }
@@ -590,7 +592,8 @@ export class ApiClient implements DataClient {
   async startCloudLogin(accountId: string): Promise<CloudLoginStart> {
     const t = await this.post<CloudLoginTicket>(`/api/cloud/accounts/${encodeURIComponent(accountId)}/login`);
     const href = typeof window !== "undefined" ? window.location.href : "http://localhost/";
-    return { ...t, socketUrl: loginSocketUrl(this.baseUrl, t.loginSessionId, t.ticket, href), simulated: false };
+    // Le relais /api/* de Netlify ne transporte pas les WebSockets : adresse directe de l'API si elle est configurée.
+    return { ...t, socketUrl: loginSocketUrl(cloudWsBaseUrl || this.baseUrl, t.loginSessionId, t.ticket, href), simulated: false };
   }
   cancelCloudLogin(loginSessionId: string) { return this.post<void>(`/api/cloud/login/${encodeURIComponent(loginSessionId)}/cancel`); }
   async completeSimulatedCloudLogin(): Promise<CloudAccount> {

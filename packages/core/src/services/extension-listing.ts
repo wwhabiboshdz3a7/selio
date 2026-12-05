@@ -144,6 +144,45 @@ export function syncListing(ctx: OrgContext, raw: unknown): Promise<{ item: Inve
   });
 }
 
+/** Annonces lues sur les cartes de son dressing Vinted (titre, prix, lien) : moins complet qu'une page d'annonce. */
+export const autoSaveInput = z.object({
+  connectionId: z.string().min(1).max(64).nullable().default(null),
+  listings: z.array(z.object({
+    externalRef: z.string().regex(/^\d{1,20}$/),
+    url: z.string().url().max(500),
+    title: z.string().trim().min(1).max(200),
+    priceCents: z.number().int().min(0).max(10_000_000).nullable(),
+  }).strict()).min(1).max(60),
+}).strict();
+
+/**
+ * Sauvegarde automatique du dressing (retour d'Ibrahim §1) : chaque annonce de son dressing Vinted encore inconnue
+ * de Selio entre dans le stock, sans clic. Les annonces déjà connues ne sont pas modifiées (la page de l'annonce
+ * reste la source complète : description, marque, taille, état). Réglage « sauvegarde automatique » coupé : rien.
+ */
+export function autoSaveListings(ctx: OrgContext, raw: unknown): Promise<{ enabled: boolean; created: number }> {
+  requireAction(ctx, "items.write");
+  const parsed = autoSaveInput.safeParse(raw);
+  if (!parsed.success) throw new AppError("validation", "Annonces illisibles", 400, parsed.error.flatten());
+  const { connectionId, listings } = parsed.data;
+  return withOrg(ctx, async (tx) => {
+    const org = await repos.orgs.byId(tx, ctx.orgId);
+    if (!org.settings.dressing.autoSave) return { enabled: false, created: 0 };
+    const known = new Set((await repos.items.all(tx)).map((i) => i.externalRef).filter(Boolean));
+    let created = 0;
+    for (const l of listings) {
+      if (known.has(l.externalRef)) continue;
+      known.add(l.externalRef);
+      await createItemTx(ctx, tx, {
+        title: l.title, description: "", condition: "good", externalRef: l.externalRef, externalUrl: l.url, status: "listed", purchasePriceCents: 0,
+        tags: ["sauvegarde-auto"], ...(l.priceCents !== null ? { listedPriceCents: l.priceCents } : {}), ...(connectionId ? { connectionId } : {}),
+      }, "Sauvegarde automatique du dressing (extension)");
+      created++;
+    }
+    return { enabled: true, created };
+  });
+}
+
 // ---------------------------------------------------------------- publication sur Vinted par l'extension
 
 /** Compte Vinted de l'article, sinon le seul compte Vinted relié ; null si on ne peut pas choisir. */

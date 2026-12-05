@@ -22,9 +22,9 @@ describe("journal d'activité (démonstration)", () => {
     const page = await client.listActivity({ mode: "manual", limit: 100 });
     const mine = page.entries.filter((e) => e.itemTitle === "Veste journal");
     expect(mine.map(line)).toEqual([
-      "Marie Lefèvre a mis « Veste journal » en vente",
-      "Marie Lefèvre a changé le prix de « Veste journal » : 40,00 € → 38,00 €",
-      "Marie Lefèvre a ajouté l'article « Veste journal »",
+      "Vous avez mis « Veste journal » en vente",
+      "Vous avez changé le prix de « Veste journal » : 40,00 € → 38,00 €",
+      "Vous avez ajouté l'article « Veste journal »",
     ]);
     expect(mine[0]!.link).toBe(`/app/items/${item.id}`);
     expect((await client.listActivity({ limit: 5 })).nextCursor).not.toBeNull();
