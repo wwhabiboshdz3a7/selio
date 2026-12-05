@@ -8,6 +8,7 @@ import {
 } from "@selio/domain";
 import { MockAIProvider, buildSettingsMigrationRequest, validateMigrationMapping } from "@selio/ai";
 import { DataError, type BundleSuggestionView, type DeclarationThresholdsView, type EndToEndMarginRow, type EndToEndMarginsView, type MigrationConversion } from "../data/types";
+import { demoPriceAdvice } from "./stock";
 
 /**
  * Négociation avancée et fonctions « que Bleam n'a pas » dans la démonstration (§5.12 à §5.14). Mêmes
@@ -158,6 +159,7 @@ export function demoBundles(input: { items: readonly InventoryItem[]; conversati
     g.itemIds.push(c.itemId);
     interest.set(key, g);
   }
+  const itemsById = new Map(input.items.map((i) => [i.id, i]));
   const suggestions = suggestBundles({
     items: input.items,
     signals: { buyerInterest: [...interest.values()] },
@@ -165,6 +167,12 @@ export function demoBundles(input: { items: readonly InventoryItem[]; conversati
     rules: input.settings.margin,
     settings: input.settings.bundles,
     now: input.now,
+    // Remise de lot décidée par l'IA (simulateur en démonstration), comme sur le serveur (D89).
+    aiRateOf: (id) => {
+      if (!input.settings.automation.negotiation.aiDiscount) return 0;
+      const it = itemsById.get(id);
+      return it && it.listedPriceCents !== null ? demoPriceAdvice(it, input.now, null).negotiationMaxPercent / 100 : null;
+    },
   });
   const byId = new Map(input.items.map((i) => [i.id, i]));
   return suggestions.map((s) => {

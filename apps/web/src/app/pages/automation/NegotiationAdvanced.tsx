@@ -11,7 +11,7 @@ import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import type { VintedLimitsView } from "../../../lib/data/types";
 import { FOLLOW_UP_MODE_LABELS, followUpHasDigits, followUpText } from "../../../lib/selling/negotiation";
 import { useAppMutation } from "../../components/hooks";
-import { BUYER, ChatMock, Journey, JourneyStep, NumberInput, PercentInput, SAMPLE, Sentence, TemplateField, pct, type ChatLine } from "./shared";
+import { BUYER, ChatMock, Journey, JourneyStep, NumberInput, SAMPLE, Sentence, TemplateField, pct, type ChatLine } from "./shared";
 
 const eur = (c: number) => formatCents(c);
 const BUNDLE_VARS = ["{prenom}", "{prix}", "{prix_initial}", "{nb_articles}", "{articles}"] as const;
@@ -79,7 +79,8 @@ function BundleStep({ n, set, msg, margin, editable, price }: { n: NegotiationAu
   // Deux articles d'exemple : achetés à 40 % de leur prix affiché, plancher suggéré par vos règles de marge.
   const items = [price, second].map((listed) => ({ listedPriceCents: listed, purchasePriceCents: Math.round(listed * 0.4), purchaseFeesCents: 0, floorPriceCents: null }));
   const total = price + second;
-  const policy = bundlePolicyFor(n, items.length);
+  // Illustration : remise de lot décidée par l'IA pour les articles d'exemple (15 %), 0 si la remise IA est coupée.
+  const policy = { ...bundlePolicyFor(n, items.length), maxDiscountRate: n.aiDiscount ? 0.15 : 0 };
   const offer = roundOffer(total * 0.62);
   const result = evaluateBundleOffer({ items, offerCents: offer, rules: margin, bundlePolicy: policy, roundsSoFar: 0 });
   const reply = n.bundle.enabled ? bundleMessage(result, n.messages, { prenom: BUYER, titles: [SAMPLE.title, SAMPLE.second?.title ?? "Pull rayé"] }) : null;
@@ -101,8 +102,8 @@ function BundleStep({ n, set, msg, margin, editable, price }: { n: NegotiationAu
       illustration={<ChatMock priceCents={total} title={`Lot de 2 articles (${eur(total)})`} caption={n.bundle.enabled ? <>{decided}. Prix retenu réparti au prorata : {result.perItemAllocationCents.map((c) => eur(c)).join(" + ")}.</> : decided} lines={lines} />}
     >
       <Toggle label="Négocier les offres sur un lot" description={n.bundle.enabled ? "Les offres sur plusieurs articles suivent la politique ci-dessous." : "Arrêté : une offre sur un lot vous est confiée."} checked={n.bundle.enabled} onChange={(v) => set("bundle", { ...n.bundle, enabled: v })} disabled={!editable} />
-      <Sentence hint={`Au moins la remise de lot que vous proposez vous-même (${pct(n.lot.twoItemsRate)} pour 2 articles) ; jamais sous la somme des planchers des articles.`}>
-        Sur un lot, j'accepte jusqu'à <PercentInput label="Remise maximale sur un lot (%)" value={n.bundle.maxDiscountRate} min={0} max={60} disabled={!editable || !n.bundle.enabled} onChange={(v) => set("bundle", { ...n.bundle, maxDiscountRate: v })} /> de remise, à partir de <NumberInput label="Nombre minimal d'articles d'un lot" value={n.bundle.minItems} min={2} max={20} width="w-16" disabled={!editable || !n.bundle.enabled} onChange={(v) => set("bundle", { ...n.bundle, minItems: v })} /> articles.
+      <Sentence hint="La remise du lot vient des remises que l'IA a décidées pour chaque article (moyenne au prorata des prix) ; jamais sous la somme des planchers des articles.">
+        Un lot compte à partir de <NumberInput label="Nombre minimal d'articles d'un lot" value={n.bundle.minItems} min={2} max={20} width="w-16" disabled={!editable || !n.bundle.enabled} onChange={(v) => set("bundle", { ...n.bundle, minItems: v })} /> articles.
       </Sentence>
       <TemplateField label="Contre-offre de lot" value={n.messages.bundleCounter} onChange={(v) => msg("bundleCounter", v)} disabled={!editable} vars={BUNDLE_VARS} hint="Formule neutre : jamais « meilleur prix », ni « dernier prix »." />
       <TemplateField label="Offre finale de lot (au plancher du lot)" value={n.messages.bundleFinal} onChange={(v) => msg("bundleFinal", v)} disabled={!editable} vars={BUNDLE_VARS} hint="Le seul message de lot qui peut dire « dernier prix » : il part au plancher du lot." />

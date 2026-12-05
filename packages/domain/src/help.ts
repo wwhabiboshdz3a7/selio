@@ -1158,7 +1158,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "global-pays",
     categoryId: "filiales",
     question: "Selio sera-t-il disponible dans d'autres pays et sur d'autres plateformes ?",
-    answer: "D'autres pays d'Europe sont en développement, sans date. Pour les plateformes : Selio relie Vinted par l'extension (à titre expérimental) et range aussi vos comptes Leboncoin, Etsy, Vestiaire Collective et eBay dans « Comptes ». Quand un article est vendu sur l'une, Selio le retire des autres : Etsy par son API officielle quand votre boutique est reliée, Vinted par Selio Cloud quand c'est ouvert, et sinon il vous donne le lien de l'annonce à retirer vous-même (Leboncoin et Vestiaire Collective n'ouvrent pas d'API aux particuliers). Selio ne publie rien lui-même sur ces plateformes.",
+    answer: "D'autres pays d'Europe sont en développement, sans date. Pour les plateformes : Selio relie Vinted par l'extension (à titre expérimental) et range aussi vos comptes Leboncoin, Etsy, Vestiaire Collective et eBay dans « Comptes ». Quand un article est vendu sur l'une, Selio le retire des autres : Etsy par son API officielle quand votre boutique est reliée ; pour Vinted (comme pour les autres), il vous donne le lien de l'annonce à retirer vous-même (Leboncoin et Vestiaire Collective n'ouvrent pas d'API aux particuliers). Selio ne publie rien lui-même sur ces plateformes.",
     keywords: ["pays", "international", "langue", "anglais", "leboncoin", "ebay", "etsy", "shopify"],
     status: "planned",
   },

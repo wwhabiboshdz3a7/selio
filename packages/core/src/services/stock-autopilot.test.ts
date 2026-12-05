@@ -222,12 +222,12 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(1);
   });
 
-  it("prix à la republication (D88) : même prix par défaut ; décidé par l'IA quand c'est activé, jamais sous le plancher ; tâche remise à l'extension", async () => {
+  it("prix à la republication (D88/D89) : même prix quand l'encoche est désactivée ; décidé par l'IA par défaut, jamais sous le plancher ; tâche remise à l'extension", async () => {
     if (!available) return;
     heavy = true;
     const ctx = await setupOrg();
     const old = await addItem(ctx, { title: "Jogging Nike", listedAt: daysAgo(50), listedPriceCents: 4000, floorPriceCents: 3700 });
-    await stock.updateSettings(ctx, { settings: settings() });
+    await stock.updateSettings(ctx, { settings: settings({ republish: { ...settings().republish, aiPrice: false } }) });
     const same = (await events(ctx, { kind: "republish" })).items.find((e) => e.itemId === old.id)!;
     expect(same).toMatchObject({ status: "planned", toCents: 4000 });
     expect(same.reason).toMatch(/Même prix/);
@@ -237,7 +237,9 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     // Prix décidé par l'IA (simulateur : 50 jours en ligne, peu de favoris → 10 %), plancher de 37 € respecté.
     const ctx2 = await setupOrg();
     const dormant = await addItem(ctx2, { title: "Jogging Puma", listedAt: daysAgo(50), listedPriceCents: 4000, floorPriceCents: 3700 });
-    await stock.updateSettings(ctx2, { settings: settings({ republish: { ...settings().republish, aiPrice: true } }) });
+    // D89 : activé par défaut, sans rien régler.
+    expect(settings().republish.aiPrice).toBe(true);
+    await stock.updateSettings(ctx2, { settings: settings() });
     const ai = (await events(ctx2, { kind: "republish" })).items.find((e) => e.itemId === dormant.id)!;
     expect(ai.toCents).toBe(3700);
     expect(ai.reason).toMatch(/L'IA baisse le prix de \d+ %/);

@@ -10,6 +10,7 @@ import { alertEmail } from "@selio/email";
 import { AppError, nowIso, requireAction, sendEmail, webLink, withOrg, type OrgContext, type Services } from "../context";
 import { recordActivityTx } from "./activity";
 import { updateItemTx } from "./items";
+import { SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN } from "@selio/contracts";
 
 /**
  * Synchronisation du stock multi-canal (D67) : « réservé sur Abritel, dates bloquées sur le site perso ».
@@ -81,7 +82,8 @@ async function removalEnvTx(services: Services, tx: Tx): Promise<RemovalEnv & { 
   for (const a of await repos.cloudAccounts.list(tx)) accounts.set(a.connectionId, { id: a.id, status: a.status, allowsHeavy: a.settings.levels.includes("heavy") });
   return {
     connections,
-    heavyActionsEnabled: services.config?.cloudHeavyActions === true,
+    // Retrait automatique d'une annonce vendue ailleurs fermé (D89), même avec la republication ouverte.
+    heavyActionsEnabled: services.config?.cloudHeavyActions === true && SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN,
     // Compte Perso : jamais utilisé par le Cloud → retrait manuel.
     cloudAccountFor: (id) => (connections.get(id)?.usage === "personal" ? null : accounts.get(id) ?? null),
     etsyReady: (id) => etsyReadyFor(services, connections.get(id)),
@@ -312,7 +314,7 @@ export async function overview(ctx: OrgContext): Promise<StockSyncOverview> {
       pending,
       manualCount: pending.filter(needsSellerAction).length,
       recent: await repos.stockSyncEvents.recent(tx, 15),
-      heavyActionsEnabled: ctx.services.config?.cloudHeavyActions === true,
+      heavyActionsEnabled: ctx.services.config?.cloudHeavyActions === true && SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN,
       etsyApiConfigured: Boolean(ctx.services.channels?.etsy),
     };
   });

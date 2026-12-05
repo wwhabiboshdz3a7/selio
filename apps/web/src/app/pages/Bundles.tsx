@@ -22,16 +22,15 @@ export default function Bundles() {
   const session = useRequiredSession();
   const q = useQuery({ queryKey: ["bundles"], queryFn: () => client.suggestBundles() });
   const canWrite = can(session.role, "items.write");
-  const lot = session.org.settings.automation.negotiation.lot;
   return (
     <>
       <PageHeader
         eyebrow={<Link to="/app/items" className="inline-flex items-center gap-1 hover:text-text"><ArrowLeft className="size-3.5" aria-hidden />Articles et stock</Link>}
         title="Lots intelligents"
-        description="Les lots à proposer, repérés dans votre stock et vos conversations : prix du lot calculé avec vos remises, jamais sous la somme des planchers, et marge projetée."
-        actions={<Link to="/app/automatisation/negociation" className="text-sm font-medium text-accent hover:underline">Régler les remises de lot</Link>}
+        description="Les lots à proposer, repérés dans votre stock et vos conversations : prix du lot avec la remise décidée par l'IA, jamais sous la somme des planchers, et marge projetée."
+        actions={<Link to="/app/automatisation/negociation" className="text-sm font-medium text-accent hover:underline">Régler la négociation</Link>}
       />
-      <p className="mb-4 text-sm text-text-muted">Remises de lot : {lot.enabled ? <>{formatPercent(lot.twoItemsRate)} pour 2 articles, {formatPercent(lot.threePlusRate)} pour 3 et plus.</> : "désactivées (prix des lots sans remise)."}</p>
+      <p className="mb-4 text-sm text-text-muted">Remise de chaque lot : décidée par l'IA, d'après les remises qu'elle a choisies pour chaque article du lot (moyenne au prorata des prix), jamais sous la somme des planchers.</p>
       <QueryBoundary query={q} empty={(d) => (d.length === 0 ? <EmptyState icon={<Layers />} title="Aucun lot à proposer pour l'instant" description="Selio propose un lot quand un acheteur s'intéresse à plusieurs articles, quand plusieurs articles partagent marque et taille, ou quand des articles sont en ligne depuis longtemps." /> : null)}>
         {(list) => (
           <ul className="grid gap-4 lg:grid-cols-2" aria-label="Propositions de lots">

@@ -87,6 +87,23 @@ export interface SuggestBundlesInput {
   rules: MarginRules;
   settings?: BundleSettings;
   now: Date;
+  /** Remise de chaque article décidée par l'IA (taux 0 à 0,4), ou null sans analyse : remplace les taux de lot. */
+  aiRateOf?: (itemId: string) => number | null;
+}
+
+/**
+ * Remise de lot décidée par l'IA (D89) : moyenne, pondérée par les prix, des remises maximales que l'IA a décidées
+ * pour chaque article ; 0 si un article n'a pas encore d'analyse (jamais de remise inventée).
+ */
+export function aiBundleRate(items: readonly Pick<BundleItem, "id" | "listedPriceCents">[], rateOf: (itemId: string) => number | null): number {
+  let weighted = 0, total = 0;
+  for (const it of items) {
+    const r = rateOf(it.id);
+    if (r === null || it.listedPriceCents === null) return 0;
+    weighted += it.listedPriceCents * r;
+    total += it.listedPriceCents;
+  }
+  return total > 0 ? Math.min(0.4, weighted / total) : 0;
 }
 
 /** Taux de remise de la politique selon le nombre d'articles (0 si la politique de lot est désactivée). */
@@ -121,13 +138,13 @@ export function bundleItemAgeDays(item: Pick<BundleItem, "listedAt" | "republica
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Construit une proposition pour un jeu d'articles (null si moins de 2 articles ou lot impossible). */
-export function buildBundle(items: readonly BundleItem[], reason: BundleReason, ctx: { policy: LotDiscountPolicy; floorPolicy?: BundleFloorPolicy | ((itemCount: number) => BundleFloorPolicy); rules: MarginRules; customerId?: string | null; label?: string }): BundleSuggestion | null {
+export function buildBundle(items: readonly BundleItem[], reason: BundleReason, ctx: { policy: LotDiscountPolicy; floorPolicy?: BundleFloorPolicy | ((itemCount: number) => BundleFloorPolicy); rules: MarginRules; customerId?: string | null; label?: string; aiRateOf?: (itemId: string) => number | null }): BundleSuggestion | null {
   const list = items.filter(eligible);
   if (list.length < 2) return null;
   const listedTotalCents = list.reduce((s, it) => s + (it.listedPriceCents ?? 0), 0);
   const floorPolicy = typeof ctx.floorPolicy === "function" ? ctx.floorPolicy(list.length) : ctx.floorPolicy ?? FLOOR_SUM_ONLY;
   const floorCents = suggestedBundleFloorCents(list, ctx.rules, floorPolicy);
-  const wanted = policyBundleRate(ctx.policy, list.length);
+  const wanted = ctx.aiRateOf ? aiBundleRate(list, ctx.aiRateOf) : policyBundleRate(ctx.policy, list.length);
   const { rate, capped } = boundedBundleDiscount(listedTotalCents, floorCents, wanted);
   const price = bundlePriceCents(listedTotalCents, floorCents, rate);
   const margin = endToEndMargin({
@@ -163,7 +180,7 @@ export function suggestBundles(input: SuggestBundlesInput): BundleSuggestion[] {
   const { lot, bundle } = input.negotiation;
   // Même borne que l'évaluation d'une offre de lot (`bundlePolicyFor`) : remise maximale de lot, au moins la remise proposée.
   const floorPolicy = bundle ? (count: number): BundleFloorPolicy => bundlePolicyFor({ lot, bundle }, count) : FLOOR_SUM_ONLY;
-  const ctx = { policy: lot, floorPolicy, rules: input.rules };
+  const ctx = { policy: lot, floorPolicy, rules: input.rules, ...(input.aiRateOf ? { aiRateOf: input.aiRateOf } : {}) };
   const byId = new Map<string, BundleItem>();
   for (const it of input.items) if (eligible(it)) byId.set(it.id, it);
   const out: BundleSuggestion[] = [];

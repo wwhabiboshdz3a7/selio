@@ -6,6 +6,7 @@ import {
 } from "@selio/domain";
 import { AppError, isTechOperator, requireAction, withOrg, type OrgContext } from "../context";
 import { adjustedAccountsTx, pacingForConnectionTx, type AccountPacingView } from "./pacing";
+import { priceAdviceTx } from "./price-advice";
 
 type NegotiationLimitsRecord = repos.NegotiationLimitsRecord;
 
@@ -215,17 +216,32 @@ export interface ConversationBundle {
  * - lot sans nombre alors que l'acheteur a plus d'articles en cours que le minimum d'un lot.
  * Les articles retenus sont nommés dans le message (`bundleMessage`, {articles}).
  */
-export async function evaluateConversationBundleTx(tx: Tx, org: Organization, conv: Conversation, message: Pick<Message, "body">, opts: { roundsSoFar: number; now: Date }): Promise<ConversationBundle | null> {
+export async function evaluateConversationBundleTx(tx: Tx, org: Organization, conv: Conversation, message: Pick<Message, "body">, opts: { roundsSoFar: number; now: Date; ctx?: OrgContext }): Promise<ConversationBundle | null> {
   const item = conv.itemId ? await repos.items.byId(tx, conv.itemId).catch(() => null) : null;
   const signal = detectBundleOffer(message.body, { itemTitle: item?.title ?? null });
   if (!signal) return null;
   const negotiation = org.settings.automation.negotiation;
   const candidates = await bundleCandidatesTx(tx, conv);
   const wanted = signal.itemCount ?? candidates.length;
-  const policy = bundlePolicyFor(negotiation, Math.max(2, wanted));
   const items = candidates.slice(0, Math.max(0, wanted));
+  // Remise de lot décidée par l'IA (D89) : moyenne, pondérée par les prix, des remises maximales que l'IA a
+  // décidées pour chaque article du lot ; plus de pourcentage de lot réglé à la main. Désactivée : 0 %.
+  let policy = bundlePolicyFor(negotiation, Math.max(2, wanted));
+  let aiMissing = false;
+  if (!negotiation.aiDiscount) policy = { ...policy, maxDiscountRate: 0 };
+  else if (opts.ctx) {
+    let weighted = 0, total = 0;
+    for (const it of items) {
+      const advice = await priceAdviceTx(opts.ctx, tx, it);
+      if (!advice || it.listedPriceCents === null) { aiMissing = true; break; }
+      weighted += it.listedPriceCents * advice.negotiationMaxPercent;
+      total += it.listedPriceCents;
+    }
+    if (!aiMissing && total > 0) policy = { ...policy, maxDiscountRate: Math.min(0.4, weighted / total / 100) };
+  }
   const result = evaluateBundleOffer({ items, offerCents: signal.offerCents, rules: org.settings.margin, bundlePolicy: policy, roundsSoFar: opts.roundsSoFar, now: opts.now, untrusted: true });
   const escalate = (reason: string): ConversationBundle => ({ signal, items, result: { ...result, decision: "escalate", counterCents: null, requiresApproval: true, reasons: [...result.reasons, reason] } });
+  if (aiMissing) return escalate("Analyse de prix de l'IA indisponible pour un article du lot : offre de lot transmise au vendeur, aucune remise inventée.");
   if (!policy.enabled) return escalate("Négociation des offres sur un lot désactivée : l'offre de lot vous est confiée (jamais jugée comme une offre sur un seul article).");
   if (offerAmountsCents(message.body).length > 1) return escalate("Plusieurs montants dans le message : impossible de savoir lequel porte sur le lot, transmis au vendeur.");
   if (result.decision === "escalate") return { signal, items, result };
