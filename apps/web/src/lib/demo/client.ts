@@ -1127,6 +1127,7 @@ export class DemoClient implements DataClient {
     if (query.status) list = list.filter((o) => o.status === query.status);
     if (query.customerId) list = list.filter((o) => o.customerId === query.customerId);
     if (query.itemId) list = list.filter((o) => o.itemId === query.itemId);
+    if (query.connectionId) list = list.filter((o) => (o.connectionId ?? o.item?.connectionId ?? null) === query.connectionId);
     if (query.q) {
       const q = norm(query.q);
       list = list.filter((o) => norm(o.item?.title).includes(q) || norm(o.customer?.displayName).includes(q) || norm(o.externalRef).includes(q));

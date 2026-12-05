@@ -202,6 +202,31 @@ describe("Analyse des réponses (PostgreSQL)", () => {
   });
 });
 
+describe("Commandes liées au compte Vinted (PostgreSQL)", () => {
+  it("filtre par compte : celui de la commande, sinon celui de l'article", async () => {
+    if (!available) return;
+    const { listOrders } = await import("./orders");
+    const ids = await db.withOrg(ctx.orgId, async (tx) => {
+      const n = Math.random().toString(36).slice(2, 8);
+      const a = await repos.connections.create(tx, { id: `vinted-a-${n}`, provider: "vinted", label: "Compte A", status: "connected", transport: "extension", capabilities: [] } as never);
+      const b = await repos.connections.create(tx, { id: `vinted-b-${n}`, provider: "vinted", label: "Compte B", status: "connected", transport: "extension", capabilities: [] } as never);
+      const customer = await repos.customers.create(tx, { displayName: "Acheteuse comptes", handle: `cpt-${n}`, provider: "vinted" } as never);
+      const itemA = await repos.items.create(tx, { title: `Robe A ${n}`, status: "sold", listedPriceCents: 2000, connectionId: a.id } as never);
+      const itemB = await repos.items.create(tx, { title: `Robe B ${n}`, status: "sold", listedPriceCents: 2000, connectionId: b.id } as never);
+      const itemNone = await repos.items.create(tx, { title: `Robe C ${n}`, status: "sold", listedPriceCents: 2000 } as never);
+      const oA = await repos.orders.create(tx, { itemId: itemA.id, customerId: customer.id, dedupeKey: `cpt-a-${n}`, status: "completed", salePriceCents: 2000 } as never);
+      const oB = await repos.orders.create(tx, { itemId: itemB.id, customerId: customer.id, dedupeKey: `cpt-b-${n}`, status: "completed", salePriceCents: 2000 } as never);
+      // Commande rattachée au compte B alors que l'article n'a pas de compte.
+      const oC = await repos.orders.create(tx, { itemId: itemNone.id, customerId: customer.id, connectionId: b.id, dedupeKey: `cpt-c-${n}`, status: "completed", salePriceCents: 2000 } as never);
+      return { a: a.id, b: b.id, oA: oA.id, oB: oB.id, oC: oC.id };
+    });
+    const onA = await listOrders(ctx, { connectionId: ids.a });
+    expect(onA.items.map((o) => o.id)).toEqual([ids.oA]);
+    const onB = await listOrders(ctx, { connectionId: ids.b });
+    expect(onB.items.map((o) => o.id).sort()).toEqual([ids.oB, ids.oC].sort());
+  });
+});
+
 describe("Remise de négociation décidée par l'IA (D88, PostgreSQL)", () => {
   it("la remise maximale vient de l'analyse de l'IA (gardée sur l'article) ; désactivée : 0 %", async () => {
     if (!available) return;

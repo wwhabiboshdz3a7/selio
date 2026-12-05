@@ -86,6 +86,8 @@ export const orderQuery = z.object({
   status: orderStatus.optional(),
   customerId: id.optional(),
   itemId: id.optional(),
+  /** Compte Vinted de la vente (celui de la commande, sinon celui de l'article). */
+  connectionId: id.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });
