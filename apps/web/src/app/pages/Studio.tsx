@@ -1,8 +1,9 @@
 import { can } from "@selio/domain";
+import { filePath, filesFromDrop, ignoredNote, isImageFile, pickedFiles } from "../components/import-picker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, ImagePlus, ScanSearch, Shirt, Sparkles, Upload, Wand2, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Check, FolderUp, ImagePlus, ScanSearch, Shirt, Sparkles, Upload, Wand2, Zap } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
 import { STUDIO_LOT_MAX_PHOTOS, listingAccounts, nextLotChunk, orderPhotosByRule, photoRuleFor, splitLotArticles, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback } from "@selio/ui";
@@ -75,6 +76,9 @@ export default function Studio() {
   const [userOrdered, setUserOrdered] = useState(false);
   const [listingOrder, setListingOrder] = useState<Record<string, string[]>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  // Dossier entier : webkitdirectory n'est pas connu de React, posé directement sur l'élément.
+  useEffect(() => { folderRef.current?.setAttribute("webkitdirectory", ""); folderRef.current?.setAttribute("directory", ""); });
   const cameraRef = useRef<HTMLInputElement>(null);
   const canWrite = can(session.role, "studio.generate");
   // Comptes Vente uniquement (Vinted d'abord), puis les comptes Perso, signalés ; jamais un compte Achat.
@@ -102,8 +106,12 @@ export default function Studio() {
   const addFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
     setPhotoError(null);
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, MAX_PHOTOS - photos.length);
-    if (list.length === 0) { setPhotoError("Ajoutez des images (JPEG, PNG, WebP ou HEIC depuis un iPhone)."); return; }
+    // Fichiers ou dossier, de tout type : on garde les photos (dans l'ordre des noms, comme dans le dossier).
+    const all = Array.from(files);
+    const images = all.filter(isImageFile).sort((a, b) => filePath(a).localeCompare(filePath(b), "fr", { numeric: true }));
+    const list = images.slice(0, MAX_PHOTOS - photos.length);
+    const notes = [ignoredNote(all.length - images.length, "pas des photos"), images.length > list.length ? `${images.length - list.length} photo(s) au-delà de ${MAX_PHOTOS} non ajoutée(s).` : null].filter(Boolean);
+    if (list.length === 0) { setPhotoError(notes.length ? `Aucune photo trouvée. ${notes.join(" ")}` : "Aucune photo trouvée dans ce que vous avez importé."); return; }
     setBusyPhotos(true);
     try {
       const out: StudioPhoto[] = [];
@@ -112,6 +120,7 @@ export default function Studio() {
         try { out.push(await reducePhoto(f)); } catch (e) { setPhotoError(e instanceof Error ? e.message : "Photo illisible"); }
       }
       if (out.length) changePhotos((p) => [...p, ...out]);
+      if (notes.length) setPhotoError(notes.join(" "));
     } finally {
       setBusyPhotos(false);
     }
@@ -433,18 +442,19 @@ export default function Studio() {
               <div
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); void addFiles(e.dataTransfer.files); }}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); void filesFromDrop(e.dataTransfer).then(addFiles); }}
                 className={cn("rounded-xl border border-dashed p-4 transition-colors", dragOver ? "border-accent bg-accent-soft" : "border-border-strong bg-surface-muted/40")}
               >
                 {photos.length === 0 ? (
                   <div className="flex flex-col items-center gap-3 py-8 text-center">
                     <IconTile icon={<ImagePlus />} tone="accent" size={48} />
                     <div>
-                      <p className="text-base font-medium text-text">Glissez vos photos ici</p>
-                      <p className="text-sm text-text-muted">Face, dos, étiquette, et le mètre ruban posé à plat sur l'article</p>
+                      <p className="text-base font-medium text-text">Glissez vos photos ou un dossier entier ici</p>
+                      <p className="text-sm text-text-muted">Fichiers ou dossier, de tout type : Selio garde les photos. Face, dos, étiquette, et le mètre ruban posé à plat sur l'article.</p>
                     </div>
                     <div className="flex flex-wrap justify-center gap-2">
-                      <Button icon={<Upload />} onClick={() => fileRef.current?.click()} loading={busyPhotos}>Choisir des photos</Button>
+                      <Button icon={<Upload />} onClick={() => fileRef.current?.click()} loading={busyPhotos}>Importer des fichiers</Button>
+                      <Button variant="secondary" icon={<FolderUp />} onClick={() => folderRef.current?.click()} disabled={busyPhotos} data-testid="studio-folder">Importer un dossier entier</Button>
                       <Button variant="secondary" icon={<Camera />} onClick={() => cameraRef.current?.click()} className="md:hidden">Prendre une photo</Button>
                     </div>
                     {mode === "demo" ? <Button variant="ghost" size="sm" icon={<Shirt />} onClick={() => void loadSamples()} disabled={busyPhotos}>Essayer avec des photos d'exemple</Button> : null}
@@ -458,7 +468,9 @@ export default function Studio() {
                     max={MAX_PHOTOS}
                   />
                 )}
-                <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Choisir des photos" />
+                {photos.length > 0 ? <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="ghost" icon={<Upload />} onClick={() => fileRef.current?.click()} disabled={busyPhotos}>Ajouter des fichiers</Button><Button size="sm" variant="ghost" icon={<FolderUp />} onClick={() => folderRef.current?.click()} disabled={busyPhotos}>Ajouter un dossier</Button></div> : null}
+                <input ref={fileRef} type="file" multiple className="sr-only" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void addFiles(f); }} aria-label="Importer des fichiers" />
+                <input ref={folderRef} type="file" multiple className="sr-only" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void addFiles(f); }} aria-label="Importer un dossier entier" data-testid="studio-folder-input" />
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Prendre une photo" />
               </div>
               {depotNote ? <Alert tone="info" className="mt-3" title={`Lot du dépôt : ${depotNote.title}`}>{depotNote.note ?? "Photos prises au téléphone, prêtes à être préparées."}</Alert> : null}

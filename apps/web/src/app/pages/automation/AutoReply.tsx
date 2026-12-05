@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { ImportPicker, ignoredNote, readTextFiles } from "../../components/import-picker";
 import { useQuery } from "@tanstack/react-query";
 import { useClient } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
 import { Link } from "react-router";
-import { Sparkles, Upload } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import type { AutomationSettings, KeywordSituation } from "@selio/contracts";
 import { REPLY_TEMPLATE_LIBRARY, parseRepliesExport } from "@selio/domain";
 import { Alert, Button, PageHeader, Segmented, Textarea, Toggle } from "@selio/ui";
@@ -98,6 +99,19 @@ function TemplatesTools({ situations, onChange, editable }: { situations: Keywor
     const r = parseRepliesExport(content, `import-${Date.now().toString(36)}`);
     setReport({ added: add(r.replies), warnings: r.warnings });
   };
+  /** Fichiers ou dossier entier, de tout type : chaque fichier de texte est lu ; le reste est signalé. */
+  const importFiles = async (files: File[]) => {
+    const { texts, skipped } = await readTextFiles(files);
+    const found: KeywordSituation[] = [];
+    const warnings: string[] = [];
+    for (const [i, t] of texts.entries()) {
+      const r = parseRepliesExport(t.content, `import-${Date.now().toString(36)}-${i}`);
+      found.push(...r.replies);
+      if (r.replies.length === 0) warnings.push(`« ${t.name} » : aucune réponse reconnue.`);
+    }
+    const note = ignoredNote(skipped, "pas des fichiers de texte");
+    setReport({ added: add(found), warnings: [`${texts.length} fichier(s) lu(s).`, ...(note ? [note] : []), ...warnings.slice(0, 5)] });
+  };
   if (!editable) return null;
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-surface-muted p-3" data-testid="templates-tools">
@@ -109,11 +123,8 @@ function TemplatesTools({ situations, onChange, editable }: { situations: Keywor
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer font-medium text-text">Vous venez de Bleam ou d'un autre outil ? Importez vos réponses</summary>
-        <p className="mt-2 text-text-muted">Exportez vos messages enregistrés depuis Bleam (fichier JSON ou CSV), ou copiez-les simplement : un bloc par réponse, le titre sur la première ligne, le message en dessous, une ligne vide entre deux réponses. Selio range chaque réponse ici, avec des mots-clés tirés du titre et les variables remplacées ({"{prenom}"}, {"{article}"}, {"{prix}"}). Relisez avant d'enregistrer.</p>
-        <label className="mt-2 inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text hover:bg-surface-muted">
-          <Upload className="size-4 text-text-muted" aria-hidden />Choisir le fichier exporté
-          <input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" className="sr-only" aria-label="Fichier de réponses à importer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f && f.size <= 1_000_000) void f.text().then(importText); }} />
-        </label>
+        <p className="mt-2 text-text-muted">Importez vos messages enregistrés depuis Bleam : un fichier, plusieurs, ou le dossier entier, de tout type. Ou copiez-les simplement : un bloc par réponse, le titre sur la première ligne, le message en dessous, une ligne vide entre deux réponses. Selio range chaque réponse ici, avec des mots-clés tirés du titre et les variables remplacées ({"{prenom}"}, {"{article}"}, {"{prix}"}). Relisez avant d'enregistrer.</p>
+        <ImportPicker className="mt-2" onFiles={(files) => void importFiles(files)} filesLabel="Importer des fichiers" folderLabel="Importer un dossier entier (ex. le dossier de bilans de Bleam)" hint="Fichiers ou dossier, de tout type : Selio lit tous les fichiers de texte (JSON, CSV, TXT…) et laisse le reste de côté." testId="replies-import" />
         <Textarea className="mt-2" rows={4} aria-label="Réponses à importer" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Disponibilité\nBonjour {prenom}, oui il est toujours disponible !\n\nLots\nJe fais des lots avec une remise."} />
         <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { importText(pasted); setPasted(""); }} data-testid="import-replies">Importer ces réponses</Button>
       </details>

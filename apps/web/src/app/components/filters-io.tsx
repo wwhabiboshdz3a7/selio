@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { ImportPicker, ignoredNote, readTextFiles } from "./import-picker";
 import { Download, FileUp, Search } from "lucide-react";
 import {
   FILTERS_IMPORT_MAX_BYTES, FILTER_IMPORT_STATUS_LABELS, FILTER_TARGET_LABELS,
@@ -195,46 +196,54 @@ export function importMessage(r: FiltersImportResult): string {
  */
 export function ImportFiltersDialog({ target, invalidate, label, onClose, initial }: { target: FilterTarget; invalidate: string[]; label: string; onClose: () => void; initial?: { fileName: string; content: string; preview: FiltersImportPreview } }) {
   const client = useClient();
-  const [file, setFile] = useState<{ name: string; content: string } | null>(initial ? { name: initial.fileName, content: initial.content } : null);
-  const [preview, setPreview] = useState<FiltersImportPreview | null>(initial?.preview ?? null);
+  // Plusieurs fichiers possibles (fichiers ou dossier entier, de tout type) : un aperçu par fichier de texte lu.
+  const [batch, setBatch] = useState<{ name: string; content: string; preview: FiltersImportPreview | null }[]>(initial ? [{ name: initial.fileName, content: initial.content, preview: initial.preview }] : []);
   const [dest, setDest] = useState<FilterTarget>(target);
   const [applySettings, setApplySettings] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
-  const previewM = useAppMutation((f: { name: string; content: string; target: FilterTarget }) => client.previewFiltersImport({ fileName: f.name, content: f.content, target: f.target }), { onSuccess: setPreview });
-  const confirm = useAppMutation(() => client.importFilters({ fileName: file!.name, content: file!.content, target: dest, applySettings }), { invalidate, success: importMessage, onSuccess: onClose });
-  const pick = async (files: FileList | null) => {
+  const previewAll = useAppMutation(async ({ files, target: t }: { files: { name: string; content: string }[]; target: FilterTarget }) => {
+    const out: { name: string; content: string; preview: FiltersImportPreview | null }[] = [];
+    for (const f of files) out.push({ ...f, preview: await client.previewFiltersImport({ fileName: f.name, content: f.content, target: t }).catch(() => null) });
+    return out;
+  }, { onSuccess: setBatch });
+  const confirm = useAppMutation(async () => {
+    const results: FiltersImportResult[] = [];
+    for (const [i, f] of batch.entries()) {
+      if (!f.preview || (f.preview.counts.ready === 0 && !(applySettings && i === 0 && f.preview.settings.found))) continue;
+      results.push(await client.importFilters({ fileName: f.name.slice(0, 200), content: f.content, target: dest, applySettings: applySettings && i === 0 }));
+    }
+    return results.reduce<FiltersImportResult>((a, r) => ({ ...r, created: { bot: a.created.bot + r.created.bot, track: a.created.track + r.created.track }, settingsApplied: [...a.settingsApplied, ...r.settingsApplied] }), { ...(results[0] ?? ({} as FiltersImportResult)), created: { bot: 0, track: 0 }, settingsApplied: [] });
+  }, { invalidate, success: importMessage, onSuccess: onClose });
+  /** Fichiers ou dossier, de tout type : chaque fichier de texte est lu (2 Mo au plus) ; le reste est signalé. */
+  const pick = async (files: File[]) => {
     setLocalError(null);
-    setPreview(null);
-    const f = files?.[0];
-    if (!f) return;
-    if (f.size > FILTERS_IMPORT_MAX_BYTES) return setLocalError("Fichier trop lourd (2 Mo au plus).");
-    if (!/\.(json|csv|txt|tsv)$/i.test(f.name)) return setLocalError("Fichier JSON ou CSV attendu. Pour une archive .zip d'un autre outil, passez par Paramètres › Migration.");
-    const next = { name: f.name, content: await f.text() };
-    setFile(next);
-    previewM.mutate({ ...next, target: dest });
+    setBatch([]);
+    const { texts, skipped } = await readTextFiles(files, FILTERS_IMPORT_MAX_BYTES);
+    const note = ignoredNote(skipped, "pas des fichiers de texte, ou plus de 2 Mo");
+    if (texts.length === 0) return setLocalError(`Aucun fichier de filtres lisible. ${note ?? ""} Pour une archive .zip d'un autre outil, passez par Paramètres › Migration.`.trim());
+    if (note) setLocalError(note);
+    previewAll.mutate({ files: texts.slice(0, 50), target: dest });
   };
   const changeDest = (v: FilterTarget) => {
     setDest(v);
-    if (file) previewM.mutate({ ...file, target: v });
+    if (batch.length) previewAll.mutate({ files: batch.map(({ name, content }) => ({ name, content })), target: v });
   };
-  const ready = preview?.counts.ready ?? 0;
+  const ready = batch.reduce((n, f) => n + (f.preview?.counts.ready ?? 0), 0);
+  const preview = batch[0]?.preview ?? null;
   const footer: ReactNode = (
     <>
       <Button variant="ghost" onClick={onClose}>Annuler</Button>
-      <Button onClick={() => confirm.mutate(undefined)} loading={confirm.isPending} disabled={!preview || (ready === 0 && !(applySettings && preview.settings.found))}>
+      <Button onClick={() => confirm.mutate(undefined)} loading={confirm.isPending} disabled={batch.length === 0 || (ready === 0 && !(applySettings && preview?.settings.found))}>
         {ready > 0 ? `Importer ${ready} filtre(s)` : "Importer"}
       </Button>
     </>
   );
   return (
-    <Dialog open onClose={onClose} size="lg" title={`Importer des ${label}`} description="Fichier JSON exporté par Selio, ou CSV / JSON d'un tableur ou d'un autre outil (colonnes nom, url, mots-clés, marques, tailles, prix max…). Rien n'est créé avant votre confirmation." footer={footer}>
+    <Dialog open onClose={onClose} size="lg" title={`Importer des ${label}`} description="Fichiers ou dossier entier, de tout type : export de Selio, tableur, autre outil (colonnes nom, url, mots-clés, marques, tailles, prix max…), liste de liens Vinted. Rien n'est créé avant votre confirmation." footer={footer}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-            <FileUp className="size-4 text-text-muted" aria-hidden />{file ? file.name : "Choisir un fichier"}
-            <input type="file" accept=".json,.csv,.tsv,.txt,application/json,text/csv,text/plain" className="sr-only" aria-label="Fichier de filtres à importer" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
-          </label>
+          <ImportPicker onFiles={(f) => void pick(f)} ariaLabel="Fichier de filtres à importer" hint={batch.length ? `${batch.length} fichier(s) lu(s) : ${batch.slice(0, 3).map((f) => f.name).join(", ")}${batch.length > 3 ? "…" : ""}` : "Fichiers ou dossier, de tout type : Selio lit les fichiers de texte (JSON, CSV, TXT…)."} testId="filters-import" />
           <div className="flex flex-col gap-1">
             <span className="text-xs text-text-muted">Lignes sans colonne « cible » vers</span>
             <Segmented ariaLabel="Importer dans" size="sm" value={dest} onChange={changeDest} items={[{ value: "bot", label: "Selio Bot" }, { value: "track", label: "Selio Track" }]} />
@@ -244,12 +253,16 @@ export function ImportFiltersDialog({ target, invalidate, label, onClose, initia
           <summary className="cursor-pointer font-medium text-text">Vous venez de V-Tools ou d'un autre bot ? Collez vos liens de recherche</summary>
           <p className="mt-2 text-text-muted">Ces outils ne fournissent pas de fichier d'export. Dans V-Tools, ouvrez chaque recherche, copiez son lien Vinted (il commence par https://www.vinted.fr/catalog) et collez-les ici, un par ligne. Vous pouvez écrire un nom avant le lien : « Nike TN : https://… ».</p>
           <textarea className="mt-2 min-h-28 w-full rounded-md border border-border-strong bg-surface px-2 py-1.5 font-mono text-xs" aria-label="Liens de recherche Vinted, un par ligne" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Nike TN : https://www.vinted.fr/catalog?search_text=nike%20tn&price_to=40\nhttps://www.vinted.fr/catalog?search_text=carhartt"} />
-          <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { const next = { name: "liens-recherches.txt", content: pasted.slice(0, FILTERS_IMPORT_MAX_BYTES) }; setLocalError(null); setPreview(null); setFile(next); previewM.mutate({ ...next, target: dest }); }}>Lire les liens</Button>
+          <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { setLocalError(null); setBatch([]); previewAll.mutate({ files: [{ name: "liens-recherches.txt", content: pasted.slice(0, FILTERS_IMPORT_MAX_BYTES) }], target: dest }); }}>Lire les liens</Button>
         </details>
         {localError ? <p role="alert" className="text-sm text-danger">{localError}</p> : null}
-        {previewM.isPending ? <p className="text-sm text-text-muted" role="status">Lecture du fichier…</p> : null}
-        {preview && preview.format === "unknown" ? <Alert tone="warning" title="Aucun filtre reconnu">{preview.warnings[0] ?? "Vérifiez les colonnes du fichier."}</Alert> : null}
-        {preview && preview.format !== "unknown" ? <ImportPreviewTable preview={preview} /> : null}
+        {previewAll.isPending ? <p className="text-sm text-text-muted" role="status">Lecture des fichiers…</p> : null}
+        {batch.map((f) => (
+          <div key={f.name} className="flex flex-col gap-2">
+            {batch.length > 1 ? <p className="text-sm font-semibold text-text">{f.name}</p> : null}
+            {!f.preview || f.preview.format === "unknown" ? <Alert tone="warning" title="Aucun filtre reconnu">{f.preview?.warnings[0] ?? "Vérifiez les colonnes du fichier."}</Alert> : <ImportPreviewTable preview={f.preview} />}
+          </div>
+        ))}
         {preview?.settings.found ? (
           <Checkbox label={`Appliquer aussi les paramètres du bot (${preview.settings.fields.join(", ")}). L'achat automatique n'est jamais activé par un import.`} checked={applySettings} onChange={(e) => setApplySettings(e.target.checked)} />
         ) : null}

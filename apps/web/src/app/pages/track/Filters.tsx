@@ -74,7 +74,7 @@ function Filters({ usage }: { usage: TrackUsageView }) {
           <UsageMeter label="Filtres suivis" counter={usage.filters} hint={full ? "Retirez un filtre pour en suivre un autre." : "Limite de votre offre (pas un compteur mensuel)."} />
           {full ? <p className="mt-3 text-sm text-text-muted">Quota atteint ({quotaText(usage.filters)}). {usage.plan === "pro" ? <>L'offre Agence en suit 25. <Link to="/app/settings/billing" className="font-medium text-accent hover:underline">Voir les offres</Link></> : null}</p> : null}
         </Card>
-        <QueryBoundary query={filters} empty={(d) => (d.length === 0 ? <EmptyState icon={<Filter />} title="Aucun filtre suivi" description="Un filtre suit une recherche Vinted (marques, catégories, tailles, états, prix maximal) : Track en tire des statistiques, jamais des annonces. Vous pouvez aussi importer vos filtres d'un fichier JSON ou CSV." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouveau filtre</Button> : undefined} /> : null)}>
+        <QueryBoundary query={filters} empty={(d) => (d.length === 0 ? <EmptyState icon={<Filter />} title="Aucun filtre suivi" description="Un filtre suit une recherche Vinted (marques, catégories, tailles, états, prix maximal) : Track en tire des statistiques, jamais des annonces. Vous pouvez aussi importer vos filtres depuis des fichiers ou un dossier, de tout type." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouveau filtre</Button> : undefined} /> : null)}>
           {(all) => (
             <div className="flex flex-col gap-3">
             <ListToolbar list={list} chips={TRACK_CHIPS} sorts={TRACK_SORTS} label="filtres" total={all.length} />

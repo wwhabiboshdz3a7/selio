@@ -9,7 +9,7 @@ test.describe("nouveaux modules", () => {
     await openDemo(page);
     await gotoApp(page, "/app/studio");
     await expect(page.getByRole("heading", { name: "Générateur d'annonces" })).toBeVisible();
-    await page.getByLabel("Choisir des photos").setInputFiles([{ name: "ralph-lauren-pull-bleu-marine-M.png", mimeType: "image/png", buffer: PNG }]);
+    await page.getByLabel("Importer des fichiers", { exact: true }).setInputFiles([{ name: "ralph-lauren-pull-bleu-marine-M.png", mimeType: "image/png", buffer: PNG }]);
     await expect(page.getByText("Couverture", { exact: true })).toBeVisible();
     // La marque vient du vendeur : rien n'est lu sur une vraie photo par le simulateur, rien n'est déduit du nom du fichier.
     await page.getByLabel("Marque (facultatif)").fill("Ralph Lauren");

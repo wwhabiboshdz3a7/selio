@@ -1,8 +1,9 @@
 import { can } from "@selio/domain";
-import { useRef, useState } from "react";
+import { isImageFile, pickedFiles } from "../../components/import-picker";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, ImagePlus, MoonStar, Trash2, Upload } from "lucide-react";
+import { Clock, FolderUp, ImagePlus, MoonStar, Trash2, Upload } from "lucide-react";
 import { Alert, Button, Card, Checkbox, Field, IconButton, PageHeader, Select, StatusBadge, Tag, cn, type StatusTone } from "@selio/ui";
 import { DataError, type WornPhotoView, type WornPose } from "../../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
@@ -37,11 +38,14 @@ export default function StudioWornPhotos() {
   const [consent, setConsent] = useState(false);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { folderRef.current?.setAttribute("webkitdirectory", ""); folderRef.current?.setAttribute("directory", ""); });
   const canWrite = can(session.role, "ai.use");
 
-  const pick = async (files: FileList | null) => {
-    const f = files?.[0];
-    if (!f) return;
+  const pick = async (files: FileList | File[] | null) => {
+    // Fichier ou dossier, de tout type : la première photo trouvée.
+    const f = files ? Array.from(files).find(isImageFile) : undefined;
+    if (!f) { if (files && Array.from(files).length) setPhotoError("Aucune photo trouvée dans ce que vous avez choisi."); return; }
     setPhotoError(null);
     setBusy(true);
     try {
@@ -134,9 +138,11 @@ export default function StudioWornPhotos() {
                       {photo ? <img src={photo.url} alt={`Photo choisie : ${photo.alt}`} className="size-20 rounded-lg object-cover" /> : <span className="flex size-20 items-center justify-center rounded-lg bg-surface-muted text-text-muted" aria-hidden><ImagePlus className="size-5" /></span>}
                       <div className="flex min-w-0 flex-col gap-1">
                         <Button variant="secondary" icon={<Upload />} onClick={() => fileRef.current?.click()} loading={busy} disabled={!canWrite}>{photo ? "Changer de photo" : "Choisir la photo de l'article"}</Button>
-                        <p className="text-xs text-text-muted">L'article à plat ou sur cintre, bien éclairé. Réduite avant l'envoi.</p>
+                        <Button variant="ghost" size="sm" icon={<FolderUp />} onClick={() => folderRef.current?.click()} disabled={!canWrite}>Choisir dans un dossier</Button>
+                        <p className="text-xs text-text-muted">Fichier ou dossier, de tout type : Selio prend la première photo. L'article à plat ou sur cintre, bien éclairé. Réduite avant l'envoi.</p>
                       </div>
-                      <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Photo de l'article pour la photo portée" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
+                      <input ref={fileRef} type="file" className="sr-only" aria-label="Photo de l'article pour la photo portée" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void pick(f); }} />
+                      <input ref={folderRef} type="file" multiple className="sr-only" aria-label="Dossier contenant la photo de l'article" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void pick(f); }} />
                     </div>
                     {photoError ? <p role="alert" className="text-xs text-danger">{photoError}</p> : null}
                     <Field label="Pose">

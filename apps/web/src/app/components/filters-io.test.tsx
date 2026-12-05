@@ -102,15 +102,15 @@ describe("Paramètres › Migration : dossier ZIP d'un autre outil", () => {
     const client = await demo();
     const before = (await client.listSearches()).length;
     mount("/app/settings/migration", <Migration />);
-    fireEvent.click(await screen.findByRole("radio", { name: "Dossier ZIP" }).catch(() => screen.findByRole("button", { name: "Dossier ZIP" })));
+    fireEvent.click(await screen.findByRole("radio", { name: "Fichiers ou dossier" }));
     const zip = zipSync({
       "Export/recherches.csv": strToU8("Nom;URL\nAdidas;https://www.vinted.fr/catalog?search_text=adidas&price_to=20\n"),
       "Export/reglages.txt": strToU8("Remise max : 25 %\n"),
       "Export/photo.jpg": new Uint8Array([0xff, 0xd8]),
       "Export/notes.pdf": strToU8("%PDF"),
     });
-    upload(screen.getByLabelText("Archive ZIP exportée par l'autre outil"), "export.zip", zip, "application/zip");
-    const analyse = screen.getByRole("button", { name: "Analyser l'archive" });
+    upload(screen.getByLabelText("Fichiers ou dossier exportés par l'autre outil"), "export.zip", zip, "application/zip");
+    const analyse = screen.getByRole("button", { name: "Analyser les fichiers" });
     await waitFor(() => expect((analyse as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(analyse);
     const report = await screen.findByRole("region", { name: "Contenu de l'archive" });
@@ -121,7 +121,44 @@ describe("Paramètres › Migration : dossier ZIP d'un autre outil", () => {
     fireEvent.click(within(report).getByRole("button", { name: "Importer 1 filtre(s)" }));
     await waitFor(async () => expect((await client.listSearches()).length).toBe(before + 1));
     const zipNot = new TextEncoder().encode("MZ pas une archive");
-    upload(screen.getByLabelText("Archive ZIP exportée par l'autre outil"), "faux.zip", zipNot, "application/zip");
+    upload(screen.getByLabelText("Fichiers ou dossier exportés par l'autre outil"), "faux.zip", zipNot, "application/zip");
     await expect(client.importMigrationZip({ contentBase64: btoa("MZ pas une archive") })).rejects.toMatchObject({ code: "zip_refused" });
+  });
+});
+
+describe("Import de fichiers ET de dossiers, de tout type", () => {
+  it("Migration : un dossier entier (plusieurs fichiers de tout type) est rangé dans une archive puis analysé", async () => {
+    await demo();
+    mount("/app/settings/migration", <Migration />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Fichiers ou dossier" }));
+    const folder = screen.getByLabelText("Importer un dossier entier");
+    fireEvent.change(folder, { target: { files: [
+      new File(["Nom;URL\nAdidas;https://www.vinted.fr/catalog?search_text=adidas&price_to=20\n"], "recherches.csv", { type: "text/csv" }),
+      new File(["Remise max : 25 %\n"], "bilan.bleam", { type: "" }),
+      new File([new Uint8Array([0xff, 0xd8, 0xff])], "photo.jpg", { type: "image/jpeg" }),
+      new File(["x"], ".DS_Store", { type: "" }),
+    ] } });
+    expect(await screen.findByText(/1 fichier laissé de côté/)).toBeTruthy();
+    const analyse = screen.getByRole("button", { name: "Analyser les fichiers" });
+    await waitFor(() => expect((analyse as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(analyse);
+    const report = await screen.findByRole("region", { name: "Contenu de l'archive" });
+    expect(within(report).getByText("recherches.csv")).toBeTruthy();
+    expect(within(report).getByText("bilan.bleam")).toBeTruthy();
+  });
+
+  it("import de filtres : plusieurs fichiers d'un coup, un aperçu par fichier, les images laissées de côté", async () => {
+    await demo();
+    mount("/bot/recherches", <BotSearches />);
+    fireEvent.click(await screen.findByRole("button", { name: "Importer" }));
+    fireEvent.change(screen.getByLabelText("Fichier de filtres à importer"), { target: { files: [
+      new File(["nom;mots_cles;prix_max\nA;nike;20\n"], "a.csv", { type: "text/csv" }),
+      new File(["nom;mots_cles;prix_max\nB;adidas;25\n"], "b.txt", { type: "text/plain" }),
+      new File([new Uint8Array([0x89, 0x50])], "c.png", { type: "image/png" }),
+    ] } });
+    expect(await screen.findByText("a.csv")).toBeTruthy();
+    expect(await screen.findByText("b.txt")).toBeTruthy();
+    expect(screen.getByText(/1 fichier laissé de côté/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Importer 2 filtre(s)" })).toBeTruthy();
   });
 });
