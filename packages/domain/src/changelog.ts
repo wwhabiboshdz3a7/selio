@@ -17,6 +17,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "boutons-info-comptes",
+    date: "2026-12-05",
+    tag: "amélioré",
+    title: "Un bouton « i » sur chaque page, et vos comptes Vinted partout",
+    summary: "À côté du titre de chaque page, le bouton « i » explique la fonction en deux phrases et ouvre la bonne réponse de l'aide. La réponse automatique se règle maintenant compte par compte, et vos commandes affichent le compte Vinted de chaque vente, avec un filtre.",
+    steps: ["Cliquez sur le « i » à côté du titre d'une page.", "Réponse automatique › Comptes concernés : cochez les comptes où Selio répond.", "Commandes et retours : choisissez un compte dans « Tous les comptes »."],
+    link: { label: "Commandes et retours", href: "/app/orders" },
+  },
+  {
+    id: "negociation-pourquoi",
+    date: "2026-12-05",
+    tag: "nouveau",
+    title: "Négociation : ce qui a marché, ce qui n'a pas marché, et pourquoi",
+    summary: "Sous l'analyse des réponses, vos négociations des 30 derniers jours : combien se sont vendues, en combien de temps, et pourquoi les autres n'ont pas abouti (l'acheteur n'a plus répondu, il a répondu sans acheter, offre transmise). Avec un conseil adapté.",
+    steps: ["Automatisation › Négociation par IA.", "Lisez « Ce que sont devenues vos négociations »."],
+    link: { label: "Négociation", href: "/app/automatisation/negociation" },
+  },
+  {
     id: "ia-par-defaut-lots",
     date: "2026-12-05",
     tag: "amélioré",
