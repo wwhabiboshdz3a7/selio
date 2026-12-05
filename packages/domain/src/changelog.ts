@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "republication-ouverte-prix-fermes",
+    date: "2026-12-05",
+    tag: "amélioré",
+    title: "La republication part pour de vrai ; Selio ne change plus les prix",
+    summary: "La gestion de stock et la barre de votre dressing Vinted republient maintenant vos annonces pour de vrai, au bon moment. En revanche, Selio ne monte ni ne baisse plus aucun prix sur Vinted : vous gardez la main sur vos prix.",
+    steps: ["Gestion de stock intelligente : créez vos règles par catégorie, puis activez la gestion.", "Ou, sur votre dressing Vinted : cochez des annonces, puis « Republier »."],
+    link: { label: "Gestion de stock", href: "/app/gestion-stock" },
+  },
+  {
     id: "import-fichiers-dossiers",
     date: "2026-12-05",
     tag: "nouveau",

@@ -282,6 +282,11 @@ export async function renderSellPrefill(body: HTMLElement, ctx: ToolsContext): P
 // ---------------------------------------------------------------- actions manuelles d'annonce (dressing intelligent)
 
 type ListingAction = "republish" | "price_up" | "price_down";
+/**
+ * Changements de prix sur Vinted (hausse, baisse en %) : fermés (décision du 5 décembre 2026, D87, même règle que
+ * `VINTED_PRICE_CHANGES_OPEN` sur le serveur, qui refuse de toute façon). Seule la republication est proposée.
+ */
+const PRICE_ACTIONS_OPEN = false;
 const ACTION_LABELS: Record<ListingAction, string> = { republish: "Republier", price_up: "Hausse de prix", price_down: "Baisse de prix" };
 
 /** Barre d'icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */
@@ -319,8 +324,10 @@ export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) |
     panel.append(...(action === "republish" ? [] : [el("label", {}, ["Variation (%) :", pct])]), el("div", { className: "actions" }, [ok]));
   };
   iconBtn("republish", "Republier", () => confirmAction("republish"));
-  iconBtn("price_up", "Hausse de prix", () => confirmAction("price_up"));
-  iconBtn("price_down", "Baisse de prix", () => confirmAction("price_down"));
+  if (PRICE_ACTIONS_OPEN) {
+    iconBtn("price_up", "Hausse de prix", () => confirmAction("price_up"));
+    iconBtn("price_down", "Baisse de prix", () => confirmAction("price_down"));
+  }
   iconBtn("save", "Enregistrer les modifications de l'annonce", () => {
     if (!opts.onSave) {
       window.location.assign(`${opts.itemUrl}#selio-enregistrer`);
@@ -353,7 +360,7 @@ export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) |
     panel.replaceChildren();
     const kind = el("select");
     kind.setAttribute("aria-label", "Action");
-    for (const a of Object.keys(ACTION_LABELS) as ListingAction[]) {
+    for (const a of (Object.keys(ACTION_LABELS) as ListingAction[]).filter((x) => PRICE_ACTIONS_OPEN || x === "republish")) {
       const o = el("option", { text: ACTION_LABELS[a] });
       o.value = a;
       kind.append(o);
@@ -568,9 +575,7 @@ function selectionBar(selected: Set<string>, all: string[]): { refresh: () => vo
   const bar = el("div", { className: "selbar" }, [
     el("span", { className: "badge accent", text: "Selio" }), count, selectAll,
     act("Republier", () => void run("republish", null), true),
-    act("Baisse de prix", () => void run("price_down", null)),
-    act("Hausse de prix", () => void run("price_up", null)),
-    el("label", {}, ["% ", pct]),
+    ...(PRICE_ACTIONS_OPEN ? [act("Baisse de prix", () => void run("price_down", null)), act("Hausse de prix", () => void run("price_up", null)), el("label", {}, ["% ", pct])] : []),
     act("Planifier la republication", () => { const t = Date.parse(when.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez une date pour planifier.", "err"); void run("republish", new Date(t).toISOString()); }),
     when, out,
   ]);

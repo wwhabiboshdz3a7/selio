@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { itemCondition, type InventoryItem } from "@selio/contracts";
+import { VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN, itemCondition, type InventoryItem } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { cloudSettings } from "./cloud";
@@ -49,6 +49,7 @@ export function planListingAction(ctx: OrgContext, raw: unknown): Promise<Listin
   const a = parsed.data;
   const now = ctx.services.now();
   if (a.runAt && new Date(a.runAt).getTime() < now.getTime() - 60_000) throw new AppError("validation", "La date choisie est déjà passée.", 400);
+  if (a.action !== "republish" && !VINTED_PRICE_CHANGES_OPEN) return Promise.reject(new AppError("price_changes_closed", VINTED_PRICE_CHANGES_CLOSED_TEXT, 409));
   const heavy = cloudSettings(ctx.services).heavyActions;
   return withOrg(ctx, async (tx) => {
     const item = (await repos.items.all(tx)).find((i) => i.externalRef === a.externalRef && i.status !== "archived" && i.status !== "sold");

@@ -218,6 +218,14 @@ export type StockEventQuery = z.input<typeof stockEventQuery>;
 /** Texte de transparence affiché partout où une baisse ou une hausse est proposée (règle d'honnêteté). */
 export const STOCK_PRICE_DATA_NOTICE = "Les baisses et les hausses s'appuient sur les ventes comparables relevées sur Vinted par Selio Track et notre modèle de prix, ainsi que sur les statistiques de vos annonces (vues, favoris, offres). Jamais sous votre prix plancher.";
 
+/**
+ * Changements de prix sur Vinted par pourcentage (hausse de +5 % de la gestion de stock, « Hausse » / « Baisse » de
+ * 10 % de l'extension) : FERMÉS (décision du 5 décembre 2026, D87). Selio ne change aucun prix sur Vinted ; la
+ * republication, elle, est ouverte. Rouvrir : passer à `true` (Pull Request datée).
+ */
+export const VINTED_PRICE_CHANGES_OPEN = false;
+export const VINTED_PRICE_CHANGES_CLOSED_TEXT = "Selio ne change pas les prix sur Vinted (décision du 5 décembre) : changez-le vous-même sur Vinted si besoin. La republication, elle, est ouverte.";
+
 /** Statut d'attente d'une action lourde (republication ou prix sur Vinted) quand le serveur ne l'autorise pas. */
 export const STOCK_HEAVY_WAITING = "En attente : republier ou changer un prix sur Vinted est une action lourde, pas encore ouverte sur le serveur. Rien n'est fait sur Vinted tant qu'elle n'est pas ouverte ; vous pouvez le faire à la main depuis le Dressing intelligent.";
 

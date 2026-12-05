@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, CalendarClock, Eye, Heart, History, Images, LineChart, Play, Plus, Shirt, Sparkles, Trash2 } from "lucide-react";
 import {
-  STOCK_ARTICLE_TYPES, inventoryItem, stockRuleLabel,
+  STOCK_ARTICLE_TYPES, VINTED_PRICE_CHANGES_OPEN, inventoryItem, stockRuleLabel,
   type InventoryItem, type RepublishRecipeView, type StockArticleType, type StockAudience, type StockAutopilotOverview, type StockAutopilotSettings, type StockEventStatus, type StockTypeRow, type StockTypeRule,
 } from "@selio/contracts";
 import { SUGGESTED_REPUBLISH_DAYS, can, daysOnline, recipeById, recipePrice, republicationPlan } from "@selio/domain";
@@ -37,7 +37,7 @@ export default function StockAutopilot() {
       <PageHeader
         eyebrow={<Link to="/app/dressing" className="inline-flex items-center gap-1 hover:text-text"><Shirt className="size-3.5" aria-hidden />Dressing intelligent</Link>}
         title="Gestion de stock intelligente"
-        description="Selio remet vos annonces en tête des nouveautés au bon moment, et peut monter le prix d'un article très demandé. Vous choisissez, par catégorie de votre dressing, après combien de jours republier."
+        description={VINTED_PRICE_CHANGES_OPEN ? "Selio remet vos annonces en tête des nouveautés au bon moment, et peut monter le prix d'un article très demandé. Vous choisissez, par catégorie de votre dressing, après combien de jours republier." : "Selio remet vos annonces en tête des nouveautés au bon moment. Vous choisissez, par catégorie de votre dressing, après combien de jours republier. Selio ne change jamais vos prix sur Vinted."}
         actions={<Link to="/app/gestion-stock/journal"><Button variant="secondary" icon={<History />}>Journal complet</Button></Link>}
       />
       <QueryBoundary query={q}>{(d) => <Editor overview={d} />}</QueryBoundary>
@@ -97,7 +97,7 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
         <h2 className="mb-3 text-lg font-bold text-text">Réglages généraux</h2>
         <Tabs<SettingsTab> value={tab} onChange={setTab} ariaLabel="Réglages généraux de la gestion de stock" items={[
           { value: "republish", label: "Republication" },
-          { value: "raise", label: "Hausse de prix · offre Agence" },
+          ...(VINTED_PRICE_CHANGES_OPEN ? [{ value: "raise" as const, label: "Hausse de prix · offre Agence" }] : []),
         ]} />
         <div className="mt-4">
           {tab === "republish" ? <RepublishTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
@@ -140,7 +140,7 @@ function Activity({ counts }: { counts: StockAutopilotOverview["counts"] }) {
           { value: "planned", label: "Prévu", count: counts.planned },
           { value: "waiting", label: "En attente", count: counts.waiting },
         ]} />
-        <Segmented<ActivityKind> value={kind} onChange={setKind} ariaLabel="Type d'action" items={[{ value: "republish", label: "Republications" }, { value: "price_raise", label: "Hausses de prix" }]} />
+        {VINTED_PRICE_CHANGES_OPEN ? <Segmented<ActivityKind> value={kind} onChange={setKind} ariaLabel="Type d'action" items={[{ value: "republish", label: "Republications" }, { value: "price_raise", label: "Hausses de prix" }]} /> : null}
       </div>
       <p className="mt-2 text-sm text-text-muted">
         {tab === "done" ? "Fait : l'action a eu lieu sur Vinted." : tab === "planned" ? "Prévu : Selio a fixé l'heure, l'action aura lieu à ce moment-là." : "En attente : Selio a décidé l'action, elle partira dès qu'un compte pourra l'exécuter (extension ouverte ou Selio Cloud)."}
@@ -314,7 +314,7 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
                 <div className="min-w-0">
                   <p className="text-md font-bold text-text">{stockRuleLabel(r.type, r.audience)}</p>
                   <p className="mt-0.5 text-base text-text">Republier après <span className="num font-bold">{r.republishAfterDays ?? base} jours</span></p>
-                  <p className="text-sm text-text-muted">{r.raise == null ? "Hausse : réglage général" : r.raise ? "Hausse si très demandé" : "Jamais de hausse"}</p>
+                  {VINTED_PRICE_CHANGES_OPEN ? <p className="text-sm text-text-muted">{r.raise == null ? "Hausse : réglage général" : r.raise ? "Hausse si très demandé" : "Jamais de hausse"}</p> : null}
                   {row ? <p className="num mt-1 text-sm text-text-muted">{row.listed} en ligne · <span className="font-semibold text-text">{row.due} à republier</span></p> : <p className="mt-1 text-sm text-text-muted">Plus aucune annonce de cette catégorie en ligne.</p>}
                 </div>
                 {canEdit ? (
@@ -344,7 +344,7 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
         </div>
       ) : null}
 
-      <p className="mt-4 flex items-center gap-1.5 text-sm text-text-muted"><LineChart className="size-4" aria-hidden />Les hausses suivent les ventes comparables relevées par <Link to="/track" className="font-semibold text-accent hover:underline">Selio Track</Link>. Jamais sous votre prix plancher.</p>
+      {VINTED_PRICE_CHANGES_OPEN ? <p className="mt-4 flex items-center gap-1.5 text-sm text-text-muted"><LineChart className="size-4" aria-hidden />Les hausses suivent les ventes comparables relevées par <Link to="/track" className="font-semibold text-accent hover:underline">Selio Track</Link>. Jamais sous votre prix plancher.</p> : null}
 
       {adding ? (
         <RuleDialog
@@ -403,9 +403,9 @@ function RuleDialog({ rows: detected, others, existing, base, s, saving, onClose
         <Field label="Republier après (nombre de jours, au choix)" hint={row ? `Entre 1 et 90 jours. Suggestion pour ${row.label.toLowerCase()} : ${SUGGESTED_REPUBLISH_DAYS[row.type]} jours.` : undefined}>
           {(p) => <Input id={p.id} aria-describedby={p.describedBy} type="number" min={1} max={90} suffix="jours" value={days} onChange={(e) => setDays(clamp(e.target.value, 1, 90))} data-testid="stock-rule-days" />}
         </Field>
-        <Field label="Hausse de prix si très demandé (facultatif)">
+        {VINTED_PRICE_CHANGES_OPEN ? <Field label="Hausse de prix si très demandé (facultatif)">
           {(p) => <Select id={p.id} value={raise} onChange={(e) => setRaise(e.target.value as "" | "on" | "off")}><option value="">Réglage général ({s.priceRaise.enabled ? "oui" : "non"})</option><option value="on">Oui</option><option value="off">Non</option></Select>}
-        </Field>
+        </Field> : null}
       </div>
     </Dialog>
   );
