@@ -12,6 +12,7 @@ import { SituationsEditor } from "./NegotiationAdvanced";
 import { useRequiredSession } from "../../../lib/data/provider";
 import { ChatMock, HonestNote, Journey, JourneyStep, SAMPLE, SaveBar, useAutomationSection } from "./shared";
 import { RuleTruth } from "./status";
+import { AccountScopeCard } from "../../components/account-select";
 
 type Topic = keyof AutomationSettings["autoReply"]["topics"];
 
@@ -38,6 +39,7 @@ export default function AutoReply() {
   return (
     <>
       <PageHeader eyebrow="Automatisation" title="Réponse automatique" description="« Il taille comment ? », « Toujours dispo ? » : Selio répond aux acheteurs à votre place, dans votre style. Vous gardez la main sur ce qui part." />
+      <AccountScopeCard section="replies" />
       <div className="card mb-6 flex gap-3 p-5" data-testid="vraie-ia">
         <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden />
         <div className="text-sm text-text-muted">

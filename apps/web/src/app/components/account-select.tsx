@@ -60,12 +60,15 @@ function NoAccount() {
   );
 }
 
-export type ScopeSection = "favorites" | "negotiation" | "followUps" | "stock";
+const NO_SCOPE: string[] = [];
+
+export type ScopeSection = "favorites" | "negotiation" | "followUps" | "stock" | "replies";
 const SECTION_TEXT: Record<ScopeSection, string> = {
   favorites: "Selio écrit aux favoris seulement sur ces comptes.",
   negotiation: "Selio négocie seulement sur ces comptes.",
   followUps: "Selio relance seulement sur ces comptes.",
-  stock: "Selio republie et ajuste les prix seulement sur ces comptes.",
+  stock: "Selio republie seulement sur ces comptes.",
+  replies: "Selio répond aux acheteurs seulement sur ces comptes.",
 };
 
 /** « Comptes concernés » d'une fonction : tous les comptes connectés, ou seulement ceux cochés. */
@@ -76,7 +79,8 @@ export function AccountScopeCard({ section }: { section: ScopeSection }) {
   const { accounts: selectable, data, isLoading } = useSelectableAccounts();
   // Favoris, négociation et relances : comptes de vente seulement (un compte achat ne vend rien).
   const accounts = selectable.filter((c) => c.usage === "sale");
-  const saved = session.org.settings.automation.scopes[section];
+  // Anciennes données (démonstration gardée dans le navigateur) : réglage absent = tous les comptes.
+  const saved = session.org.settings.automation.scopes[section] ?? NO_SCOPE;
   const [draft, setDraft] = useState<string[]>(saved);
   useEffect(() => { setDraft(saved); }, [saved]);
   const all = draft.length === 0;
