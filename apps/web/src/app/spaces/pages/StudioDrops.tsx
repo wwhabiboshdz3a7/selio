@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { ignoredNote, isImageFile, pickedFiles } from "../../components/import-picker";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Clock, ImagePlus, Inbox, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Camera, Clock, FolderUp, ImagePlus, Inbox, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { STUDIO_DROP_MAX_PHOTOS, STUDIO_DROP_TTL_DAYS, type StudioDrop } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { Alert, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Input, PageHeader, Tag, formatRelative } from "@selio/ui";
@@ -37,15 +38,21 @@ export default function StudioDrops() {
   const [removing, setRemoving] = useState<StudioDrop | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { folderRef.current?.setAttribute("webkitdirectory", ""); folderRef.current?.setAttribute("directory", ""); });
 
-  const addFiles = async (files: FileList | null) => {
+  const addFiles = async (files: FileList | File[] | null) => {
     if (!files) return;
     setPhotoError(null);
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)).slice(0, STUDIO_DROP_MAX_PHOTOS - photos.length);
+    // Fichiers ou dossier, de tout type : on garde les photos.
+    const all = Array.from(files);
+    const images = all.filter(isImageFile);
+    const list = images.slice(0, STUDIO_DROP_MAX_PHOTOS - photos.length);
     if (list.length === 0) {
-      setPhotoError(photos.length >= STUDIO_DROP_MAX_PHOTOS ? `${STUDIO_DROP_MAX_PHOTOS} photos au plus par lot.` : "Ajoutez des images (JPEG, PNG, WebP ou HEIC depuis un iPhone).");
+      setPhotoError(photos.length >= STUDIO_DROP_MAX_PHOTOS ? `${STUDIO_DROP_MAX_PHOTOS} photos au plus par lot.` : `Aucune photo trouvée. ${ignoredNote(all.length, "pas des photos") ?? ""}`.trim());
       return;
     }
+    const skipped = ignoredNote(all.length - images.length, "pas des photos");
     setBusy(true);
     try {
       const out: ReducedPhoto[] = [];
@@ -58,6 +65,7 @@ export default function StudioDrops() {
         }
       }
       if (out.length) setPhotos((p) => [...p, ...out].slice(0, STUDIO_DROP_MAX_PHOTOS));
+      if (skipped) setPhotoError(skipped);
     } finally {
       setBusy(false);
       if (cameraRef.current) cameraRef.current.value = "";
@@ -96,9 +104,11 @@ export default function StudioDrops() {
             <Field label="Note pour la personne au PC" hint="Facultatif : prix d'achat, défaut à signaler…">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />}</Field>
             <div className="flex flex-wrap gap-2">
               <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Prendre une photo" onChange={(e) => void addFiles(e.target.files)} data-testid="drop-camera" />
-              <input ref={galleryRef} type="file" accept="image/*" multiple className="sr-only" aria-label="Choisir des photos" onChange={(e) => void addFiles(e.target.files)} data-testid="drop-gallery" />
+              <input ref={galleryRef} type="file" multiple className="sr-only" aria-label="Importer des fichiers" onChange={(e) => void addFiles(pickedFiles(e.target.files))} data-testid="drop-gallery" />
+              <input ref={folderRef} type="file" multiple className="sr-only" aria-label="Importer un dossier" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void addFiles(f); }} data-testid="drop-folder" />
               <Button variant="secondary" onClick={() => cameraRef.current?.click()} disabled={busy || photos.length >= STUDIO_DROP_MAX_PHOTOS}><Camera aria-hidden />Prendre une photo</Button>
-              <Button variant="secondary" onClick={() => galleryRef.current?.click()} disabled={busy || photos.length >= STUDIO_DROP_MAX_PHOTOS}><ImagePlus aria-hidden />Choisir des photos</Button>
+              <Button variant="secondary" onClick={() => galleryRef.current?.click()} disabled={busy || photos.length >= STUDIO_DROP_MAX_PHOTOS}><ImagePlus aria-hidden />Importer des fichiers</Button>
+              <Button variant="secondary" onClick={() => folderRef.current?.click()} disabled={busy || photos.length >= STUDIO_DROP_MAX_PHOTOS}><FolderUp aria-hidden />Importer un dossier</Button>
             </div>
             {photoError ? <Alert tone="warning">{photoError}</Alert> : null}
             {photos.length ? (

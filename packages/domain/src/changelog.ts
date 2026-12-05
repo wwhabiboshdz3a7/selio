@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "import-fichiers-dossiers",
+    date: "2026-12-05",
+    tag: "nouveau",
+    title: "Importez des fichiers ou un dossier entier, de tout type",
+    summary: "Partout où vous importez (Studio, photos d'un article, articles, recherches, réponses types, migration depuis Bleam ou un autre outil), vous pouvez choisir des fichiers ou tout un dossier, ou les glisser. Selio garde ce qui lui sert et vous dit ce qu'il a laissé de côté.",
+    steps: ["Studio : « Importer un dossier entier » et choisissez le dossier de vos photos.", "Paramètres › Migration › « Fichiers ou dossier » : choisissez le dossier de bilans généré par l'extension Bleam."],
+    link: { label: "Selio Studio", href: "/studio" },
+  },
+  {
     id: "studio-regles-grand-lot",
     date: "2026-12-04",
     tag: "nouveau",

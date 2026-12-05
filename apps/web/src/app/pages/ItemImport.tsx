@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { FileUp, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { previewInventoryImport, toCsv, EXPORT_HEADERS, type ImportPreview } from "@selio/domain";
 import { Alert, Button, Card, PageHeader, Table, TableWrap, Td, Th, Tr, formatNumber } from "@selio/ui";
 import { useClient } from "../../lib/data/provider";
 import { downloadFile } from "../../lib/download";
 import { useAppMutation } from "../components/hooks";
+import { ImportPicker, ignoredNote, readTextFiles } from "../components/import-picker";
 
 const TEMPLATE = toCsv([EXPORT_HEADERS, ["Veste en jean Levi's", "", "Levi's", "M", "men", "very_good", "in_stock", "12,50", "2,00", "35,00", "28,00", "vintage|lot possible", "2026-09-15", "Veste portée deux fois"]]);
 
@@ -17,30 +18,26 @@ export default function ItemImport() {
   const [parseError, setParseError] = useState<string | null>(null);
   const importMut = useAppMutation(() => client.importItems(preview!.rows.filter((r) => r.item).map((r) => r.item!)), { invalidate: ["items", "overview"], success: (r) => `${r.created} article(s) importé(s)`, onSuccess: () => navigate("/app/items") });
 
-  const onFile = async (file: File | null) => {
+  /** Fichiers ou dossier entier, de tout type : chaque fichier de texte (CSV, TXT…) est lu, les lignes s'ajoutent. */
+  const onFiles = async (files: File[]) => {
     setParseError(null);
     setPreview(null);
-    if (!file) return;
-    if (file.size > 5_000_000) { setParseError("Fichier trop volumineux (5 Mo max)."); return; }
-    setFileName(file.name);
-    try {
-      const text = await file.text();
-      setPreview(previewInventoryImport(text));
-    } catch {
-      setParseError("Impossible de lire ce fichier.");
-    }
+    const { texts, skipped } = await readTextFiles(files, 5_000_000);
+    if (texts.length === 0) { setParseError(`Aucun fichier de texte lisible (5 Mo au plus par fichier). ${ignoredNote(skipped, "pas du texte") ?? ""}`.trim()); return; }
+    setFileName(texts.length === 1 ? texts[0]!.name : `${texts.length} fichiers`);
+    const parts = texts.map((t) => previewInventoryImport(t.content));
+    let offset = 0;
+    const rows = parts.flatMap((p) => { const r = p.rows.map((x) => ({ ...x, line: x.line + offset })); offset += p.rows.length + 1; return r; });
+    setPreview({ ...parts[0]!, rows, validCount: parts.reduce((n, p) => n + p.validCount, 0), errorCount: parts.reduce((n, p) => n + p.errorCount, 0) });
+    const note = ignoredNote(skipped, "pas du texte");
+    if (note) setParseError(note);
   };
 
   return (
     <>
-      <PageHeader title="Importer des articles" eyebrow={<Link to="/app/items" className="inline-flex items-center gap-1 hover:text-text"><ArrowLeft className="size-3.5" aria-hidden />Articles et stock</Link>} description="Fichier CSV (séparateur ; ou ,), en-têtes en français ou en anglais. Chaque ligne est vérifiée avant l'import : rien n'est enregistré tant que vous ne confirmez pas." actions={<Button variant="secondary" onClick={() => downloadFile("selio-modele-import.csv", TEMPLATE)}>Télécharger le modèle</Button>} />
+      <PageHeader title="Importer des articles" eyebrow={<Link to="/app/items" className="inline-flex items-center gap-1 hover:text-text"><ArrowLeft className="size-3.5" aria-hidden />Articles et stock</Link>} description="Un ou plusieurs fichiers, ou un dossier entier (CSV, séparateur ; ou ,), en-têtes en français ou en anglais. Chaque ligne est vérifiée avant l'import : rien n'est enregistré tant que vous ne confirmez pas." actions={<Button variant="secondary" onClick={() => downloadFile("selio-modele-import.csv", TEMPLATE)}>Télécharger le modèle</Button>} />
       <Card>
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-4 py-10 text-center text-sm text-text-muted hover:bg-surface-muted">
-          <FileUp className="size-6" aria-hidden />
-          <span className="font-medium text-text">{fileName ?? "Choisir un fichier CSV"}</span>
-          <span>Colonnes reconnues : Titre, SKU, Marque, Taille, Catégorie, État, Statut, Prix d'achat, Frais, Prix affiché, Prix plancher, Tags, Date d'achat, Description.</span>
-          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0] ?? null)} />
-        </label>
+        <ImportPicker dropzone onFiles={(f) => void onFiles(f)} ariaLabel="Fichier d'articles à importer" hint={<>{fileName ? <span className="font-medium text-text">Lu : {fileName}. </span> : null}Fichiers ou dossier, de tout type (CSV, TXT…). Colonnes reconnues : Titre, SKU, Marque, Taille, Catégorie, État, Statut, Prix d'achat, Frais, Prix affiché, Prix plancher, Tags, Date d'achat, Description.</>} testId="items-import" />
         {parseError ? <Alert tone="danger" className="mt-4">{parseError}</Alert> : null}
       </Card>
       {preview ? (

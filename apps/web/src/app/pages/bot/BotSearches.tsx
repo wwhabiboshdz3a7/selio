@@ -53,7 +53,7 @@ export default function BotSearches() {
         description="Toutes vos recherches surveillées. Sélectionnez-en plusieurs pour les activer, les mettre en pause, les dupliquer ou les supprimer d'un coup ; exportez-les ou importez celles d'un fichier."
         actions={<div className="flex flex-wrap gap-2"><FiltersIoMenu scope="bot" target="bot" canImport={canWrite} invalidate={KEYS} label="recherches" />{canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle recherche</Button> : null}</div>}
       />
-      <QueryBoundary query={searches} empty={(d) => (d.length === 0 ? <EmptyState icon={<SearchIcon />} title="Aucune recherche" description="Créez une recherche (marques, tailles, prix maximal, marge cible) ou importez celles d'un fichier JSON ou CSV." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle recherche</Button> : undefined} /> : null)}>
+      <QueryBoundary query={searches} empty={(d) => (d.length === 0 ? <EmptyState icon={<SearchIcon />} title="Aucune recherche" description="Créez une recherche (marques, tailles, prix maximal, marge cible) ou importez-les depuis des fichiers ou un dossier, de tout type." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle recherche</Button> : undefined} /> : null)}>
         {(all) => (
           <div className="flex flex-col gap-3">
             <ListToolbar list={list} chips={CHIPS} sorts={SORTS} label="recherches" total={all.length} />

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { FileUp, FolderArchive, ImagePlus, ShieldCheck, Trash2, Wand2 } from "lucide-react";
-import { MIGRATION_ZIP_FILE_KIND_LABELS, MIGRATION_ZIP_MAX_BYTES, type FilterTarget, type MigrationZipFileKind } from "@selio/contracts";
+import { ShieldCheck, Trash2, Wand2 } from "lucide-react";
+import { MIGRATION_ZIP_FILE_KIND_LABELS, MIGRATION_ZIP_MAX_BYTES, MIGRATION_ZIP_MAX_ENTRIES, MIGRATION_ZIP_MAX_FILE_BYTES, type FilterTarget, type MigrationZipFileKind } from "@selio/contracts";
 import { MIGRATION_MAX_SCREENSHOTS, MIGRATION_MAX_TEXT_CHARS, MIGRATION_SOURCES, MIGRATION_SOURCE_LABELS, type MigrationField, type MigrationSource, type MigrationTarget } from "@selio/contracts";
 import { MIGRATION_FORBIDDEN_NOTE, can, catalogEntry, coerceTargetValue, isMigrationTarget } from "@selio/domain";
 import { Alert, Button, Card, Checkbox, IconButton, Segmented, Select, StatusBadge, Table, TableWrap, Td, Textarea, Th, Tr, formatCents } from "@selio/ui";
@@ -10,6 +10,7 @@ import type { MigrationApplyView, MigrationConversion, MigrationZipView } from "
 import { ImportPreviewTable, importMessage } from "../../components/filters-io";
 import { reducePhoto } from "../../../lib/track";
 import { useAppMutation } from "../../components/hooks";
+import { ImportPicker, filePath, ignoredNote, isImageFile, readTextFiles } from "../../components/import-picker";
 
 type InputKind = "text" | "screenshot" | "rgpd_file" | "zip";
 
@@ -75,11 +76,13 @@ export default function Migration() {
     return client.convertMigration(kind === "text" ? { text, declaredSource } : { screenshots: shots.map((s) => s.dataUrl), declaredSource });
   }, { invalidate: ["usage", "ai-requests"], onSuccess: (r) => { setResult(r); setApplied(null); } });
 
-  const addShots = async (files: FileList | null) => {
+  const addShots = async (all: File[]) => {
     setLocalError(null);
-    if (!files) return;
-    const list = [...files].slice(0, Math.max(0, MIGRATION_MAX_SCREENSHOTS - shots.length));
-    if (files.length > list.length) setLocalError(`${MIGRATION_MAX_SCREENSHOTS} captures au plus par conversion.`);
+    // Fichiers ou dossier, de tout type : les images seulement.
+    const files = all.filter(isImageFile);
+    const list = files.slice(0, Math.max(0, MIGRATION_MAX_SCREENSHOTS - shots.length));
+    const notes = [ignoredNote(all.length - files.length, "pas des images"), files.length > list.length ? `${MIGRATION_MAX_SCREENSHOTS} captures au plus par conversion.` : null].filter(Boolean);
+    if (notes.length) setLocalError(notes.join(" "));
     try {
       const reduced = await Promise.all(list.map(async (f) => ({ name: f.name, dataUrl: (await reducePhoto(f, 1600)).dataUrl })));
       setShots((s) => [...s, ...reduced].slice(0, MIGRATION_MAX_SCREENSHOTS));
@@ -87,20 +90,30 @@ export default function Migration() {
       setLocalError(e instanceof Error ? e.message : "Capture illisible.");
     }
   };
-  const readFile = async (files: FileList | null) => {
+  const readFile = async (files: File[]) => {
     setLocalError(null);
-    const f = files?.[0];
-    if (!f) return;
-    if (f.size > 2_000_000) return setLocalError("Fichier trop lourd (2 Mo au plus).");
-    setFile({ name: f.name, content: await f.text() });
+    // De tout type : le premier fichier de texte (JSON, CSV, TXT…), 2 Mo au plus.
+    const { texts, skipped } = await readTextFiles(files);
+    if (texts.length === 0) return setLocalError(`Aucun fichier de texte lisible (2 Mo au plus). ${ignoredNote(skipped, "pas du texte") ?? ""}`.trim());
+    setFile({ name: texts[0]!.name, content: texts[0]!.content });
+    if (texts.length > 1) setLocalError(`${texts.length} fichiers de texte : seul « ${texts[0]!.name} » est lu ici. Pour tout un dossier, choisissez « Fichiers ou dossier ».`);
   };
-  const readZip = async (files: FileList | null) => {
+  /**
+   * Fichiers ou dossier entier, de tout type (retour d'Ibrahim) : une archive .zip seule est envoyée telle quelle ;
+   * sinon Selio range les fichiers dans une archive, ici dans le navigateur, puis la fait analyser.
+   */
+  const readBundle = async (files: File[]) => {
     setLocalError(null);
-    const f = files?.[0];
-    if (!f) return;
-    if (!/\.zip$/i.test(f.name)) return setLocalError("Archive .zip attendue (un dossier compressé). Pour un fichier seul, choisissez « Fichier RGPD ».");
-    if (f.size > MIGRATION_ZIP_MAX_BYTES) return setLocalError("Archive trop lourde (8 Mo au plus).");
-    setZip({ name: f.name, base64: await toBase64(f) });
+    setZip(null);
+    if (files.length === 1 && /\.zip$/i.test(files[0]!.name)) {
+      const f = files[0]!;
+      if (f.size > MIGRATION_ZIP_MAX_BYTES) return setLocalError("Archive trop lourde (8 Mo au plus).");
+      return setZip({ name: f.name, base64: await toBase64(f) });
+    }
+    const packed = await zipFiles(files);
+    if (!packed) return setLocalError("Trop lourd : 8 Mo au plus une fois compressé. Choisissez un dossier plus petit (les photos ne sont pas lues).");
+    setZip({ name: packed.name, base64: packed.base64 });
+    if (packed.note) setLocalError(packed.note);
   };
   const ready = kind === "text" ? text.trim().length > 0 : kind === "screenshot" ? shots.length > 0 : kind === "zip" ? zip !== null : file !== null;
 
@@ -125,7 +138,7 @@ export default function Migration() {
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-end">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-sm font-semibold text-text">Ce que vous avez</span>
-                <Segmented ariaLabel="Type d'import" value={kind} onChange={(v) => { setKind(v); setLocalError(null); }} items={[{ value: "text", label: "Texte collé" }, { value: "screenshot", label: "Captures d'écran" }, { value: "rgpd_file", label: "Fichier RGPD" }, { value: "zip", label: "Dossier ZIP" }]} />
+                <Segmented ariaLabel="Type d'import" value={kind} onChange={(v) => { setKind(v); setLocalError(null); }} items={[{ value: "text", label: "Texte collé" }, { value: "screenshot", label: "Captures d'écran" }, { value: "rgpd_file", label: "Fichier RGPD" }, { value: "zip", label: "Fichiers ou dossier" }]} />
               </div>
               <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-text">
                 Outil d'origine (facultatif)
@@ -146,10 +159,7 @@ export default function Migration() {
 
             {kind === "screenshot" ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-                  <ImagePlus className="size-4 text-text-muted" aria-hidden />Ajouter des captures ({shots.length}/{MIGRATION_MAX_SCREENSHOTS})
-                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" aria-label="Captures d'écran des réglages" disabled={shots.length >= MIGRATION_MAX_SCREENSHOTS} onChange={(e) => { void addShots(e.target.files); e.target.value = ""; }} />
-                </label>
+                <ImportPicker onFiles={(f) => void addShots(f)} disabled={shots.length >= MIGRATION_MAX_SCREENSHOTS} filesLabel={`Ajouter des captures (${shots.length}/${MIGRATION_MAX_SCREENSHOTS})`} folderLabel="Ajouter un dossier de captures" ariaLabel="Captures d'écran des réglages" hint="Fichiers ou dossier, de tout type : Selio garde les images." />
                 <p className="text-xs text-text-muted">Captures de vos écrans de réglages, réduites dans votre navigateur avant l'envoi. Mon IA perso (modèle de vision) lit seulement les libellés et les valeurs visibles ; vous vérifiez chaque valeur.</p>
                 {shots.length ? (
                   <ul className="flex flex-wrap gap-2" aria-label="Captures ajoutées">
@@ -166,27 +176,21 @@ export default function Migration() {
 
             {kind === "rgpd_file" ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-                  <FileUp className="size-4 shrink-0 text-text-muted" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{file ? file.name : "Choisir le fichier"}</span>
-                  <input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" className="sr-only" aria-label="Fichier obtenu au titre de la portabilité RGPD" onChange={(e) => { void readFile(e.target.files); e.target.value = ""; }} />
-                </label>
+                <ImportPicker onFiles={(f) => void readFile(f)} filesLabel={file ? `Fichier : ${file.name}` : "Importer le fichier"} folderLabel="Le chercher dans un dossier" ariaLabel="Fichier obtenu au titre de la portabilité RGPD" hint={null} />
                 <p className="text-xs text-text-muted">Le fichier que l'autre outil vous remet quand vous lui demandez vos données (droit à la portabilité, RGPD article 20). JSON, CSV ou texte ; il est lu dans votre navigateur puis converti, sans jamais contacter cet outil.</p>
               </div>
             ) : null}
 
             {kind === "zip" ? (
               <div className="flex flex-col gap-2">
-                <label className="inline-flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text hover:bg-surface-muted">
-                  <FolderArchive className="size-4 shrink-0 text-text-muted" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{zip ? zip.name : "Choisir l'archive .zip"}</span>
-                  <input type="file" accept=".zip,application/zip,application/x-zip-compressed" className="sr-only" aria-label="Archive ZIP exportée par l'autre outil" onChange={(e) => { void readZip(e.target.files); e.target.value = ""; }} />
-                </label>
-                <p className="text-xs text-text-muted">L'export d'un autre outil (Bleam, V-Tools…) : un dossier compressé de fichiers JSON, CSV ou TXT, parfois des images. Selio l'ouvre sur son serveur, sans rien exécuter, et vous montre ce qu'il a reconnu fichier par fichier : recherches et filtres, modèles de messages, réglages de négociation. 8 Mo et 500 fichiers au plus ; les images ne sont pas lues.</p>
+                <ImportPicker onFiles={(f) => void readBundle(f)} dropzone filesLabel="Importer des fichiers" folderLabel="Importer un dossier entier" ariaLabel="Fichiers ou dossier exportés par l'autre outil" hint={zip ? `Prêt : ${zip.name}` : "Fichiers ou dossier, de tout type : un dossier entier (par exemple les bilans générés par l'extension Bleam), plusieurs fichiers, ou une archive .zip. Vous pouvez aussi les glisser ici."} testId="migration-bundle" />
+                <p className="text-xs text-text-muted">L'export d'un autre outil (Bleam, V-Tools…) : fichiers JSON, CSV ou TXT, parfois des images. Selio l'ouvre sur son serveur, sans rien exécuter, et vous montre ce qu'il a reconnu fichier par fichier : recherches et filtres, modèles de messages, réglages de négociation. 8 Mo et 500 fichiers au plus ; les images ne sont pas lues.</p>
               </div>
             ) : null}
 
             {localError ? <p role="alert" className="text-sm text-danger">{localError}</p> : null}
             <div>{kind === "zip"
-              ? <Button icon={<Wand2 />} onClick={() => zipImport.mutate(undefined)} loading={zipImport.isPending} disabled={!ready}>Analyser l'archive</Button>
+              ? <Button icon={<Wand2 />} onClick={() => zipImport.mutate(undefined)} loading={zipImport.isPending} disabled={!ready}>Analyser les fichiers</Button>
               : <Button icon={<Wand2 />} onClick={() => convert.mutate(undefined)} loading={convert.isPending} disabled={!ready}>Convertir mes réglages</Button>}</div>
           </div>
         </Card>
@@ -271,6 +275,29 @@ export function MappingReview({ conversion, disabled = false, onApplied }: { con
 }
 
 /** Lit un fichier en base64 (sans le préfixe data:). */
+/**
+ * Range des fichiers (un dossier entier) dans une archive .zip, dans le navigateur : fichiers de texte seulement
+ * (les images et fichiers binaires ne sont pas lus par l'analyse), 500 au plus, chemins gardés. Null si plus de 8 Mo.
+ */
+async function zipFiles(files: File[]): Promise<{ name: string; base64: string; note: string | null } | null> {
+  const { zipSync, strToU8 } = await import("fflate");
+  const { texts, skipped } = await readTextFiles(files.slice(0, MIGRATION_ZIP_MAX_ENTRIES), MIGRATION_ZIP_MAX_FILE_BYTES);
+  const entries: Record<string, Uint8Array> = {};
+  for (const t of texts) entries[t.name.replace(/^\/+/, "").slice(0, 200) || "fichier.txt"] = strToU8(t.content);
+  if (Object.keys(entries).length === 0) entries["vide.txt"] = strToU8("");
+  const bytes = zipSync(entries, { level: 6 });
+  if (bytes.length > MIGRATION_ZIP_MAX_BYTES) return null;
+  const root = filePath(files[0]!).split("/")[0] || "dossier";
+  const notes = [ignoredNote(skipped, "images ou fichiers non lisibles en texte, non analysés"), files.length > MIGRATION_ZIP_MAX_ENTRIES ? `${files.length - MIGRATION_ZIP_MAX_ENTRIES} fichier(s) au-delà de ${MIGRATION_ZIP_MAX_ENTRIES} non lus.` : null].filter(Boolean);
+  return { name: `${texts.length} fichier(s) de « ${root} »`, base64: bytesToBase64(bytes), note: notes.length ? notes.join(" ") : null };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 async function toBase64(f: File): Promise<string> {
   const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";

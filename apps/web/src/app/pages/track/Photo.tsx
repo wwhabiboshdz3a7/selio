@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { filesFromDrop, isImageFile, pickedFiles } from "../../components/import-picker";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, ImagePlus, Search, ShieldCheck, Upload, X } from "lucide-react";
+import { Camera, FolderUp, ImagePlus, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, type TrackPhotoSearch } from "@selio/contracts";
 import { can } from "@selio/domain";
 import { Alert, Button, Card, DescriptionList, Field, IconButton, IconTile, Input, LoadingState, PageHeader, StatusBadge, cn, formatCents, formatDate } from "@selio/ui";
@@ -63,12 +64,15 @@ function PhotoSearch({ usage }: { usage: TrackUsageView }) {
   const [notes, setNotes] = useState("");
   const [result, setResult] = useState<TrackPhotoSearch | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { folderRef.current?.setAttribute("webkitdirectory", ""); folderRef.current?.setAttribute("directory", ""); });
   const cameraRef = useRef<HTMLInputElement>(null);
 
   const pick = async (files: FileList | File[] | null) => {
-    const file = files ? Array.from(files).find((f) => f.type.startsWith("image/")) : undefined;
+    // Fichier ou dossier, de tout type : la première photo trouvée.
+    const file = files ? Array.from(files).find(isImageFile) : undefined;
     setPhotoError(null);
-    if (!file) { setPhotoError("Choisissez une image (JPEG, PNG ou WebP)."); return; }
+    if (!file) { setPhotoError("Aucune photo trouvée dans ce que vous avez choisi."); return; }
     setReducing(true);
     try {
       setPhoto(await reducePhoto(file, PHOTO_MAX_SIDE));
@@ -103,7 +107,7 @@ function PhotoSearch({ usage }: { usage: TrackUsageView }) {
             <div
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => { e.preventDefault(); setDragOver(false); void pick(e.dataTransfer.files); }}
+              onDrop={(e) => { e.preventDefault(); setDragOver(false); void filesFromDrop(e.dataTransfer).then(pick); }}
               className={cn("rounded-xl border border-dashed p-4 transition-colors", dragOver ? "border-accent bg-accent-soft" : "border-border-strong bg-surface-muted/40")}
               data-testid="zone-photo"
             >
@@ -121,12 +125,14 @@ function PhotoSearch({ usage }: { usage: TrackUsageView }) {
                     <p className="text-sm text-text-muted">face de l'article, étiquette visible si possible</p>
                   </div>
                   <div className="flex flex-wrap justify-center gap-2">
-                    <Button icon={<Upload />} onClick={() => fileRef.current?.click()} loading={reducing}>Choisir une photo</Button>
+                    <Button icon={<Upload />} onClick={() => fileRef.current?.click()} loading={reducing}>Importer un fichier</Button>
+                    <Button variant="secondary" icon={<FolderUp />} onClick={() => folderRef.current?.click()}>Choisir dans un dossier</Button>
                     <Button variant="secondary" icon={<Camera />} onClick={() => cameraRef.current?.click()} className="md:hidden">Prendre une photo</Button>
                   </div>
                 </div>
               )}
-              <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} aria-label="Choisir une photo" />
+              <input ref={fileRef} type="file" className="sr-only" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void pick(f); }} aria-label="Choisir une photo" />
+              <input ref={folderRef} type="file" multiple className="sr-only" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void pick(f); }} aria-label="Choisir dans un dossier" />
               <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} aria-label="Prendre une photo" />
             </div>
             {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : null}

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AddPhotoTiles, ignoredNote, isImageFile, photoDataUrl } from "../components/import-picker";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ImagePlus, Trash2, ArrowLeft } from "lucide-react";
+import { Trash2, ArrowLeft } from "lucide-react";
 import { FLOOR_ABOVE_LISTED_MESSAGE, ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, ITEM_CONDITIONS, floorAboveListed, ITEM_CONDITION_LABELS, ITEM_STATUSES, ITEM_STATUS_LABELS, inventoryItemCreate, type InventoryItemCreate, type Photo } from "@selio/contracts";
 import { PRICE_CHECK_LABELS, checkPrice, newId, projectedMargin, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconButton, Input, Money, PageHeader, Select, Textarea, formatPercent } from "@selio/ui";
 import { useClient, useDataMode, useRequiredSession } from "../../lib/data/provider";
 import { dateInputToIso } from "../../lib/dates";
 import { errorMessage, fieldErrorMessage } from "../../lib/errors";
-import { photoFileProblem, readAsDataUrl } from "../../lib/photo-files";
 import { MoneyInput, QueryBoundary } from "../components/common";
 import { useSeesFinances } from "../components/finance";
 import { useAppMutation } from "../components/hooks";
@@ -16,7 +16,6 @@ import { PriceSuggestion } from "../components/pricing";
 import { ListingChecks, useBlurScores } from "../components/selling";
 
 const MAX_PHOTO_BYTES = 1_500_000;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** Aujourd'hui au format du champ date (borne du sélecteur : pas de date d'achat dans le futur). */
 function todayInput(): string {
@@ -123,17 +122,18 @@ export default function ItemForm() {
     save.mutate(payload);
   };
 
-  const addPhotos = async (files: FileList | null) => {
+  const addPhotos = async (files: FileList | File[] | null) => {
     if (!files) return;
     setPhotoError(null);
-    const list = Array.from(files).slice(0, 12 - form.photos.length);
+    // Fichiers ou dossier, de tout type : on garde les photos (les trop lourdes ou HEIC sont réduites en JPEG).
+    const all = Array.from(files);
+    const images = all.filter(isImageFile);
+    const list = images.slice(0, 12 - form.photos.length);
+    const skipped = ignoredNote(all.length - images.length, "pas des photos");
+    if (skipped) setPhotoError(skipped);
     for (const f of list) {
-      // Taille et type RÉEL (premiers octets) contrôlés AVANT de lire le fichier : un fichier de plusieurs Go, un PDF
-      // renommé, une photo HEIC ou un fichier vide sont refusés avec un message clair, jamais affichés cassés.
-      const problem = await photoFileProblem(f, { maxBytes: MAX_PHOTO_BYTES });
-      if (problem) { setPhotoError(problem); continue; }
       try {
-        const url = await readAsDataUrl(f);
+        const url = await photoDataUrl(f, MAX_PHOTO_BYTES);
         setForm((s) => ({ ...s, photos: [...s.photos, { id: newId(), url, alt: f.name, position: s.photos.length }] }));
       } catch (e) {
         setPhotoError(errorMessage(e));
@@ -168,11 +168,7 @@ export default function ItemForm() {
               </div>
             ))}
             {form.photos.length < 12 ? (
-              <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border-strong text-xs text-text-muted hover:bg-surface-muted">
-                <ImagePlus className="size-5" aria-hidden />
-                Ajouter
-                <input type="file" accept={ALLOWED_TYPES.join(",")} multiple className="sr-only" aria-label="Ajouter des photos" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
-              </label>
+              <AddPhotoTiles onFiles={(f) => void addPhotos(f)} />
             ) : null}
           </div>
           {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : null}
