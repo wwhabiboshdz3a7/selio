@@ -37,6 +37,7 @@ export const PAGE_INFOS: readonly PageInfo[] = [
   { path: "/app/customers", text: "Vos acheteurs, classés par chiffre d'affaires, avec une idée de récompense pour les fidèles.", helpId: "fiches-clients" },
   { path: "/app/orders", text: "Vos ventes, leur expédition et les retours. Chaque retour vous est signalé par une notification.", helpId: "commande-automatique" },
   { path: "/app/analytics", text: "Vos chiffres : ventes, marge, délai de vente, et ce qui marche le mieux.", helpId: "calcul-analyses" },
+  { path: "/app/comptabilite", text: "Votre livre des recettes et votre registre des achats, tenus tout seuls, avec le chiffre d'affaires encaissé à déclarer chaque mois ou trimestre.", helpId: "livre-des-recettes" },
   { path: "/app/radar", text: "Selio Bot cherche les bonnes affaires selon vos recherches, et note chacune sur 100.", helpId: "note-affaire" },
   { path: "/app/auto-buy", text: "L'achat automatique, dans vos limites de dépenses. Désactivé par défaut.", helpId: "achat-auto" },
   { path: "/app/accounts", text: "Vos comptes Vinted (et autres plateformes) : état de la connexion, rôle (vente, achat, perso) et santé du compte.", helpId: "plusieurs-comptes" },

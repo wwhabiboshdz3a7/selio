@@ -131,6 +131,8 @@ export const router = createBrowserRouter(withHydrateFallback([
       { path: "orders", lazy: lazy(() => import("./app/pages/Orders")) },
       { path: "orders/:id", lazy: lazy(() => import("./app/pages/OrderDetail")) },
       { path: "analytics", lazy: lazy(() => import("./app/pages/Analytics")) },
+      // Comptabilité (livre des recettes, registre des achats) : finances seulement.
+      { element: <RequireFinances />, children: [{ path: "comptabilite", lazy: lazy(() => import("./app/pages/Accounting")) }] },
       // Journal d'activité de Selio Manager : ce que Selio, Studio, Selio Bot et l'équipe ont fait.
       { path: "journal", lazy: lazy(() => import("./app/pages/Journal")) },
       { path: "automations", lazy: lazy(() => import("./app/pages/Automations")) },

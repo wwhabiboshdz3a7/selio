@@ -22,6 +22,7 @@ export const ASSISTANT_INTENTS: AssistantIntent[] = [
   { label: "Commandes et retours", path: "/app/orders", phrases: ["commandes", "commande", "vente", "bordereau", "expedition", "envoyer un colis", "retour", "retours", "rembourse"] },
   { label: "Clients", path: "/app/customers", phrases: ["clients", "client", "fiche client"] },
   { label: "Analyses", path: "/app/analytics", phrases: ["analyses", "chiffre d affaires", "marge", "statistiques", "benefice"] },
+  { label: "Comptabilité", path: "/app/comptabilite", phrases: ["comptabilite", "livre des recettes", "registre des achats", "urssaf", "declarer", "declaration"] },
   { label: "Abonnement", path: "/app/settings/billing", phrases: ["abonnement", "payer", "paiement", "carte", "facture", "forfait", "offre pro", "code promo"] },
   { label: "Équipe et accès", path: "/agents", phrases: ["equipe", "inviter", "membre", "collaborateur", "employe", "acces"] },
   { label: "Paramètres", path: "/app/settings", phrases: ["parametres", "reglages", "mot de passe", "ia", "theme"] },

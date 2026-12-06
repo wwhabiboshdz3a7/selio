@@ -1,3 +1,4 @@
+import type { AccountingBook } from "@selio/contracts";
 import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPreview, type InviteOutcome, type ServerCapabilities } from "@selio/contracts";
 import { cloudWsBaseUrl } from "../env";
 import type { AccountHealthView } from "@selio/contracts";
@@ -286,6 +287,8 @@ export class ApiClient implements DataClient {
   getOverview(period: PeriodPreset) { return this.get<OverviewData>("/api/analytics/overview", { period }); }
   getAnalytics(filters: AnalyticsFilters) { return this.get<AnalyticsData>("/api/analytics", filters as unknown as Query); }
   exportAnalyticsCsv(filters: AnalyticsFilters) { return this.request<string>("GET", "/api/analytics/export.csv" + qs(filters as unknown as Query), undefined, { raw: true }); }
+  getAccountingBook(year: number) { return this.get<AccountingBook>(`/api/accounting?year=${year}`); }
+  exportAccountingCsv(year: number, kind: "recettes" | "achats") { return this.request<string>("GET", `/api/accounting/${kind}.csv?year=${year}`, undefined, { raw: true }); }
 
   listRules() { return this.get<AutomationRule[]>("/api/automations/rules"); }
   createRule(input: AutomationRuleCreate) { return this.post<AutomationRule>("/api/automations/rules", input); }

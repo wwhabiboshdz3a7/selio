@@ -833,6 +833,14 @@ function buildHelpEntries(): HelpEntry[] {
     link: { label: "Analyses", href: "/app/analytics" },
   },
   {
+    id: "livre-des-recettes",
+    categoryId: "gestion",
+    question: "Comment tenir mon livre des recettes et mon registre des achats ?",
+    answer: "Selio les tient pour vous dans Piloter › Comptabilité. Le livre des recettes liste vos ventes encaissées dans l'ordre des dates : date, référence de la commande, client, nature, montant et mode de règlement. Une vente est encaissée quand la commande est terminée ; un remboursement après encaissement est une ligne négative. Le registre des achats liste vos achats de marchandises (prix d'achat et frais), d'après votre stock.\n\nL'onglet « À déclarer » donne le chiffre d'affaires encaissé par mois et par trimestre, à reporter dans votre déclaration URSSAF de micro-entreprise (vente de marchandises). Les ventes de vos comptes Perso ne sont jamais comptées. Les deux documents se téléchargent en CSV, à ouvrir dans un tableur.\n\nSelio prépare ces chiffres mais n'envoie rien à l'URSSAF ni aux impôts : vérifiez-les avant de déclarer, et renseignez la date d'achat de vos articles pour un registre exact.",
+    keywords: ["comptabilité", "livre des recettes", "registre des achats", "urssaf", "déclaration", "micro-entreprise", "chiffre d'affaires", "impôts", "auto-entrepreneur"],
+    link: { label: "Comptabilité", href: "/app/comptabilite" },
+  },
+  {
     id: "gestion-stock-regles",
     categoryId: "dressing",
     question: "Comment régler la republication par catégorie ?",

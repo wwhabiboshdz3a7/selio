@@ -1,6 +1,7 @@
+import type { AccountingBook } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
-import { accountHealth, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
+import { accountHealth, buildAccountingBook, purchasesCsv, receiptsCsv, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
 import {
   type AiRequest, type AuditLog, type AutomationRule, type AutomationRuleCreate, type BulkItemAction, type ConnectionCreate, type ConnectionTestResult, type Conversation, type ConversationQuery, type Customer, type CustomerCreate, type CustomerQuery, type CustomerUpdate, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryItemCreate, type InventoryItemUpdate, type InventoryQuery, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderCreate, type OrderQuery, type OrderStatus, type Organization, type OrgSettings, type Page, type Plan, type PurchaseRequest, type RadarSearch, type RadarSearchCreate, type Role, type Shipment, type Subscription, type UsageEvent, type User,
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
@@ -1280,6 +1281,18 @@ export class DemoClient implements DataClient {
       byBrand: breakdownBy(orders, (o) => itemMap.get(o.itemId)?.brand ?? "—", p).slice(0, 8),
       topItems: inPeriod.map((o) => ({ item: itemMap.get(o.itemId)!, order: o, marginCents: orderMargin(o).marginCents })).filter((x) => x.item).sort((a, b) => b.marginCents - a.marginCents).slice(0, 5),
     };
+  }
+  async getAccountingBook(year: number): Promise<AccountingBook> {
+    this.requireCan("finances.read", "Votre rôle ne voit pas les finances.");
+    const st = this.s;
+    return buildAccountingBook({ year, timeZone: st.org.settings.timezone, orders: st.orders, items: st.items, customers: st.customers, connections: st.connections, includeSimulated: true });
+  }
+  async exportAccountingCsv(year: number, kind: "recettes" | "achats"): Promise<string> {
+    this.requireCan("analytics.export", "Votre rôle ne permet pas d'exporter.");
+    const book = await this.getAccountingBook(year);
+    this.usage("export.csv", { kind: `accounting.${kind}` });
+    this.persist();
+    return kind === "recettes" ? receiptsCsv(book) : purchasesCsv(book);
   }
   async exportAnalyticsCsv(filters: AnalyticsFilters): Promise<string> {
     const data = await this.getAnalytics(filters);

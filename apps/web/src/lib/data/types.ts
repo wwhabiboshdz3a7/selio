@@ -1,4 +1,4 @@
-import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
+import type { AccountingBook, StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
 import type { AdminAddToMyOrgInput, BetaStatus, CheckoutPreview, InviteOutcome, ServerCapabilities, SignupCodeCheck } from "@selio/contracts";
 import type {
@@ -924,6 +924,9 @@ export interface DataClient {
   getOverview(period: PeriodPreset): Promise<OverviewData>;
   getAnalytics(filters: AnalyticsFilters): Promise<AnalyticsData>;
   exportAnalyticsCsv(filters: AnalyticsFilters): Promise<string>;
+  /** Comptabilité : livre des recettes et registre des achats de l'année (finances). */
+  getAccountingBook(year: number): Promise<AccountingBook>;
+  exportAccountingCsv(year: number, kind: "recettes" | "achats"): Promise<string>;
   // Automatisations
   listRules(): Promise<AutomationRule[]>;
   createRule(input: AutomationRuleCreate): Promise<AutomationRule>;

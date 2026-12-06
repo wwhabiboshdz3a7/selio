@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "comptabilite",
+    date: "2026-12-06",
+    tag: "nouveau",
+    title: "Comptabilité : livre des recettes et registre des achats tenus tout seuls",
+    summary: "Selio tient votre livre des recettes (ventes encaissées) et votre registre des achats à partir de vos commandes et de votre stock, et donne le chiffre d'affaires encaissé à déclarer chaque mois ou trimestre. Les comptes Perso ne sont jamais comptés. Téléchargement en CSV.",
+    steps: ["Piloter › Comptabilité.", "Choisissez l'année, puis « Livre des recettes », « Registre des achats » ou « À déclarer ».", "« Télécharger (CSV) » pour l'ouvrir dans un tableur."],
+    link: { label: "Comptabilité", href: "/app/comptabilite" },
+  },
+  {
     id: "boutons-info-comptes",
     date: "2026-12-05",
     tag: "amélioré",
