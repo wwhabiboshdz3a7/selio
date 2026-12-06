@@ -328,7 +328,7 @@ function StockAutopilotTile() {
   const q = useQuery({ queryKey: ["stock-autopilot"], queryFn: () => client.getStockAutopilot() });
   const on = q.data?.settings.enabled ?? false;
   return (
-    <Link to="/app/gestion-stock" className="card group flex aspect-square max-h-72 flex-col justify-between p-5 transition-colors hover:border-accent" aria-label="Ouvrir la gestion de stock intelligente">
+    <Link to="/app/gestion-stock" className="card group flex aspect-square max-h-72 flex-col justify-between p-5 transition-colors hover:border-accent">
       <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent"><RefreshCw className="size-5" aria-hidden /></span>
       <span>
         <span className="block text-md font-semibold text-text">Gestion de stock intelligente</span>

@@ -17,8 +17,8 @@ import { Finance } from "./finance";
 const STATUS_TONE: Record<ItemStatus, string> = {
   in_stock: "bg-surface-muted text-text",
   listed: "bg-accent-soft text-accent",
-  reserved: "bg-warning/15 text-warning",
-  sold: "bg-success/15 text-success",
+  reserved: "bg-warning/10 text-warning",
+  sold: "bg-success/10 text-success",
   archived: "bg-surface-muted text-text-muted",
 };
 
@@ -51,7 +51,7 @@ export function QuickPrice({ item, canWrite, onSave, busy, className }: { item: 
   if (!canWrite) return <span className={cn("num font-semibold", className)}>{shown}</span>;
   if (!editing) {
     return (
-      <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); setText(item.listedPriceCents === null ? "" : (item.listedPriceCents / 100).toFixed(2).replace(".", ",")); setEditing(true); }} className={cn("tap-target group/price num inline-flex items-center gap-1 rounded-md px-1 -mx-1 font-semibold hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none", className)} aria-label={`Modifier le prix de ${item.title}`} title="Modifier le prix">
+      <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); setText(item.listedPriceCents === null ? "" : (item.listedPriceCents / 100).toFixed(2).replace(".", ",")); setEditing(true); }} className={cn("tap-target group/price num inline-flex items-center gap-1 rounded-md px-1 -mx-1 font-semibold hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none", className)} aria-label={`${item.listedPriceCents === null ? "Sans prix" : formatCents(item.listedPriceCents)}, modifier le prix de ${item.title}`} title="Modifier le prix">
         {shown}<Pencil className="size-3 text-text-muted opacity-60 group-hover/price:opacity-100" aria-hidden />
       </button>
     );

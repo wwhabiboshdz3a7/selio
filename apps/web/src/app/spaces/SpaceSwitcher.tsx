@@ -60,7 +60,6 @@ export function SpaceSwitcher({ area }: { area: SpaceArea }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  const currentName = area === "hub" ? "accueil des espaces" : SPACES.find((s) => s.id === area)!.name;
 
   return (
     <div
@@ -77,7 +76,6 @@ export function SpaceSwitcher({ area }: { area: SpaceArea }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`Espace actuel : ${currentName}. Changer d'espace`}
         className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-surface-muted"
       >
         <Logo height={18} />
@@ -85,6 +83,7 @@ export function SpaceSwitcher({ area }: { area: SpaceArea }) {
           <span className="block text-[10px] leading-none font-medium tracking-wider text-text-muted uppercase">Vous êtes dans</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-sm leading-tight font-bold text-text"><span className="space-dot" aria-hidden /><span className="truncate">{area === "hub" ? "Vos espaces" : SPACES.find((s) => s.id === area)!.name}</span></span>
         </span>
+        <span className="sr-only">. Changer d'espace</span>
         <ChevronsUpDown className="size-4 shrink-0 text-text-muted" aria-hidden />
       </button>
       {open ? (

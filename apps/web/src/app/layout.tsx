@@ -370,7 +370,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
             ? <Link to={PHOTOS_HOME} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, articles à photographier"><Logo height={20} /></Link>
             : standaloneSpace
               ? <Link to={standaloneSpace.home} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label={`${standaloneSpace.name}, accueil de la filiale`}><Logo height={20} /><SpacePill area={area} /></Link>
-              : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, vos espaces"><Logo height={20} /><SpacePill area={area} /></Link>}
+              : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2"><Logo height={20} /><SpacePill area={area} /><span className="sr-only">, vos espaces</span></Link>}
           <BetaBadge beta={s.beta} className="max-[380px]:hidden [&>span]:hidden" />
           {admin ? <Tag>Admin</Tag> : null}
           {!standalone || standalone === "selio" || standalone === "studio" ? <Link to="/studio" aria-label="Générer une annonce" className="press bg-brand inline-flex size-11 items-center justify-center rounded-lg text-white"><Sparkles className="size-4 text-gold-300" aria-hidden /></Link> : null}
