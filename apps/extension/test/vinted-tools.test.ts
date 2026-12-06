@@ -30,6 +30,8 @@ function boot(url: string, html: string, replies: Record<string, Reply> = {}) {
     vintedAccounts: () => ({ ok: true, data: [] }),
     linkVintedAccount: () => ({ ok: true, data: { outcome: "created", account: { connectionId: "c1", label: "ma_boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" } } }),
     transfersPending: () => ({ ok: true, data: [] }),
+    dressingInfo: () => ({ ok: true, data: [] }),
+    autoSaveListings: () => ({ ok: true, data: { enabled: false, created: 0 } }),
   };
   const chrome = {
     runtime: {

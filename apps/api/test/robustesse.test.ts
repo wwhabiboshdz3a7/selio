@@ -279,7 +279,7 @@ describe("6. envois énormes", () => {
     const r = await call("POST", "/api/items", cookie, `{"title":"x","tags":${huge}}`, { "content-type": "application/json" });
     expect(r.status).toBe(413);
     expect(r.json.error).toMatchObject({ code: "payload_too_large" });
-    expect(r.json.error.message).toMatch(/trop d'éléments/);
+    expect(r.json.error?.message).toMatch(/trop d'éléments/);
     // Sans la garde, zod gardait un problème par élément : environ 270 Mo pour cette seule requête.
     expect(process.memoryUsage().heapUsed - heapBefore).toBeLessThan(150 * 1024 * 1024);
     // Imbrication absurde : refusée aussi.
