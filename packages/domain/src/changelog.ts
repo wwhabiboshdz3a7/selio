@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "reponses-types-recherche",
+    date: "2026-12-06",
+    tag: "amélioré",
+    title: "Réponses types : recherche et suppression en masse",
+    summary: "Après un import de Bleam ou de la bibliothèque, retrouvez une réponse en tapant un mot (nom, mot-clé ou texte, sans vous soucier des accents), et supprimez-en plusieurs d'un coup. Rien n'est perdu tant que vous n'avez pas enregistré.",
+    steps: ["Automatisation › Réponse automatique.", "Tapez un mot dans « Rechercher une réponse ».", "Cochez les réponses, « Supprimer la sélection », confirmez, puis « Enregistrer »."],
+    link: { label: "Réponse automatique", href: "/app/automatisation/reponse" },
+  },
+  {
     id: "comptabilite",
     date: "2026-12-06",
     tag: "nouveau",

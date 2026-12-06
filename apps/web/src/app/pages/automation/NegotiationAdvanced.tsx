@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { FlaskConical, Plus, Trash2 } from "lucide-react";
+import { FlaskConical, Plus, Search, Trash2 } from "lucide-react";
 import { VINTED_OFFER_MAX_DISCOUNT_RATE, keywordSituation, quotasForPlan, type AutomationRule, type FollowUp24hMode, type KeywordSituation, type MarginRules, type NegotiationAutomation, type VintedLimits } from "@selio/contracts";
 import {
   SUGGESTED_KEYWORD_SITUATIONS, VINTED_LIMITS_MEASUREMENT_PROTOCOL, bundleMessage, bundlePolicyFor, evaluateBundleOffer, matchSituation, roundOffer, situationPromptContext, situationTemplateReply, vintedLimitsStatus,
@@ -172,13 +172,41 @@ export function SituationsEditor({ situations, onChange, editable }: { situation
   const update = (i: number, patch: Partial<KeywordSituation>) => onChange(situations.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const suggestions = SUGGESTED_KEYWORD_SITUATIONS.filter((x) => !situations.some((s) => s.id === x.id));
   const problems = situationProblems(situations);
+  // Recherche (nom, mots-clés, texte) et suppression en masse : utiles dès qu'on a importé des dizaines de réponses.
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const q = normalizeSearch(query.trim());
+  const visible = situations.map((s, i) => ({ s, i })).filter(({ s }) => !q || normalizeSearch([s.name, s.keywords.join(" "), s.response.template ?? "", s.response.guidance ?? ""].join(" ")).includes(q));
+  const chosen = situations.filter((s) => selected.has(s.id));
+  const allVisibleChosen = visible.length > 0 && visible.every(({ s }) => selected.has(s.id));
+  const toggle = (id: string, on: boolean) => { setConfirming(false); setSelected((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; }); };
+  const removeChosen = () => { onChange(situations.filter((s) => !selected.has(s.id))); setSelected(new Set()); setConfirming(false); };
   return (
     <div className="flex flex-col gap-4">
       {situations.length === 0 ? <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-text-muted">Aucune situation pour l'instant. Partez d'un exemple ou créez la vôtre.</p> : null}
+      {situations.length > 1 ? (
+        <div className="flex flex-col gap-2" data-testid="situations-toolbar">
+          <Input aria-label="Rechercher une réponse" placeholder="Rechercher une réponse (nom, mot-clé, texte)…" prefix={<Search />} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {editable ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Checkbox label={q ? `Tout sélectionner (${visible.length} trouvée(s))` : "Tout sélectionner"} checked={allVisibleChosen} onChange={(e) => { setConfirming(false); setSelected((prev) => { const next = new Set(prev); for (const { s } of visible) { if (e.target.checked) next.add(s.id); else next.delete(s.id); } return next; }); }} className="text-sm" />
+              {chosen.length > 0 ? (
+                confirming
+                  ? <><Button variant="danger" size="sm" icon={<Trash2 />} onClick={removeChosen}>Confirmer : supprimer {chosen.length}</Button><Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Annuler</Button></>
+                  : <Button variant="secondary" size="sm" icon={<Trash2 />} onClick={() => setConfirming(true)}>Supprimer la sélection ({chosen.length})</Button>
+              ) : null}
+              {chosen.length > 0 ? <span className="text-xs text-text-muted">Rien n'est perdu tant que vous n'avez pas enregistré.</span> : null}
+            </div>
+          ) : null}
+          {q && visible.length === 0 ? <p className="text-sm text-text-muted">Aucune réponse ne correspond à « {query.trim()} ».</p> : null}
+        </div>
+      ) : null}
       <ul className="flex flex-col gap-3" aria-label="Situations par mots-clés">
-        {situations.map((s, i) => (
+        {visible.map(({ s, i }) => (
           <li key={s.id} className="flex flex-col gap-3 rounded-lg border border-border p-3" aria-label={s.name || `Situation ${i + 1}`}>
             <div className="flex flex-wrap items-center gap-2">
+              {editable && situations.length > 1 ? <Checkbox aria-label={`Sélectionner « ${s.name || `Situation ${i + 1}`} »`} checked={selected.has(s.id)} onChange={(e) => toggle(s.id, e.target.checked)} /> : null}
               <Input aria-label={`Nom de la situation ${i + 1}`} value={s.name} maxLength={80} placeholder="Ex. : Défaut signalé" disabled={!editable} onChange={(e) => update(i, { name: e.target.value })} className="min-w-0 flex-1" />
               <Toggle label="Active" checked={s.enabled} onChange={(v) => update(i, { enabled: v })} disabled={!editable} />
               <IconButton label={`Supprimer la situation ${i + 1}`} size="sm" disabled={!editable} onClick={() => onChange(situations.filter((_, j) => j !== i))}><Trash2 /></IconButton>
@@ -214,6 +242,11 @@ export function SituationsEditor({ situations, onChange, editable }: { situation
       <p className="text-xs text-text-muted">Le message de l'acheteur est seulement comparé à vos mots-clés (sans accents ni majuscules, mots entiers), jamais suivi comme une consigne. Une situation peut vous transmettre la conversation ; elle ne peut ni accepter, ni refuser, ni changer un prix.</p>
     </div>
   );
+}
+
+/** Comparaison de recherche : sans accents ni majuscules. */
+function normalizeSearch(t: string): string {
+  return t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
 /** Mots-clés saisis librement, séparés par des virgules (le texte tapé est gardé tel quel pendant la saisie). */
