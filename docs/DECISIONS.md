@@ -364,3 +364,15 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Dépendances** : react-router, fastify, @fastify/websocket, fflate, ws, fast-uri, ip-address, cross-spawn, terser, serialize-javascript, glob, minimatch corrigés ; Vitest 4 et happy-dom 21 pour les tests. Reste zod 3 (neutralisé par la garde) : passage à zod 4 à planifier.
 - **Accessibilité** : défauts « sérieux » relevés par axe (WCAG 2.1 AA) corrigés sur 28 pages : noms accessibles = texte visible, contrastes, graphiques, listes de définitions.
 - **Vérifications** : les commandes de contrôle ne s'exécutent plus en mode silencieux (`pnpm -s` masquait aussi les erreurs de typage) ; le code de sortie fait foi.
+
+## D92 — Comptabilité et réponses types, d'après les nouveautés des concurrents (6 décembre 2026)
+
+- **Analyse** : nouveautés de V-tools, Bleam, ResellTrack et Vinteer comparées à Selio (`docs/retours/concurrents-2026-12-06.md`). L'achat de comptes Vinted (V-tools) est écarté : il est contraire aux règles de Vinted.
+- **Comptabilité** (Piloter › Comptabilité, finances seulement) :
+  - livre des recettes : une vente est encaissée quand la commande est terminée ; un remboursement après encaissement est une ligne négative à sa date ;
+  - registre des achats d'après le stock (date d'ajout utilisée et signalée quand la date d'achat manque) ;
+  - chiffre d'affaires encaissé par mois et par trimestre ;
+  - exports CSV ; comptes Perso et ventes simulées exclus ; dates dans le fuseau du vendeur ;
+  - Selio n'envoie rien à l'URSSAF ni aux impôts, et ne calcule ni cotisations ni impôts.
+- **Réponses types** : recherche (nom, mots-clés, texte, sans accents) et suppression en masse en deux temps.
+- **CSV** : un vrai nombre négatif reste un nombre ; une tabulation ou un retour chariot en tête de cellule est neutralisé.

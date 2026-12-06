@@ -47,3 +47,10 @@ Statut : ✅ fait · 🔧 en cours · ⏳ à faire. Ordre = priorité.
 - ✅ **Changelog** à chaque nouvelle fonction (page Nouveautés + entrée de la FAQ), guide, centre d'aide.
 - ✅ IA avec accès à internet pour les questions de recherche (Groq : gpt-oss-120b puis modèles de repli quand une limite est atteinte, 3 par jour et par espace en bêta, sources citées ; GROQ_API_KEY sur la machine).
 - ⏳ Interface plus « vivante » partout : gras, contrastes, moins de gris sur blanc (relances, favoris, comptes).
+
+## Ajouts du 6 décembre (d'après les concurrents, D92)
+
+- ✅ Comptabilité : livre des recettes, registre des achats, chiffre d'affaires à déclarer, CSV.
+- ✅ Réponses types : recherche et suppression en masse.
+- ⏳ Badges de tendance (en hausse, nouveau) dans Track, comme ResellTrack.
+- ⏳ Export Bleam réel : demande envoyée (`docs/retours/demande-export-bleam.md`).
