@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id, isoDate } from "./common";
+import { id, isoDate, vintedUrl } from "./common";
 import { itemCondition } from "./inventory";
 import { displayHandle } from "./connections";
 import { EXTENSION_AUTO_HOSTS } from "./extension-auto";
@@ -90,7 +90,7 @@ export const extensionTransferInput = z
     sourceConnectionId: id.nullable(),
     sourceMemberId: vintedMemberId.nullable(),
     externalRef: z.string().regex(/^\d{1,20}$/).nullable(),
-    url: z.string().url().max(500),
+    url: vintedUrl,
     title: z.string().trim().min(1).max(200),
     description: z.string().max(2000).default(""),
     priceCents: z.number().int().min(0).max(10_000_000).nullable(),

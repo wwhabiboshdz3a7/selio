@@ -270,6 +270,23 @@ describe("6. envois énormes", () => {
     expect(r.status).toBe(413);
     expect(r.json.error?.message).toMatch(/Envoi trop lourd/);
   });
+
+  it("liste géante sous la limite de taille (un million d'éléments) : refusée avant la validation, sans faire grimper la mémoire", async () => {
+    if (!available) return;
+    const { cookie } = await register("liste@robustesse.test");
+    const huge = "[" + Array(1_000_000).fill("0").join(",") + "]";
+    const heapBefore = process.memoryUsage().heapUsed;
+    const r = await call("POST", "/api/items", cookie, `{"title":"x","tags":${huge}}`, { "content-type": "application/json" });
+    expect(r.status).toBe(413);
+    expect(r.json.error).toMatchObject({ code: "payload_too_large" });
+    expect(r.json.error.message).toMatch(/trop d'éléments/);
+    // Sans la garde, zod gardait un problème par élément : environ 270 Mo pour cette seule requête.
+    expect(process.memoryUsage().heapUsed - heapBefore).toBeLessThan(150 * 1024 * 1024);
+    // Imbrication absurde : refusée aussi.
+    const deep = "[".repeat(200) + "]".repeat(200);
+    const d = await call("POST", "/api/items", cookie, `{"title":"x","tags":${deep}}`, { "content-type": "application/json" });
+    expect(d.status).toBe(413);
+  });
 });
 
 describe("7-8. dates, prix et quantités absurdes", () => {

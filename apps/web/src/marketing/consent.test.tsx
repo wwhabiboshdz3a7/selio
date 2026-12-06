@@ -77,10 +77,8 @@ describe("vitrine › consentement : configuration", () => {
   });
 
   it("stockage indisponible (navigation privée) : le choix vaut pour la visite, sans erreur", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("bloqué");
-    });
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    // Navigation privée (Safari) : le simple accès au stockage lève une erreur.
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
       throw new Error("bloqué");
     });
     expect(getConsent()).toBeNull();

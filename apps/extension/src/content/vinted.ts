@@ -1,3 +1,4 @@
+import { fire } from "./events";
 import { runtimeErrorMessage } from "../shared/runtime";
 import { COMPOSER_SELECTORS, detectPage, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
@@ -225,7 +226,7 @@ function renderConversation(body: HTMLElement, url: string) {
       if (!composer) { msg.className = "msg err"; msg.textContent = "Champ de réponse introuvable : copiez le texte manuellement."; return; }
       composer.focus();
       composer.value = r.body;
-      composer.dispatchEvent(new Event("input", { bubbles: true }));
+      fire(composer, "input");
       msg.className = "msg ok";
       msg.textContent = "Texte inséré. Vérifiez puis cliquez vous-même sur Envoyer dans la page.";
     });

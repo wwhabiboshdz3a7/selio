@@ -23,7 +23,10 @@ export default async (req: Request): Promise<Response> => {
 
   let question = "";
   try { question = String(((await req.json()) as { question?: unknown }).question ?? ""); } catch { return error(400, "validation", "Question invalide."); }
-  const origin = new URL(req.url).origin;
+  // Adresse de l'API : celle du site fixée par Netlify (variable URL), jamais déduite seule de la requête reçue, pour
+  // que le cookie de session ne soit transmis qu'au relais /api du site lui-même.
+  const site = process.env.URL?.trim();
+  const origin = site && /^https:\/\/[^/]+$/.test(site) ? site : new URL(req.url).origin;
   const headers = { "content-type": "application/json", accept: "application/json", cookie: req.headers.get("cookie") ?? "" };
 
   // 1. Session et quota, vérifiés par l'API Selio (même chemin /api que le site).

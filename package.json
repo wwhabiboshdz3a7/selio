@@ -43,7 +43,7 @@
     "prettier": "^3.6.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.71.1",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -54,7 +54,18 @@
       "msgpackr-extract",
       "@parcel/watcher",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "ws@>=8.0.0 <8.23.0": "^8.23.1",
+      "fast-uri@>=3.0.0 <3.1.9": "^3.1.9",
+      "fast-uri@>=4.0.0 <4.2.3": "^4.2.3",
+      "ip-address@<=10.7.3": "^10.7.4",
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "serialize-javascript@<7.1.3": "^7.1.5",
+      "terser@>=5.0.0 <5.51.3": "^5.51.4",
+      "glob@>=9.0.0 <14.0.6": "^14.0.6",
+      "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+    }
   },
   "type": "module"
 }

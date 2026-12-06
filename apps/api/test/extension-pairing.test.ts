@@ -237,6 +237,17 @@ describe("outils sur Vinted", () => {
     expect(sync.json.created).toBe(true);
     const upd = await call("POST", "/api/ext/listing-sync", { bearer: token, body: { externalRef: "4242", url: "https://www.vinted.fr/items/4242-pull", title: "Pull en laine mérinos", description: "Chaud", priceCents: 2800, brand: null, size: "L", condition: "good", connectionId: null } });
     expect(upd.json).toMatchObject({ created: false, item: { title: "Pull en laine mérinos", listedPriceCents: 2800 } });
+    // Liens d'annonce : une page Vinted en https seulement (jamais « javascript: », un autre site ni http).
+    for (const url of ["javascript:alert(1)", "https://vinted.fr.evil.com/items/4243", "http://www.vinted.fr/items/4243", "https://www.vinted.lol/items/4243"]) {
+      const bad = await call("POST", "/api/ext/listing-sync", { bearer: token, body: { externalRef: "4243", url, title: "Piège", description: "", priceCents: 1000, brand: null, size: null, condition: "good", connectionId: null } });
+      expect(bad.status, url).toBe(400);
+      const autoSave = await call("POST", "/api/ext/listings/auto-save", { bearer: token, body: { connectionId: null, listings: [{ externalRef: "4243", url, title: "Piège", priceCents: 1000 }] } });
+      expect(autoSave.status, url).toBe(400);
+    }
+    // Compte annoncé par l'extension qui n'est pas un compte de l'organisation : l'article est créé sans compte.
+    const foreign = await call("POST", "/api/ext/listing-sync", { bearer: token, body: { externalRef: "4244", url: "https://www.vinted.fr/items/4244-jupe", title: "Jupe", description: "", priceCents: 1500, brand: null, size: null, condition: "good", connectionId: "compte-inconnu" } });
+    expect(foreign.status, foreign.text).toBe(200);
+    expect(foreign.json.item.connectionId).toBeNull();
     const info = await call("POST", "/api/ext/dressing", { bearer: token, body: { externalRefs: ["4242", "1"] } });
     expect(info.status).toBe(200);
     expect(info.json).toHaveLength(1);

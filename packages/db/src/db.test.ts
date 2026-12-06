@@ -77,6 +77,20 @@ describe("base de données", () => {
     // Le rôle applicatif ne contourne pas RLS sans contexte : aucune ligne visible.
     const none = await app.withGlobal((tx) => tx.query("select id from inventory_items"));
     expect(none).toHaveLength(0);
+
+    // 0039 : un article, une conversation, une commande ne désignent qu'un compte de LEUR organisation, même
+    // quand l'identifiant du compte d'une autre organisation est connu (la clé étrangère seule l'acceptait).
+    const connB = await app.withOrg(orgB.id, (tx) => repos.connections.create(tx, { provider: "vinted", label: "Compte B", status: "connected" }));
+    const connA = await app.withOrg(orgA.id, (tx) => repos.connections.create(tx, { provider: "vinted", label: "Compte A", status: "connected" }));
+    const crossItem = app.withOrg(orgA.id, (tx) => repos.items.create(tx, { title: "Lien croisé", status: "listed", listedPriceCents: 1000, connectionId: connB.id }));
+    await expect(crossItem).rejects.toMatchObject({ code: "conflict" });
+    const own = await app.withOrg(orgA.id, (tx) => repos.items.create(tx, { title: "Lien propre", status: "listed", listedPriceCents: 1000, connectionId: connA.id }));
+    expect(own.connectionId).toBe(connA.id);
+    await expect(app.withOrg(orgA.id, (tx) => repos.items.update(tx, own.id, { connectionId: connB.id }))).rejects.toMatchObject({ code: "conflict" });
+    await expect(app.withOrg(orgA.id, (tx) => tx.query("insert into conversations (org_id, connection_id, provider, status) values ($1, $2, 'vinted', 'open')", [orgA.id, connB.id]))).rejects.toMatchObject({ code: "conflict" });
+    // Supprimer son compte remet bien les liens à vide (« on delete set null » passe le contrôle).
+    await app.withOrg(orgA.id, (tx) => tx.query("delete from marketplace_connections where id = $1", [connA.id]));
+    expect((await app.withOrg(orgA.id, (tx) => repos.items.byId(tx, own.id))).connectionId).toBeNull();
   });
 
   it("garantit l'idempotence des commandes et des événements de paiement", async () => {

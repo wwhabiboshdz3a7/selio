@@ -62,6 +62,18 @@ export function isVintedHost(host: string): boolean {
   return false;
 }
 
+/**
+ * Adresse complète d'une page Vinted : `https://`, sans port, sur un domaine de la liste fermée. Pour les
+ * liens d'annonce lus par l'extension (jamais `javascript:`, jamais un autre site).
+ */
+export function isVintedUrl(url: string): boolean {
+  try {
+    return isVintedOrigin(new URL(url).origin);
+  } catch {
+    return false;
+  }
+}
+
 /** Origine `https://` d'un hôte Vinted (le stockage local d'une page http n'est jamais gardé). */
 export function isVintedOrigin(origin: string): boolean {
   try {

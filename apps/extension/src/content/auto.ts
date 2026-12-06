@@ -1,3 +1,4 @@
+import { fire } from "./events";
 import {
   COMPOSER_SELECTORS,
   CONVERSATION_WAIT_SELECTORS,
@@ -192,7 +193,7 @@ function fill(composer: HTMLTextAreaElement, text: string): void {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(composer), "value")?.set;
   if (setter) setter.call(composer, text);
   else composer.value = text;
-  composer.dispatchEvent(new Event("input", { bubbles: true }));
+  fire(composer, "input");
 }
 
 export type SendResult = { ok: true; code: "ok" } | AutoFailure;
@@ -290,8 +291,8 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
   if (setter) setter.call(input, value);
   else input.value = value;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  fire(input, "input");
+  fire(input, "change");
   input.blur();
 }
 
@@ -381,8 +382,8 @@ function attachPhotos(doc: Document, photos: readonly string[]): number {
   const dt = new W.DataTransfer();
   for (const f of input.multiple ? files : files.slice(0, 1)) dt.items.add(f);
   input.files = dt.files;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  fire(input, "input");
+  fire(input, "change");
   return dt.files.length;
 }
 
@@ -391,8 +392,8 @@ function fillText(el: HTMLInputElement | HTMLTextAreaElement, value: string): vo
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
   if (setter) setter.call(el, value);
   else el.value = value;
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
+  fire(el, "input");
+  fire(el, "change");
   el.blur();
 }
 

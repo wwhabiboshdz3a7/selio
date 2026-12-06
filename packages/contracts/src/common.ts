@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isVintedUrl } from "./vinted-domains";
 
 export const id = z.string().min(1).max(64);
 /**
@@ -39,6 +40,11 @@ export function nameText(max: number) {
     .refine((s) => s.replace(INVISIBLE_CHARS, "").length > 0, "Champ requis : des espaces seuls ne suffisent pas.")
     .refine((s) => !CONTROL_CHARS.test(s), "Caractère non accepté (retour à la ligne, tabulation ou caractère de contrôle).");
 }
+/** Lien vers une page web : `http://` ou `https://` seulement (jamais `javascript:`, `data:`…). */
+export const webUrl = z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), "Lien http ou https seulement");
+/** Lien vers une page Vinted (https, domaine de la liste fermée). */
+export const vintedUrl = z.string().trim().url().max(500).refine((u) => isVintedUrl(u), "Lien d'une page Vinted (https) seulement");
+
 export const tags = z.array(z.string().trim().min(1).max(40)).max(30).default([]);
 export const email = z.string().trim().toLowerCase().email().max(255);
 export const slug = z

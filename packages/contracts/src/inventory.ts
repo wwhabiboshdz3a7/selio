@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cents, id, isoDate, longText, nameText, nonNegCents, shortText, tags } from "./common";
+import { cents, id, isoDate, longText, nameText, nonNegCents, shortText, tags, webUrl } from "./common";
 
 export const ITEM_STATUSES = ["in_stock", "listed", "reserved", "sold", "archived"] as const;
 export const itemStatus = z.enum(ITEM_STATUSES);
@@ -143,6 +143,7 @@ export const inventoryItemCreate = inventoryItem.omit({
   listedPriceCents: itemListedPrice.nullable().default(null),
   floorPriceCents: itemFloorPrice.nullable().default(null),
   purchasedAt: purchaseDate.nullable().default(null),
+  externalUrl: webUrl.nullable().default(null),
 });
 export type InventoryItemCreate = z.input<typeof inventoryItemCreate>;
 
