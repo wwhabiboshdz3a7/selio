@@ -356,3 +356,11 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Coût** : chaque Pull Request et chaque fusion construisaient les deux sites Netlify (public et Selio Admin), ce qui coûtait cher.
 - **Règle** : `ignore = "test \"$CONTEXT\" != production"` dans `netlify.toml`. Les aperçus de Pull Request et les branches ne sont jamais construits ; seule la branche `main` l'est. Les commits de travail portent aussi `[skip netlify]`.
 - **Façon de travailler** : le travail s'accumule sur une branche, sans fusion. Une seule Pull Request est fusionnée quand tout est prêt, donc un seul déploiement par site. Les tests de GitHub (CI) tournent toujours sur chaque Pull Request : ils ne passent pas par Netlify.
+
+## D91 — Audit de sécurité et accessibilité du 6 décembre 2026
+
+- **Base de données (0039)** : un enregistrement ne peut désigner qu'un compte (marketplace_connections) de sa propre organisation ; déclencheur SECURITY DEFINER sur les 12 tables concernées (la clé étrangère seule acceptait l'identifiant du compte d'une autre organisation).
+- **API** : garde des corps JSON avant la validation (listes > 5 000, valeurs > 50 000, profondeur > 40 → 413) contre l'épuisement de mémoire de zod 3 ; liens d'annonce de l'extension limités aux pages Vinted en https, liens d'article en http(s) ; compte annoncé par l'extension vérifié.
+- **Dépendances** : react-router, fastify, @fastify/websocket, fflate, ws, fast-uri, ip-address, cross-spawn, terser, serialize-javascript, glob, minimatch corrigés ; Vitest 4 et happy-dom 21 pour les tests. Reste zod 3 (neutralisé par la garde) : passage à zod 4 à planifier.
+- **Accessibilité** : défauts « sérieux » relevés par axe (WCAG 2.1 AA) corrigés sur 28 pages : noms accessibles = texte visible, contrastes, graphiques, listes de définitions.
+- **Vérifications** : les commandes de contrôle ne s'exécutent plus en mode silencieux (`pnpm -s` masquait aussi les erreurs de typage) ; le code de sortie fait foi.
