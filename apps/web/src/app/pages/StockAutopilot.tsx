@@ -37,7 +37,7 @@ export default function StockAutopilot() {
       <PageHeader
         eyebrow={<Link to="/app/dressing" className="inline-flex items-center gap-1 hover:text-text"><Shirt className="size-3.5" aria-hidden />Dressing intelligent</Link>}
         title="Gestion de stock intelligente"
-        description={VINTED_PRICE_CHANGES_OPEN ? "Selio remet vos annonces en tête des nouveautés au bon moment, et peut monter le prix d'un article très demandé. Vous choisissez, par catégorie de votre dressing, après combien de jours republier." : "Selio remet vos annonces en tête des nouveautés au bon moment. Vous choisissez, par catégorie de votre dressing, après combien de jours republier. Selio ne change jamais vos prix sur Vinted."}
+        description={VINTED_PRICE_CHANGES_OPEN ? "Selio remet vos annonces en tête des nouveautés au bon moment, et peut monter le prix d'un article très demandé. Vous choisissez, par catégorie de votre dressing, après combien de jours republier." : "Selio remet vos annonces en tête des nouveautés au bon moment. Vous choisissez, par catégorie de votre dressing, après combien de jours republier. Selio ne touche jamais au prix d'une annonce en ligne : seule la copie republiée peut partir au prix décidé par l'IA, si vous le laissez activé."}
         actions={<Link to="/app/gestion-stock/journal"><Button variant="secondary" icon={<History />}>Journal complet</Button></Link>}
       />
       <QueryBoundary query={q}>{(d) => <Editor overview={d} />}</QueryBoundary>
@@ -66,7 +66,7 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
     <div className="flex flex-col gap-6">
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <Switch className="min-w-0 flex-1" label="Gestion de stock intelligente" description="Chaque jour, Selio regarde vos annonces en ligne et décide quoi republier ou monter, selon vos règles." checked={s.enabled} onChange={toggleAll} disabled={!canEdit || save.isPending} onLabel="Activée" offLabel="Désactivée" />
+          <Switch className="min-w-0 flex-1 basis-full sm:basis-0" label="Gestion de stock intelligente" description="Chaque jour, Selio regarde vos annonces en ligne et décide quoi republier, et quand, selon vos règles." checked={s.enabled} onChange={toggleAll} disabled={!canEdit || save.isPending} onLabel="Activée" offLabel="Désactivée" />
           <Button variant="secondary" icon={<Play />} onClick={() => run.mutate(undefined)} loading={run.isPending} disabled={!canEdit || !overview.settings.enabled}>Lancer un passage maintenant</Button>
         </div>
         {!s.enabled ? <p className="mt-3 text-sm text-text-muted">Désactivée : Selio ne touche à aucune annonce. Activez-la quand vos règles par catégorie sont prêtes.</p> : null}

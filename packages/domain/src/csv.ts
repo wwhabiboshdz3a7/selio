@@ -53,8 +53,10 @@ export function detectDelimiter(text: string): "," | ";" | "\t" {
 export function toCsv(rows: (string | number | null | undefined)[][], delimiter = ";"): string {
   const esc = (v: string | number | null | undefined) => {
     const s = v === null || v === undefined ? "" : String(v);
-    // Neutralise les injections de formule tableur (=, +, -, @).
-    const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+    // Neutralise les injections de formule tableur (=, +, -, @, tabulation, retour chariot) ; un vrai nombre
+    // (« -12,50 », remboursement) reste un nombre.
+    const isNumber = /^[-+]?\d+(?:[.,]\d+)?$/.test(s);
+    const safe = !isNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
     return /[";\n\r,\t]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   return "﻿" + rows.map((r) => r.map(esc).join(delimiter)).join("\r\n") + "\r\n";

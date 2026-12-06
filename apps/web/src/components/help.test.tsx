@@ -58,7 +58,7 @@ describe("aide : composants", () => {
 
   it("question hors du champ de l'aide : aucune invention, aucune source", async () => {
     render(<MemoryRouter><HelpAskPanel engine="local" ask={askFaqLocally} sourceHref={(id) => `/faq#${id}`} /></MemoryRouter>);
-    fireEvent.change(screen.getByLabelText("Votre question"), { target: { value: "Quelle est la recette des crêpes ?" } });
+    fireEvent.change(screen.getByLabelText("Votre question"), { target: { value: "Quel temps fera-t-il à Lyon demain ?" } });
     fireEvent.click(screen.getByRole("button", { name: "Demander" }));
     await waitFor(() => expect(screen.getByTestId("help-origin").textContent).toBe("Aucune réponse dans la FAQ"));
     expect(screen.queryByText("Questions sources")).toBeNull();

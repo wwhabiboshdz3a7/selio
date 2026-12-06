@@ -416,6 +416,8 @@ export const automationSettings = z.object({
     followUps: z.array(id).max(50).default([]),
     /** Gestion de stock intelligente (Agent A) : comptes dont les annonces sont suivies. */
     stock: z.array(id).max(50).default([]),
+    /** Réponse automatique (réponses types et situations) : comptes sur lesquels Selio répond. */
+    replies: z.array(id).max(50).default([]),
   }).default({}),
   /** Limites de Vinted : valeurs par défaut de Selio tant qu'aucune mesure n'est enregistrée. */
   vintedLimits: vintedLimits.default({}),

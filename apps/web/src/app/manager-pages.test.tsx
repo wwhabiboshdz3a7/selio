@@ -85,7 +85,7 @@ describe("Articles et stock", () => {
     renderRoutes([{ path: "app/items", element: <Items /> }], "/app/items?q=éditer");
     await screen.findByRole("heading", { name: "Articles et stock" });
     expect(await screen.findByText("Vendus ce mois")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Modifier le prix de Article à éditer vite" }));
+    fireEvent.click(await screen.findByRole("button", { name: /modifier le prix de Article à éditer vite/ }));
     const input = screen.getByRole("textbox", { name: "Nouveau prix de Article à éditer vite" });
     fireEvent.change(input, { target: { value: "24,9" } });
     fireEvent.keyDown(input, { key: "Enter" });

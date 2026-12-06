@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN, itemCondition, type InventoryItem } from "@selio/contracts";
+import { VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN, itemCondition, vintedUrl, type InventoryItem } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { cloudSettings } from "./cloud";
@@ -115,7 +115,7 @@ export function planListingAction(ctx: OrgContext, raw: unknown): Promise<Listin
 export const listingSyncInput = z
   .object({
     externalRef: z.string().regex(/^\d{1,20}$/),
-    url: z.string().url().max(500),
+    url: vintedUrl,
     title: z.string().trim().min(1).max(200),
     description: z.string().max(2000).default(""),
     priceCents: z.number().int().min(0).max(10_000_000).nullable(),
@@ -125,6 +125,15 @@ export const listingSyncInput = z
     connectionId: z.string().min(1).max(64).nullable().default(null),
   })
   .strict();
+
+/**
+ * Compte Vinted annoncé par l'extension : gardé seulement s'il appartient à l'organisation (lecture sous RLS) et
+ * que c'est bien un compte Vinted ; sinon l'article est créé sans compte (jamais de lien vers un compte inconnu).
+ */
+async function ownVintedConnection(tx: Tx, connectionId: string | null): Promise<string | null> {
+  if (!connectionId) return null;
+  return (await repos.connections.list(tx)).some((c) => c.id === connectionId && c.provider === "vinted") ? connectionId : null;
+}
 
 /** « Enregistrer les modifications de l'annonce » : met à jour (ou crée) l'article du stock Selio. */
 export function syncListing(ctx: OrgContext, raw: unknown): Promise<{ item: InventoryItem; created: boolean }> {
@@ -140,7 +149,8 @@ export function syncListing(ctx: OrgContext, raw: unknown): Promise<{ item: Inve
       const floor = existing.floorPriceCents !== null && l.priceCents !== null && existing.floorPriceCents > l.priceCents ? { floorPriceCents: l.priceCents } : {};
       return { item: await updateItemTx(ctx, tx, existing.id, { ...fields, ...floor }), created: false };
     }
-    const item = await createItemTx(ctx, tx, { ...fields, condition: l.condition ?? "good", externalRef: l.externalRef, externalUrl: l.url, status: "listed", purchasePriceCents: 0, tags: ["capture-extension"], ...(l.connectionId ? { connectionId: l.connectionId } : {}) }, "Capture via l'extension");
+    const connectionId = await ownVintedConnection(tx, l.connectionId);
+    const item = await createItemTx(ctx, tx, { ...fields, condition: l.condition ?? "good", externalRef: l.externalRef, externalUrl: l.url, status: "listed", purchasePriceCents: 0, tags: ["capture-extension"], ...(connectionId ? { connectionId } : {}) }, "Capture via l'extension");
     return { item, created: true };
   });
 }
@@ -150,7 +160,7 @@ export const autoSaveInput = z.object({
   connectionId: z.string().min(1).max(64).nullable().default(null),
   listings: z.array(z.object({
     externalRef: z.string().regex(/^\d{1,20}$/),
-    url: z.string().url().max(500),
+    url: vintedUrl,
     title: z.string().trim().min(1).max(200),
     priceCents: z.number().int().min(0).max(10_000_000).nullable(),
   }).strict()).min(1).max(60),
@@ -165,10 +175,11 @@ export function autoSaveListings(ctx: OrgContext, raw: unknown): Promise<{ enabl
   requireAction(ctx, "items.write");
   const parsed = autoSaveInput.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Annonces illisibles", 400, parsed.error.flatten());
-  const { connectionId, listings } = parsed.data;
+  const { listings } = parsed.data;
   return withOrg(ctx, async (tx) => {
     const org = await repos.orgs.byId(tx, ctx.orgId);
     if (!org.settings.dressing.autoSave) return { enabled: false, created: 0 };
+    const connectionId = await ownVintedConnection(tx, parsed.data.connectionId);
     const known = new Set((await repos.items.all(tx)).map((i) => i.externalRef).filter(Boolean));
     let created = 0;
     for (const l of listings) {

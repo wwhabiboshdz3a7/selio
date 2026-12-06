@@ -73,11 +73,11 @@ export function LiveFeed({ hideSimulated }: { hideSimulated: boolean }) {
                 </Link>
                 <div className="flex flex-1 flex-col gap-2 p-3">
                   <p className="line-clamp-2 text-base font-semibold text-text">{o.title}</p>
-                  <div className="grid grid-cols-3 gap-1 text-center">
+                  <dl className="grid grid-cols-3 gap-1 text-center">
                     <Figure label="Achat" value={formatCents(d.totalCents)} />
                     <Figure label="Revente" value={formatCents(d.resaleCents)} />
                     <Figure label="Bénéfice" value={`${d.profitCents > 0 ? "+" : ""}${formatCents(d.profitCents)}`} tone={d.profitCents > 0 ? "text-success" : "text-danger"} />
-                  </div>
+                  </dl>
                   <div className="mt-auto flex flex-wrap gap-2 pt-1">
                     {simulation && canBuy ? (
                       <Button className="min-w-0 flex-1" variant="secondary" icon={<Zap />} loading={simulate.isPending && simulate.variables === o.id} onClick={() => simulate.mutate(o.id)} data-testid="simulate-buy">Acheter (simulation)</Button>

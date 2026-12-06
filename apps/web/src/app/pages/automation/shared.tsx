@@ -231,8 +231,8 @@ function Line({ line }: { line: ChatLine }) {
   if (line.from === "event") {
     return (
       <div role="listitem" className="flex justify-center">
-        <span className={cn("inline-flex max-w-[92%] items-center gap-1.5 rounded-full px-2.5 py-1 text-center text-[11px] font-medium", line.tone === "success" ? "bg-success/10 text-success" : line.tone === "accent" ? "bg-accent-soft text-accent" : "bg-surface-muted text-text-muted")}>
-          {line.tone === "success" ? <Check className="size-3 shrink-0" aria-hidden /> : <Clock className="size-3 shrink-0" aria-hidden />}{line.text}{line.time ? <span className="num opacity-70">· {line.time}</span> : null}
+        <span className={cn("inline-flex max-w-[92%] items-center gap-1.5 rounded-full px-2.5 py-1 text-center text-[11px] font-medium", line.tone === "success" ? "bg-success/10 text-[color:var(--decision-go)] dark:text-success" : line.tone === "accent" ? "bg-accent-soft text-accent" : "bg-surface-muted text-text-muted")}>
+          {line.tone === "success" ? <Check className="size-3 shrink-0" aria-hidden /> : <Clock className="size-3 shrink-0" aria-hidden />}{line.text}{line.time ? <span className="num">· {line.time}</span> : null}
         </span>
       </div>
     );

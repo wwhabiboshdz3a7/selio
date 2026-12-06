@@ -206,6 +206,20 @@ describe("rôles d'équipe et finances (API, base réelle)", () => {
       expect(thresholds.json.error.code, url).toBe("finances_forbidden");
       expect(thresholds.text, url).not.toMatch(/€ encaissés/);
     }
+    // Comptabilité (livre des recettes, registre des achats) : finances seulement ; l'exécuteur et le comptable sans export.
+    const year = new Date().getUTCFullYear();
+    for (const url of [`/api/accounting?year=${year}`, `/api/accounting/recettes.csv?year=${year}`, `/api/accounting/achats.csv?year=${year}`]) {
+      const r = await call("GET", url, undefined, "exec");
+      expect(r.status, url).toBe(403);
+      expect(r.text, url).not.toMatch(/€|3800|38,00/);
+    }
+    const book = await call("GET", `/api/accounting?year=${year}`);
+    expect(book.status, book.text).toBe(200);
+    expect(book.json).toMatchObject({ year, months: expect.any(Array), quarters: expect.any(Array), pending: { count: expect.any(Number) } });
+    expect((await call("GET", `/api/accounting?year=abc`)).status).toBe(400);
+    const csv = await call("GET", `/api/accounting/recettes.csv?year=${year}`);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toMatch(/Date d'encaissement;Référence;Client;Nature/);
     // Négociation : la simulation d'offre ne chiffre plus la marge ; le plancher reste visible (règle de prix).
     const ev = await call("POST", `/api/conversations/${conversationId}/evaluate`, { offerCents: 3600 }, "exec");
     expect(ev.status).toBe(200);

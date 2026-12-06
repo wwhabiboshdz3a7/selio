@@ -38,6 +38,8 @@ describe("csv", () => {
   });
   it("neutralise les injections de formule à l'export", () => {
     expect(toCsv([["=SUM(A1)", "ok"]])).toContain("'=SUM(A1)");
+    // Un vrai nombre négatif reste un nombre ; une formule déguisée reste neutralisée.
+    expect(toCsv([["-12,50", "+3", "-1+1", "@x", "\t=1"]])).toBe("\uFEFF\"-12,50\";+3;'-1+1;'@x;\"'\t=1\"\r\n");
   });
   it("parse les dates françaises", () => {
     expect(parseFrDate("05/10/2026")).toBe("2026-10-05T12:00:00.000Z");

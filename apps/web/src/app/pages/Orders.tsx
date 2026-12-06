@@ -9,6 +9,7 @@ import { useClient, useRequiredSession } from "../../lib/data/provider";
 import { ItemThumb, MoneyInput, OrderStatusBadge, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { Finance, FinanceMaskedNote, useSeesFinances } from "../components/finance";
+import { accountLabel, useSelectableAccounts } from "../components/account-select";
 
 export default function Orders() {
   const client = useClient();
@@ -16,7 +17,7 @@ export default function Orders() {
   const finances = useSeesFinances();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const query: Partial<OrderQuery> = { q: params.get("q") ?? undefined, status: (params.get("status") as OrderQuery["status"]) || undefined, page: Number(params.get("page") ?? 1), pageSize: 25 };
+  const query: Partial<OrderQuery> = { q: params.get("q") ?? undefined, status: (params.get("status") as OrderQuery["status"]) || undefined, connectionId: params.get("compte") || undefined, page: Number(params.get("page") ?? 1), pageSize: 25 };
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); if (k !== "page") p.delete("page"); setParams(p, { replace: true }); };
   const q = useQuery({ queryKey: ["orders", query], queryFn: () => client.listOrders(query) });
   const [open, setOpen] = useState(false);
@@ -25,6 +26,10 @@ export default function Orders() {
   const [form, setForm] = useState({ itemId: "", customerId: "", salePriceCents: null as number | null, shippingCostCents: 0 as number | null, externalRef: "" });
   const create = useAppMutation(() => client.createOrder({ itemId: form.itemId, customerId: form.customerId, salePriceCents: form.salePriceCents ?? 0, shippingCostCents: form.shippingCostCents ?? 0, externalRef: form.externalRef || null }), { invalidate: ["orders", "items", "overview"], success: (r) => (r.created ? "Commande créée" : "Commande existante réutilisée (aucun doublon)"), onSuccess: (r) => { setOpen(false); navigate(`/app/orders/${r.order.id}`); } });
   const selectedItem = items.data?.items.find((i) => i.id === form.itemId);
+  // Commandes liées au compte Vinted (feuille de route P2) : filtre et nom du compte, dès qu'il y en a plusieurs.
+  const { accounts } = useSelectableAccounts();
+  const saleAccounts = accounts.filter((c) => c.usage === "sale");
+  const nameOf = new Map(accounts.map((c) => [c.id, accountLabel(c)]));
   return (
     <>
       <PageHeader title="Commandes et retours" description="Vos ventes, leur expédition et les retours. Chaque retour vous est signalé par une notification (Paramètres › Notifications)." actions={can(session.role, "orders.write") ? <Button icon={<Plus />} onClick={() => setOpen(true)}>Nouvelle commande</Button> : undefined} />
@@ -34,11 +39,12 @@ export default function Orders() {
           <button key={label} type="button" onClick={() => set("status", v)} aria-pressed={(query.status ?? "") === v} data-testid={`orders-chip-${v || "all"}`} className={(query.status ?? "") === v ? "rounded-full bg-accent px-3.5 py-1.5 text-sm font-semibold text-white" : "rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium text-text hover:border-accent/40"}>{label}</button>
         ))}
       </div>
-      <div className="mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className={saleAccounts.length > 1 ? "mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]" : "mb-4 grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"}>
         <Input placeholder="Rechercher article, client, référence…" prefix={<Search />} value={query.q ?? ""} onChange={(e) => set("q", e.target.value)} aria-label="Recherche" />
         <Select value={query.status ?? ""} onChange={(e) => set("status", e.target.value)} aria-label="Statut"><option value="">Tous les statuts</option>{ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>)}</Select>
+        {saleAccounts.length > 1 ? <Select value={query.connectionId ?? ""} onChange={(e) => set("compte", e.target.value)} aria-label="Compte Vinted" data-testid="orders-account"><option value="">Tous les comptes</option>{saleAccounts.map((c) => <option key={c.id} value={c.id}>{accountLabel(c)}</option>)}</Select> : null}
       </div>
-      <QueryBoundary query={q} empty={(d) => d.total === 0 && !query.q && !query.status ? <EmptyState title="Aucune commande" description="Créez une commande depuis une conversation (offre acceptée) ou manuellement." /> : null}>
+      <QueryBoundary query={q} empty={(d) => d.total === 0 && !query.q && !query.status && !query.connectionId ? <EmptyState title="Aucune commande" description="Créez une commande depuis une conversation (offre acceptée) ou manuellement." /> : null}>
         {(d) => (
           <>
             <TableWrap>
@@ -49,7 +55,7 @@ export default function Orders() {
                     const m = orderMargin(o);
                     return (
                       <Tr key={o.id} interactive tabIndex={0} onClick={() => navigate(`/app/orders/${o.id}`)} onKeyDown={(e) => { if (e.key === "Enter") navigate(`/app/orders/${o.id}`); }}>
-                        <Td><span className="flex items-center gap-3">{o.item ? <ItemThumb photos={o.item.photos} title={o.item.title} /> : null}<span className="min-w-0"><span className="block truncate font-medium">{o.item?.title ?? "Article supprimé"}</span><span className="block text-xs text-text-muted">{o.externalRef ?? o.id.slice(0, 8)} · {o.provider}{o.simulated ? " · simulé" : ""}</span></span></span></Td>
+                        <Td><span className="flex items-center gap-3">{o.item ? <ItemThumb photos={o.item.photos} title={o.item.title} /> : null}<span className="min-w-0"><span className="block truncate font-medium">{o.item?.title ?? "Article supprimé"}</span><span className="block text-xs text-text-muted">{o.externalRef ?? o.id.slice(0, 8)} · {(() => { const cid = o.connectionId ?? o.item?.connectionId ?? null; return (cid && nameOf.get(cid)) || o.provider; })()}{o.simulated ? " · simulé" : ""}</span></span></span></Td>
                         <Td>{o.customer?.displayName ?? "—"}</Td>
                         <Td><OrderStatusBadge status={o.status} /></Td>
                         <Td className="hide-mobile text-text-muted">{formatDate(o.createdAt)}</Td>

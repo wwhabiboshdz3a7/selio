@@ -215,3 +215,19 @@ describe("préférences du hub (filiales retirées)", () => {
     expect(userPreferencesUpdate.safeParse({ hubHidden: [...FILIALE_IDS, "track"] }).success).toBe(false);
   });
 });
+
+describe("liens (sécurité)", () => {
+  it("article : lien http ou https seulement ; extension : page Vinted en https seulement", async () => {
+    const { vintedUrl, webUrl } = await import("./common");
+    expect(inventoryItemCreate.safeParse({ title: "Veste", externalUrl: "https://www.leboncoin.fr/ad/1" }).success).toBe(true);
+    for (const bad of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "file:///etc/passwd"]) {
+      expect(inventoryItemCreate.safeParse({ title: "Veste", externalUrl: bad }).success, bad).toBe(false);
+      expect(webUrl.safeParse(bad).success, bad).toBe(false);
+    }
+    expect(vintedUrl.safeParse("https://www.vinted.fr/items/1-veste").success).toBe(true);
+    expect(vintedUrl.safeParse("https://www.vinted.co.uk/items/1").success).toBe(true);
+    for (const bad of ["http://www.vinted.fr/items/1", "https://vinted.fr.evil.com/items/1", "https://www.vinted.fr:8443/items/1", "https://evil.com/?u=https://www.vinted.fr", "javascript:alert(1)"]) {
+      expect(vintedUrl.safeParse(bad).success, bad).toBe(false);
+    }
+  });
+});

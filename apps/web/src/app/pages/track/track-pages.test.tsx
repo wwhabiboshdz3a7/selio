@@ -342,7 +342,7 @@ describe("Selio Track dans l'administration (/admin/track)", () => {
     const client = await demo("pro");
     mount("/admin/track", "/admin/track", <AdminTrack />);
     expect(await screen.findByRole("heading", { name: "Selio Track", level: 1 })).toBeTruthy();
-    expect(screen.getAllByText("Simulateur").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Simulateur")).length).toBeGreaterThan(0);
     expect(screen.getByText("Fermé")).toBeTruthy();
     expect(screen.getByText(/Aucune page de Vinted n'est lue/)).toBeTruthy();
     expect(screen.getByText("Aucune anomalie ni aucun blocage sur 7 jours.")).toBeTruthy();

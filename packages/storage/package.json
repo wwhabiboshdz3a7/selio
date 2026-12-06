@@ -12,5 +12,5 @@
   "dependencies": {
     "zod": "^3.25.76"
   },
-  "devDependencies": { "@types/node": "^22.20.5", "typescript": "^5.9.3", "vitest": "^3.2.7" }
+  "devDependencies": { "@types/node": "^22.20.5", "typescript": "^5.9.3", "vitest": "^4.1.12" }
 }

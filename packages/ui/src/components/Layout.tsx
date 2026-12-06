@@ -1,5 +1,17 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { Info } from "lucide-react";
 import { cn } from "../lib/cn";
+
+/**
+ * Bouton « info » du titre de page : à quoi sert la fonction, en deux phrases, et un lien vers l'aide. L'application
+ * fournit l'explication de la page affichée (d'après son adresse) ; une page sans explication n'a pas de bouton.
+ */
+export interface PageHeaderInfo {
+  text: string;
+  /** Lien vers l'aide, déjà rendu par l'application (lien du routeur). */
+  link?: ReactNode;
+}
+export const PageHeaderInfoContext = createContext<PageHeaderInfo | null>(null);
 
 /** Tons des graphiques (séries, répartitions). Jamais pour du texte long ni pour décorer une icône. */
 export type Tone = "braise" | "teal" | "indigo" | "amber" | "rose" | "emerald" | "sky" | "slate";
@@ -39,11 +51,36 @@ export function IconTile({ icon, tone = "neutral", size = 40, className }: { ico
 
 /** En-tête de page : un seul titre par écran, description courte, actions à droite. Pas de tuile d'icône. */
 export function PageHeader({ title, description, actions, eyebrow, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; className?: string }) {
+  const info = useContext(PageHeaderInfoContext);
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   return (
     <div className={cn("mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4", className)}>
       <div className="min-w-0 flex-1 basis-96">
         {eyebrow ? <div className="mb-1.5 text-xs font-medium tracking-wide text-text-muted uppercase [&_a]:tap-target">{eyebrow}</div> : null}
-        <h1 className="text-xl font-semibold tracking-tight text-text">{title}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold tracking-tight text-text">{title}</h1>
+          {info ? (
+            <button
+              type="button"
+              className={cn("tap-target inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-accent", open && "bg-surface-muted text-accent")}
+              aria-expanded={open}
+              aria-controls={panelId}
+              aria-label="À quoi sert cette page ?"
+              title="À quoi sert cette page ?"
+              onClick={() => setOpen((v) => !v)}
+              data-testid="page-info-button"
+            >
+              <Info className="size-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+        {info && open ? (
+          <div id={panelId} role="note" className="mt-2 max-w-2xl rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm leading-relaxed text-text" data-testid="page-info-panel">
+            <p>{info.text}</p>
+            {info.link ? <p className="mt-1.5 font-medium">{info.link}</p> : null}
+          </div>
+        ) : null}
         {description ? <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:pt-0.5">{actions}</div> : null}

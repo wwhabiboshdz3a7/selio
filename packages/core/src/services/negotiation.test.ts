@@ -714,6 +714,24 @@ describe("plein automatique : réglages honorés, transmissions et offres jamais
       await repos.orgs.update(tx, ctx.orgId, { settings: { ...o.settings, automation: patch(o.settings.automation as never) as never } });
     });
   const replyRule = (ctx: OrgContext) => automation.createRule(ctx, { name: "Réponse", kind: "reply_on_new_message", enabled: true, requiresApproval: false, runsIn: "server", schedule: ALWAYS, limits: OPEN_LIMITS, config: { template: "Bonjour {{prenom}}, merci pour votre message !" } });
+
+  it("réponse automatique : seulement sur les comptes choisis (aucun coché = tous)", async () => {
+    if (!available) return;
+    clock = new Date(T0);
+    const ctx = await setupOrg("pro");
+    const demo = await demoConnection(ctx);
+    const other = await services.db.withOrg(ctx.orgId, async (tx) => (await repos.connections.create(tx, { id: `autre-${++seq}`, provider: "demo", label: "Autre compte", status: "connected", transport: "simulator", capabilities: [{ capability: "send_message", state: "available", note: "" }] })).id);
+    const kept = await conversation(ctx, { connectionId: demo, messages: [{ direction: "inbound", body: "Toujours dispo ?", hoursAgo: 1 }] });
+    const left = await conversation(ctx, { connectionId: other, messages: [{ direction: "inbound", body: "Toujours dispo ?", hoursAgo: 1 }] });
+    await setAutomation(ctx, (a) => ({ ...a, scopes: { ...(a.scopes as Record<string, unknown>), replies: [demo] } }));
+    const r = await replyRule(ctx);
+    const res = await automation.runRuleNow(ctx, r.id);
+    expect(res.created).toBe(1);
+    expect(res.skipped.map((x) => x.reason)).toContain("Compte non choisi pour la réponse automatique");
+    const jobs = (await automation.listJobs(ctx, {})).items.filter((j) => j.ruleId === r.id);
+    expect(jobs.map((j) => j.payload.conversationId)).toEqual([kept.id]);
+    expect(jobs.some((j) => j.payload.conversationId === left.id)).toBe(false);
+  });
   const jobsOf = async (ctx: OrgContext, ruleId: string) => (await automation.listJobs(ctx, {})).items.filter((j) => j.ruleId === ruleId);
 
   it("réglages de l'onglet Automatisation : réponse coupée → aucune réponse ; « Brouillon à valider » → à valider ; « Envoi direct » → envoyée ; négociation coupée → rien ; le plein automatique les rallume", async () => {

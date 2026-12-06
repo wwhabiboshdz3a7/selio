@@ -168,7 +168,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
   { title: "Vente", items: [
     { to: "/studio", label: "Générateur d'annonces", icon: <Sparkles />, hint: "Ouvre Selio Studio : photos → annonce rédigée par l'IA" },
     { to: "/app/dressing", label: "Dressing intelligent", icon: <Shirt />, badgeKey: "dressingDue", hint: "Notes, rendement, republications" },
-    { to: "/app/gestion-stock", label: "Gestion de stock intelligente", icon: <RefreshCw />, hint: "Republication, baisse et hausse de prix automatiques" },
+    { to: "/app/gestion-stock", label: "Gestion de stock intelligente", icon: <RefreshCw />, hint: "Republication au bon moment, prix décidé par l'IA" },
     { to: "/app/items", label: "Articles et stock", icon: <Boxes /> },
     { to: "/app/messages", label: "Messagerie", icon: <MessageSquare />, badgeKey: "unread" },
     { to: "/app/orders", label: "Commandes et retours", icon: <Package /> },
@@ -186,6 +186,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
   { title: "Piloter", items: [
     { to: "/app/accounts", label: "Comptes", icon: <CircleUser />, hint: "Vos comptes par plateforme : Vinted, Leboncoin, Etsy…" },
     { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
+    { to: "/app/comptabilite", label: "Comptabilité", icon: <BookOpen />, hint: "Livre des recettes, registre des achats, chiffre d'affaires à déclarer" },
     { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
     { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },
   ] },

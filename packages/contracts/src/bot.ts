@@ -147,4 +147,32 @@ export interface ResponseStats {
   replied: number;
   /** Messages suivis d'un achat du même acheteur. */
   converted: number;
+  /** Négociation seulement : ce que sont devenues les conversations négociées par Selio, et pourquoi. */
+  outcomes?: NegotiationOutcomes;
+}
+
+/** Raisons d'une négociation qui n'a pas abouti, de la plus utile à la moins utile. */
+export const NEGOTIATION_MISS_REASONS = ["no_reply", "replied_no_sale", "handed_to_seller"] as const;
+export type NegotiationMissReason = (typeof NEGOTIATION_MISS_REASONS)[number];
+export const NEGOTIATION_MISS_LABELS: Record<NegotiationMissReason, string> = {
+  no_reply: "L'acheteur n'a plus répondu",
+  replied_no_sale: "Il a répondu, mais n'a pas acheté",
+  handed_to_seller: "Transmise au vendeur (offre trop basse, IA indisponible, situation particulière)",
+};
+
+export interface NegotiationOutcomes {
+  /** Conversations où Selio a négocié (au moins une décision) sur la période. */
+  conversations: number;
+  /** Décisions prises : acceptée telle quelle, contre-offre, transmise au vendeur. */
+  accepted: number;
+  countered: number;
+  handedToSeller: number;
+  /** Conversations suivies d'un achat du même acheteur. */
+  sold: number;
+  /** Conversations sans achat, par raison (chaque conversation compte une seule fois). */
+  missed: Record<NegotiationMissReason, number>;
+  /** Raisons les plus fréquentes données quand l'offre est transmise au vendeur (3 au plus). */
+  topHandoffReasons: { reason: string; count: number }[];
+  /** Délai médian entre la première décision de Selio et l'achat, en heures (null sans vente). */
+  medianHoursToSale: number | null;
 }

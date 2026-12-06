@@ -77,3 +77,4 @@ export * as extensionListing from "./services/extension-listing";
 export * as mcp from "./services/mcp";
 export * as responseStats from "./services/response-stats";
 export * as priceAdvice from "./services/price-advice";
+export * as accounting from "./services/accounting";

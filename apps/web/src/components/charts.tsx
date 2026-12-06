@@ -63,7 +63,7 @@ export function BarChart({ data, height = 220, formatValue = (v) => formatCents(
           const hS = ((d.secondary ?? 0) / max) * innerH;
           const active = hover === i;
           return (
-            <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0} aria-label={`${d.label} : ${primaryLabel} ${formatValue(d.primary)}${d.secondary !== undefined ? `, ${secondaryLabel} ${formatValue(d.secondary)}` : ""}`}>
+            <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0} role="img" aria-label={`${d.label} : ${primaryLabel} ${formatValue(d.primary)}${d.secondary !== undefined ? `, ${secondaryLabel} ${formatValue(d.secondary)}` : ""}`}>
               <rect x={pad.left + i * slot} y={pad.top} width={slot} height={innerH} fill="transparent" />
               <rect x={x} y={pad.top + innerH - hP} width={barW} height={hP} rx={4} fill="var(--accent-vivid)" opacity={hover === null || active ? 0.35 : 0.18} />
               {d.secondary !== undefined ? <rect x={x} y={pad.top + innerH - hS} width={barW} height={hS} rx={4} fill="var(--accent-vivid)" opacity={hover === null || active ? 1 : 0.45} /> : null}

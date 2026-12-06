@@ -1,3 +1,4 @@
+import { fire } from "./events";
 import { runtimeErrorMessage } from "../shared/runtime";
 import type { BackgroundResponse, ToBackground } from "../shared/messages";
 
@@ -51,8 +52,8 @@ export function fillField(field: HTMLInputElement | HTMLTextAreaElement, value: 
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set;
   if (setter) setter.call(field, value);
   else field.value = value;
-  field.dispatchEvent(new Event("input", { bubbles: true }));
-  field.dispatchEvent(new Event("change", { bubbles: true }));
+  fire(field, "input");
+  fire(field, "change");
 }
 
 export const eur = (c: number | null | undefined) => (c === null || c === undefined ? "—" : (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" }));

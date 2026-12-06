@@ -49,6 +49,7 @@ const PAGE_TERMS: Record<string, string[]> = {
   "/app/items": ["stock", "articles", "inventaire"],
   "/app/orders": ["ventes", "expedier", "bordereaux"],
   "/app/analytics": ["chiffre d'affaires", "statistiques", "marges"],
+  "/app/comptabilite": ["comptabilité", "livre des recettes", "registre des achats", "urssaf", "déclaration", "micro-entreprise"],
   "/app/radar": ["bonnes affaires", "recherches", "alertes"],
   "/app/purchase": ["achats", "valider", "acheter"],
   "/bot/achat-auto": ["achat automatique", "acheter"],

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { analytics } from "@selio/core";
+import { accounting, analytics } from "@selio/core";
 import { requireFinances } from "../plugins/roles";
 
 export default async function analyticsRoutes(app: FastifyInstance) {
@@ -24,6 +24,16 @@ export default async function analyticsRoutes(app: FastifyInstance) {
       const ctx = app.requireCtx(req);
       requireFinances(ctx);
       return analytics.getThresholds(ctx);
+    });
+  }
+  /** Comptabilité : livre des recettes et registre des achats de l'année (finances), et leurs exports CSV. */
+  app.get("/api/accounting", async (req) => accounting.accountingBook(app.requireCtx(req), req.query));
+  for (const kind of ["recettes", "achats"] as const) {
+    app.get(`/api/accounting/${kind}.csv`, async (req, reply) => {
+      const csv = await accounting.exportAccountingCsv(app.requireCtx(req), req.query, kind);
+      const year = Number((req.query as { year?: string }).year) || "annee";
+      reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename=selio-${kind === "recettes" ? "livre-des-recettes" : "registre-des-achats"}-${year}.csv`);
+      return csv;
     });
   }
   app.get("/api/analytics/export.csv", async (req, reply) => {

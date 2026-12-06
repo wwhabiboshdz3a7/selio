@@ -1,6 +1,7 @@
+import type { AccountingBook } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
-import { accountHealth, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
+import { accountHealth, buildAccountingBook, purchasesCsv, receiptsCsv, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
 import {
   type AiRequest, type AuditLog, type AutomationRule, type AutomationRuleCreate, type BulkItemAction, type ConnectionCreate, type ConnectionTestResult, type Conversation, type ConversationQuery, type Customer, type CustomerCreate, type CustomerQuery, type CustomerUpdate, type ExtensionToken, type InventoryEvent, type InventoryItem, type InventoryItemCreate, type InventoryItemUpdate, type InventoryQuery, type Job, type JobQuery, type MarketplaceConnection, type Membership, type Message, type Opportunity, type Order, type OrderCreate, type OrderQuery, type OrderStatus, type Organization, type OrgSettings, type Page, type Plan, type PurchaseRequest, type RadarSearch, type RadarSearchCreate, type Role, type Shipment, type Subscription, type UsageEvent, type User,
   type ListingDraft, type ListingGenerationInput, type ListingGenerationOutput, listingGenerationInput as listingGenerationInputSchema,
@@ -1127,6 +1128,7 @@ export class DemoClient implements DataClient {
     if (query.status) list = list.filter((o) => o.status === query.status);
     if (query.customerId) list = list.filter((o) => o.customerId === query.customerId);
     if (query.itemId) list = list.filter((o) => o.itemId === query.itemId);
+    if (query.connectionId) list = list.filter((o) => (o.connectionId ?? o.item?.connectionId ?? null) === query.connectionId);
     if (query.q) {
       const q = norm(query.q);
       list = list.filter((o) => norm(o.item?.title).includes(q) || norm(o.customer?.displayName).includes(q) || norm(o.externalRef).includes(q));
@@ -1280,6 +1282,18 @@ export class DemoClient implements DataClient {
       topItems: inPeriod.map((o) => ({ item: itemMap.get(o.itemId)!, order: o, marginCents: orderMargin(o).marginCents })).filter((x) => x.item).sort((a, b) => b.marginCents - a.marginCents).slice(0, 5),
     };
   }
+  async getAccountingBook(year: number): Promise<AccountingBook> {
+    this.requireCan("finances.read", "Votre rôle ne voit pas les finances.");
+    const st = this.s;
+    return buildAccountingBook({ year, timeZone: st.org.settings.timezone, orders: st.orders, items: st.items, customers: st.customers, connections: st.connections, includeSimulated: true });
+  }
+  async exportAccountingCsv(year: number, kind: "recettes" | "achats"): Promise<string> {
+    this.requireCan("analytics.export", "Votre rôle ne permet pas d'exporter.");
+    const book = await this.getAccountingBook(year);
+    this.usage("export.csv", { kind: `accounting.${kind}` });
+    this.persist();
+    return kind === "recettes" ? receiptsCsv(book) : purchasesCsv(book);
+  }
   async exportAnalyticsCsv(filters: AnalyticsFilters): Promise<string> {
     const data = await this.getAnalytics(filters);
     const itemMap = new Map(this.s.items.map((i) => [i.id, i]));
@@ -1343,7 +1357,15 @@ export class DemoClient implements DataClient {
   async responseStats(): Promise<ResponseStats[]> {
     return [
       { kind: "favorites", days: 30, sent: 146, replied: 31, converted: 9 },
-      { kind: "negotiation", days: 30, sent: 88, replied: 52, converted: 6 },
+      {
+        kind: "negotiation", days: 30, sent: 88, replied: 52, converted: 6,
+        outcomes: {
+          conversations: 41, accepted: 9, countered: 63, handedToSeller: 7, sold: 6,
+          missed: { no_reply: 19, replied_no_sale: 11, handed_to_seller: 5 },
+          topHandoffReasons: [{ reason: "Offre sous le prix plancher", count: 4 }, { reason: "Analyse de prix de l'IA indisponible pour cet article", count: 2 }, { reason: "Situation transmise : article abîmé", count: 1 }],
+          medianHoursToSale: 9.5,
+        },
+      },
     ];
   }
 

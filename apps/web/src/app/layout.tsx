@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bot, Camera, ChevronDown, Eye, LayoutGrid, Lock, ClipboardList, CreditCard, LogOut, Menu as MenuIcon, Moon, Pause, RefreshCw, Settings, Sparkles, Sun, X, Zap } from "lucide-react";
-import { Avatar, Banner, Button, IconButton, LoadingState, Menu, Tag, cn, formatDate } from "@selio/ui";
+import { Avatar, Banner, Button, IconButton, LoadingState, Menu, PageHeaderInfoContext, Tag, cn, formatDate } from "@selio/ui";
 import type { ServerCapabilities, Subscription } from "@selio/contracts";
 import { ArrowLeftRight } from "lucide-react";
 import { useCapabilities } from "../lib/capabilities";
 import { daysLeft } from "../lib/billing";
-import { REVIEW_THRESHOLD } from "@selio/domain";
+import { REVIEW_THRESHOLD, pageInfoFor } from "@selio/domain";
 import { queryClient, useClient, useData, useRequiredSession, useSession } from "../lib/data/provider";
 import { useTheme } from "../lib/theme";
 import { unsubscribeOnLogout } from "../lib/push";
@@ -370,7 +370,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
             ? <Link to={PHOTOS_HOME} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, articles à photographier"><Logo height={20} /></Link>
             : standaloneSpace
               ? <Link to={standaloneSpace.home} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label={`${standaloneSpace.name}, accueil de la filiale`}><Logo height={20} /><SpacePill area={area} /></Link>
-              : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2" aria-label="Selio, vos espaces"><Logo height={20} /><SpacePill area={area} /></Link>}
+              : <Link to={HUB_PATH} className="flex h-11 min-w-0 flex-1 items-center gap-2"><Logo height={20} /><SpacePill area={area} /><span className="sr-only">, vos espaces</span></Link>}
           <BetaBadge beta={s.beta} className="max-[380px]:hidden [&>span]:hidden" />
           {admin ? <Tag>Admin</Tag> : null}
           {!standalone || standalone === "selio" || standalone === "studio" ? <Link to="/studio" aria-label="Générer une annonce" className="press bg-brand inline-flex size-11 items-center justify-center rounded-lg text-white"><Sparkles className="size-4 text-gold-300" aria-hidden /></Link> : null}
@@ -382,7 +382,9 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
         {admin ? null : <ExtensionAutoPair />}
         <main ref={mainRef} id="contenu-app" className="mx-auto w-full max-w-content flex-1 px-4 py-6 md:px-8 md:py-10 xl:px-12">
           {/* Bêta : écran de bienvenue tant qu'il n'est pas vu ; mois terminé sans paiement → écran de blocage. */}
-          <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>
+          <PageInfoProvider off={admin}>
+            <BetaGate>{reduced ? <ReducedViewGate /> : <Outlet />}</BetaGate>
+          </PageInfoProvider>
         </main>
         {admin ? null : <StarTour />}
       </div>
@@ -550,4 +552,12 @@ export function PageActionsHint({ children }: { children: ReactNode }) {
 
 export function PrimaryLinkButton({ to, children }: { to: string; children: ReactNode }) {
   return <Link to={to}><Button>{children}</Button></Link>;
+}
+
+/** Bouton « info » du titre de chaque page (feuille de route bêta, P3) : explication tirée de l'adresse (`pageInfoFor`). */
+function PageInfoProvider({ off, children }: { off: boolean; children: ReactNode }) {
+  const { pathname } = useLocation();
+  const info = off ? null : pageInfoFor(pathname);
+  const value = info ? { text: info.text, link: info.helpId ? <Link to={`/app/help#${info.helpId}`} className="text-accent hover:underline">En savoir plus dans l'aide</Link> : undefined } : null;
+  return <PageHeaderInfoContext.Provider value={value}>{children}</PageHeaderInfoContext.Provider>;
 }

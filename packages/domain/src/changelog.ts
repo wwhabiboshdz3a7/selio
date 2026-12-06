@@ -17,6 +17,42 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "reponses-types-recherche",
+    date: "2026-12-06",
+    tag: "amélioré",
+    title: "Réponses types : recherche et suppression en masse",
+    summary: "Après un import de Bleam ou de la bibliothèque, retrouvez une réponse en tapant un mot (nom, mot-clé ou texte, sans vous soucier des accents), et supprimez-en plusieurs d'un coup. Rien n'est perdu tant que vous n'avez pas enregistré.",
+    steps: ["Automatisation › Réponse automatique.", "Tapez un mot dans « Rechercher une réponse ».", "Cochez les réponses, « Supprimer la sélection », confirmez, puis « Enregistrer »."],
+    link: { label: "Réponse automatique", href: "/app/automatisation/reponse" },
+  },
+  {
+    id: "comptabilite",
+    date: "2026-12-06",
+    tag: "nouveau",
+    title: "Comptabilité : livre des recettes et registre des achats tenus tout seuls",
+    summary: "Selio tient votre livre des recettes (ventes encaissées) et votre registre des achats à partir de vos commandes et de votre stock, et donne le chiffre d'affaires encaissé à déclarer chaque mois ou trimestre. Les comptes Perso ne sont jamais comptés. Téléchargement en CSV.",
+    steps: ["Piloter › Comptabilité.", "Choisissez l'année, puis « Livre des recettes », « Registre des achats » ou « À déclarer ».", "« Télécharger (CSV) » pour l'ouvrir dans un tableur."],
+    link: { label: "Comptabilité", href: "/app/comptabilite" },
+  },
+  {
+    id: "boutons-info-comptes",
+    date: "2026-12-05",
+    tag: "amélioré",
+    title: "Un bouton « i » sur chaque page, et vos comptes Vinted partout",
+    summary: "À côté du titre de chaque page, le bouton « i » explique la fonction en deux phrases et ouvre la bonne réponse de l'aide. La réponse automatique se règle maintenant compte par compte, et vos commandes affichent le compte Vinted de chaque vente, avec un filtre.",
+    steps: ["Cliquez sur le « i » à côté du titre d'une page.", "Réponse automatique › Comptes concernés : cochez les comptes où Selio répond.", "Commandes et retours : choisissez un compte dans « Tous les comptes »."],
+    link: { label: "Commandes et retours", href: "/app/orders" },
+  },
+  {
+    id: "negociation-pourquoi",
+    date: "2026-12-05",
+    tag: "nouveau",
+    title: "Négociation : ce qui a marché, ce qui n'a pas marché, et pourquoi",
+    summary: "Sous l'analyse des réponses, vos négociations des 30 derniers jours : combien se sont vendues, en combien de temps, et pourquoi les autres n'ont pas abouti (l'acheteur n'a plus répondu, il a répondu sans acheter, offre transmise). Avec un conseil adapté.",
+    steps: ["Automatisation › Négociation par IA.", "Lisez « Ce que sont devenues vos négociations »."],
+    link: { label: "Négociation", href: "/app/automatisation/negociation" },
+  },
+  {
     id: "ia-par-defaut-lots",
     date: "2026-12-05",
     tag: "amélioré",

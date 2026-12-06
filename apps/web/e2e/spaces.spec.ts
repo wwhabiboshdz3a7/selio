@@ -86,7 +86,7 @@ test.describe("Selio et ses filiales", () => {
     // Les bonnes affaires (/app/radar) prennent le menu de Selio Bot.
     await gotoApp(page, "/app/radar");
     if (isMobile(page)) await page.getByRole("button", { name: "Ouvrir le menu" }).click();
-    await expect(page.getByRole("button", { name: /Espace actuel : Selio Bot/ }).last()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Vous êtes dans Selio Bot/ }).last()).toBeVisible();
     // Anciennes adresses des automatisations de compte : redirigées vers Selio Manager › Automatisation.
     await gotoApp(page, "/bot/negociation");
     await expect(page).toHaveURL(/\/app\/automatisation\/negociation$/);

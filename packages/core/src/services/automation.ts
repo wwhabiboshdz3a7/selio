@@ -378,9 +378,10 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
     for (const conv of await repos.conversations.open(tx)) {
       evaluated++;
       if (conv.connectionId && personal.has(conv.connectionId)) { skip(PERSONAL_ACCOUNT_SKIP); continue; }
-      // Sélecteur de compte : négociation et relances seulement sur les comptes cochés (aucun coché = tous).
+      // Sélecteur de compte : négociation, relances et réponse automatique seulement sur les comptes cochés (aucun coché = tous).
       if (rule.kind === "auto_negotiate" && !inAccountScope(org.settings.automation.scopes.negotiation, conv.connectionId)) { skip("Compte non choisi pour la négociation"); continue; }
       if (FOLLOW_UP_RULES.includes(rule.kind) && !inAccountScope(org.settings.automation.scopes.followUps, conv.connectionId)) { skip("Compte non choisi pour les relances"); continue; }
+      if ((rule.kind === "reply_on_new_message" || rule.kind === "keyword_situation") && !inAccountScope(org.settings.automation.scopes.replies, conv.connectionId)) { skip("Compte non choisi pour la réponse automatique"); continue; }
       const msgs = await repos.messages.forConversation(tx, conv.id);
       const last = msgs[msgs.length - 1];
       if (!last) continue;

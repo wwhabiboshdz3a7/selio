@@ -328,11 +328,11 @@ function StockAutopilotTile() {
   const q = useQuery({ queryKey: ["stock-autopilot"], queryFn: () => client.getStockAutopilot() });
   const on = q.data?.settings.enabled ?? false;
   return (
-    <Link to="/app/gestion-stock" className="card group flex aspect-square max-h-72 flex-col justify-between p-5 transition-colors hover:border-accent" aria-label="Ouvrir la gestion de stock intelligente">
+    <Link to="/app/gestion-stock" className="card group flex aspect-square max-h-72 flex-col justify-between p-5 transition-colors hover:border-accent">
       <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent"><RefreshCw className="size-5" aria-hidden /></span>
       <span>
         <span className="block text-md font-semibold text-text">Gestion de stock intelligente</span>
-        <span className="mt-1 block text-sm text-text-muted">Republication, baisse et hausse de prix en pilote automatique, à partir des données du Dressing.</span>
+        <span className="mt-1 block text-sm text-text-muted">Republication en pilote automatique, à partir des données du Dressing, au prix décidé par l'IA (ou au même prix).</span>
       </span>
       <span className="flex items-center justify-between text-sm">
         <span className={on ? "font-medium text-success" : "text-text-muted"}>{q.data ? (on ? "Activée" : "Désactivée") : "…"}{q.data && q.data.counts.waiting ? ` · ${q.data.counts.waiting} en attente` : ""}</span>

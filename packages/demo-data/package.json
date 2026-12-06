@@ -14,5 +14,5 @@
     "@selio/contracts": "workspace:*",
     "@selio/domain": "workspace:*"
   },
-  "devDependencies": { "typescript": "^5.9.3", "vitest": "^3.2.7" }
+  "devDependencies": { "typescript": "^5.9.3", "vitest": "^4.1.12" }
 }

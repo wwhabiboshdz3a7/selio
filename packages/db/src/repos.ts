@@ -728,6 +728,7 @@ export const orders = {
     if (q.status) { params.push(q.status); where.push(`o.status = $${params.length}`); }
     if (q.customerId) { params.push(q.customerId); where.push(`o.customer_id = $${params.length}`); }
     if (q.itemId) { params.push(q.itemId); where.push(`o.item_id = $${params.length}`); }
+    if (q.connectionId) { params.push(q.connectionId); where.push(`coalesce(o.connection_id, i.connection_id) = $${params.length}`); }
     if (q.q) { params.push(like(q.q)); where.push(`(coalesce(i.title,'') ilike $${params.length} or coalesce(cu.display_name,'') ilike $${params.length} or coalesce(o.external_ref,'') ilike $${params.length})`); }
     const pageSize = q.pageSize ?? 25;
     const p = q.page ?? 1;

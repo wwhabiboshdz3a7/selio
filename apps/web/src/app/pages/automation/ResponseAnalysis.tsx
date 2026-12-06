@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3 } from "lucide-react";
-import type { ResponseStatsKind } from "@selio/contracts";
+import { NEGOTIATION_MISS_LABELS, NEGOTIATION_MISS_REASONS, type NegotiationOutcomes, type ResponseStatsKind } from "@selio/contracts";
 import { responseVerdict } from "@selio/domain";
 import { cn, formatNumber, formatPercent } from "@selio/ui";
 import { useClient, useData } from "../../../lib/data/provider";
@@ -31,7 +31,44 @@ export function ResponseAnalysis({ kind, className }: { kind: ResponseStatsKind;
       </dl>
       <p className={cn("mt-3 text-sm font-medium", TONE[v.level])}>{v.text}</p>
       <p className="mt-1 text-xs text-text-muted">Repères : autour de 8 %, c'est excellent (presque personne n'y arrive) ; la moyenne est entre 4 et 5 %.{mode === "demo" ? " Démonstration : chiffres fictifs." : ""}</p>
+      {s.outcomes ? <Outcomes o={s.outcomes} /> : null}
     </section>
+  );
+}
+
+/** Négociation : ce que sont devenues les conversations, pourquoi ça n'a pas marché, et en combien de temps ça se vend. */
+function Outcomes({ o }: { o: NegotiationOutcomes }) {
+  if (o.conversations === 0) return <p className="mt-4 text-sm text-text-muted" data-testid="nego-outcomes-empty">Pas encore de négociation sur la période : les résultats et les raisons s'afficheront ici.</p>;
+  const missedTotal = NEGOTIATION_MISS_REASONS.reduce((n, r) => n + o.missed[r], 0);
+  const delay = o.medianHoursToSale === null ? "—" : o.medianHoursToSale < 24 ? `${formatNumber(Math.round(o.medianHoursToSale))} h` : `${formatNumber(Math.round(o.medianHoursToSale / 24))} j`;
+  return (
+    <div className="mt-4 border-t border-border pt-4" data-testid="nego-outcomes">
+      <h3 className="text-sm font-bold text-text">Ce que sont devenues vos négociations</h3>
+      <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Fig label="Conversations négociées" value={formatNumber(o.conversations)} sub={`${formatNumber(o.accepted)} acceptée(s), ${formatNumber(o.countered)} contre-offre(s)`} />
+        <Fig label="Vendues ensuite" value={formatNumber(o.sold)} sub={o.conversations > 0 ? `${formatPercent(o.sold / o.conversations)} des conversations` : undefined} tone="text-success" />
+        <Fig label="Délai jusqu'à la vente" value={delay} sub="médian, depuis la 1re réponse de Selio" />
+        <Fig label="Transmises au vendeur" value={formatNumber(o.handedToSeller)} />
+      </dl>
+      {missedTotal > 0 ? (
+        <div className="mt-3">
+          <p className="text-sm font-semibold text-text">Pourquoi ça n'a pas marché ({formatNumber(missedTotal)})</p>
+          <ul className="mt-1 flex flex-col gap-1.5">
+            {NEGOTIATION_MISS_REASONS.map((r) => (
+              <li key={r} className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-3" data-testid={`nego-miss-${r}`}>
+                <span className="text-text sm:w-96 sm:shrink-0">{NEGOTIATION_MISS_LABELS[r]}</span>
+                <span className="flex flex-1 items-center gap-2">
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted" aria-hidden><span className="block h-full rounded-full bg-accent" style={{ width: `${Math.round((o.missed[r] / missedTotal) * 100)}%` }} /></span>
+                  <span className="w-10 text-right font-semibold tabular-nums text-text">{formatNumber(o.missed[r])}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {o.topHandoffReasons.length > 0 ? <p className="mt-2 text-xs text-text-muted">Raisons données quand l'offre vous est transmise : {o.topHandoffReasons.map((r) => `${r.reason} (${r.count})`).join(" · ")}</p> : null}
+          <p className="mt-2 text-xs text-text-muted">{o.missed.no_reply >= o.missed.replied_no_sale ? "Conseil : beaucoup d'acheteurs ne répondent plus. Une relance 24 h après la contre-offre aide souvent." : "Conseil : les acheteurs répondent mais n'achètent pas. Une remise de lot ou un message aux favoris peut les décider."}</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

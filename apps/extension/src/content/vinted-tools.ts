@@ -84,7 +84,7 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
     box.append(msg(res.message, "err"));
     return { member, account: null };
   }
-  const found = matchAccount(res.data as VintedAccount[], member);
+  const found = matchAccount(listOf<VintedAccount>(res.data), member);
   if (found && found.status !== "disconnected") {
     box.append(msg(`Compte ${member.handle} relié à Selio.`, "ok"));
     return { member, account: found };
@@ -234,7 +234,7 @@ export async function renderSellPrefill(body: HTMLElement, ctx: ToolsContext): P
   if (!isSellPage(location.href)) return false;
   const res = await send({ type: "transfersPending" });
   if (!res.ok) return false;
-  const list = res.data as { id: string; title: string; description: string; priceCents: number | null; brand: string | null; size: string | null; condition: string | null; photoUrls: string[]; sourceMemberId: string | null }[];
+  const list = listOf<{ id: string; title: string; description: string; priceCents: number | null; brand: string | null; size: string | null; condition: string | null; photoUrls: string[]; sourceMemberId: string | null }>(res.data);
   const t = list[0];
   if (!t) return false;
   const box = el("section", { className: "sec" }, [el("p", { className: "title", text: `Article à transférer : ${t.title}` })]);
@@ -464,6 +464,11 @@ function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> 
 
 const BAR_ATTR = "data-selio-bar";
 
+/** Liste renvoyée par Selio, ou liste vide si la réponse est inattendue (jamais d'erreur dans la page Vinted). */
+function listOf<T>(data: unknown): T[] {
+  return Array.isArray(data) ? (data as T[]) : [];
+}
+
 /**
  * Infos Selio et case à cocher sous chaque carte (hôte isolé, shadow DOM fermé), barre d'actions en bas de la page ;
  * le DOM de Vinted n'est pas modifié ailleurs. Les annonces inconnues sont d'abord enregistrées (sauvegarde auto).
@@ -477,7 +482,7 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
   const refs = [...found.keys()];
   let r = await send({ type: "dressingInfo", externalRefs: refs });
   if (!r.ok) return r.message;
-  let known = new Set((r.data as { externalRef: string }[]).map((e) => e.externalRef));
+  let known = new Set(listOf<{ externalRef: string }>(r.data).map((e) => e.externalRef));
   // Sauvegarde automatique des annonces inconnues (le serveur respecte le réglage du Dressing intelligent).
   const unknown = refs.filter((ref) => !known.has(ref)).map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
   let saved = 0;
@@ -485,16 +490,16 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
   if (unknown.length) {
     const s = await send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: unknown.slice(0, 60) });
     if (s.ok) {
-      const d = s.data as { enabled: boolean; created: number };
-      saved = d.created;
-      autoOff = !d.enabled;
+      const d = (s.data ?? {}) as { enabled?: boolean; created?: number };
+      saved = typeof d.created === "number" ? d.created : 0;
+      autoOff = d.enabled === false;
       if (saved > 0) {
         r = await send({ type: "dressingInfo", externalRefs: refs });
-        if (r.ok) known = new Set((r.data as { externalRef: string }[]).map((e) => e.externalRef));
+        if (r.ok) known = new Set(listOf<{ externalRef: string }>(r.data).map((e) => e.externalRef));
       }
     }
   }
-  const info = new Map(((r.ok ? r.data : []) as { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }[]).map((e) => [e.externalRef, e]));
+  const info = new Map(listOf<{ externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }>(r.ok ? r.data : []).map((e) => [e.externalRef, e]));
   const selected = new Set<string>();
   const bar = selectionBar(selected, refs);
   for (const [ref, { card }] of found) {
