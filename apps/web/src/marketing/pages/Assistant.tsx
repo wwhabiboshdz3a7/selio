@@ -47,7 +47,7 @@ export default function Assistant() {
   useMarketingMeta("/assistant-ia");
   return (
     <>
-      <MarketingSection level={1} reveal eyebrow="Assistant IA" title="L'IA propose un texte. Vos règles décident." lead="Avant toute suggestion, une politique déterministe évalue l'offre : au-dessus du plancher, dans la remise autorisée, dans les horaires, sous la limite par acheteur. L'assistant ne fait que rédiger la réponse correspondant à cette décision, puis cette réponse est vérifiée.">
+      <MarketingSection level={1} reveal eyebrow="Assistant IA" title="L'IA analyse et rédige. Vos garde-fous décident." lead="L'IA fixe la remise maximale de chaque article d'après le marché et votre marge ; puis une politique déterministe évalue l'offre : au-dessus du plancher, dans cette remise, dans les horaires, sous la limite par acheteur. L'assistant rédige la réponse correspondant à cette décision, puis cette réponse est vérifiée.">
         <div className="grid gap-4 md:grid-cols-3">
           <FeatureCard icon={<ListChecks />} title="Politique métier d'abord" availability="available">Prix plancher, marge minimale, remise maximale, nombre de tours, horaires, escalade. Chaque décision est expliquée ligne par ligne.</FeatureCard>
           <FeatureCard icon={<FileCheck2 />} title="Sortie validée" availability="available">La réponse est contrôlée par un schéma puis par les règles : pas de prix différent du prix imposé, pas de lien, pas de HTML, pas de fuite du prix d'achat.</FeatureCard>

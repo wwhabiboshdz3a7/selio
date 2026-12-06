@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
-import { ArrowRight, Globe, Headset, Loader2, MessageCircleQuestion, Send, X } from "lucide-react";
+import { ArrowRight, Check, Copy, Globe, Headset, Loader2, MessageCircleQuestion, RotateCcw, Send, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { answerFromHelp, helpEntryById } from "@selio/domain/help";
+import { pageInfoFor } from "@selio/domain";
 import { cn } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
 import { errorMessage } from "../../lib/errors";
@@ -20,13 +21,58 @@ export function askAssistant(question: string, web = false): void {
 /** Questions « comment faire » proposées à l'ouverture. */
 export const ASSISTANT_SUGGESTIONS = [
   "Je veux ajouter un compte Vinted",
-  "Comment baisser le prix d'une annonce ?",
+  "Comment marche le prix décidé par l'IA ?",
   "Comment activer le bot qui répond aux acheteurs ?",
   "Je veux créer une annonce",
 ] as const;
 
 interface ChatLink { label: string; path: string }
 interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[] }
+
+/** Mouvements de l'assistant : transform et opacity seulement ; immobiles avec « réduire les animations ». */
+const ASSISTANT_CSS = `
+.as-panel { transform-origin: bottom left; animation: as-open 320ms cubic-bezier(.2,1.15,.35,1) both; }
+@media (max-width: 639px) { .as-panel { transform-origin: top right; } }
+.as-panel.as-closing { animation: as-close 180ms cubic-bezier(.4,0,1,1) both; }
+.as-msg { animation: as-msg 360ms cubic-bezier(.2,.9,.3,1.1) both; }
+.as-msg.user { transform-origin: bottom right; }
+.as-msg.bot { transform-origin: bottom left; }
+.as-chip { opacity: 0; animation: as-chip 420ms cubic-bezier(.2,1.2,.4,1) forwards; }
+.as-dots { display: inline-flex; gap: 3px; align-items: center; }
+.as-dots i { width: 5px; height: 5px; border-radius: 9999px; background: currentColor; animation: as-dot 1.1s ease-in-out infinite; }
+.as-dots i:nth-child(2) { animation-delay: .15s; } .as-dots i:nth-child(3) { animation-delay: .3s; }
+.as-caret::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: currentColor; animation: as-caret 900ms steps(1) infinite; }
+.as-launch-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 9999px; background: var(--gold-300); box-shadow: 0 0 0 2px var(--surface); animation: as-ping 2.4s ease-out infinite; }
+@keyframes as-open { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes as-close { to { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes as-msg { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes as-chip { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes as-dot { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-4px); opacity: 1; } }
+@keyframes as-caret { 50% { opacity: 0; } }
+@keyframes as-ping { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .as-panel, .as-panel.as-closing, .as-msg, .as-chip, .as-dots i, .as-caret::after, .as-launch-dot { animation: none !important; opacity: 1 !important; transform: none !important; }
+}
+`;
+
+/** Conversation gardée le temps de l'onglet (rechargement compris), sans les réponses en cours. */
+const CHAT_STORAGE_KEY = "selio.assistant.chat";
+function loadChat(): ChatMessage[] | null {
+  try {
+    const raw = sessionStorage.getItem(CHAT_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as ChatMessage[]) : null;
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed.filter((m) => !m.pending).slice(-40) : null;
+  } catch {
+    return null;
+  }
+}
+function saveChat(messages: ChatMessage[]): void {
+  try {
+    sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.filter((m) => !m.pending).slice(-40)));
+  } catch {
+    // stockage indisponible : la discussion vit le temps de la page
+  }
+}
 
 const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-moi ce que vous voulez faire : je vous explique comment, et je vous emmène au bon menu.", links: [] };
 
@@ -39,14 +85,17 @@ const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-
  */
 export function AssistantLauncher({ variant = "header" }: { variant?: "header" | "sidebar" }) {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => loadChat() ?? [WELCOME]);
+  const [closing, setClosing] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   /** « Parler à un conseiller » : le prochain message part à l'équipe Selio (réponse par email). */
   const [advisor, setAdvisor] = useState(false);
   /** « Rechercher sur internet » : la prochaine question part à la recherche web (quota par jour). */
   const [web, setWeb] = useState(false);
-  const nextId = useRef(1);
+  const nextId = useRef(Math.max(1, ...messages.map((m) => m.id + 1)));
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const client = useClient();
@@ -55,7 +104,15 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    saveChat(messages);
   }, [messages]);
+  // Échap ferme l'assistant et rend la main au bouton qui l'a ouvert.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
@@ -109,7 +166,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       const action = res.sources.map((s) => helpEntryById(s.id)?.link).find((l) => l && l.href.startsWith("/"));
       const links = [...quick];
       if (action && !links.some((l) => l.path === action.href)) links.unshift({ label: action.label, path: action.href });
-      const text = res.found ? res.answer : local.found ? local.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « baisser un prix ».";
+      const text = res.found ? res.answer : local.found ? local.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « republier une annonce ».";
       const note = res.found && res.source === "faq" && mode !== "demo" && res.fallbackReason ? res.fallbackReason : undefined;
       setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, streaming: false, note } : x)));
     } catch (e) {
@@ -172,6 +229,33 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       void webStatus.refetch();
     }
   };
+  const suggestions = useMemo(() => {
+    const info = pageInfoFor(pathname);
+    const pageQuestion = info?.helpId ? helpEntryById(info.helpId)?.question : undefined;
+    return pageQuestion ? [pageQuestion, ...ASSISTANT_SUGGESTIONS.filter((q) => q !== pageQuestion)].slice(0, 4) : [...ASSISTANT_SUGGESTIONS];
+  }, [pathname]);
+  const close = () => {
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) { setOpen(false); launcherRef.current?.focus(); return; }
+    setClosing(true);
+    window.setTimeout(() => { setOpen(false); setClosing(false); launcherRef.current?.focus(); }, 170);
+  };
+  const reset = () => {
+    setMessages([WELCOME]);
+    setAdvisor(false);
+    setWeb(false);
+    setInput("");
+    inputRef.current?.focus();
+  };
+  const copy = async (m: ChatMessage) => {
+    try {
+      await navigator.clipboard.writeText(m.text);
+      setCopied(m.id);
+      window.setTimeout(() => setCopied((c) => (c === m.id ? null : c)), 1600);
+    } catch {
+      // presse-papiers refusé : rien à faire
+    }
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     void (advisor ? sendToAdvisor(input) : web ? searchWeb(input) : ask(input));
@@ -182,8 +266,9 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
     <>
       {/* Dans la barre du haut : jamais par-dessus les boutons des formulaires (barres « Enregistrer » collées en bas). */}
       <button
+        ref={launcherRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (open ? close() : setOpen(true))}
         aria-label="Assistant Selio : poser une question"
         aria-expanded={open}
         data-testid={variant === "sidebar" ? "assistant-launcher" : "assistant-launcher-mobile"}
@@ -191,7 +276,10 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
           ? "press flex h-10 w-full items-center gap-2 rounded-lg bg-accent px-3 text-sm font-semibold text-white shadow-sm"
           : "press inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-semibold text-white shadow-sm"}
       >
-        <MessageCircleQuestion className="size-4" aria-hidden />
+        <span className="relative inline-flex">
+          <MessageCircleQuestion className="size-4" aria-hidden />
+          {messages.length === 1 && !open ? <span className="as-launch-dot" aria-hidden /> : null}
+        </span>
         <span className={variant === "sidebar" ? "" : "max-sm:sr-only"}>{variant === "sidebar" ? "Assistant Selio" : "Assistant"}</span>
       </button>
       {/* Portail : la barre du haut a un flou (backdrop-filter) qui enfermerait un panneau « fixed » dans ses 56 px. */}
@@ -199,24 +287,26 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
         <section
           aria-label="Assistant Selio"
           data-testid="assistant-panel"
-          className="fixed top-16 z-50 flex flex-col md:top-auto md:bottom-6 md:left-[calc(var(--spacing-sidebar)+12px)] md:right-auto overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:bottom-[calc(var(--dock-offset,0px)+0.5rem)] sm:right-6 sm:h-[560px] sm:max-h-[calc(100dvh-5rem)] sm:w-[390px]"
+          className={cn("as-panel", closing && "as-closing", "fixed top-16 z-50 flex flex-col md:top-auto md:bottom-6 md:left-[calc(var(--spacing-sidebar)+12px)] md:right-auto overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-border max-sm:inset-x-2 max-sm:bottom-[calc(var(--dock-offset,0px)+0.5rem)] sm:right-6 sm:h-[560px] sm:max-h-[calc(100dvh-5rem)] sm:w-[390px]")}
         >
+          <style>{ASSISTANT_CSS}</style>
           <header className="bg-brand flex items-center gap-3 px-4 py-3 text-white">
             <Star3D size={30} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Assistant Selio</p>
               <p className="truncate text-xs text-white/75">{mode === "demo" ? "Démonstration : réponses tirées de l'aide" : "Propulsé par votre IA · répond à partir de l'aide de Selio"}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Fermer l'assistant" className="rounded-md p-1 text-white/80 hover:bg-white/10 hover:text-white"><X className="size-4" /></button>
+            {messages.length > 1 ? <button type="button" onClick={reset} aria-label="Nouvelle discussion" title="Nouvelle discussion" data-testid="assistant-reset" className="rounded-md p-1 text-white/80 hover:bg-white/10 hover:text-white"><RotateCcw className="size-4" /></button> : null}
+            <button type="button" onClick={close} aria-label="Fermer l'assistant" title="Fermer (Échap)" className="rounded-md p-1 text-white/80 hover:bg-white/10 hover:text-white"><X className="size-4" /></button>
           </header>
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-surface-muted/40 px-3 py-4" aria-live="polite">
             {messages.map((m) => (
-              <div key={m.id} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
+              <div key={m.id} className={cn("as-msg flex", m.role === "user" ? "user justify-end" : "bot justify-start")}>
                 <div className={cn("max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm", m.role === "user" ? "rounded-br-md bg-accent text-white" : "rounded-bl-md bg-surface text-text shadow-sm ring-1 ring-border")} data-testid={m.role === "assistant" ? "assistant-message" : undefined}>
                   <div className="space-y-1.5 whitespace-pre-line">
-                    {m.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}
+                    {m.text.split(/\n{2,}/).map((p, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "as-caret" : undefined}>{p}</p>)}
                   </div>
-                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-text-muted" data-testid="assistant-typing"><Loader2 className="size-3 animate-spin" aria-hidden />{advisor ? "Envoi…" : web ? "Recherche…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
+                  {m.pending ? <p className="mt-1.5 inline-flex items-center gap-2 text-xs text-text-muted" data-testid="assistant-typing"><span className="as-dots text-accent" aria-hidden><i /><i /><i /></span>{advisor ? "Envoi…" : web ? "Recherche…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.links.map((l) => (
@@ -232,13 +322,18 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                     </ul>
                   ) : null}
                   {m.note ? <p className="mt-1.5 text-[11px] text-text-muted">{m.note}</p> : null}
+                  {m.role === "assistant" && m.id !== 0 && !m.pending ? (
+                    <button type="button" onClick={() => void copy(m)} className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-text-muted hover:text-text" data-testid="assistant-copy">
+                      {copied === m.id ? <><Check className="size-3 text-success" aria-hidden />Copié</> : <><Copy className="size-3" aria-hidden />Copier</>}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))}
             {messages.length === 1 ? (
-              <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Exemples de demandes">
-                {ASSISTANT_SUGGESTIONS.map((s) => (
-                  <button key={s} type="button" onClick={() => void ask(s)} className="rounded-full border border-border bg-surface px-3 py-1 text-xs text-text-muted hover:border-accent/40 hover:text-text">{s}</button>
+              <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Exemples de demandes">
+                {suggestions.map((s, i) => (
+                  <button key={s} type="button" onClick={() => void ask(s)} className="as-chip rounded-full border border-border bg-surface px-3 py-1 text-xs text-text-muted hover:border-accent/40 hover:text-text" style={{ animationDelay: `${120 + i * 70}ms` }}>{s}</button>
                 ))}
               </div>
             ) : null}

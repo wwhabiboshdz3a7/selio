@@ -574,7 +574,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "role-ia",
     categoryId: "generateur",
     question: "Que fait l'IA, et que ne fait-elle pas ?",
-    answer: "Elle rédige : les réponses aux acheteurs, les annonces à partir des photos et les réponses de l'aide. Elle ne décide rien : accepter, contre-proposer, refuser ou confier une offre est décidé par une politique fixe à partir de vos règles. Chaque sortie est vérifiée (forme attendue, aucun lien ni HTML, prix imposé, aucune fuite du plancher ni du prix d'achat) avant de vous être proposée.",
+    answer: "Elle rédige : les réponses aux acheteurs, les annonces à partir des photos et les réponses de l'aide. Elle décide aussi un pourcentage par article : la remise maximale acceptée en négociation (0 à 40 %) et la baisse éventuelle au moment d'une republication (0 à 30 %), en lisant le marché, l'ancienneté, les vues, les favoris et votre marge ; vous pouvez désactiver l'un et l'autre. Le reste est fixé par vos règles : jamais sous votre prix plancher ni votre marge minimale, et accepter, contre-proposer ou vous confier une offre suit une politique fixe. Chaque sortie est vérifiée (forme attendue, aucun lien ni HTML, pourcentages bornés, aucune fuite du plancher ni du prix d'achat) avant d'être utilisée.",
     keywords: ["ia", "intelligence artificielle", "décision", "contrôle", "fiable", "vérification", "chatgpt"],
   },
   {
@@ -740,7 +740,7 @@ function buildHelpEntries(): HelpEntry[] {
     id: "decision-offre",
     categoryId: "messagerie",
     question: "Comment Selio décide-t-il de la réponse à une offre ?",
-    answer: "Une politique fixe décide, l'IA ne fait que rédiger. Une offre au-dessus du prix plancher et dans la remise maximale est acceptée ; sinon, Selio contre-propose en descendant d'un pas depuis le prix affiché, sans passer sous le plancher ni sous la remise maximale. Au-delà du nombre de contre-propositions autorisé, l'offre vous est confiée. Hors des horaires autorisés, la réponse attend la prochaine plage.",
+    answer: "Une politique fixe décide, à partir de la remise maximale que l'IA a fixée pour cet article (ou 0 % si vous l'avez désactivée). Une offre au-dessus du prix plancher et dans la remise maximale est acceptée ; sinon, Selio contre-propose en descendant d'un pas depuis le prix affiché, sans passer sous le plancher ni sous la remise maximale. Au-delà du nombre de contre-propositions autorisé, l'offre vous est confiée. Hors des horaires autorisés, la réponse attend la prochaine plage.",
     keywords: ["offre", "contre-proposition", "accepter", "refuser", "négociation", "décision", "acheteur"],
   },
   {
