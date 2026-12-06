@@ -2454,16 +2454,16 @@ export const priceReferences = {
     return rows.map((r) => ({ brand: String(r.brand), category: r.category as ItemCategory, listed: Number(r.listed), sold: Number(r.sold), estimatedShare: Math.round(Number(r.estimatedShare ?? 0) * 100) / 100, medianFinalCents: cents(r.medianFinalCents), medianListedCents: cents(r.medianListedCents) }));
   },
   /** Ventes (et disparitions estimées) depuis `since`, agrégées par marque et catégorie : aucune annonce, aucune vente d'une autre organisation. */
-  async salesByNiche(tx: Tx, q: { since: string; includeDemo: boolean; limit?: number }): Promise<{ brand: string; category: ItemCategory; sold: number; estimatedShare: number; medianPriceCents: number | null; lastSoldAt: string | null }[]> {
+  async salesByNiche(tx: Tx, q: { since: string; until?: string; includeDemo: boolean; limit?: number }): Promise<{ brand: string; category: ItemCategory; sold: number; estimatedShare: number; medianPriceCents: number | null; lastSoldAt: string | null }[]> {
     const rows = await tx.query<Record<string, unknown>>(
       `select coalesce(brand, 'Sans marque') as brand, category, count(*) as sold,
         avg(case when final_price_estimated then 1.0 else 0.0 end) as estimated_share,
         percentile_cont(0.5) within group (order by final_price_cents) as median_price_cents,
         max(sold_at) as last_sold_at
        from price_references
-       where final_price_cents is not null and sold_at >= $1 and (source <> 'demo' or $2) and ${OWN_SALES_ONLY("$4")}
+       where final_price_cents is not null and sold_at >= $1 and ($5::timestamptz is null or sold_at < $5) and (source <> 'demo' or $2) and ${OWN_SALES_ONLY("$4")}
        group by 1, 2 order by sold desc, brand, category limit $3`,
-      [q.since, q.includeDemo, Math.min(200, Math.max(1, q.limit ?? 50)), tx.orgId],
+      [q.since, q.includeDemo, Math.min(200, Math.max(1, q.limit ?? 50)), tx.orgId, q.until ?? null],
     );
     return rows.map((r) => ({ brand: String(r.brand), category: r.category as ItemCategory, sold: Number(r.sold), estimatedShare: Math.round(Number(r.estimatedShare ?? 0) * 100) / 100, medianPriceCents: r.medianPriceCents === null ? null : Math.round(Number(r.medianPriceCents)), lastSoldAt: iso(r.lastSoldAt) }));
   },

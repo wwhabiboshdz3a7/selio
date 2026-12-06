@@ -17,6 +17,32 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "videos-motion",
+    date: "2026-12-06",
+    tag: "nouveau",
+    title: "Comprendre Selio en vidéo : trois animations de 20 à 30 secondes",
+    summary: "Selio en 30 secondes, la négociation par l'IA et la comptabilité, en animations claires (données fictives). Elles s'ouvrent depuis les pages concernées (« Comprendre en … secondes ») et dans l'aide.",
+    steps: ["Automatisation › Négociation par IA : « Comprendre en 20 secondes ».", "Piloter › Comptabilité : « Comprendre en 19 secondes ».", "Aide : « Qu'est-ce que Selio ? » pour la présentation complète."],
+    link: { label: "Aide", href: "/app/help" },
+  },
+  {
+    id: "assistant-vivant",
+    date: "2026-12-06",
+    tag: "amélioré",
+    title: "Un assistant plus vivant, et des suggestions selon la page",
+    summary: "L'assistant s'ouvre en douceur, montre quand l'IA écrit, propose d'abord la question liée à la page où vous êtes, se ferme avec Échap, garde la discussion si vous rechargez la page, et chaque réponse se copie en un clic.",
+    steps: ["Cliquez sur « Assistant Selio ».", "Choisissez la suggestion du haut : elle correspond à la page affichée.", "« Copier » sous une réponse ; l'icône ↻ pour une nouvelle discussion."],
+  },
+  {
+    id: "track-tendances",
+    date: "2026-12-06",
+    tag: "nouveau",
+    title: "Track : les niches « Très demandé », « En hausse » et « Nouveau »",
+    summary: "Dans le flux des ventes (Agence), chaque niche est comparée aux 30 jours d'avant : les plus vendues, celles qui accélèrent et celles qui apparaissent sont signalées par un badge.",
+    steps: ["Selio Track › Flux des ventes.", "Survolez un badge pour voir la comparaison avec la période précédente."],
+    link: { label: "Flux des ventes", href: "/track/ventes" },
+  },
+  {
     id: "reponses-types-recherche",
     date: "2026-12-06",
     tag: "amélioré",

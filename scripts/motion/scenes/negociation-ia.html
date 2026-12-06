@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>La négociation par l'IA</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .title { position: absolute; top: 46px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 700; }
+  .title .k { display: block; font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold2); margin-bottom: 8px; }
+  .article { position: absolute; left: 90px; top: 140px; width: 430px; padding: 24px; }
+  .article .head { display: flex; gap: 16px; align-items: center; }
+  .article .im { width: 86px; height: 86px; border-radius: 14px; background: linear-gradient(135deg, #5b7bd5, #3a4f9c); flex: none; }
+  .article h3 { font-size: 24px; } .article .p { font-size: 28px; font-weight: 800; margin-top: 4px; }
+  .facts { margin-top: 18px; display: grid; gap: 8px; }
+  .fact { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 10px; font-size: 18px; background: var(--soft); position: relative; overflow: hidden; }
+  .fact b { font-weight: 700; }
+  .fact::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(124,92,255,.22), transparent); transform: translateX(-100%); animation: scan 700ms ease-in-out var(--s) forwards; }
+  @keyframes scan { to { transform: translateX(100%); } }
+  .fact .ck { color: var(--ok); font-weight: 800; opacity: 0; animation: pop 400ms var(--e-spring) calc(var(--s) + 500ms) forwards; }
+  .gauge { margin-top: 18px; }
+  .gauge .lbl { display: flex; justify-content: space-between; font-size: 18px; color: var(--muted); font-weight: 600; }
+  .gauge .bar { margin-top: 8px; height: 14px; border-radius: 999px; background: #ece9f5; overflow: hidden; }
+  .gauge .fill { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--v500), var(--gold)); animation: fill 1400ms var(--e-out) 4300ms forwards; }
+  @keyframes fill { to { width: 37.5%; } }
+  @property --pct { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  .pct { color: var(--v700); font-weight: 800; counter-reset: p var(--pct); animation: pct 1400ms var(--e-out) 4300ms forwards; }
+  .pct::after { content: counter(p) " %"; }
+  @keyframes pct { to { --pct: 15; } }
+  .min { margin-top: 10px; font-size: 18px; color: var(--ink); }
+  .chat { position: absolute; left: 600px; top: 262px; width: 590px; display: flex; flex-direction: column; gap: 10px; }
+  .chat .bubble { font-size: 20px; padding: 12px 18px; max-width: 430px; }
+  .chat .chip { font-size: 16px; padding: 6px 12px; }
+  .chat .l { align-self: flex-start; } .chat .r { align-self: flex-end; }
+  .verdict { align-self: center; }
+  .ruler { position: absolute; left: 600px; top: 140px; width: 590px; height: 104px; border-radius: 18px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+  .ruler .rt { position: absolute; right: 18px; top: 12px; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.6); font-weight: 700; }
+  .axis { position: absolute; left: 24px; right: 24px; top: 52px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); }
+  .mark { position: absolute; top: -10px; width: 2px; height: 24px; background: #fff; }
+  .mark span { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.85); }
+  .mark.floor { background: var(--no); } .mark.floor span { color: #ffb4ab; top: -22px; }
+  .mark.min { background: var(--gold); } .mark.min span { color: var(--gold2); }
+  .zone { position: absolute; top: -4px; height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgba(251,191,36,.5), rgba(124,92,255,.5)); transform-origin: right; transform: scaleX(0); animation: grow 900ms var(--e-out) 5000ms forwards; }
+  @keyframes grow { to { transform: scaleX(1); } }
+  .offer { position: absolute; top: -13px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; }
+  .offer.bad { background: var(--no); } .offer.good { background: var(--ok); }
+  .stamp { position: absolute; left: 622px; top: 566px; padding: 4px 14px; border: 4px solid var(--gold); color: var(--gold); font-size: 24px; font-weight: 900; letter-spacing: .06em; border-radius: 14px; opacity: 0; animation: stamp 600ms var(--e-spring) 12900ms forwards; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-6deg) scale(2.4); } to { opacity: 1; transform: rotate(-6deg) scale(1); } }
+  .final { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(80% 80% at 50% 50%, rgba(29,17,80,.92), rgba(18,10,43,.97)); opacity: 0; animation: fade 700ms ease-out 15600ms forwards; }
+  .final h2 { font-size: 52px; } .final p { font-size: 26px; color: rgba(255,255,255,.8); margin-top: 16px; max-width: 900px; }
+  .switch { margin-top: 30px; display: inline-flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 600; }
+  .sw { width: 64px; height: 36px; border-radius: 999px; background: var(--v500); position: relative; animation: swoff 500ms ease 17600ms forwards; }
+  .sw::after { content: ""; position: absolute; top: 4px; left: 32px; width: 28px; height: 28px; border-radius: 50%; background: #fff; animation: knob 500ms var(--e-spring) 17600ms forwards; }
+  @keyframes swoff { to { background: #6b6880; } }
+  @keyframes knob { to { left: 4px; } }
+  .swlabel { position: relative; }
+  .swlabel .on, .swlabel .off { display: inline-block; }
+  .swlabel .off { position: absolute; left: 0; top: 0; opacity: 0; animation: fade 300ms ease 17800ms forwards; white-space: nowrap; }
+  .swlabel .on { animation: fadeout 300ms ease 17600ms forwards; white-space: nowrap; }
+  @keyframes fadeout { to { opacity: 0; } }
+</style>
+</head>
+<body data-duration="20000" data-poster="11900">
+  <div class="sky">
+    <span class="glow" style="width:520px;height:520px;left:-160px;top:-200px;background:var(--v500)"></span>
+    <span class="glow" style="width:420px;height:420px;right:-120px;top:240px;background:#c026d3;animation-delay:-6s"></span>
+    <span class="dot" style="left:6%;top:22%"></span><span class="dot" style="left:48%;top:8%;animation-delay:.8s"></span><span class="dot" style="left:93%;top:14%;animation-delay:1.6s"></span><span class="dot" style="left:30%;top:93%;animation-delay:2.1s"></span><span class="dot" style="left:71%;top:90%;animation-delay:.4s"></span>
+  </div>
+  <div class="tag-anim">Animation · données fictives</div>
+  <div class="title rise" style="--d:100ms"><span class="k">Selio · Négociation par l'IA</span>Une remise décidée pour chaque article</div>
+
+  <div class="article card rise" style="--d:400ms">
+    <div class="head"><div class="im"></div><div><h3>Veste en jean Levi's · M</h3><div class="p">40 €</div></div></div>
+    <div class="facts">
+      <div class="fact" style="--s:1500ms"><span>En ligne depuis <b>41 jours</b></span><span class="ck">✓</span></div>
+      <div class="fact" style="--s:2000ms"><span><b>3</b> favoris · <b>120</b> vues</span><span class="ck">✓</span></div>
+      <div class="fact" style="--s:2500ms"><span>Marché : médiane <b>36 €</b></span><span class="ck">✓</span></div>
+      <div class="fact" style="--s:3000ms"><span>Votre plancher : <b>30 €</b></span><span class="ck">✓</span></div>
+    </div>
+    <div class="gauge fade" style="--d:4100ms">
+      <div class="lbl"><span>Remise maximale décidée par l'IA</span><span class="pct"></span></div>
+      <div class="bar"><div class="fill"></div></div>
+      <div class="min fade" style="--d:5600ms">Prix minimum accepté : <b>34 €</b></div>
+    </div>
+  </div>
+
+  <div class="chat">
+    <div class="bubble buyer l slide-l" style="--d:6800ms">Bonjour ! Vous la feriez à 25 € ?</div>
+    <div class="chip no verdict pop" style="--d:7600ms">Sous 34 € : Selio contre-propose</div>
+    <div class="bubble seller r slide-r" style="--d:8400ms">Je peux descendre à 37 €, elle est en très bon état.</div>
+    <div class="bubble buyer l slide-l" style="--d:9800ms">Et à 35 € ?</div>
+    <div class="chip ok verdict pop" style="--d:10600ms">Au-dessus de 34 € : acceptée</div>
+    <div class="bubble seller r slide-r" style="--d:11400ms">C'est d'accord pour 35 € 🙂</div>
+  </div>
+  <div class="stamp">VENDU 35 €</div>
+
+  <div class="ruler fade" style="--d:4800ms">
+    <span class="rt">Ce que Selio accepte</span>
+    <!-- 20 € → 45 € sur 542 px (21,68 px par euro) -->
+    <div class="axis">
+      <div class="zone" style="left:303px;width:130px"></div>
+      <div class="mark floor" style="left:217px"><span>Plancher 30 €</span></div>
+      <div class="mark min" style="left:303px"><span>Min. IA 34 €</span></div>
+      <div class="mark" style="left:434px"><span>Affiché 40 €</span></div>
+      <div class="offer bad pop" style="--d:7000ms;left:108px">25</div>
+      <div class="offer good pop" style="--d:10000ms;left:325px">35</div>
+    </div>
+  </div>
+
+  <div class="caption" style="--d:900ms;--o:5900ms">L'IA lit l'article : <b>marché, ancienneté, vues, favoris, marge</b></div>
+  <div class="caption" style="--d:6200ms;--o:10900ms">Elle fixe <b>la remise maximale</b>, ici 15 % : jamais sous 34 €</div>
+  <div class="caption" style="--d:11100ms;--o:15400ms">Selio contre-propose pas à pas, <b>jamais sous votre plancher</b></div>
+
+  <div class="final">
+    <h2 class="blur" style="--d:15900ms">Chaque article a sa remise.</h2>
+    <p class="rise" style="--d:16400ms">Décidée par l'IA, bornée par vos garde-fous : prix plancher et marge minimale.</p>
+    <div class="switch rise" style="--d:16900ms"><span class="sw"></span><span class="swlabel"><span class="on">L'IA décide la remise</span><span class="off">Désactivée : Selio propose le prix affiché</span></span></div>
+  </div>
+</body>
+</html>

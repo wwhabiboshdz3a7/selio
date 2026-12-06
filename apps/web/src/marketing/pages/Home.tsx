@@ -4,6 +4,7 @@ import { ArrowRight, Camera, Handshake, MessageSquare, RefreshCw, ShoppingBag, T
 import { TRIAL_DAYS } from "@selio/contracts";
 import { faqPageJsonLd, seoPage, softwareApplicationJsonLd, useMarketingMeta } from "../seo";
 import { CheckList, Container, CtaBand, Eyebrow, FaqList, JsonLd, Lead, MarketingSection, PlannedList, ShotPicture } from "../components";
+import { MotionVideo } from "../../components/motion-video";
 import { ConstellationHero } from "../constellation/ConstellationHero";
 import { RANGE, RangeCard } from "../spaces";
 import { MANAGER_SHOT } from "../productShots";
@@ -73,6 +74,16 @@ export default function Home() {
     <>
       <JsonLd data={[softwareApplicationJsonLd({ name: "Selio Manager", path: "/", description: seoPage("/").description, offers: true }), faqPageJsonLd(HOME_OBJECTIONS)]} />
       <ConstellationHero />
+      <section className="border-t border-border py-14 md:py-20" aria-labelledby="en-video">
+        <Container className="grid items-center gap-8 md:grid-cols-[1fr_1.4fr]">
+          <div>
+            <Eyebrow>En vidéo</Eyebrow>
+            <h2 id="en-video" className="mt-2 text-2xl font-semibold tracking-tight text-text md:text-3xl">Selio en 30 secondes</h2>
+            <Lead className="mt-3">Vos photos deviennent une annonce, l'IA négocie à votre place sans passer sous votre prix plancher, vos annonces remontent au bon moment, et votre livre des recettes se tient tout seul.</Lead>
+          </div>
+          <MotionVideo id="selio-en-30-secondes" />
+        </Container>
+      </section>
       <ProductShowcase />
 
       <MarketingSection id="parcours" reveal className="scroll-mt-14" eyebrow="Le parcours" title="De l'achat à l'étiquette, sans rien ressaisir" lead="Du sourcing à l'après-vente, chaque étape alimente la suivante : le prix d'achat saisi au départ se retrouve dans la négociation, puis dans la marge de la commande.">

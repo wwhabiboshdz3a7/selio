@@ -57,6 +57,11 @@ export interface HelpEntry {
    * `pnpm tutos:video` (scripts/tutos/record-tutos.mjs) et servie depuis /tutos/. Jamais de vidéo inventée.
    */
   video?: { src: string; poster: string; seconds: number };
+  /**
+   * Animation explicative en motion design (`pnpm motion:video`, scripts/motion) : données fictives, présentée comme
+   * une animation et jamais comme une capture de l'application.
+   */
+  animation?: { src: string; poster: string; seconds: number; title: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +182,7 @@ function buildHelpEntries(): HelpEntry[] {
     question: "Qu'est-ce que Selio ?",
     answer: "Selio est un outil de gestion pour les revendeurs Vinted : stock, annonces, conversations, clients, commandes, achats et marges au même endroit. Il réunit un générateur d'annonces par l'IA, un dressing qui note chaque annonce, une messagerie qui applique vos règles de négociation, la recherche de bonnes affaires et des analyses calculées sur vos ventes. Il s'organise en cinq filiales : Selio Manager, Selio Studio, Selio Track, Selio Bot et Selio Compte.",
     keywords: ["présentation", "outil", "logiciel", "application", "revendeur", "revente", "gestion", "à quoi sert"],
+    animation: { src: "/motion/selio-en-30-secondes.mp4", poster: "/motion/selio-en-30-secondes.jpg", seconds: 30, title: "Selio en 30 secondes" },
   },
   {
     id: "affiliation-vinted",
@@ -320,6 +326,7 @@ function buildHelpEntries(): HelpEntry[] {
     ].join("\n\n"),
     keywords: ["tutoriel", "négociation", "négocier", "ia", "paliers", "plancher", "contre-offre", "offre finale", "régler la négociation"],
     link: { label: "Négociation automatique", href: "/app/automatisation/negociation" },
+    animation: { src: "/motion/negociation-ia.mp4", poster: "/motion/negociation-ia.jpg", seconds: 20, title: "La négociation par l'IA" },
   },
   {
     id: "tuto-relances-republication",
@@ -839,6 +846,7 @@ function buildHelpEntries(): HelpEntry[] {
     answer: "Selio les tient pour vous dans Piloter › Comptabilité. Le livre des recettes liste vos ventes encaissées dans l'ordre des dates : date, référence de la commande, client, nature, montant et mode de règlement. Une vente est encaissée quand la commande est terminée ; un remboursement après encaissement est une ligne négative. Le registre des achats liste vos achats de marchandises (prix d'achat et frais), d'après votre stock.\n\nL'onglet « À déclarer » donne le chiffre d'affaires encaissé par mois et par trimestre, à reporter dans votre déclaration URSSAF de micro-entreprise (vente de marchandises). Les ventes de vos comptes Perso ne sont jamais comptées. Les deux documents se téléchargent en CSV, à ouvrir dans un tableur.\n\nSelio prépare ces chiffres mais n'envoie rien à l'URSSAF ni aux impôts : vérifiez-les avant de déclarer, et renseignez la date d'achat de vos articles pour un registre exact.",
     keywords: ["comptabilité", "livre des recettes", "registre des achats", "urssaf", "déclaration", "micro-entreprise", "chiffre d'affaires", "impôts", "auto-entrepreneur"],
     link: { label: "Comptabilité", href: "/app/comptabilite" },
+    animation: { src: "/motion/comptabilite.mp4", poster: "/motion/comptabilite.jpg", seconds: 19, title: "La comptabilité, tenue toute seule" },
   },
   {
     id: "gestion-stock-regles",

@@ -13,7 +13,7 @@ import { repos, type Tx } from "@selio/db";
 type TrackClaimedRead = repos.TrackClaimedRead;
 type TrackReadState = repos.TrackReadState;
 import { AIError, buildPhotoDescriptionRequest, providerCanSeeImages, toAIError, validatePhotoDescription } from "@selio/ai";
-import { hashString, seededRandom } from "@selio/domain";
+import { hashString, seededRandom, withSalesTrends } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext, type Services, type ServicesConfig } from "../context";
 import * as cloud from "./cloud";
 import { aiQuotaLeftTx, estimate, quantileCents, runStructuredAi } from "./pricing";
@@ -1019,7 +1019,9 @@ export async function salesFeed(ctx: OrgContext): Promise<TrackSalesFeed> {
       rows = await repos.priceReferences.salesByNiche(tx, { since, includeDemo: true });
       demo = rows.length > 0;
     }
-    return { days: TRACK_SALES_FEED_DAYS, rows, demo, notices: [TRACK_LEGAL_NOTICE, TRACK_GONE_NOTICE, ...(demo ? [TRACK_DEMO_NOTICE] : [])] };
+    const previousSince = new Date(ctx.services.now().getTime() - 2 * TRACK_SALES_FEED_DAYS * 86_400_000).toISOString();
+    const previous = await repos.priceReferences.salesByNiche(tx, { since: previousSince, until: since, includeDemo: demo, limit: 200 });
+    return { days: TRACK_SALES_FEED_DAYS, rows: withSalesTrends(rows, previous), demo, notices: [TRACK_LEGAL_NOTICE, TRACK_GONE_NOTICE, ...(demo ? [TRACK_DEMO_NOTICE] : [])] };
   });
 }
 

@@ -340,7 +340,21 @@ export interface TrackSalesFeedRow {
   estimatedShare: number;
   medianPriceCents: number | null;
   lastSoldAt: string | null;
+  /** Ventes de la même niche sur la période précédente de même durée (comparaison). */
+  previousSold?: number;
+  /** Badge de tendance (voir `salesTrend`) ; null : rien de marquant. */
+  trend?: TrackSalesTrend | null;
 }
+
+/**
+ * Badges de tendance du flux des ventes (comme les meilleurs outils de niche) :
+ * - « Très demandé » : parmi les 3 niches qui se vendent le plus, au moins 5 ventes ;
+ * - « En hausse » : au moins 3 ventes et 50 % de plus que la période précédente ;
+ * - « Nouveau » : au moins 2 ventes, aucune sur la période précédente.
+ */
+export const TRACK_SALES_TRENDS = ["hot", "rising", "new"] as const;
+export type TrackSalesTrend = (typeof TRACK_SALES_TRENDS)[number];
+export const TRACK_SALES_TREND_LABELS: Record<TrackSalesTrend, string> = { hot: "Très demandé", rising: "En hausse", new: "Nouveau" };
 
 export interface TrackSalesFeed {
   days: number;

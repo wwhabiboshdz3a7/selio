@@ -7,6 +7,7 @@ import { can } from "@selio/domain";
 import { Alert, Button, Card, Money, PageHeader, Select, StatStrip, Table, TableEmpty, TableWrap, Tabs, Td, Th, Tr, cn, formatNumber } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { downloadFile } from "../../lib/download";
+import { MotionVideoButton } from "../../components/motion-video";
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 
@@ -39,7 +40,7 @@ export default function Accounting() {
         eyebrow="Piloter"
         title="Comptabilité"
         description="Votre livre des recettes et votre registre des achats, tenus tout seuls à partir de vos ventes et de votre stock, avec le chiffre d'affaires encaissé à déclarer, mois par mois et trimestre par trimestre."
-        actions={<Select aria-label="Année" value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select>}
+        actions={<><MotionVideoButton id="comptabilite" /><Select aria-label="Année" value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1, thisYear - 2].map((y) => <option key={y} value={y}>{y}</option>)}</Select></>}
       />
       <QueryBoundary query={q}>
         {(book) => (

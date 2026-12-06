@@ -376,3 +376,28 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
   - Selio n'envoie rien à l'URSSAF ni aux impôts, et ne calcule ni cotisations ni impôts.
 - **Réponses types** : recherche (nom, mots-clés, texte, sans accents) et suppression en masse en deux temps.
 - **CSV** : un vrai nombre négatif reste un nombre ; une tabulation ou un retour chariot en tête de cellule est neutralisé.
+
+## D93 — Animations, assistant et vidéos en motion design (nuit du 6 décembre 2026)
+
+- **Accueil de la bêta** : refait en motion design, en environ 2,6 s.
+  - Le ciel s'ouvre : aurore qui dérive, étoiles, étoile filante.
+  - La constellation se relie et l'étoile d'or arrive, avec une onde de choc et un éclat de particules.
+  - Le titre apparaît mot par mot, avec un reflet d'or ; les cartes arrivent en ressort ; le bouton respire.
+  - La profondeur suit la souris, et le départ se fait en douceur.
+  - Avec « Réduire les animations », tout est affiché d'emblée, immobile.
+  - Dans la démonstration, l'écran se revoit à `/app/bienvenue`.
+- **Visite guidée** : voile en fondu, texte qui glisse à chaque étape, onde autour de l'étoile, pastilles de progression, bouton « Précédent ».
+- **Assistant Selio** :
+  - animations : ouverture en ressort, bulles, points d'attente, curseur pendant l'écriture ;
+  - première suggestion liée à la page affichée ;
+  - Échap pour fermer, « Nouvelle discussion », « Copier » ;
+  - discussion gardée le temps de l'onglet.
+  - La suggestion « baisser le prix » est retirée (D87), et les textes sur le rôle de l'IA sont alignés sur D88.
+- **Vidéos en motion design** :
+  - fabrication : scènes HTML animées (`scripts/motion/scenes`), rendues image par image en MP4 1080p avec `pnpm motion:video` ;
+  - présentation : toujours comme des **animations** aux données fictives, dans le champ `animation` de l'aide, jamais dans `video`, qui reste réservé aux vraies captures de la démonstration ;
+  - trois vidéos : Selio en 30 secondes (accueil du site, aide), la négociation par l'IA et la comptabilité (bouton « Comprendre en … secondes » sur leur page, et dans l'aide).
+- **Track** : badges de tendance dans le flux des ventes (comparaison aux 30 jours précédents) :
+  - « Très demandé » : top 3 avec au moins 5 ventes ;
+  - « En hausse » : au moins 50 % de plus et au moins 3 ventes ;
+  - « Nouveau » : aucune vente avant, au moins 2 maintenant.

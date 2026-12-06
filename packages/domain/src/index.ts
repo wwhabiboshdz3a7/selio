@@ -52,3 +52,4 @@ export * from "./reply-templates";
 export * from "./studio-rules";
 export * from "./page-info";
 export * from "./accounting";
+export * from "./sales-trends";

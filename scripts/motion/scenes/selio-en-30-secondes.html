@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio en 30 secondes</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .wordmark { font-size: 120px; line-height: 1; }
+  .tagline { font-size: 34px; color: rgba(255,255,255,.85); margin-top: 22px; font-weight: 500; }
+  .kicker { font-size: 16px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold2); font-weight: 700; }
+  .step { position: absolute; top: 64px; left: 0; right: 0; justify-content: center; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; }
+  .step .n { width: 44px; height: 44px; border-radius: 50%; background: var(--gold); color: var(--v900); display: grid; place-items: center; font-size: 22px; }
+  /* Studio */
+  .photos { position: absolute; left: 170px; top: 190px; width: 360px; height: 330px; }
+  .photo { position: absolute; width: 190px; height: 240px; border-radius: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.35); opacity: 0; animation: flyin 800ms var(--e-spring) var(--d) forwards; }
+  @keyframes flyin { from { opacity: 0; transform: translate(-220px, 60px) rotate(-25deg) scale(.7); } to { opacity: 1; transform: rotate(var(--r)); } }
+  .arrow { position: absolute; left: 585px; top: 330px; font-size: 64px; color: var(--gold2); }
+  .listing { position: absolute; left: 700px; top: 170px; width: 420px; padding: 22px; }
+  .listing .img { height: 190px; border-radius: 14px; background: linear-gradient(135deg, #5b7bd5, #3a4f9c); position: relative; overflow: hidden; }
+  .listing .img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%); transform: translateX(-120%); animation: sheen 1200ms ease-in-out 6000ms forwards; }
+  @keyframes sheen { to { transform: translateX(120%); } }
+  .type { overflow: hidden; white-space: nowrap; width: 0; animation: type 1300ms steps(32) var(--d) forwards; }
+  @keyframes type { to { width: var(--w); } }
+  .listing h3 { font-size: 26px; margin-top: 16px; color: var(--ink); }
+  .listing p { font-size: 17px; color: var(--muted); margin-top: 6px; }
+  .listing .row { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 16px; align-items: center; white-space: nowrap; } .listing .row .chip { font-size: 15px; padding: 7px 12px; }
+  .price { font-size: 30px; font-weight: 800; color: var(--ink); white-space: nowrap; margin-right: 4px; }
+  /* Négociation */
+  .phone { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: 620px; height: 420px; padding: 26px; display: flex; flex-direction: column; gap: 16px; background: rgba(255,255,255,.06); border-radius: 28px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+  .phone .l { align-self: flex-start; } .phone .r { align-self: flex-end; }
+  .ai { align-self: center; }
+  .stamp { position: absolute; right: 250px; top: 420px; padding: 10px 26px; border: 5px solid var(--gold); color: var(--gold); font-size: 44px; font-weight: 900; letter-spacing: .08em; border-radius: 14px; transform: rotate(-10deg); opacity: 0; animation: stamp 600ms var(--e-spring) var(--d) forwards; }
+  @keyframes stamp { from { opacity: 0; transform: rotate(-10deg) scale(2.4); } to { opacity: 1; transform: rotate(-10deg) scale(1); } }
+  /* Gestion de stock */
+  .grid { position: absolute; left: 50%; top: 160px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 230px); gap: 22px; }
+  .mini { height: 150px; border-radius: 18px; padding: 14px; position: relative; }
+  .mini .im { height: 78px; border-radius: 10px; }
+  .mini .t { height: 12px; width: 70%; border-radius: 6px; background: #e4e0f0; margin-top: 12px; }
+  .mini .t2 { height: 12px; width: 40%; border-radius: 6px; background: #efecf6; margin-top: 8px; }
+  .jump { animation: rise 700ms var(--e-out) var(--d) both, jump 900ms var(--e-spring) 17600ms forwards; }
+  @keyframes jump { 0% { transform: none; } 40% { transform: translate(-60px, -90px) scale(1.08); } 100% { transform: translate(-252px, -172px) scale(1.04); box-shadow: 0 0 0 4px var(--gold), 0 30px 80px rgba(10,5,40,.45); } }
+  .shift { animation: rise 700ms var(--e-out) var(--d) both, shift 700ms var(--e-out) 17800ms forwards; }
+  @keyframes shift { to { transform: translateX(252px); } }
+  .wrap { animation: rise 700ms var(--e-out) var(--d) both, wrap 800ms var(--e-out) 17800ms forwards; }
+  @keyframes wrap { 50% { transform: translate(-200px, 60px) scale(.96); opacity: .7; } to { transform: translate(-504px, 172px); opacity: 1; } }
+  .republished { position: absolute; top: -14px; right: -10px; }
+  /* Comptabilité */
+  .ledger { position: absolute; left: 280px; top: 140px; width: 720px; padding: 26px 30px; }
+  .ledger h3 { font-size: 26px; display: flex; justify-content: space-between; align-items: center; }
+  .line { display: grid; grid-template-columns: 120px 1fr 120px; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 19px; }
+  .line span:last-child { text-align: right; font-weight: 700; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; font-size: 22px; font-weight: 600; color: var(--muted); }
+  @property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  .count { font-size: 44px; font-weight: 800; color: var(--ink); counter-reset: n var(--n); animation: count896 1600ms var(--e-out) 23400ms forwards; }
+  .count::after { content: counter(n) " €"; }
+  @keyframes count896 { to { --n: 896; } }
+  /* Fin */
+  .cta { margin-top: 30px; padding: 16px 34px; border-radius: 999px; background: #fff; color: var(--v700); font-size: 26px; font-weight: 700; box-shadow: 0 0 0 0 rgba(253,230,138,.6); animation: pop 650ms var(--e-spring) var(--d) both, breathe 2s ease-in-out 28000ms infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 18px rgba(253,230,138,0); } }
+  .spark-spin { animation: pop 700ms var(--e-spring) var(--d) both, spin 8s linear var(--d) infinite; }
+  @keyframes spin { to { rotate: 360deg; } }
+</style>
+</head>
+<body data-duration="30000" data-poster="7200">
+  <div class="sky">
+    <span class="glow" style="width:520px;height:520px;left:-120px;top:-180px;background:var(--v500)"></span>
+    <span class="glow" style="width:460px;height:460px;right:-100px;top:200px;background:#c026d3;animation-delay:-5s"></span>
+    <span class="glow" style="width:300px;height:300px;left:490px;top:-60px;background:var(--gold);opacity:.18;animation-delay:-9s"></span>
+    <span class="dot" style="left:8%;top:18%"></span><span class="dot" style="left:22%;top:70%;animation-delay:.6s"></span><span class="dot" style="left:37%;top:12%;animation-delay:1.2s"></span>
+    <span class="dot" style="left:61%;top:82%;animation-delay:.3s"></span><span class="dot" style="left:74%;top:9%;animation-delay:1.8s"></span><span class="dot" style="left:89%;top:58%;animation-delay:.9s"></span>
+    <span class="dot" style="left:47%;top:90%;animation-delay:2.2s"></span><span class="dot" style="left:94%;top:24%;animation-delay:1.4s"></span><span class="dot" style="left:4%;top:86%;animation-delay:2.6s"></span>
+  </div>
+  <div class="tag-anim">Animation · données fictives</div>
+
+  <!-- 0 · Ouverture -->
+  <section class="scene" style="--d:0ms;--o:3600ms">
+    <div class="center">
+      <svg class="spark pop" style="--d:200ms;width:90px;height:90px" viewBox="0 0 100 100"><path d="M50 0C55 35 65 45 100 50C65 55 55 65 50 100C45 65 35 55 0 50C35 45 45 35 50 0Z" fill="url(#g)"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c7"/><stop offset=".55" stop-color="#fbbf24"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs></svg>
+      <div class="brand wordmark blur" style="--d:500ms;margin-top:14px">Selio</div>
+      <div class="tagline rise" style="--d:1200ms">Vendez plus sur Vinted, en faisant moins.</div>
+      <div class="kicker rise" style="--d:1700ms;margin-top:26px">L'outil des revendeurs</div>
+    </div>
+  </section>
+
+  <!-- 1 · Studio -->
+  <section class="scene" style="--d:3600ms;--o:9400ms">
+    <div class="step rise" style="--d:3800ms"><span class="n">1</span>Selio Studio</div>
+    <div class="photos">
+      <div class="photo" style="--d:4100ms;--r:-8deg;left:0;top:40px;background:linear-gradient(160deg,#8ea3e0,#4a5fa8)"></div>
+      <div class="photo" style="--d:4300ms;--r:4deg;left:90px;top:20px;background:linear-gradient(160deg,#6f86cf,#34498f)"></div>
+      <div class="photo" style="--d:4500ms;--r:12deg;left:170px;top:60px;background:linear-gradient(160deg,#9db0e6,#5568ad)"></div>
+    </div>
+    <div class="arrow pop" style="--d:5100ms">→</div>
+    <div class="listing card rise" style="--d:5400ms">
+      <div class="img"></div>
+      <h3 class="type" style="--d:6000ms;--w:360px">Veste en jean Levi's · M</h3>
+      <p class="type" style="--d:6600ms;--w:370px">Très bon état, coupe droite, bleu brut.</p>
+      <div class="row"><span class="price pop" style="--d:7300ms">34 €</span><span class="chip violet pop" style="--d:7600ms">Note 92/100</span><span class="chip gold pop" style="--d:7900ms">Prix du marché</span></div>
+    </div>
+    <div class="caption" style="--d:4300ms;--o:9000ms">Vos photos deviennent <b>une annonce prête</b>, en quelques secondes</div>
+  </section>
+
+  <!-- 2 · Négociation -->
+  <section class="scene" style="--d:9400ms;--o:15200ms">
+    <div class="step rise" style="--d:9600ms"><span class="n">2</span>Négociation par l'IA</div>
+    <div class="phone">
+      <div class="bubble buyer l slide-l" style="--d:10000ms">Bonjour, vous la faites à 25 € ?</div>
+      <div class="chip gold ai pop" style="--d:10900ms">✦ L'IA : remise max 12 % pour cet article</div>
+      <div class="bubble seller r slide-r" style="--d:11800ms">Je peux vous la faire à 30 €, c'est mon dernier prix.</div>
+      <div class="bubble buyer l slide-l" style="--d:12900ms">Ok pour 30 € !</div>
+    </div>
+    <div class="stamp" style="--d:13700ms">VENDU</div>
+    <div class="caption" style="--d:10100ms;--o:14800ms"><b>L'IA négocie</b> à votre place, jamais sous votre prix plancher</div>
+  </section>
+
+  <!-- 3 · Gestion de stock -->
+  <section class="scene" style="--d:15200ms;--o:21000ms">
+    <div class="step rise" style="--d:15400ms"><span class="n">3</span>Gestion de stock intelligente</div>
+    <div class="grid">
+      <div class="mini card shift" style="--d:15700ms"><div class="im" style="background:linear-gradient(135deg,#f0b4c8,#c76b8e)"></div><div class="t"></div><div class="t2"></div></div>
+      <div class="mini card shift" style="--d:15800ms"><div class="im" style="background:linear-gradient(135deg,#b8d8c4,#5f9f7b)"></div><div class="t"></div><div class="t2"></div></div>
+      <div class="mini card wrap" style="--d:15900ms"><div class="im" style="background:linear-gradient(135deg,#f4d6a6,#c98f3a)"></div><div class="t"></div><div class="t2"></div></div>
+      <div class="mini card shift" style="--d:16000ms"><div class="im" style="background:linear-gradient(135deg,#c9c3ef,#7a6fc8)"></div><div class="t"></div><div class="t2"></div></div>
+      <div class="mini card jump" style="--d:16100ms;z-index:2"><div class="im" style="background:linear-gradient(135deg,#8ea3e0,#4a5fa8)"></div><div class="t"></div><div class="t2"></div><span class="chip ok republished pop" style="--d:18400ms">↻ Republiée</span></div>
+      <div class="mini card rise" style="--d:16200ms"><div class="im" style="background:linear-gradient(135deg,#e7b9a3,#b46a4c)"></div><div class="t"></div><div class="t2"></div></div>
+    </div>
+    <div class="caption" style="--d:15900ms;--o:20600ms">Vos annonces <b>remontent en tête</b> au bon moment, catégorie par catégorie</div>
+  </section>
+
+  <!-- 4 · Comptabilité -->
+  <section class="scene" style="--d:21000ms;--o:26000ms">
+    <div class="step rise" style="--d:21200ms"><span class="n">4</span>Comptabilité</div>
+    <div class="ledger card rise" style="--d:21400ms">
+      <h3>Livre des recettes <span class="chip violet">2026</span></h3>
+      <div class="line slide-l" style="--d:21900ms"><span>03/10</span><span>Vente : Pull Tommy Hilfiger</span><span>14,50 €</span></div>
+      <div class="line slide-l" style="--d:22150ms"><span>12/10</span><span>Vente : Veste en jean Levi's</span><span>30,00 €</span></div>
+      <div class="line slide-l" style="--d:22400ms"><span>20/11</span><span>Vente : Pull ras de cou crème</span><span>16,18 €</span></div>
+      <div class="line slide-l" style="--d:22650ms"><span>02/12</span><span>Vente : Robe Sézane</span><span>48,00 €</span></div>
+      <div class="total fade" style="--d:23200ms"><span>Encaissé cette année</span><span class="count"></span></div>
+    </div>
+    <div class="caption" style="--d:21600ms;--o:25600ms">Votre <b>livre des recettes</b> se tient tout seul, prêt à déclarer</div>
+  </section>
+
+  <!-- 5 · Fin -->
+  <section class="scene last" style="--d:26000ms">
+    <div class="center">
+      <svg class="spark spark-spin" style="--d:26200ms;width:72px;height:72px" viewBox="0 0 100 100"><path d="M50 0C55 35 65 45 100 50C65 55 55 65 50 100C45 65 35 55 0 50C35 45 45 35 50 0Z" fill="url(#g2)"/><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c7"/><stop offset=".55" stop-color="#fbbf24"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs></svg>
+      <div class="brand blur" style="--d:26400ms;font-size:96px;margin-top:10px">Selio</div>
+      <div class="tagline rise" style="--d:26900ms">Studio · Négociation · Stock · Comptabilité</div>
+      <div class="cta" style="--d:27400ms">Rejoindre la bêta</div>
+    </div>
+  </section>
+</body>
+</html>

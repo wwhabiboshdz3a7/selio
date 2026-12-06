@@ -1,4 +1,5 @@
 import { AccountScopeCard } from "../../components/account-select";
+import { MotionVideoButton } from "../../../components/motion-video";
 import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -62,7 +63,7 @@ export default function Negotiation() {
         eyebrow="Automatisation"
         title="Négociation automatique"
         description="Répondez aux offres des acheteurs sans y passer vos soirées. Descendez le parcours : chaque étape se règle en une minute, de la plus simple à la plus avancée, et la conversation d'exemple à droite montre ce que l'acheteur recevra."
-        actions={<Link to="/app/messages" className={buttonClass({ variant: "secondary" })}>Voir la messagerie</Link>}
+        actions={<><MotionVideoButton id="negociation-ia" /><Link to="/app/messages" className={buttonClass({ variant: "secondary" })}>Voir la messagerie</Link></>}
       />
       <div className="card mb-8 flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
         <Toggle label="Négociation automatique activée" description={n.enabled ? "Selio répond aux offres selon les étapes ci-dessous." : "Arrêtée : les offres vous sont confiées dans la messagerie."} checked={n.enabled} onChange={(v) => set("enabled", v)} disabled={!editable} />

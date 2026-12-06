@@ -144,6 +144,10 @@ describe("Selio Track : tendances d'un filtre et flux des ventes", () => {
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Marque", "Catégorie", "Ventes", "Dont estimées", "Prix médian", "Dernière vente"]);
     expect(within(table).queryByText(/vendeur_|sellerHandle/)).toBeNull();
+    // Badges de tendance : la niche la plus vendue est « Très demandé » ; la légende les explique.
+    expect(within(table).getAllByTestId(/^trend-/).length).toBeGreaterThan(0);
+    expect(within(table).getAllByTestId("trend-hot").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("sales-trends-legend").textContent).toMatch(/Très demandé.*En hausse.*Nouveau/);
     cleanup();
     await demo("pro");
     mount("/track/ventes", "/track/ventes", <TrackSales />);

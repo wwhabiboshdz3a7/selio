@@ -13,6 +13,17 @@ test("accueil de la bêta : animation complète, puis « Commencer » mène au d
   expect(await word.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   await start.click();
   await expect(page).toHaveURL(/\/app\/onboarding$/);
+  // Visite guidée : l'étoile montre les menus, pastilles de progression, retour en arrière possible.
+  const tour = page.getByTestId("star-tour");
+  await expect(tour).toBeVisible();
+  const dots = tour.getByRole("img", { name: /^Étape 1 sur \d$/ });
+  await expect(dots).toBeVisible();
+  await tour.getByTestId("star-tour-next").click();
+  await expect(tour.getByRole("img", { name: /^Étape 2 sur/ })).toBeVisible();
+  await tour.getByTestId("star-tour-prev").click();
+  await expect(tour.getByRole("img", { name: /^Étape 1 sur/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tour).toHaveCount(0);
 });
 
 test.describe("réduire les animations", () => {

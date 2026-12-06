@@ -32,7 +32,8 @@
     "track:check": "pnpm --filter @selio/worker track:check",
     "studio:eval": "pnpm --filter @selio/studio-eval eval",
     "format:check": "prettier --check .",
-    "tutos:video": "node scripts/tutos/record-tutos.mjs"
+    "tutos:video": "node scripts/tutos/record-tutos.mjs",
+    "motion:video": "node scripts/motion/render-motion.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

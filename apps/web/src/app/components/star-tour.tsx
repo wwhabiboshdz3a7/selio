@@ -70,6 +70,18 @@ function visibleTarget(step: TourStep): HTMLElement | null {
 
 const STAR = 44;
 
+/** Mouvements de la visite : voile en fondu, texte qui glisse, onde autour de l'étoile, pastilles de progression. */
+const TOUR_CSS = `
+.st-veil { animation: st-fade 320ms ease-out both; }
+.st-step { animation: st-step 320ms cubic-bezier(.2,.8,.2,1) both; }
+.st-ping { position: absolute; inset: -6px; border-radius: 9999px; border: 2px solid #fbbf24; animation: st-ping 900ms cubic-bezier(.1,.7,.2,1) both; pointer-events: none; }
+.st-dot { height: 6px; border-radius: 9999px; transition: width 300ms cubic-bezier(.2,.8,.2,1), background-color 300ms ease; }
+@keyframes st-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes st-step { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes st-ping { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(2); } }
+@media (prefers-reduced-motion: reduce) { .st-veil, .st-step, .st-ping { animation: none !important; } .st-ping { display: none; } .st-dot { transition: none; } }
+`;
+
 export function StarTour() {
   const { pathname } = useLocation();
   const [active, setActive] = useState(false);
@@ -137,7 +149,8 @@ export function StarTour() {
   const bubbleY = Math.min(window.innerHeight - 170, Math.max(8, starY - 20));
   return (
     <div className="fixed inset-0 z-[60]" data-testid="star-tour" role="dialog" aria-modal="false" aria-label="Visite guidée de Selio">
-      <div className="absolute inset-0 bg-black/25" onClick={finish} aria-hidden />
+      <style>{TOUR_CSS}</style>
+      <div className="st-veil absolute inset-0 bg-black/25" onClick={finish} aria-hidden />
       <div
         className="pointer-events-none absolute rounded-xl ring-2 ring-[#fbbf24] ring-offset-2 ring-offset-transparent transition-all duration-500 ease-[cubic-bezier(.2,.9,.3,1.1)] motion-reduce:transition-none"
         style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8, boxShadow: "0 0 0 9999px rgba(15,10,40,.35)" }}
@@ -145,18 +158,26 @@ export function StarTour() {
       />
       <div className="absolute transition-all duration-700 ease-[cubic-bezier(.3,1.4,.4,1)] motion-reduce:transition-none" style={{ left: starX, top: starY }}>
         <Star3D size={STAR} />
+        <span key={i} className="st-ping" aria-hidden />
       </div>
       <div className="absolute w-[280px] rounded-xl bg-surface p-4 text-sm shadow-xl ring-1 ring-border transition-all duration-500 motion-reduce:transition-none" style={{ left: bubbleX, top: bubbleY }} aria-live="polite">
-        <div className="flex items-start justify-between gap-2">
-          <p className="font-semibold text-text">{current.step.title}</p>
-          <button type="button" onClick={finish} aria-label="Passer la visite" className="text-text-muted hover:text-text"><X className="size-4" /></button>
+        <div key={i} className="st-step">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold text-text">{current.step.title}</p>
+            <button type="button" onClick={finish} aria-label="Passer la visite" className="text-text-muted hover:text-text"><X className="size-4" /></button>
+          </div>
+          <p className="mt-1 text-text-muted">{current.step.text}</p>
         </div>
-        <p className="mt-1 text-text-muted">{current.step.text}</p>
-        <div className="mt-3 flex items-center justify-between">
-          <span className="num text-xs text-text-muted">{i + 1} / {steps.length}</span>
-          <button type="button" data-testid="star-tour-next" onClick={() => (last ? finish() : setI(i + 1))} className="press inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white">
-            {last ? "C'est parti" : "Suivant"}{last ? null : <ArrowRight className="size-3.5" aria-hidden />}
-          </button>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5" role="img" aria-label={`Étape ${i + 1} sur ${steps.length}`}>
+            {steps.map((_, k) => <span key={k} className={`st-dot ${k === i ? "w-5 bg-accent" : "w-1.5 bg-border-strong"}`} />)}
+          </span>
+          <span className="flex items-center gap-1">
+            {i > 0 ? <button type="button" onClick={() => setI(i - 1)} className="rounded-md px-2 py-1.5 text-sm text-text-muted hover:text-text" data-testid="star-tour-prev">Précédent</button> : null}
+            <button type="button" data-testid="star-tour-next" onClick={() => (last ? finish() : setI(i + 1))} className="press inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white">
+              {last ? "C'est parti" : "Suivant"}{last ? null : <ArrowRight className="size-3.5" aria-hidden />}
+            </button>
+          </span>
         </div>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { helpEntries } from "@selio/domain/help";
 import { Alert, Card, PageHeader } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
 import { FaqBrowser, HelpAskPanel } from "../../components/help";
+import { MotionGallery } from "../../components/motion-video";
 
 const SHORTCUTS: { to: string; label: string; hint: string }[] = [
   { to: "/app/nouveautes", label: "Nouveautés", hint: "Les dernières fonctions, avec leur guide" },
@@ -32,6 +33,7 @@ export default function Help() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="flex min-w-0 flex-col gap-10">
           <HelpAskPanel engine={mode === "demo" ? "local" : "ai"} ask={(q) => client.askHelp(q)} sourceHref={(id) => `/app/help#${id}`} />
+          <MotionGallery />
           <FaqBrowser basePath="/app/help" appLinks />
         </div>
         <aside aria-label="Raccourcis" className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">

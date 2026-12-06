@@ -313,6 +313,14 @@ function FaqEntry({ entry, open, autoOpenId, onToggle, onCopy, copied, showCateg
             <figcaption className="mt-1 text-xs text-text-muted">Vidéo de {Math.max(1, Math.round(entry.video.seconds / 60))} min, tournée dans la démonstration de Selio (données fictives).</figcaption>
           </figure>
         ) : null}
+        {entry.animation && isOpen ? (
+          <figure className="mt-3 max-w-prose" data-testid="help-animation">
+            <video controls playsInline preload="metadata" poster={entry.animation.poster} className="aspect-video w-full rounded-lg border border-border bg-[#1d1150]">
+              <source src={entry.animation.src} type="video/mp4" />
+            </video>
+            <figcaption className="mt-1 text-xs text-text-muted">{entry.animation.title} · animation de {entry.animation.seconds} s, données fictives (pas une capture de l'application).</figcaption>
+          </figure>
+        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           {link ? (
             <Link to={link.href} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">{link.label}<ArrowRight className="size-3.5" aria-hidden /></Link>

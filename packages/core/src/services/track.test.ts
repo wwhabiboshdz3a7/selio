@@ -464,7 +464,7 @@ describe("Selio Track : scans de niche, recherche par photo, Agence", () => {
     await expect(track.salesFeed(pro)).rejects.toMatchObject({ status: 402, code: "plan_required" });
     const agence = await setupOrg("agence");
     const feed = await track.salesFeed(agence);
-    expect(feed).toMatchObject({ days: 30, demo: false, rows: [{ brand: "Levi's", category: "men", sold: 5, estimatedShare: 1 }] });
+    expect(feed).toMatchObject({ days: 30, demo: false, rows: [{ brand: "Levi's", category: "men", sold: 5, estimatedShare: 1, previousSold: 0, trend: "hot" }] });
     expect(JSON.stringify(feed)).not.toMatch(/vendeu|seller|handle/i);
     await expect(track.sellerAnalysis(agence)).rejects.toMatchObject({ status: 409, code: "track_seller_analysis_legal_review" });
     services.config = { trackSellerAnalysisEnabled: true };

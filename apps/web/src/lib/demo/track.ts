@@ -5,7 +5,7 @@ import {
   TRACK_ALERT_COOLDOWN_HOURS, TRACK_ALERT_MIN_REFERENCE_SNAPSHOTS, TRACK_ALERT_NOTICE, TRACK_ALERT_REFERENCE_DAYS, TRACK_SOURCE_LABELS, trackAlertRules,
   type TrackAdminOrgUsage, type TrackAdminRead, type TrackAdminStatus, type TrackAlertEvent, type TrackAlertRules, type TrackFilterAlerts,
 } from "@selio/contracts";
-import { hashString, newId, seededRandom } from "@selio/domain";
+import { hashString, newId, seededRandom, withSalesTrends } from "@selio/domain";
 import type { TrackTrendsView } from "../data/types";
 import { normalizeCriteria, quantileCents, scanComponents } from "../track";
 import { demoDelayDays } from "./pricing";
@@ -197,9 +197,16 @@ export function demoNicheScan(orgId: string, input: { brand: string | null; cate
 export function demoSalesFeed(market: readonly MarketObservation[], now: Date): TrackSalesFeed {
   const since = now.getTime() - TRACK_SALES_FEED_DAYS * DAY;
   const groups = new Map<string, MarketObservation[]>();
+  // Période précédente de même durée : comparaison pour les badges de tendance.
+  const previous = new Map<string, { brand: string; category: string; sold: number }>();
   for (const m of market) {
-    if (m.status !== "sold" || !m.soldAt || new Date(m.soldAt).getTime() < since || !m.brand) continue;
+    if (m.status !== "sold" || !m.soldAt || !m.brand) continue;
+    const at = new Date(m.soldAt).getTime();
     const key = `${m.brand}|${m.category}`;
+    if (at < since) {
+      if (at >= since - TRACK_SALES_FEED_DAYS * DAY) previous.set(key, { brand: m.brand, category: m.category, sold: (previous.get(key)?.sold ?? 0) + 1 });
+      continue;
+    }
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const rows: TrackSalesFeedRow[] = [...groups.values()].map((list) => ({
@@ -211,7 +218,7 @@ export function demoSalesFeed(market: readonly MarketObservation[], now: Date): 
     medianPriceCents: quantileCents(list.map((m) => m.priceCents), 0.5),
     lastSoldAt: list.map((m) => m.soldAt!).sort().pop() ?? null,
   })).sort((a, b) => b.sold - a.sold || a.brand.localeCompare(b.brand));
-  return { days: TRACK_SALES_FEED_DAYS, rows, demo: true, notices: [TRACK_LEGAL_NOTICE, TRACK_GONE_NOTICE, TRACK_DEMO_NOTICE] };
+  return { days: TRACK_SALES_FEED_DAYS, rows: withSalesTrends(rows, [...previous.values()]), demo: true, notices: [TRACK_LEGAL_NOTICE, TRACK_GONE_NOTICE, TRACK_DEMO_NOTICE] };
 }
 
 /** Premier accès : deux filtres suivis (créés il y a 45 et 38 jours) et un scan de niche. */
