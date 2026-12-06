@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio — Rapport de la nuit du 6 au 7 décembre 2026</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink: #171a2b; --muted: #5d6275; --line: #e3e5ee; --soft: #f5f6fb; --accent: #5b3fd6; --accent-soft: #efebff; --ok: #12805c; --ok-soft: #e7f6ef; --warn: #a15c07; --warn-soft: #fff4e2; --no: #b42318; --no-soft: #fdecea; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Inter", sans-serif; font-size: 9.6pt; line-height: 1.5; color: var(--ink); margin: 0; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { font-family: "Inter Display", "Inter", sans-serif; letter-spacing: -0.01em; margin: 0; }
+  h1 { font-size: 30pt; font-weight: 700; line-height: 1.08; }
+  h2 { font-size: 15pt; font-weight: 650; margin: 22px 0 8px; padding-top: 4px; break-after: avoid; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 11pt; font-weight: 600; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  .muted { color: var(--muted); }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .brand { font-family: "Inter Display"; font-weight: 700; font-size: 13pt; color: var(--accent); letter-spacing: 0.02em; }
+  .cover .sub { font-size: 12.5pt; color: var(--muted); margin-top: 10px; max-width: 140mm; }
+  .cover .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-family: "Inter Display"; font-size: 20pt; font-weight: 650; line-height: 1.1; }
+  .kpi span { color: var(--muted); font-size: 8.6pt; }
+  .callout { border-radius: 10px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  .callout.accent { background: var(--accent-soft); }
+  .callout.ok { background: var(--ok-soft); }
+  .callout.warn { background: var(--warn-soft); }
+  .callout.no { background: var(--no-soft); }
+  .callout b.t { display: block; margin-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; break-inside: auto; }
+  th { text-align: left; font-weight: 600; font-size: 8.6pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.5px solid var(--ink); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 7px 8px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { font-weight: 600; }
+  td.nw { white-space: nowrap; }
+  .pill { display: inline-block; font-size: 8pt; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.no { background: var(--no-soft); color: var(--no); }
+  .pill.ac { background: var(--accent-soft); color: var(--accent); }
+  ul { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .timeline { border-left: 2px solid var(--accent-soft); margin: 6px 0 12px 6px; padding-left: 14px; }
+  .timeline div { position: relative; margin: 7px 0; break-inside: avoid; }
+  .timeline div::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .timeline .when { color: var(--accent); font-weight: 600; }
+  .check li { list-style: none; position: relative; padding-left: 4px; }
+  .check li::before { content: "☐"; position: absolute; left: -18px; color: var(--accent); }
+  .foot { color: var(--muted); font-size: 8.4pt; border-top: 1px solid var(--line); margin-top: 18px; padding-top: 8px; }
+  code { font-family: "JetBrains Mono", monospace; font-size: 8.2pt; background: var(--soft); padding: 0 4px; border-radius: 4px; }
+  figure { margin: 8px 0 14px; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { color: var(--muted); font-size: 8.4pt; margin-top: 4px; }
+  .page-break { break-before: page; }
+  .keep { break-inside: avoid; }
+  .kpi span.big { display: block; font-family: "Inter Display"; font-size: 20pt; font-weight: 650; line-height: 1.1; color: var(--ink); margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div>
+    <div class="brand">SELIO</div>
+    <h1 style="margin-top:36mm">La nuit du<br>6 au 7 décembre</h1>
+    <p class="sub">Comptabilité, réponses types, animations, assistant, vidéos en motion design et tendances de Track. Tout est sur une branche à part : rien n'a été déployé, aucun crédit Netlify consommé.</p>
+  </div>
+  <div>
+    <div class="meta">
+      <div class="kpi"><b>3</b><span>vidéos en motion design (30 s, 20 s, 19 s)</span></div>
+      <div class="kpi"><b>2&nbsp;282</b><span>tests automatiques verts</span></div>
+      <div class="kpi"><b>277</b><span>tests navigateur verts (ordinateur, tablette, téléphone)</span></div>
+      <div class="kpi"><b>0</b><span>déploiement Netlify cette nuit</span></div>
+    </div>
+    <p class="muted" style="margin-top:14px">7 décembre 2026 · Agent A · branche <code>agent-a/nuit-2026-12-06</code></p>
+  </div>
+</section>
+
+<h2><span class="num">1</span>En une minute</h2>
+<div class="callout accent">
+  <b class="t">Ce qui est prêt</b>
+  L'accueil de la bêta est refait en motion design. L'assistant est plus vivant et plus utile. Trois vidéos expliquent Selio, la négociation par l'IA et la comptabilité. La visite guidée est plus fluide. Track signale les niches qui montent. Et deux textes de l'aide qui contredisaient le prix décidé par l'IA sont corrigés.
+</div>
+<div class="grid2">
+  <div class="callout warn" style="margin:0">
+    <b class="t">À faire de ton côté</b>
+    La branche <code>agent-a/nuit-2026-12-06</code> est poussée sur GitHub, sans Pull Request. Quand tu veux la mettre en ligne : ouvre une Pull Request vers <code>main</code> et fusionne-la. Un seul déploiement par site.
+  </div>
+  <div class="callout ok" style="margin:0">
+    <b class="t">Déjà en ligne depuis hier</b>
+    Comptabilité (livre des recettes, registre des achats, chiffre d'affaires à déclarer), recherche et suppression en masse des réponses types, audit de sécurité : fusionnés avec la n° 28.
+  </div>
+</div>
+
+<h2><span class="num">2</span>L'accueil de la bêta</h2>
+<p>Avant : une constellation et une étoile, puis le texte d'un bloc. Maintenant, une vraie chorégraphie d'environ 2,6 secondes :</p>
+<div class="grid2">
+  <figure><img src="img-2026-12-07/beta-accueil.jpg" alt="Accueil de la bêta"><figcaption>État final : aurore, étoiles, titre avec reflet d'or, cartes et bouton qui respire.</figcaption></figure>
+  <div>
+    <ul>
+      <li><b>Le ciel s'ouvre</b> : aurore qui dérive lentement, champ d'étoiles qui scintille, étoile filante de temps en temps.</li>
+      <li><b>L'étoile d'or arrive</b> en tournoyant ; à son arrivée, une onde de choc et un éclat de particules d'or et de violet.</li>
+      <li><b>Le titre</b> apparaît mot par mot (du flou au net), un reflet d'or balaie « bêta Selio ».</li>
+      <li><b>Les cartes</b> arrivent en ressort ; <b>le bouton</b> respire, un reflet le traverse.</li>
+      <li><b>Profondeur</b> qui suit la souris sur ordinateur ; <b>départ en douceur</b> vers le démarrage.</li>
+      <li>Avec « Réduire les animations » : tout est affiché d'emblée, immobile.</li>
+    </ul>
+    <figure style="max-width:60mm"><img src="img-2026-12-07/beta-eclat.jpg" alt="Éclat de particules"><figcaption>L'éclat à l'arrivée de l'étoile.</figcaption></figure>
+  </div>
+</div>
+<p class="muted">Pour le revoir dans la démonstration : <code>/app/bienvenue</code>. La visite guidée qui suit a aussi été polie : voile en fondu, texte qui glisse, onde autour de l'étoile, pastilles de progression et bouton « Précédent ».</p>
+
+<h2 class="page-break"><span class="num">3</span>L'assistant Selio</h2>
+<div class="grid2">
+  <figure><img src="img-2026-12-07/assistant.jpg" alt="Assistant"><figcaption>Sur la page Comptabilité : la première suggestion est la question liée à la page.</figcaption></figure>
+  <div>
+    <ul>
+      <li><b>Animations</b> : ouverture en ressort, bulles qui glissent, trois points d'attente, curseur pendant que l'IA écrit, suggestions l'une après l'autre.</li>
+      <li><b>Suggestions selon la page</b> : la question de l'aide qui correspond à la page affichée passe en premier.</li>
+      <li><b>Pratique</b> : Échap pour fermer, « Copier » sous chaque réponse, « Nouvelle discussion », discussion gardée si on recharge la page.</li>
+      <li><b>Corrigé</b> : la suggestion « baisser le prix » (fonction fermée) est retirée ; l'aide « Que fait l'IA ? » disait encore que l'IA « ne décide rien », c'est aligné sur le prix décidé par l'IA.</li>
+    </ul>
+  </div>
+</div>
+
+<h2><span class="num">4</span>Les vidéos en motion design</h2>
+<p>Trois animations, fabriquées par un moteur maison : chaque image est calculée à l'instant exact, donc la vidéo est parfaitement fluide, en 1080p. Elles sont toujours présentées comme des <b>animations aux données fictives</b>, jamais comme des captures de l'application.</p>
+<div class="grid3">
+  <figure><img src="img-2026-12-07/video-selio-en-30-secondes.jpg" alt=""><figcaption><b>Selio en 30 secondes</b> · 1,7 Mo. Accueil du site, aide.</figcaption></figure>
+  <figure><img src="img-2026-12-07/video-negociation-ia.jpg" alt=""><figcaption><b>La négociation par l'IA</b> · 20 s. Page Négociation, aide.</figcaption></figure>
+  <figure><img src="img-2026-12-07/video-comptabilite.jpg" alt=""><figcaption><b>La comptabilité</b> · 19 s. Page Comptabilité, aide.</figcaption></figure>
+</div>
+<p>Où les voir : bouton « Comprendre en … secondes » sur les pages concernées, vignettes en haut de l'Aide, réponses de l'aide, et section « Selio en 30 secondes » sur l'accueil du site. Pour en refaire une : <code>pnpm motion:video</code>.</p>
+
+<h2><span class="num">5</span>Track : les niches qui montent</h2>
+<p>Dans le flux des ventes (offre Agence), chaque niche est comparée aux 30 jours précédents :</p>
+<table>
+  <tr><th>Badge</th><th>Quand</th></tr>
+  <tr><td>Très demandé</td><td>Parmi les 3 niches qui se vendent le plus, au moins 5 ventes.</td></tr>
+  <tr><td>En hausse</td><td>Au moins 3 ventes et 50&nbsp;% de plus que la période précédente.</td></tr>
+  <tr><td>Nouveau</td><td>Au moins 2 ventes, aucune la période précédente.</td></tr>
+</table>
+
+<h2><span class="num">6</span>Rappel : livré hier et déjà en ligne</h2>
+<figure><img src="img-2026-12-07/comptabilite.jpg" alt="Comptabilité"><figcaption>Piloter › Comptabilité : livre des recettes, registre des achats, chiffre d'affaires à déclarer, export CSV.</figcaption></figure>
+
+<h2><span class="num">7</span>Tests</h2>
+<div class="grid3">
+  <div class="kpi"><span class="big">2&nbsp;282</span><span>tests automatiques, base de données et Redis compris</span></div>
+  <div class="kpi"><span class="big">277</span><span>tests navigateur, trois tailles d'écran</span></div>
+  <div class="kpi"><span class="big">0</span><span>erreur de lint ou de typage</span></div>
+</div>
+<p class="muted">Nouveaux tests : accueil de la bêta (animé et immobile), visite guidée, assistant de bout en bout, vidéos (fichiers servis et légers, aide sans confusion capture/animation), tendances (calcul, base, page).</p>
+
+<h2><span class="num">8</span>Ce qu'il me faut encore</h2>
+<ul>
+  <li><b>L'export Bleam</b> : à déposer dans la conversation (détail dans <code>docs/retours/demande-export-bleam.md</code>).</li>
+  <li><b>Un diagnostic du PC</b> pour la lenteur de Studio et du chatbot.</li>
+  <li><b>Le connecteur Gmail</b> (facultatif) si tu veux que j'envoie les mails moi-même.</li>
+</ul>
+
+<div class="foot">Selio · Rapport de la nuit du 6 au 7 décembre 2026 · Décision D93 dans <code>docs/DECISIONS.md</code> · Branche <code>agent-a/nuit-2026-12-06</code>, sans Pull Request.</div>
+</body>
+</html>
