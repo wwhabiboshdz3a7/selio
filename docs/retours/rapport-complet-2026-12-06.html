@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio — Rapport complet · 5 et 6 décembre 2026</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink: #171a2b; --muted: #5d6275; --line: #e3e5ee; --soft: #f5f6fb; --accent: #5b3fd6; --accent-soft: #efebff; --ok: #12805c; --ok-soft: #e7f6ef; --warn: #a15c07; --warn-soft: #fff4e2; --no: #b42318; --no-soft: #fdecea; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Inter", sans-serif; font-size: 9.6pt; line-height: 1.5; color: var(--ink); margin: 0; font-feature-settings: "cv11", "ss01"; }
+  h1, h2, h3 { font-family: "Inter Display", "Inter", sans-serif; letter-spacing: -0.01em; margin: 0; }
+  h1 { font-size: 30pt; font-weight: 700; line-height: 1.08; }
+  h2 { font-size: 15pt; font-weight: 650; margin: 22px 0 8px; padding-top: 4px; break-after: avoid; }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 11pt; font-weight: 600; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  .muted { color: var(--muted); }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .brand { font-family: "Inter Display"; font-weight: 700; font-size: 13pt; color: var(--accent); letter-spacing: 0.02em; }
+  .cover .sub { font-size: 12.5pt; color: var(--muted); margin-top: 10px; max-width: 140mm; }
+  .cover .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-family: "Inter Display"; font-size: 20pt; font-weight: 650; line-height: 1.1; }
+  .kpi span { color: var(--muted); font-size: 8.6pt; }
+  .callout { border-radius: 10px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  .callout.accent { background: var(--accent-soft); }
+  .callout.ok { background: var(--ok-soft); }
+  .callout.warn { background: var(--warn-soft); }
+  .callout.no { background: var(--no-soft); }
+  .callout b.t { display: block; margin-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; break-inside: auto; }
+  th { text-align: left; font-weight: 600; font-size: 8.6pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1.5px solid var(--ink); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 7px 8px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { font-weight: 600; }
+  td.nw { white-space: nowrap; }
+  .pill { display: inline-block; font-size: 8pt; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.no { background: var(--no-soft); color: var(--no); }
+  .pill.ac { background: var(--accent-soft); color: var(--accent); }
+  ul { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .timeline { border-left: 2px solid var(--accent-soft); margin: 6px 0 12px 6px; padding-left: 14px; }
+  .timeline div { position: relative; margin: 7px 0; break-inside: avoid; }
+  .timeline div::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .timeline .when { color: var(--accent); font-weight: 600; }
+  .check li { list-style: none; position: relative; padding-left: 4px; }
+  .check li::before { content: "☐"; position: absolute; left: -18px; color: var(--accent); }
+  .foot { color: var(--muted); font-size: 8.4pt; border-top: 1px solid var(--line); margin-top: 18px; padding-top: 8px; }
+  code { font-family: "JetBrains Mono", monospace; font-size: 8.2pt; background: var(--soft); padding: 0 4px; border-radius: 4px; }
+  figure { margin: 8px 0 14px; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; }
+  figcaption { color: var(--muted); font-size: 8.4pt; margin-top: 4px; }
+  .page-break { break-before: page; }
+  .keep { break-inside: avoid; }
+  .kpi span.big { display: block; font-family: "Inter Display"; font-size: 20pt; font-weight: 650; line-height: 1.1; color: var(--ink); margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="brand">SELIO</div>
+    <h1 style="margin-top:36mm">Rapport complet<br>du 5 décembre au matin<br>au 6 décembre</h1>
+    <p class="sub">Tout ce qui a été fait, décidé, corrigé et vérifié en un peu plus de 24&nbsp;heures : le retour d'Ibrahim, l'import de dossiers, le prix confié à l'IA, la nuit de travail, l'audit de sécurité et d'accessibilité. Avec ce qui t'attend ce matin.</p>
+  </div>
+  <div>
+    <div class="meta">
+      <div class="kpi"><b>8</b><span>Pull Requests (n° 21 à 28) : 7 en ligne, 1 prête à fusionner</span></div>
+      <div class="kpi"><b>2&nbsp;274</b><span>tests automatiques verts, plus 259 tests navigateur</span></div>
+      <div class="kpi"><b>0</b><span>faille connue exploitable (audit du 6 décembre)</span></div>
+      <div class="kpi"><b>0</b><span>défaut d'accessibilité sérieux sur 28 pages</span></div>
+    </div>
+    <p class="muted" style="margin-top:14px">6 décembre 2026 · Agent A (avec les tâches de l'Agent B) · Selio</p>
+  </div>
+</section>
+
+<h2><span class="num">1</span>En une minute</h2>
+<div class="callout accent">
+  <b class="t">Ce qui change pour toi</b>
+  Le retour d'Ibrahim est entièrement traité (12 sections sur 12). Partout, on importe des fichiers <b>ou un dossier entier</b>. La republication part pour de vrai, mais Selio ne monte ni ne baisse plus aucun prix de 5 ou 10&nbsp;% : <b>c'est l'IA qui décide, article par article</b>, au moment d'une republication et en négociation, lots compris. Cette nuit : les raisons des négociations ratées, un bouton «&nbsp;i&nbsp;» sur chaque page, le choix des comptes Vinted pour la réponse automatique et les commandes. Ce matin : un audit de sécurité et d'accessibilité complet.
+</div>
+<div class="grid2">
+  <div class="callout warn" style="margin:0">
+    <b class="t">Ce qui attend ton feu vert</b>
+    La Pull Request n° 28 (la nuit et l'audit) est prête et verte. <b>Une seule fusion = un seul déploiement Netlify par site.</b> Dis «&nbsp;fusionne&nbsp;» ou fusionne-la toi-même.
+  </div>
+  <div class="callout ok" style="margin:0">
+    <b class="t">Netlify : c'est réglé</b>
+    Plus aucun aperçu de Pull Request ni aucune branche n'est construit : seule la branche principale déclenche un déploiement (décision n° 90).
+  </div>
+</div>
+
+<h2><span class="num">2</span>Chronologie</h2>
+<div class="timeline">
+  <div><span class="when">4 déc., 23 h</span> · <b>n° 21</b> Retour d'Ibrahim, partie A : stock, dressing, bot, connecteur IA.</div>
+  <div><span class="when">5 déc., 6 h</span> · <b>n° 22</b> Partie B : automatisations, comptes, Cloud, extension. <b>n° 23</b> Studio (règles de classement, lot de 400 photos) et Track (conseils, IA).</div>
+  <div><span class="when">5 déc., 10 h 45</span> · <b>n° 24</b> Import de fichiers ET de dossiers, de tout type, sur tous les écrans d'import (décision 86).</div>
+  <div><span class="when">5 déc., 11 h</span> · <b>n° 25</b> Republication ouverte, changements de prix sur Vinted fermés (décision 87).</div>
+  <div><span class="when">5 déc., 17 h</span> · <b>n° 26</b> Le prix décidé par l'IA, article par article, plus aucun barème (décision 88) ; premier rapport détaillé.</div>
+  <div><span class="when">5 déc., 18 h</span> · <b>n° 27</b> Tes réponses «&nbsp;oui, oui, non&nbsp;» : prix de l'IA par défaut, remise de lot par l'IA, retrait automatique fermé (décision 89).</div>
+  <div><span class="when">Nuit du 5 au 6</span> · <b>n° 28</b> Négociation «&nbsp;pourquoi&nbsp;», boutons «&nbsp;i&nbsp;», comptes Vinted, Netlify production seule (décision 90).</div>
+  <div><span class="when">6 déc., matin</span> · Toujours dans <b>n° 28</b> : audit de sécurité, dépendances corrigées, accessibilité, ce rapport (décision 91).</div>
+</div>
+
+<h2><span class="num">3</span>Le retour d'Ibrahim, section par section</h2>
+<table>
+  <tr><th>Section</th><th>Ce qui est fait</th><th>État</th></tr>
+  <tr><td class="nw">§1 Extension</td><td>Bouton «&nbsp;Activer l'automatisation complète&nbsp;» expliqué ; compte reconnu tout seul ; sauvegarde automatique des annonces (réglable) ; cases à cocher et barre d'actions en bas du dressing Vinted.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§1 / §4 Choix</td><td>Comptes et tri des Clients : un bouton qui ouvre la liste.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§2 Dressing</td><td>Analyse de la boutique et carré noir retirés (l'aide renvoie maintenant vers Analyses).</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§3 Stock</td><td>«&nbsp;Nouvelle règle&nbsp;» toujours disponible, jours libres par catégorie, 4 meilleurs moments de la journée, prix par l'IA.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§4 Détection</td><td>Catégories, marques et types détectés depuis les annonces.</td><td><span class="pill ok">Vérifié</span></td></tr>
+  <tr><td class="nw">§5 Automatisation</td><td>«&nbsp;Activé / désactivé&nbsp;» partout, états en phrases simples, 17 réponses types et import Bleam, analyse des réponses.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§6 Comptes</td><td>Fiche complète du compte ; «&nbsp;Vous&nbsp;» et prénoms dans les journaux ; erreur de connexion d'elias.djb corrigée.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§7 Cloud</td><td>«&nbsp;En clair&nbsp;» sur chaque page ; rôles modifiables ; marque blanche expliquée.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§8 Studio</td><td>Règles de classement ; jusqu'à 400 photos d'un coup en mode rapide.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§9 Track</td><td>3 conseils de suivi et 3 questions prêtes pour l'IA.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§10 Bot</td><td>Plus de «&nbsp;simulateur / en direct&nbsp;» ; mots-clés guidés ; fautes de frappe tolérées ; import V-Tools.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§11 Paramètres</td><td>Connecteur IA expliqué, clés dans Sécurité.</td><td><span class="pill ok">En ligne</span></td></tr>
+  <tr><td class="nw">§12 Concurrents</td><td>Sites de V-Tools et ResellTrack inaccessibles depuis mon environnement : en attente de captures.</td><td><span class="pill warn">En attente</span></td></tr>
+</table>
+
+<div class="keep">
+<h2><span class="num">4</span>Import : fichiers ET dossiers, de tout type</h2>
+<p>Partout où l'on importe : «&nbsp;Importer des fichiers&nbsp;», «&nbsp;Importer un dossier entier&nbsp;» (sous-dossiers compris) et le glisser-déposer. Aucun type refusé au choix : chaque écran garde ce qui lui sert et dit ce qu'il laisse de côté. Concerné : Studio (jusqu'à 400 photos), dépôt depuis le téléphone, photos d'un article (HEIC converties), recherches et filtres, réponses types (dossier Bleam), articles en CSV, migration depuis un autre outil (dossier compressé dans le navigateur).</p>
+</div>
+
+<h2 class="page-break"><span class="num">5</span>Le prix : republication oui, barèmes non, l'IA décide</h2>
+<p>Ta consigne, dans l'ordre : «&nbsp;la republication oui, les changements de prix de 5&nbsp;%, 10&nbsp;%, non&nbsp;», puis «&nbsp;je veux que ce soit l'IA qui analyse l'article et donne directement le pourcentage ; manuellement, non ; une encoche pour tout désactiver&nbsp;», puis «&nbsp;oui, oui, non&nbsp;».</p>
+<table>
+  <tr><th>Sur Vinted</th><th>Comment</th><th>État</th></tr>
+  <tr><td>Republier</td><td>Gestion de stock, barre du dressing, Selio Cloud. Copie publiée, puis ancienne annonce supprimée.</td><td><span class="pill ok">Ouvert</span></td></tr>
+  <tr><td>Prix à la republication</td><td>Décidé par l'IA pour chaque article (0 à 30&nbsp;%), jamais sous le prix plancher, raison écrite dans «&nbsp;Prévu&nbsp;». Encoche désactivée : toujours le même prix.</td><td><span class="pill ac">IA, activé</span></td></tr>
+  <tr><td>Remise en négociation</td><td>Décidée par l'IA pour chaque article (0 à 40&nbsp;%), contre-offres progressives, jamais sous le plancher ni la marge minimale.</td><td><span class="pill ac">IA, activé</span></td></tr>
+  <tr><td>Remise de lot</td><td>Moyenne des remises de l'IA pour chaque article du lot, pondérée par le prix ; jamais sous la somme des planchers.</td><td><span class="pill ac">IA, activé</span></td></tr>
+  <tr><td>Hausse / baisse directe</td><td>Refusée par le serveur, boutons retirés de l'extension, tâche en file annulée.</td><td><span class="pill no">Fermé</span></td></tr>
+  <tr><td>Retrait d'une annonce vendue ailleurs</td><td>Selio donne le lien dans «&nbsp;Synchronisation du stock&nbsp;» ; tu la retires toi-même.</td><td><span class="pill no">Fermé</span></td></tr>
+</table>
+<div class="callout ok"><b class="t">Bug trouvé en vérifiant</b>Les republications décidées par la gestion de stock créaient une tâche qu'aucun exécuteur ne prenait : elles ne partaient jamais. Elles passent maintenant par l'extension.</div>
+
+<h2 class="page-break"><span class="num">6</span>Cette nuit : ce qui est nouveau</h2>
+<h3>Négociation : ce qui a marché, et pourquoi le reste n'a pas marché</h3>
+<p>Sous l'analyse des réponses : combien de conversations se sont vendues, en combien de temps (délai médian), et pourquoi les autres n'ont pas abouti, avec un conseil adapté. Tout est relu dans ce que Selio a déjà ; aucune donnée nouvelle n'est gardée.</p>
+<figure><img src="img-2026-12-06/negociation-pourquoi.png" alt="Ce que sont devenues vos négociations"><figcaption>Démonstration (chiffres fictifs) : Automatisation › Négociation par IA.</figcaption></figure>
+<div class="grid2">
+  <figure><img src="img-2026-12-06/bouton-info.png" alt="Bouton info"><figcaption>Le bouton «&nbsp;i&nbsp;» à côté du titre : deux phrases et la bonne réponse de l'aide. Une cinquantaine de pages ; aucune bulle vide ailleurs.</figcaption></figure>
+  <div>
+    <figure><img src="img-2026-12-06/reponse-comptes.png" alt="Comptes concernés"><figcaption>Réponse automatique : les comptes Vinted concernés, comme pour la négociation et les favoris.</figcaption></figure>
+    <p>Et aussi : <b>commandes liées au compte Vinted</b> (nom du compte sur chaque vente, filtre par compte) ; textes de prix alignés partout (plus de «&nbsp;hausse de prix&nbsp;», plus de «&nbsp;Selio ne change jamais vos prix&nbsp;», devenu faux) ; carte de la gestion de stock lisible sur téléphone.</p>
+  </div>
+</div>
+
+<h2 class="page-break"><span class="num">7</span>Audit de sécurité du 6 décembre</h2>
+<p>Revue de tout ce qui a changé depuis hier, puis des points sensibles de toute l'application : isolation entre clients, autorisations des routes, entrées non fiables (extension, imports, IA), dépendances, secrets, en-têtes.</p>
+<table>
+  <tr><th>Trouvé</th><th>Risque</th><th>Corrigé</th></tr>
+  <tr><td>Lien vers le compte d'un autre client</td><td>La base acceptait qu'un article, une conversation ou une commande désigne le compte Vinted d'une autre organisation (rien n'était lisible au travers, mais le lien franchissait la frontière). Il fallait connaître un identifiant aléatoire.</td><td>Refusé par la base elle-même, sur 12 tables, quel que soit le chemin (migration 0039). Testé.</td></tr>
+  <tr><td>Liens d'annonce de l'extension</td><td>Un lien <code>javascript:</code> ou vers un autre site était accepté (l'affichage le bloquait déjà).</td><td>Page Vinted en https seulement (liste fermée des domaines) ; liens d'article en http(s) ; compte annoncé vérifié. Testé.</td></tr>
+  <tr><td>Grosse liste envoyée à l'API</td><td>Une seule requête de 2&nbsp;Mo faisait monter la mémoire de 270&nbsp;Mo (faille de zod) : quelques requêtes pouvaient faire tomber l'API.</td><td>Garde à l'entrée de l'API (listes, valeurs, profondeur). Mesuré : refusée sans consommer de mémoire.</td></tr>
+  <tr><td>Dépendances</td><td>15 failles connues côté production (4 élevées), plus une vingtaine dans les outils de développement.</td><td>Toutes corrigées sauf zod 3, neutralisée par la garde. Passage à zod 4 à planifier.</td></tr>
+</table>
+<div class="grid3">
+  <div class="card"><h3>Vérifié, rien à signaler</h3><ul><li>Toutes les routes exigent une session ou un jeton (sauf connexion, santé, liens signés)</li><li>SQL toujours paramétré</li><li>Aucun HTML brut injecté</li></ul></div>
+  <div class="card"><h3>Secrets</h3><ul><li>Aucun secret dans le code ni dans l'historique</li><li>Ta clé Experiential Labs n'a jamais été écrite</li><li>Clé Groq gardée côté Netlify</li></ul></div>
+  <div class="card"><h3>Durcissements</h3><ul><li>Fonction de recherche : adresse de l'API fixée</li><li>HSTS aligné (2 ans, préchargement)</li><li>Archives ZIP : lecteur déjà blindé, vérifié</li></ul></div>
+</div>
+<div class="callout warn"><b class="t">Rattrapé avant d'arriver en ligne</b>La première version de la garde refusait les photos de plus de 50&nbsp;Ko envoyées au stockage. Je l'ai vu en relisant ; un test avec une vraie photo de 600&nbsp;Ko le couvre maintenant. Rien de tout cela n'a été déployé.</div>
+
+<h2><span class="num">8</span>Qualité et accessibilité</h2>
+<div class="grid2">
+  <div class="card"><h3>Toutes les pages parcourues</h3><p>Plus de 90 pages de la démo, sur ordinateur et téléphone : <b>aucune erreur</b>, aucun débordement, aucun «&nbsp;undefined&nbsp;» ni «&nbsp;NaN&nbsp;» affiché.</p></div>
+  <div class="card"><h3>Accessibilité (WCAG 2.1 AA)</h3><p>4 types de défauts sérieux trouvés sur 28 pages, <b>tous corrigés</b> : noms de boutons, contrastes, graphiques, listes. Utile aussi pour la commande vocale et les lecteurs d'écran.</p></div>
+</div>
+<h3>Problèmes trouvés et corrigés en route</h3>
+<ul>
+  <li><b>Outils de test mis à jour</b> (Vitest 4, happy-dom 21) : deux tests dépendaient de l'ordre ou du temps de chargement ; l'extension créait ses événements dans la mauvaise fenêtre. Tous corrigés.</li>
+  <li><b>Relais Cloud</b> : la mise à jour de sécurité de <code>ws</code> refusait l'outil de test de la fenêtre de connexion (pas les navigateurs) ; corrigé par la version suivante du module.</li>
+  <li><b>Extension</b> : une réponse inattendue du serveur provoquait une erreur dans la page Vinted ; elle est maintenant ignorée proprement.</li>
+  <li><b>Mes propres vérifications</b> : le mode silencieux masquait certaines erreurs de typage ; je contrôle désormais le code de sortie de chaque commande.</li>
+</ul>
+
+<h2><span class="num">9</span>Tests</h2>
+<div class="grid3">
+  <div class="kpi"><span class="big">2&nbsp;274</span><span>tests automatiques (261 fichiers), base de données, Redis et Cloud compris</span></div>
+  <div class="kpi"><span class="big">259</span><span>tests navigateur : ordinateur, tablette, téléphone</span></div>
+  <div class="kpi"><span class="big">0</span><span>erreur de lint ou de typage, sur tous les paquets</span></div>
+</div>
+<p class="muted">Les tests de la base tournaient «&nbsp;à vide&nbsp;» sur ma machine (bases absentes) : je les ai créées, ils tournent maintenant pour de vrai, comme sur GitHub.</p>
+
+<h2><span class="num">10</span>À tester après la fusion, dans cet ordre</h2>
+<ul class="check">
+  <li><b>Connexion d'elias.djb</b> dans Comptes Cloud : la fenêtre doit rester ouverte jusqu'au bout.</li>
+  <li><b>Dressing Vinted avec l'extension</b> : les annonces entrent seules ; coche 2 annonces, puis «&nbsp;Republier&nbsp;».</li>
+  <li><b>Gestion de stock</b> : une règle (ex. jean, 10 jours), active, puis lis la raison du prix pour chaque article dans «&nbsp;Prévu&nbsp;».</li>
+  <li><b>Négociation</b> : offre basse depuis un autre compte, puis offre de lot ; la contre-offre suit la remise de l'IA.</li>
+  <li><b>Négociation › Analyse</b> : après quelques jours, lis «&nbsp;Pourquoi ça n'a pas marché&nbsp;».</li>
+  <li><b>Réponse automatique</b> : coche un seul compte dans «&nbsp;Comptes concernés&nbsp;» ; l'autre ne doit plus recevoir de réponse.</li>
+  <li><b>Commandes</b> : filtre «&nbsp;Tous les comptes&nbsp;».</li>
+  <li><b>Une photo prise au téléphone</b> ajoutée à un article : elle doit passer (vérifie la garde de l'API en vrai).</li>
+  <li><b>Studio sur PC</b> : «&nbsp;Importer un dossier entier&nbsp;» avec 30 à 50 photos.</li>
+</ul>
+
+<div class="keep"><h2><span class="num">11</span>Ce qu'il me faut de toi ou d'Ibrahim</h2>
+<table>
+  <tr><th>Sujet</th><th>Ce qu'il faut</th></tr>
+  <tr><td>Fusion de la n° 28</td><td>Ton feu vert : un seul déploiement Netlify par site.</td></tr>
+  <tr><td>Studio et chatbot lents</td><td>Un diagnostic sur le PC de production (charge d'Ollama, mémoire de la carte).</td></tr>
+  <tr><td>Export Bleam</td><td>Un vrai dossier de bilans pour vérifier la lecture.</td></tr>
+  <tr><td>Concurrents</td><td>Captures ou PDF des changelogs de V-Tools et ResellTrack.</td></tr>
+  <tr><td>Offre bêta</td><td>Les dates.</td></tr>
+  <tr><td>10 comptes par offre</td><td>Décision commerciale : combien de comptes Vinted par offre, et lesquels passent par le Cloud.</td></tr>
+  <tr><td>Passage à zod 4</td><td>Un créneau calme : c'est un changement de fond (tous les réglages), à faire à part et à tester en vrai.</td></tr>
+</table></div>
+
+<h2><span class="num">12</span>Pas encore promis</h2>
+<ul>
+  <li><b>Bordereaux générés automatiquement</b> : l'interrupteur reste grisé, marqué «&nbsp;Bientôt disponible&nbsp;».</li>
+  <li><b>Bot à 0,5 seconde</b> : le rythme reste prudent pour ne pas faire bloquer les comptes ; je mesure d'abord en vrai.</li>
+  <li><b>Vitesse et justesse du Studio</b> : à vérifier sur tes vraies photos, sur le PC.</li>
+  <li><b>Écran «&nbsp;changer de modèle d'IA&nbsp;»</b> dans Selio Admin : aujourd'hui, le changement se fait à distance par un fichier versionné (sans ouvrir le PC).</li>
+</ul>
+
+<div class="foot">Selio · Rapport complet du 6 décembre 2026 · Décisions D86 à D91 dans <code>docs/DECISIONS.md</code> · Sécurité : <code>docs/SECURITY.md</code> · Pull Requests n° 21 à 28 sur GitHub.</div>
+</body>
+</html>
