@@ -91,6 +91,11 @@ describe("stockage local des photos", () => {
     expect(get.headers["content-type"]).toBe("image/jpeg");
     expect(Buffer.from(get.rawPayload).equals(JPEG)).toBe(true);
     // Lecture par la route authentifiée existante : nouveau lien signé, valide.
+    // Vraie taille de photo (600 Ko) : le corps binaire n'est jamais parcouru par la garde JSON.
+    const big = Buffer.concat([JPEG, Buffer.alloc(600_000, 0x20)]);
+    const pBig = await presign(big.length);
+    const putBig = await built.app.inject({ method: "PUT", url: pathOf(pBig.json.uploadUrl), headers: { "content-type": "image/jpeg" }, payload: big });
+    expect(putBig.statusCode, putBig.body).toBe(200);
     const again = await built.app.inject({ method: "GET", url: `/api/uploads/read?key=${encodeURIComponent(p.json.key)}`, headers: { cookie } });
     const { url } = JSON.parse(again.body) as { url: string };
     expect((await built.app.inject({ method: "GET", url: pathOf(url) })).statusCode).toBe(200);

@@ -13,7 +13,7 @@ import { createEmailProvider, loadEmailConfig, type EmailLogger } from "@selio/e
 import { createStorageClient, loadStorageConfig } from "@selio/storage";
 import { allowedOrigins, cloudServicesConfig, operatorsConfig, supportEmails, radarServicesConfig, referralServicesConfig, startupNotices, studioServicesConfig, trackServicesConfig, type ApiEnv } from "./config";
 import { errorHandler } from "./errors";
-import { JSON_GUARD_MESSAGES, checkJsonShape } from "./lib/json-guard";
+import { JSON_GUARD_MESSAGES, checkJsonShape, isJsonContainer } from "./lib/json-guard";
 import authPlugin from "./plugins/auth";
 import rolesPlugin from "./plugins/roles";
 import doubleSubmitPlugin from "./plugins/double-submit";
@@ -179,7 +179,8 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   // Corps JSON : listes trop longues, trop de valeurs ou trop d'imbrication refusées AVANT la validation par schéma
   // (épuisement de mémoire de zod sur les grandes listes, voir lib/json-guard.ts).
   app.addHook("preValidation", async (req, reply) => {
-    if (req.body === null || typeof req.body !== "object") return;
+    // Seulement un corps JSON (objet ou liste) : une photo envoyée (Buffer) ou un CSV (texte) n'est jamais parcouru.
+    if (!isJsonContainer(req.body)) return;
     const verdict = checkJsonShape(req.body);
     if (!verdict.ok) return reply.status(413).send({ error: { code: "payload_too_large", message: JSON_GUARD_MESSAGES[verdict.reason] } });
   });

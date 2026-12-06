@@ -22,6 +22,17 @@ export const JSON_GUARD_LIMITS = Object.freeze({
 
 export type JsonGuardVerdict = { ok: true } | { ok: false; reason: "array_too_long" | "too_many_values" | "too_deep" };
 
+/**
+ * Valeur issue d'un JSON : liste ou objet « simple ». Tout le reste (Buffer d'une photo envoyée, texte d'un CSV…) est
+ * une feuille : jamais parcouru octet par octet.
+ */
+export function isJsonContainer(v: unknown): v is unknown[] | Record<string, unknown> {
+  if (v === null || typeof v !== "object") return false;
+  if (Array.isArray(v)) return true;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
 export function checkJsonShape(value: unknown, limits = JSON_GUARD_LIMITS): JsonGuardVerdict {
   const stack: { v: unknown; depth: number }[] = [{ v: value, depth: 0 }];
   let nodes = 0;
@@ -29,7 +40,7 @@ export function checkJsonShape(value: unknown, limits = JSON_GUARD_LIMITS): Json
     const { v, depth } = stack.pop()!;
     nodes++;
     if (nodes > limits.maxNodes) return { ok: false, reason: "too_many_values" };
-    if (v === null || typeof v !== "object") continue;
+    if (!isJsonContainer(v)) continue;
     if (depth >= limits.maxDepth) return { ok: false, reason: "too_deep" };
     if (Array.isArray(v)) {
       if (v.length > limits.maxArrayLength) return { ok: false, reason: "array_too_long" };
