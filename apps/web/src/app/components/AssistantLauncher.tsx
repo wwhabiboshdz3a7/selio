@@ -10,6 +10,7 @@ import { useClient, useData } from "../../lib/data/provider";
 import { errorMessage } from "../../lib/errors";
 import { matchIntents } from "./assistant-intents";
 import { Star3D } from "./star-tour";
+import { AnswerText } from "../../components/answer-text";
 
 /** Événement qui ouvre l'assistant avec une question déjà écrite (`askAssistant`). */
 export const ASK_ASSISTANT_EVENT = "selio:ask-assistant";
@@ -303,9 +304,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
             {messages.map((m) => (
               <div key={m.id} className={cn("as-msg flex", m.role === "user" ? "user justify-end" : "bot justify-start")}>
                 <div className={cn("max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm", m.role === "user" ? "rounded-br-md bg-accent text-white" : "rounded-bl-md bg-surface text-text shadow-sm ring-1 ring-border")} data-testid={m.role === "assistant" ? "assistant-message" : undefined}>
-                  <div className="space-y-1.5 whitespace-pre-line">
-                    {m.text.split(/\n{2,}/).map((p, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "as-caret" : undefined}>{p}</p>)}
-                  </div>
+                  <AnswerText text={m.text} className="gap-1.5 whitespace-pre-line" caretLast={m.streaming} />
                   {m.pending ? <p className="mt-1.5 inline-flex items-center gap-2 text-xs text-text-muted" data-testid="assistant-typing"><span className="as-dots text-accent" aria-hidden><i /><i /><i /></span>{advisor ? "Envoi…" : web ? "Recherche…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">

@@ -1,4 +1,5 @@
 import type { AccountingBook } from "@selio/contracts";
+import { CLOSED_RULE_KINDS, CLOSED_RULE_MESSAGE } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
 import { accountHealth, buildAccountingBook, purchasesCsv, receiptsCsv, relistDecision, replaceRelisted, withoutPriceDrops } from "@selio/domain";
@@ -1318,6 +1319,7 @@ export class DemoClient implements DataClient {
     return [...this.s.rules];
   }
   async createRule(input: AutomationRuleCreate): Promise<AutomationRule> {
+    if (input.kind && CLOSED_RULE_KINDS.includes(input.kind)) throw new DataError("rule_closed", CLOSED_RULE_MESSAGE, 409);
     const parsed = automationRuleCreateSchema.safeParse(input);
     if (!parsed.success) throw new DataError("validation", "Règle invalide", 400, parsed.error.flatten());
     const now = this.now();
@@ -1462,12 +1464,9 @@ export class DemoClient implements DataClient {
         const sent = await this.sendMessage(draft.id);
         if (sent.status !== "sent") throw new Error(sent.error ?? "Envoi refusé");
         job.result = { messageId: sent.id, simulated: sent.simulated };
-      } else if (job.kind === "automation.evaluate" && itemId && rule?.kind === "price_drop_stale") {
-        const item = this.itemById(itemId);
-        const drop = rule.config.dropRate ?? 0.05;
-        const next = Math.max(item.floorPriceCents ?? 0, Math.round((item.listedPriceCents ?? 0) * (1 - drop)));
-        if (next < (item.listedPriceCents ?? 0)) await this.updateItem(itemId, { listedPriceCents: next });
-        job.result = { from: item.listedPriceCents, to: next };
+      } else if (job.kind === "automation.evaluate" && itemId && rule && CLOSED_RULE_KINDS.includes(rule.kind)) {
+        // Règle fermée : la tâche ne touche jamais au prix (même règle que le serveur).
+        job.result = { closed: true };
       } else {
         job.result = { noop: true };
       }
@@ -1524,12 +1523,13 @@ export class DemoClient implements DataClient {
         }
         targets.push({ targetId: conv.id, kind: "automation.send_message", payload: { conversationId: conv.id, customerId: conv.customerId, ruleName: rule.name } });
       }
-    } else if (rule.kind === "price_drop_stale" || rule.kind === "relist_stale") {
+    } else if (CLOSED_RULE_KINDS.includes(rule.kind)) {
+      skip("Baisses de prix à pourcentage fixe fermées : le prix d'une republication est décidé par l'IA");
+    } else if (rule.kind === "relist_stale") {
       for (const item of st.items.filter((i) => i.status === "listed")) {
         evaluated++;
         if (item.connectionId && personal.has(item.connectionId)) { skip(PERSONAL_ACCOUNT_SKIP); continue; }
         if (daysInStock(item, now) < (rule.config.staleDays ?? 45)) { skip("Article pas encore dormant"); continue; }
-        if (rule.kind === "price_drop_stale" && (item.listedPriceCents ?? 0) <= (item.floorPriceCents ?? 0)) { skip("Déjà au prix plancher"); continue; }
         targets.push({ targetId: item.id, kind: "automation.evaluate", payload: { itemId: item.id, ruleName: rule.name } });
       }
     }

@@ -27,6 +27,13 @@ export const ruleKind = z.enum(RULE_KINDS);
 export type RuleKind = z.infer<typeof ruleKind>;
 
 /**
+ * Règles fermées (D87, D88) : « Baisse de prix d'un article dormant » baissait d'un pourcentage fixe, le barème
+ * refusé. Plus aucune création ; une règle déjà enregistrée ne baisse plus rien (passage écarté, tâche annulée).
+ */
+export const CLOSED_RULE_KINDS: readonly RuleKind[] = ["price_drop_stale"];
+export const CLOSED_RULE_MESSAGE = "Les baisses de prix à pourcentage fixe sont fermées : le prix d'une republication est décidé par l'IA, article par article (Gestion de stock intelligente).";
+
+/**
  * Où s'exécute la règle : serveur (worker), navigateur (extension ouverte) ou Cloud (navigateur
  * isolé sur notre machine, pour un compte activé dans Selio Cloud). Une règle se déclare « server »
  * ou « browser » ; « cloud » est décidé tâche par tâche quand le compte de la conversation est actif

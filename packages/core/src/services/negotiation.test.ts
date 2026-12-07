@@ -113,6 +113,24 @@ async function rule(ctx: OrgContext, kind: "follow_up_24h" | "follow_up_no_reply
   return automation.createRule(ctx, { name: kind, kind, enabled: true, requiresApproval: false, runsIn: "server", schedule: ALWAYS, limits: OPEN_LIMITS, ...extra });
 }
 
+describe("baisse de prix à pourcentage fixe fermée (D87, D88, PostgreSQL)", () => {
+  it("création refusée ; une ancienne règle ne crée plus rien ; sa tâche en attente est annulée sans toucher au prix", async () => {
+    if (!available) return;
+    clock = new Date(T0);
+    const ctx = await setupOrg("pro");
+    await expect(automation.createRule(ctx, { name: "Baisse", kind: "price_drop_stale", enabled: true, requiresApproval: false, runsIn: "server", schedule: ALWAYS, limits: OPEN_LIMITS, config: { staleDays: 1, dropRate: 0.1 } })).rejects.toMatchObject({ status: 409, code: "rule_closed" });
+    const item = await items.createItem(ctx, { title: "Jupe dormante", purchasePriceCents: 500, listedPriceCents: 3000, floorPriceCents: 1500, status: "listed" });
+    const legacy = await services.db.withOrg(ctx.orgId, (tx) => repos.rules.create(tx, { name: "Ancienne baisse", kind: "price_drop_stale", enabled: true, requiresApproval: false, runsIn: "server", schedule: ALWAYS, limits: OPEN_LIMITS, config: { staleDays: 1, dropRate: 0.1 } } as never));
+    const run = await automation.runRuleNow(ctx, legacy.id);
+    expect(run.created).toBe(0);
+    expect(run.skipped.map((x) => x.reason).join(" ")).toMatch(/fermées/);
+    const job = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.create(tx, { kind: "automation.evaluate", status: "queued", ruleId: legacy.id, runsIn: "server", dedupeKey: `legacy-drop:${item.id}`, payload: { itemId: item.id, ruleName: legacy.name } } as never));
+    const done = await services.db.withOrg(ctx.orgId, (tx) => automation.executeJobTx(ctx, tx, job));
+    expect(done.status).toBe("cancelled");
+    expect((await items.getItem(ctx, item.id)).listedPriceCents).toBe(3000);
+  });
+});
+
 describe("offre de lot dans un message (fonction pure, données non fiables)", () => {
   it("reconnaît « les deux pour 40 € » et ses variantes, jamais une offre d'un seul article", () => {
     expect(detectBundleOffer("Bonjour, je vous prends les deux pour 40 €")).toEqual({ itemCount: 2, offerCents: 4000 });

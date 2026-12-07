@@ -1,6 +1,6 @@
 import { inAccountScope } from "@selio/domain";
 import { counterOfferWording } from "@selio/ai";
-import { CLOUD_RULE_ACTIONS, EXTENSION_AUTO_SEEN_MINUTES, automationRuleCreate, jobQuery, negotiationAutomation, type AutomationRule, type CloudAccount, type InventoryItem, type Job, type Message, type Organization, type RunLocation, type RuleKind } from "@selio/contracts";
+import { CLOUD_RULE_ACTIONS, EXTENSION_AUTO_SEEN_MINUTES, automationRuleCreate, jobQuery, negotiationAutomation, type AutomationRule, type CloudAccount, type InventoryItem, type Job, type Message, type Organization, type RunLocation, type RuleKind, CLOSED_RULE_KINDS, CLOSED_RULE_MESSAGE } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import {
   PERSONAL_ACCOUNT_SKIP, applyLimits, applyLimitsToDecision, checkMessageDelay, followUpTemplateAllowed, applySituationOverride, bundleMessage, daysInStock, decideFollowUp, evaluateOffer, fillTemplate, followUp24hDedupeKey, gateRule, isAutomatable, jobDedupeKey, localDayKey, recheckFollowUp, renderTemplate, retryDelayMs, situationTemplateReply,
@@ -10,7 +10,6 @@ import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import type { AutomationState } from "../types-data";
 import { sendMessageTx } from "./messaging";
-import { updateItemTx } from "./items";
 import { effectiveLimitsTx, escalationFor, evaluateConversationBundleTx, limitsContextFor, pacedLimits, situationFor } from "./negotiation";
 import { pacingForConnectionTx } from "./pacing";
 import { negotiationRulesTx } from "./price-advice";
@@ -21,6 +20,7 @@ export function createRule(ctx: OrgContext, raw: unknown): Promise<AutomationRul
   requireAction(ctx, "automations.write");
   const parsed = automationRuleCreate.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Règle invalide", 400, parsed.error.flatten());
+  if (CLOSED_RULE_KINDS.includes(parsed.data.kind)) return Promise.reject(new AppError("rule_closed", CLOSED_RULE_MESSAGE, 409));
   return withOrg(ctx, async (tx) => {
     const rule = await repos.rules.create(tx, parsed.data);
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "rule.created", targetType: "automation_rule", targetId: rule.id, meta: { kind: rule.kind }, ip: ctx.ip });
@@ -156,11 +156,9 @@ export async function executeJobTx(ctx: OrgContext, tx: Tx, job: Job): Promise<J
       const sent = await sendMessageTx(ctx, tx, draft.id);
       if (sent.status !== "sent") throw new Error(sent.error ?? "Envoi refusé");
       result = { messageId: sent.id, simulated: sent.simulated };
-    } else if (job.kind === "automation.evaluate" && itemId && rule?.kind === "price_drop_stale") {
-      const item = await repos.items.byId(tx, itemId);
-      const next = Math.max(item.floorPriceCents ?? 0, Math.round((item.listedPriceCents ?? 0) * (1 - (rule.config.dropRate ?? 0.05))));
-      if (next < (item.listedPriceCents ?? 0)) await updateItemTx(ctx, tx, itemId, { listedPriceCents: next });
-      result = { from: item.listedPriceCents, to: next };
+    } else if (job.kind === "automation.evaluate" && itemId && rule && CLOSED_RULE_KINDS.includes(rule.kind)) {
+      // Tâche d'une règle fermée (créée avant la fermeture) : annulée, le prix n'est jamais touché.
+      return repos.jobs.update(tx, job.id, { status: "cancelled", result: { closed: true }, error: CLOSED_RULE_MESSAGE, finishedAt: nowIso(ctx) });
     }
     await repos.usage.record(tx, "automation.action", { jobId: job.id });
     return repos.jobs.update(tx, job.id, { status: "succeeded", result, error: null, finishedAt: nowIso(ctx) });
@@ -317,6 +315,7 @@ export const handoffDedupeKey = (messageId: string) => `keyword_situation:handof
  * aucune réponse de négociation ; « Message après la vente » désactivé → aucun message après-vente.
  */
 export function ruleOffBySettings(kind: RuleKind, automation: Organization["settings"]["automation"]): string | null {
+  if (CLOSED_RULE_KINDS.includes(kind)) return "Baisses de prix à pourcentage fixe fermées : le prix d'une republication est décidé par l'IA";
   if (kind === "reply_on_new_message" && !automation.autoReply.enabled) return "Réponse automatique désactivée dans ses réglages";
   if (kind === "auto_negotiate" && !automation.negotiation.enabled) return "Négociation automatique désactivée dans ses réglages";
   if (kind === "post_sale_message" && !automation.afterSale.soldMessage.enabled) return "Message après la vente désactivé dans ses réglages";
@@ -535,7 +534,6 @@ export async function runRuleTx(ctx: OrgContext, tx: Tx, rule: AutomationRule): 
       evaluated++;
       if (item.connectionId && personal.has(item.connectionId)) { skip(PERSONAL_ACCOUNT_SKIP); continue; }
       if (daysInStock(item, now) < (rule.config.staleDays ?? 45)) { skip("Article pas encore dormant"); continue; }
-      if (rule.kind === "price_drop_stale" && (item.listedPriceCents ?? 0) <= (item.floorPriceCents ?? 0)) { skip("Déjà au prix plancher"); continue; }
       targets.push({ targetId: item.id, kind: "automation.evaluate", payload: { itemId: item.id, ruleName: rule.name } });
     }
   }

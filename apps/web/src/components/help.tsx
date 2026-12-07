@@ -1,3 +1,4 @@
+import { AnswerText } from "./answer-text";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowRight, BookOpen, Check, ChevronDown, Link2, Search, Sparkles, X } from "lucide-react";
@@ -19,11 +20,7 @@ export function frenchSpacing(text: string): string {
 
 /** Paragraphes d'une réponse (séparés par une ligne vide). */
 function Paragraphs({ text, className }: { text: string; className?: string }) {
-  return (
-    <div className={cn("flex flex-col gap-2", className)}>
-      {text.split(/\n{2,}/).map((p, i) => <p key={i}>{frenchSpacing(p)}</p>)}
-    </div>
-  );
+  return <AnswerText text={text} className={className} format={frenchSpacing} />;
 }
 
 /**

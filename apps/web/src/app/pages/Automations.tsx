@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, Play, Plus, RefreshCw } from "lucide-react";
-import { JOB_STATUSES, JOB_STATUS_LABELS, RULE_KINDS, RULE_KIND_LABELS, type AutomationRule, type AutomationRuleCreate, type Job, type JobStatus, type RuleKind } from "@selio/contracts";
+import { JOB_STATUSES, JOB_STATUS_LABELS, RULE_KINDS, RULE_KIND_LABELS, type AutomationRule, type AutomationRuleCreate, type Job, type JobStatus, type RuleKind, CLOSED_RULE_KINDS } from "@selio/contracts";
 import { RULE_RUN_LOCATION } from "@selio/domain";
 import { Alert, Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, Field, Input, PageHeader, Pagination, Select, Table, TableEmpty, TableWrap, Tabs, Td, Th, Toggle, Tr, Tag, Textarea, formatDateTime, formatRelative } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
@@ -111,7 +111,7 @@ function RuleDialog({ rule, onClose }: { rule: AutomationRule | null; onClose: (
     <Dialog open onClose={onClose} title={rule ? "Modifier la règle" : "Nouvelle règle"} size="lg" footer={<><Button variant="ghost" onClick={onClose}>Annuler</Button><Button onClick={() => save.mutate()} loading={save.isPending} disabled={!form.name.trim()}>{rule ? "Enregistrer" : "Créer"}</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Nom" required className="sm:col-span-2">{(p) => <Input id={p.id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-        <Field label="Type">{(p) => <Select id={p.id} value={kind} onChange={(e) => { const k = e.target.value as RuleKind; setForm({ ...form, kind: k, runsIn: RULE_RUN_LOCATION[k].location }); }}>{RULE_KINDS.filter((k) => k !== "relist_stale" || rule?.kind === k).map((k) => <option key={k} value={k}>{RULE_KIND_LABELS[k]}</option>)}</Select>}</Field>
+        <Field label="Type">{(p) => <Select id={p.id} value={kind} onChange={(e) => { const k = e.target.value as RuleKind; setForm({ ...form, kind: k, runsIn: RULE_RUN_LOCATION[k].location }); }}>{RULE_KINDS.filter((k) => (k !== "relist_stale" && !CLOSED_RULE_KINDS.includes(k)) || rule?.kind === k).map((k) => <option key={k} value={k}>{RULE_KIND_LABELS[k]}</option>)}</Select>}</Field>
         <div className="flex flex-col justify-end gap-2 text-xs text-text-muted"><Tag>{loc.location === "browser" ? "S'exécute dans le navigateur (extension)" : "S'exécute sur le serveur"}</Tag><span>{loc.explanation}</span></div>
         {kind === "reply_on_new_message" || kind === "follow_up_no_reply" || kind === "post_sale_message" ? <Field label="Gabarit du message" hint="Variables : {{prenom}}, {{article}}. Texte brut uniquement." className="sm:col-span-2">{(p) => <Textarea id={p.id} aria-describedby={p.describedBy} rows={3} value={cfg.template ?? ""} onChange={(e) => setForm({ ...form, config: { ...cfg, template: e.target.value } })} />}</Field> : null}
         {kind === "follow_up_no_reply" ? <Field label="Délai sans réponse (heures)">{(p) => <Input id={p.id} type="number" min={1} max={720} value={cfg.delayHours ?? 48} onChange={(e) => setForm({ ...form, config: { ...cfg, delayHours: Number(e.target.value) } })} />}</Field> : null}
