@@ -47,7 +47,7 @@ function Rules({ canWrite }: { canWrite: boolean }) {
   return (
     <>
       <div className="mb-3 flex justify-end">{canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle règle</Button> : null}</div>
-      <QueryBoundary query={q} empty={(d) => d.length === 0 ? <EmptyState title="Aucune règle" description="Créez une règle pour automatiser une relance ou une baisse de prix." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle règle</Button> : undefined} /> : null}>
+      <QueryBoundary query={q} empty={(d) => d.length === 0 ? <EmptyState title="Aucune règle" description="Créez une règle pour automatiser une relance ou une réponse." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle règle</Button> : undefined} /> : null}>
         {(rules) => (
           <div className="grid gap-4 md:grid-cols-2">
             {rules.map((r) => {

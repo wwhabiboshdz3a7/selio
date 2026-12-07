@@ -34,7 +34,7 @@ export const BOT_DEFS: Record<BotId, BotDef> = {
   },
   republish: {
     name: "Republication",
-    description: "Remonte les articles dormants du dressing : remise en avant, et baisse de prix jamais sous le plancher.",
+    description: "Remonte les articles dormants du dressing au bon moment ; le prix de la copie republiée est décidé par l'IA, jamais sous le plancher.",
     ruleKinds: ["relist_stale", "price_drop_stale"],
     settings: [{ to: "/app/dressing", label: "Dressing intelligent" }, { to: "/app/automatisation/stock", label: "Stock automatique" }, RULES_LINK],
   },
@@ -168,7 +168,7 @@ export function describeBots(input: BotInputs): BotView[] {
         return running("Activé : Selio relance les acheteurs qui ne répondent plus, selon votre règle.", input.cloud.ready ? "cloud" : "extension", input.cloud.ready ? cloudPlace(input.cloud) : EXTENSION_PLACE, limit);
       }
       case "republish": {
-        const place = "ordinateur allumé ; la baisse de prix est calculée sur le serveur. La republication par Selio Cloud est une action lourde, fermée sur l'adresse partagée.";
+        const place = "par l'extension (navigateur ouvert) ou Selio Cloud ; le prix de la copie republiée est décidé par l'IA, jamais sous le plancher.";
         return enabled.length === 0 ? off("extension", place) : running("Il repère les articles dormants et prépare leur remontée.", "extension", place);
       }
       case "after_sale": {
