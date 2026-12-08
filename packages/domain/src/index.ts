@@ -53,3 +53,4 @@ export * from "./studio-rules";
 export * from "./page-info";
 export * from "./accounting";
 export * from "./sales-trends";
+export * from "./assistant-actions";

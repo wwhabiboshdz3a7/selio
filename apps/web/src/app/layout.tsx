@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Bot, Camera, ChevronDown, Eye, LayoutGrid, Lock, ClipboardList, CreditCard, LogOut, Menu as MenuIcon, Moon, Pause, RefreshCw, Settings, Sparkles, Sun, X, Zap } from "lucide-react";
+import { ArrowRight, Bot, Camera, ChevronDown, Eye, LayoutGrid, Lock, ClipboardList, CreditCard, LogOut, Menu as MenuIcon, Moon, Pause, RefreshCw, Search, Settings, Sparkles, Sun, X, Zap } from "lucide-react";
 import { Avatar, Banner, Button, IconButton, LoadingState, Menu, PageHeaderInfoContext, Tag, cn, formatDate } from "@selio/ui";
 import type { ServerCapabilities, Subscription } from "@selio/contracts";
 import { ArrowLeftRight } from "lucide-react";
@@ -26,6 +26,9 @@ import { prefetchProps } from "./prefetch";
 import { ExtensionAutoPair } from "./components/extension-auto-pair";
 import { AssistantLauncher } from "./components/AssistantLauncher";
 import { StarTour } from "./components/star-tour";
+import { CommandPalette, openCommandPalette } from "./components/command-palette";
+import { GlobalPhotoDrop } from "./components/global-photo-drop";
+import { shortcutLabel } from "../lib/platform";
 
 export function RequireSession({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -302,7 +305,15 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
       </nav>
       <div className="shrink-0 border-t border-border p-3">
         {/* Ordinateur : l'assistant en bas du menu latéral (au téléphone, il est dans la barre du haut). */}
-        {admin || reduced ? null : <div className="mb-2 hidden md:block"><AssistantLauncher variant="sidebar" /></div>}
+        {admin || reduced ? null : (
+          <div className="mb-2 hidden flex-col gap-1.5 md:flex">
+            {/* Palette de commandes : la touche affichée est celle de cet ordinateur (⌘ sur Mac, Ctrl sur Windows). */}
+            <button type="button" onClick={openCommandPalette} data-testid="open-command-palette" className="press flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm text-text-muted hover:border-accent/40 hover:text-text">
+              <Search className="size-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1 truncate text-left">Rechercher, agir…</span><kbd className="shrink-0 rounded-sm border border-border bg-surface-muted px-1 font-mono text-[11px]">{shortcutLabel(["mod", "K"])}</kbd>
+            </button>
+            <AssistantLauncher variant="sidebar" />
+          </div>
+        )}
         {reduced ? null : <AiStatusRow />}
         <Menu
           align="start"
@@ -387,6 +398,7 @@ export function AppLayout({ admin = false }: { admin?: boolean }) {
           </PageInfoProvider>
         </main>
         {admin ? null : <StarTour />}
+        {admin || reduced ? null : <><CommandPalette /><GlobalPhotoDrop /></>}
       </div>
     </div>
   );

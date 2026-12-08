@@ -216,6 +216,23 @@ describe("journal des actions", () => {
     ]);
     expect(screen.getByText(/partent automatiquement, sans validation : l'activation crée les règles/)).toBeTruthy();
   });
+
+  it("en direct : ce qui manque d'abord, puis « en service » (ou « au repos » la nuit) ; la semaine compte réponses et relances", async () => {
+    await demo({ plan: "agence" });
+    mount("/cloud", <CloudDashboard />);
+    expect((await screen.findByTestId("cloud-live-title")).textContent).toBe("Selio Cloud : une étape avant de démarrer");
+    expect(within(screen.getByTestId("cloud-live")).getByRole("link", { name: "Lire l'accord" }).getAttribute("href")).toBe("/cloud/accord");
+    const week = await screen.findByTestId("cloud-week");
+    expect(within(week).getByText("Réponses envoyées")).toBeTruthy();
+    expect(within(week).getByText("Relances après 24 h")).toBeTruthy();
+    expect(within(week).getAllByRole("listitem")).toHaveLength(7);
+    expect(week.textContent).toMatch(/à vérifier dans le journal/);
+    cleanup();
+    await demo({ plan: "agence", consent: true });
+    mount("/cloud", <CloudDashboard />);
+    await waitFor(() => expect(screen.getByTestId("cloud-live-title").textContent).toMatch(/^Selio Cloud : (en service|au repos la nuit)$/));
+    expect(screen.getByRole("progressbar", { name: "Actions du jour sur le plafond de l'offre" })).toBeTruthy();
+  });
 });
 
 describe("pause globale", () => {
@@ -234,6 +251,7 @@ describe("pause globale", () => {
     const dialog = await screen.findByRole("dialog", { name: "Mettre Selio Cloud en pause ?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Tout mettre en pause" }));
     expect(await screen.findByTestId("cloud-paused-banner")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("cloud-live-title").textContent).toBe("Selio Cloud : en pause"));
     expect((await client.getAutomationState()).globalPaused).toBe(true);
     const menu = screen.getByRole("navigation", { name: "Navigation de l'application" });
     expect(within(within(menu).getByRole("link", { name: /Selio Cloud/ })).getByText("En pause")).toBeTruthy();

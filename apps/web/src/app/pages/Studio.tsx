@@ -5,9 +5,10 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Check, FolderUp, ImagePlus, ScanSearch, Shirt, Sparkles, Upload, Wand2, Zap } from "lucide-react";
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
-import { STUDIO_LOT_MAX_PHOTOS, listingAccounts, nextLotChunk, orderPhotosByRule, photoRuleFor, splitLotArticles, suggestFloorPrice } from "@selio/domain";
-import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback } from "@selio/ui";
+import { STUDIO_LOT_MAX_PHOTOS, STUDIO_PREFILL_KEYS, listingAccounts, nextLotChunk, orderPhotosByRule, photoRuleFor, splitLotArticles, studioPrefillFromParams, suggestFloorPrice } from "@selio/domain";
+import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback, formatCents } from "@selio/ui";
 import { MotionVideoButton } from "../../components/motion-video";
+import { takeDroppedPhotos } from "../components/global-photo-drop";
 import { DataError, type DemoPhotoContent, type StudioDraft, type StudioPrepareRequest } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { reducePhoto, toGeneratorPhoto, type ReducedPhoto } from "../../lib/studio/reduce";
@@ -131,6 +132,41 @@ export default function Studio() {
   // un téléphone du compte, sont rechargées ici comme si elles venaient d'être ajoutées, puis le lot est noté ouvert.
   const [searchParams, setSearchParams] = useSearchParams();
   const depotId = searchParams.get("depot");
+  // Indications pré-remplies par l'assistant (« je veux vendre ma veste Levi's taille M ») : lues une fois, puis
+  // retirées de l'adresse ; le vendeur garde la main sur chaque champ.
+  const [prefilled, setPrefilled] = useState<string[] | null>(null);
+  useEffect(() => {
+    const pre = studioPrefillFromParams(searchParams);
+    if (!pre) return;
+    setHints((h) => ({ brand: pre.brand ?? h.brand, size: pre.size ?? h.size, notes: pre.notes ?? h.notes, purchasePriceCents: pre.purchasePriceCents ?? h.purchasePriceCents, salePriceCents: pre.salePriceCents ?? h.salePriceCents }));
+    if (pre.kind) setKindHint(pre.kind);
+    setPrefilled([
+      pre.kind ? GARMENT_KIND_LABELS[pre.kind] : null,
+      pre.brand ? `Marque ${pre.brand}` : null,
+      pre.size ? `Taille ${pre.size}` : null,
+      pre.purchasePriceCents ? `Achat ${formatCents(pre.purchasePriceCents)}` : null,
+      pre.salePriceCents ? `Prix souhaité ${formatCents(pre.salePriceCents)}` : null,
+    ].filter((x): x is string => Boolean(x)));
+    const next = new URLSearchParams(searchParams);
+    for (const k of STUDIO_PREFILL_KEYS) next.delete(k);
+    setSearchParams(next, { replace: true });
+  }, [searchParams]);
+  // Photos glissées sur une autre page (Explorateur, Finder) ou ouvertes « avec Selio » depuis l'ordinateur
+  // (application installée) : reprises ici, comme si elles venaient d'être ajoutées.
+  useEffect(() => {
+    const dropped = takeDroppedPhotos();
+    if (dropped?.length) void addFiles(dropped);
+    const launch = (window as Window & { launchQueue?: { setConsumer: (c: (p: { files?: readonly { getFile: () => Promise<File> }[] }) => void) => void } }).launchQueue;
+    launch?.setConsumer((p) => {
+      if (!p.files?.length) return;
+      void Promise.all(p.files.slice(0, MAX_PHOTOS).map((h) => h.getFile())).then((files) => addFiles(files)).catch(() => setPhotoError("Ces fichiers n'ont pas pu être ouverts."));
+    });
+    if (searchParams.has("depuis")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("depuis");
+      setSearchParams(next, { replace: true });
+    }
+  }, []);
   const [depotNote, setDepotNote] = useState<{ title: string; note: string | null } | null>(null);
   // Lot déjà pris en charge : retirer `?depot=` de l'adresse relance l'effet, qui ne doit pas annuler le chargement.
   const depotHandled = useRef<string | null>(null);
@@ -474,6 +510,7 @@ export default function Studio() {
                 <input ref={folderRef} type="file" multiple className="sr-only" onChange={(e) => { const f = pickedFiles(e.target.files); e.target.value = ""; void addFiles(f); }} aria-label="Importer un dossier entier" data-testid="studio-folder-input" />
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} aria-label="Prendre une photo" />
               </div>
+              {prefilled?.length ? <div data-testid="studio-prefilled"><Alert tone="info" className="mt-3" title="Indications remplies par l'assistant">{prefilled.join(" · ")}. Ajoutez vos photos : Studio compare tout à l'étiquette, et vous pouvez tout modifier plus bas.</Alert></div> : null}
               {depotNote ? <Alert tone="info" className="mt-3" title={`Lot du dépôt : ${depotNote.title}`}>{depotNote.note ?? "Photos prises au téléphone, prêtes à être préparées."}</Alert> : null}
               {photoError ? <p role="alert" className="mt-2 text-xs text-danger">{photoError}</p> : <p className="mt-2 text-xs text-text-muted">Réduites dans votre navigateur avant l'envoi ({STUDIO_MODEL_MAX_SIDE_PX.toLocaleString("fr-FR")} px de côté long, JPEG qualité 80) ; le modèle en reçoit {STUDIO_MODEL_MAX_PHOTOS} au plus à la fois. La première sert de couverture : glissez les photos (ou touchez l'étoile) pour choisir l'ordre.</p>}
             </Card>

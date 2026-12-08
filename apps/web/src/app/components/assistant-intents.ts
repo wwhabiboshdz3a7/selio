@@ -29,6 +29,7 @@ export const ASSISTANT_INTENTS: AssistantIntent[] = [
   { label: "Export et suppression", path: "/app/settings/data", phrases: ["exporter", "export", "supprimer mon compte", "mes donnees", "sauvegarde"] },
   { label: "Selio Bot", path: "/bot", phrases: ["bonnes affaires", "acheter", "achat", "achat automatique"] },
   { label: "Selio Track", path: "/track", phrases: ["track", "marche", "tendance", "niche", "concurrents"] },
+  { label: "Selio Cloud", path: "/cloud", phrases: ["cloud", "selio cloud", "ordinateur eteint", "serveur", "tourne tout seul", "pendant que je dors"] },
   { label: "Journal des tâches", path: "/app/automations", phrases: ["journal", "historique", "file", "taches", "echec"] },
 ];
 

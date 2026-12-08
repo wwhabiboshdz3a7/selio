@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Pause, Play, Plug } from "lucide-react";
-import { CLOUD_ACTION_KIND_LABELS, CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT, isVintedPauseReason } from "@selio/contracts";
+import { CLOUD_ACTION_KIND_LABELS, CLOUD_ACTIVE_HOURS_DEFAULT, CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT, isVintedPauseReason } from "@selio/contracts";
 import { Alert, Button, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader, SkeletonRows, StatStrip, buttonClass, formatDateTime, formatNumber, formatRelative } from "@selio/ui";
 import { useClient } from "../../../lib/data/provider";
 import { errorMessage } from "../../../lib/errors";
 import { useAppMutation } from "../../components/hooks";
+import { CloudLiveCard, CloudWeekCard } from "../cloud/live-cards";
 import { CloudActionStatusBadge, CloudFootnote, CloudHowItWorks, CloudOfferNotice, CloudStatusBadge, ConsentRequired, PacingLine, ServerOffNotice, accountName, actionResult, pauseReasonText, useCanManageCloud, useCloudAccounts, useCloudAvailability, useCloudConsent, CLOUD_PLAIN_WORDS, InPlainWords } from "../cloud/shared";
 
 /** Selio Cloud — tableau de bord : état du Cloud, comptes, dernières actions et pause globale. */
@@ -39,6 +40,17 @@ export default function CloudDashboard() {
           : <Button variant="danger" icon={<Pause />} onClick={() => setConfirmPause(true)} disabled={!canManage}>Tout mettre en pause</Button>) : null}
       />
       <InPlainWords points={CLOUD_PLAIN_WORDS.dashboard} />
+      {av && automation.data && consent.data && accounts.data ? (
+        <CloudLiveCard
+          input={{
+            serverEnabled: av.serverEnabled, available: av.available, unavailableReason: av.reason, globalPaused: paused, consentOk: consent.data.current,
+            accounts: list.map((a) => ({ status: a.status, hasSession: a.hasSession, lastActionAt: a.lastActionAt, vintedPaused: a.status === "paused" && isVintedPauseReason(a.pausedReason) })),
+            activeHours: { startHour: av.activeHours?.startHour ?? CLOUD_ACTIVE_HOURS_DEFAULT.startHour, endHour: av.activeHours?.endHour ?? CLOUD_ACTIVE_HOURS_DEFAULT.endHour },
+          }}
+          actionsToday={actionsToday}
+          actionsPerDay={av.actionsPerDay}
+        />
+      ) : null}
 
       {paused ? (
         <Alert tone="warning" className="mb-4" title="Selio Cloud en pause">
@@ -67,6 +79,8 @@ export default function CloudDashboard() {
           { label: "Comptes connectés", value: formatNumber(list.filter((a) => a.hasSession).length), sub: "connexion chiffrée, supprimable en un clic" },
         ]}
       />
+
+      <CloudWeekCard />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card>
@@ -133,7 +147,9 @@ export default function CloudDashboard() {
         <h2 className="text-md font-semibold text-text">Ce que fait Selio Cloud</h2>
         <ul className="mt-3 grid gap-3 text-sm text-text-muted md:grid-cols-2">
           <li><span className="block font-medium text-text">Lecture et réponses automatiques</span>Selio lit votre messagerie Vinted toutes les quelques minutes, sans rien y cliquer. Les réponses (écrites par l'IA ou par vos modèles) et la négociation dans vos marges partent automatiquement, sans validation : l'activation crée les règles « Réponse automatique (IA) » et « Négociation automatique ». Vous pouvez remettre une validation règle par règle.</li>
-          <li><span className="block font-medium text-text">Ce qu'il fait, ce qu'il ne fait pas encore</span>Il lit les messages, répond, négocie et relance un acheteur après 24 h. Il ne republie pas encore vos annonces et ne les modifie pas en masse : tous les comptes passent par la même adresse internet, on préfère attendre.</li>
+          <li><span className="block font-medium text-text">Ce qu'il fait, ce qu'il ne fait pas encore</span>{av?.heavyActionsEnabled
+            ? <>Il lit les messages, répond, négocie et relance un acheteur après 24 h. Les actions lourdes (republication, masquage d'une annonce vendue ailleurs) sont ouvertes sur ce serveur : elles restent coupées tant que vous ne les activez pas, compte par compte, dans <Link to="/cloud/comptes" className="text-accent underline-offset-2 hover:underline">Comptes</Link>.</>
+            : <>Il lit les messages, répond, négocie et relance un acheteur après 24 h. Il ne republie pas encore vos annonces et ne les modifie pas en masse : tous les comptes passent par la même adresse internet, on préfère attendre. En attendant, l'extension en automatisation complète republie, navigateur ouvert.</>}</li>
           <li><span className="block font-medium text-text">Lentement, comme une personne</span>Quelques minutes entre deux actions, jamais la nuit (de 8 h à 23 h). Après un avertissement de Vinted, Selio ralentit encore ce compte pendant 7 jours.</li>
           <li><span className="block font-medium text-text">Arrêt au premier signal</span>Si Vinted affiche un CAPTCHA, un avertissement, un blocage ou « trop de requêtes », le compte se met en pause et vous recevez un email. Selio ne réessaie pas tout seul.</li>
         </ul>

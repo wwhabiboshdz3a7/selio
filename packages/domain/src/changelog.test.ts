@@ -8,7 +8,7 @@ describe("nouveautés (changelog)", () => {
     expect(new Set(CHANGELOG.map((e) => e.id)).size).toBe(CHANGELOG.length);
     for (const e of CHANGELOG) {
       expect(e.steps.length, e.id).toBeGreaterThan(0);
-      if (e.link) expect(e.link.href, e.id).toMatch(/^\/(app|studio|track|bot)(\/|$)/);
+      if (e.link) expect(e.link.href, e.id).toMatch(/^\/(app|studio|track|bot|cloud)(\/|$)/);
     }
     expect(changelogDateLabel("2026-12-02")).toBe("2 décembre 2026");
   });

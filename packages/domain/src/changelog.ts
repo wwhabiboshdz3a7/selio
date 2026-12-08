@@ -17,6 +17,33 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "assistant-actions-directes",
+    date: "2026-12-08",
+    tag: "nouveau",
+    title: "Dites-le avec vos mots : l'assistant ouvre la bonne page, déjà remplie",
+    summary: "« Je veux vendre ma veste Levi's taille M » ouvre Selio Studio avec le type, la marque et la taille ; « trouve-moi des Levi's 501 à moins de 25 € » ouvre une recherche de Selio Bot pré-remplie ; « combien j'ai vendu ce mois-ci ? » répond sur place.",
+    steps: ["Ouvrez l'assistant et écrivez ce que vous voulez faire.", "Les pastilles vertes montrent ce qu'il a compris.", "Vous relisez et vous validez : rien n'est fait sur Vinted à votre place."],
+    link: { label: "Générer une annonce", href: "/studio" },
+  },
+  {
+    id: "ordinateur-palette-raccourcis",
+    date: "2026-12-08",
+    tag: "amélioré",
+    title: "Sur ordinateur : palette ⌘K / Ctrl+K, raccourcis et photos glissées n'importe où",
+    summary: "⌘K sur Mac, Ctrl+K sur Windows : écrivez ce que vous voulez faire, Entrée le fait. « g » puis une lettre pour changer de page, « ? » pour la liste. Des photos glissées depuis l'Explorateur ou le Finder ouvrent Studio avec elles. Barres de défilement fines sous Windows.",
+    steps: ["Bouton « Rechercher, agir… » en bas du menu, ou ⌘K / Ctrl+K.", "« ? » affiche tous les raccourcis.", "Application installée : clic droit sur l'icône pour « Vendre un article »."],
+    link: { label: "Aide", href: "/app/help" },
+  },
+  {
+    id: "cloud-en-direct",
+    date: "2026-12-08",
+    tag: "amélioré",
+    title: "Selio Cloud : son état en direct et ce qu'il a fait pour vous cette semaine",
+    summary: "En service, au repos la nuit (avec l'heure de reprise), en pause ou ce qu'il reste à faire, en une phrase, avec la jauge des actions du jour. Et, jour par jour, les réponses et relances envoyées sur 7 jours.",
+    steps: ["Selio Cloud › Tableau de bord."],
+    link: { label: "Selio Cloud", href: "/cloud" },
+  },
+  {
     id: "videos-motion-studio-stock-bot",
     date: "2026-12-07",
     tag: "nouveau",

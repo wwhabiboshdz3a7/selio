@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Radar as RadarIcon, RefreshCw, Zap } from "lucide-react";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, RADAR_MAX_PRIORITY_SEARCHES, type ItemCategory, type MarketplaceConnection, type Opportunity, type RadarSearch, type RadarSearchCreate, type RadarSourceKind } from "@selio/contracts";
-import { REVIEW_THRESHOLD, can, isActiveAccount } from "@selio/domain";
+import { RADAR_PREFILL_KEYS, REVIEW_THRESHOLD, can, isActiveAccount, radarPrefillFromParams, type RadarPrefill } from "@selio/domain";
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Field, Input, Money, PageHeader, Segmented, Select, Tag, Toggle, cn, formatPercent, formatRelative, useToast } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { useFeature } from "../../lib/capabilities";
@@ -55,7 +55,7 @@ export default function Radar() {
     return status === "good" ? list.filter((o) => o.score >= REVIEW_THRESHOLD && o.status !== "dismissed") : list;
   } });
   const [editing, setEditing] = useState<RadarSearch | "new" | null>(null);
-  const [prefill, setPrefill] = useState<{ brand: string; category: ItemCategory } | null>(null);
+  const [prefill, setPrefill] = useState<RadarPrefill | null>(null);
   const [del, setDel] = useState<RadarSearch | null>(null);
   const run = useAppMutation((id: string) => client.runSearch(id), {
     invalidate: RADAR_KEYS,
@@ -69,18 +69,20 @@ export default function Radar() {
   // Priorité (30 s) : visible seulement si Radar Auto est activable (verrou serveur ouvert).
   const priorityVisible = auto.data?.serverEnabled === true;
 
-  // Arrivée depuis l'analyse des revendeurs : « Chercher des affaires sur cette niche ».
+  // Arrivée pré-remplie : depuis l'analyse des revendeurs (« Chercher des affaires sur cette niche », marque et
+  // catégorie) ou depuis l'assistant (« trouve-moi des Levi's 501 à moins de 25 € »). Lue une fois, puis retirée.
   useEffect(() => {
     const brand = params.get("brand");
     const category = params.get("category") as ItemCategory | null;
-    if (brand && category && ITEM_CATEGORIES.includes(category)) {
-      setPrefill({ brand, category });
-      setEditing("new");
-      const p = new URLSearchParams(params);
-      p.delete("brand");
-      p.delete("category");
-      setParams(p, { replace: true });
-    }
+    const fromAssistant = radarPrefillFromParams(params);
+    const fromNiche = brand && category && ITEM_CATEGORIES.includes(category) ? { brand, category } : null;
+    const pre = fromAssistant ?? fromNiche;
+    if (!pre) return;
+    // Sans le droit de créer une recherche, l'adresse est seulement nettoyée (jamais un formulaire voué au refus).
+    if (canWrite) { setPrefill(pre); setEditing("new"); }
+    const p = new URLSearchParams(params);
+    for (const k of RADAR_PREFILL_KEYS) p.delete(k);
+    setParams(p, { replace: true });
   }, [params, setParams]);
 
   return (
@@ -191,7 +193,7 @@ type SearchForm = RadarSearchCreate & { brandsText: string; sizesText: string; k
 export function SearchDialog({ search, all, prefill, auto, readiness, onClose }: {
   search: RadarSearch | null;
   all: RadarSearch[];
-  prefill: { brand: string; category: ItemCategory } | null;
+  prefill: RadarPrefill | null;
   auto: AutoBuyStatus | null;
   readiness: ((s: Pick<RadarSearch, "connectionId"> | null) => LiveReadiness) | null;
   onClose: () => void;
@@ -202,10 +204,10 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
   // Comptes « Achat » actifs seulement : jamais un compte Perso ni un compte de vente.
   const purchaseAccounts = (connections.data ?? []).filter((c) => c.usage === "purchase" && isActiveAccount(c));
   const [form, setForm] = useState<SearchForm>({
-    name: search?.name ?? (prefill ? `${prefill.brand} · ${ITEM_CATEGORY_LABELS[prefill.category]}` : ""), criteria: search?.criteria ?? { brands: [], categories: prefill ? [prefill.category] : [], sizes: [], conditions: [], maxPriceCents: 3500, keywords: [] }, budgetCents: search?.budgetCents ?? 15000, targetMarginRate: search?.targetMarginRate ?? 0.4, targetMarginCents: search?.targetMarginCents ?? 2000, enabled: search?.enabled ?? true,
+    name: search?.name ?? prefill?.name ?? (prefill?.brand && prefill.category ? `${prefill.brand} · ${ITEM_CATEGORY_LABELS[prefill.category]}` : ""), criteria: search?.criteria ?? { brands: [], categories: prefill?.category ? [prefill.category] : [], sizes: [], conditions: [], maxPriceCents: prefill?.maxPriceCents ?? 3500, keywords: [] }, budgetCents: search?.budgetCents ?? 15000, targetMarginRate: search?.targetMarginRate ?? 0.4, targetMarginCents: search?.targetMarginCents ?? 2000, enabled: search?.enabled ?? true,
     // Plus de choix « Simulateur / En direct » (retour d'Ibrahim) : en vrai, toujours en direct ; en démonstration, le simulateur.
     source: mode === "demo" ? search?.source ?? "cloud" : "cloud", priority: search?.priority ?? false, connectionId: search?.connectionId ?? null,
-    brandsText: search?.criteria.brands.join(", ") ?? prefill?.brand ?? "", sizesText: search?.criteria.sizes.join(", ") ?? "", keywordsText: search?.criteria.keywords.join(", ") ?? "",
+    brandsText: search?.criteria.brands.join(", ") ?? prefill?.brand ?? "", sizesText: search?.criteria.sizes.join(", ") ?? prefill?.sizes?.join(", ") ?? "", keywordsText: search?.criteria.keywords.join(", ") ?? prefill?.keywords?.join(", ") ?? "",
   });
   const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   const source: RadarSourceKind = form.source ?? "cloud";

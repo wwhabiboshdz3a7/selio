@@ -158,6 +158,17 @@ export default defineConfig(({ mode }) => {
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
           { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
+        // Application installée sur ordinateur : clic droit sur l'icône (barre des tâches Windows, Dock du Mac).
+        shortcuts: [
+          { name: "Vendre un article", short_name: "Vendre", description: "Selio Studio : vos photos deviennent une annonce", url: "/studio?source=pwa", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
+          { name: "Messages non lus", short_name: "Messages", url: "/app/messages?f=unread&source=pwa", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
+          { name: "Commandes à envoyer", short_name: "Commandes", url: "/app/orders?status=paid&source=pwa", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
+          { name: "Bonnes affaires (Selio Bot)", short_name: "Bot", url: "/bot?source=pwa", icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }] },
+        ],
+        // Une seule fenêtre : un raccourci ou un fichier ouvert reprend la fenêtre déjà ouverte.
+        launch_handler: { client_mode: "navigate-existing" },
+        // « Ouvrir avec Selio » sur des photos (Explorateur Windows, Finder) : Studio les reçoit (voir Studio.tsx).
+        file_handlers: [{ action: "/studio?depuis=fichiers", accept: { "image/*": [".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"] } }],
       },
       workbox: {
         // Notifications push (alertes Selio Radar) : gestionnaire « push » et « notificationclick » dans

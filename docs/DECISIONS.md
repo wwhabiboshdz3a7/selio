@@ -416,3 +416,27 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
 - **Textes de republication** :
   - « Aucun compte pour republier » ne dit plus que l'extension ne republie pas : en automatisation complète, elle republie (publication de la copie, puis suppression de l'ancienne annonce) ;
   - « Comment republier une annonce » distingue le geste manuel depuis l'annonce de la republication automatique par la Gestion de stock.
+
+## D95 — Assistant qui agit, ordinateur (Windows et Mac) et Selio Cloud en direct (8 décembre 2026)
+
+- **Actions directes de l'assistant** (`packages/domain/src/assistant-actions.ts`) : une phrase dite avec ses mots ouvre la bonne page, déjà remplie.
+  - Vendre : « je veux vendre ma veste Levi's taille M, achetée 12 € » ouvre Studio avec le type, la marque, la taille, l'état et les prix (`/studio?marque=…&taille=…&type=…&achat=…`).
+  - Chercher : « trouve-moi des Levi's 501 W30 à moins de 25 € » ouvre une nouvelle recherche de Selio Bot pré-remplie (`/app/radar?nouvelle=1&…`). Sans le droit de créer une recherche, rien ne s'ouvre.
+  - Messages non lus, commandes payées à envoyer, Gestion de stock : la page avec le bon filtre.
+  - Chiffres (« combien j'ai vendu ce mois-ci ? ») : réponse sur place, montants masqués sans accès aux finances.
+  - Pause : un bouton à confirmer, jamais d'arrêt sans clic.
+  - Analyse déterministe, sans IA : instantanée, identique en démonstration. Une question (« comment… ? ») reste une question. Rien n'est jamais fait sur Vinted : la page s'ouvre, le vendeur valide.
+  - Les adresses de pré-remplissage sont lues avec des bornes (longueurs, types connus, montants entiers), puis retirées de l'adresse.
+- **Ordinateur** :
+  - palette de commandes : ⌘K sur Mac, Ctrl+K sur Windows, ou « / ». Libellés selon la machine ;
+  - « g » puis une lettre pour changer de page, « ? » pour la liste. Aucun raccourci d'une touche pendant la saisie ;
+  - photos glissées depuis l'Explorateur ou le Finder sur n'importe quelle page : Studio s'ouvre avec elles. Les zones de dépôt existantes gardent la main ;
+  - application installée : raccourcis sur l'icône, une seule fenêtre, « Ouvrir avec Selio » sur une photo ;
+  - barres de défilement fines (Windows), place de la barre gardée, sélection aux couleurs de Selio.
+- **Correction** : l'assistant était monté deux fois (menu latéral, barre du téléphone). Une demande venue d'une page ouvrait deux panneaux ; seul le bouton visible répond désormais.
+- **Selio Cloud** :
+  - état en direct, à l'heure de Paris : en service, au repos la nuit (heure et délai de reprise), en pause, accord ou compte à faire ;
+  - jauge des actions du jour ;
+  - « Cette semaine, Selio Cloud a fait pour vous » : réponses, relances, annonces masquées, jour par jour, avec les actions à vérifier ;
+  - le texte « ce qu'il ne fait pas encore » suit le réglage du serveur : actions lourdes ouvertes ou non, et republication possible par l'extension en attendant ;
+  - l'assistant connaît la page Selio Cloud.

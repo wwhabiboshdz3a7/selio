@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router";
-import { ArrowRight, Check, Copy, Globe, Headset, Loader2, MessageCircleQuestion, RotateCcw, Send, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "react-router";
+import { ArrowRight, Check, Copy, Globe, Headset, Loader2, MessageCircleQuestion, Power, RotateCcw, Send, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answerFromHelp, helpEntryById } from "@selio/domain/help";
-import { pageInfoFor } from "@selio/domain";
+import { figuresAnswer, pageInfoFor, parseAssistantAction, type AssistantAction } from "@selio/domain";
 import { cn } from "@selio/ui";
 import { useClient, useData } from "../../lib/data/provider";
 import { errorMessage } from "../../lib/errors";
@@ -12,24 +12,31 @@ import { matchIntents } from "./assistant-intents";
 import { Star3D } from "./star-tour";
 import { AnswerText } from "../../components/answer-text";
 import { MotionVideoButton, motionIdFromSrc, type MotionVideoId } from "../../components/motion-video";
+import { useSeesFinances } from "./finance";
+import { STOP_KEYS } from "../pages/automation/status";
 
 /** Événement qui ouvre l'assistant avec une question déjà écrite (`askAssistant`). */
 export const ASK_ASSISTANT_EVENT = "selio:ask-assistant";
 /** Ouvre l'Assistant Selio avec une question prête à envoyer ; `web` : recherche sur internet cochée. */
-export function askAssistant(question: string, web = false): void {
-  window.dispatchEvent(new CustomEvent(ASK_ASSISTANT_EVENT, { detail: { question, web } }));
+export function askAssistant(question: string, web = false, send = false): void {
+  window.dispatchEvent(new CustomEvent(ASK_ASSISTANT_EVENT, { detail: { question, web, send } }));
 }
 
 /** Questions « comment faire » proposées à l'ouverture. */
 export const ASSISTANT_SUGGESTIONS = [
+  "Je veux vendre une veste Levi's taille M",
+  "Trouve-moi des Levi's 501 à moins de 25 €",
+  "Combien j'ai vendu ce mois-ci ?",
   "Je veux ajouter un compte Vinted",
   "Comment marche le prix décidé par l'IA ?",
-  "Comment activer le bot qui répond aux acheteurs ?",
-  "Je veux créer une annonce",
 ] as const;
 
 interface ChatLink { label: string; path: string }
-interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[]; animation?: MotionVideoId }
+interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[]; animation?: MotionVideoId;
+  /** Action directe : ce qui a été compris et pré-rempli. */
+  filled?: { label: string; value: string }[];
+  /** Action à confirmer d'un clic (jamais faite seule) ; `done` une fois faite. */
+  confirm?: "pause"; done?: boolean }
 
 /** Première vidéo en motion design des fiches d'aide citées (« Comprendre en 20 secondes » sous la réponse). */
 const animationOf = (entries: readonly ({ animation?: { src: string } } | undefined)[]): MotionVideoId | undefined =>
@@ -80,7 +87,7 @@ function saveChat(messages: ChatMessage[]): void {
   }
 }
 
-const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-moi ce que vous voulez faire : je vous explique comment, et je vous emmène au bon menu.", links: [] };
+const WELCOME: ChatMessage = { id: 0, role: "assistant", text: "Bonjour ! Dites-moi ce que vous voulez faire, avec vos mots (« je veux vendre ma veste Levi's taille M », « trouve-moi des Nike à moins de 30 € ») : j'ouvre la bonne page, déjà remplie, ou je vous explique comment faire.", links: [] };
 
 /**
  * Assistant Selio (petit chatbot), sur chaque page de l'application. Deux temps :
@@ -107,6 +114,9 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   const client = useClient();
   const { mode } = useData();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const seesFinances = useSeesFinances();
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -126,18 +136,32 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   // « Demander à l'assistant » depuis une page (Track…) : la discussion s'ouvre avec la question déjà écrite.
   useEffect(() => {
     const onAsk = (e: Event) => {
-      const d = (e as CustomEvent<{ question?: string; web?: boolean }>).detail ?? {};
+      // Deux boutons existent (menu latéral sur ordinateur, barre du haut sur téléphone) : seul le visible répond,
+      // sinon deux panneaux s'ouvriraient l'un sur l'autre.
+      if (launcherRef.current && launcherRef.current.getClientRects().length === 0) return;
+      const d = (e as CustomEvent<{ question?: string; web?: boolean; send?: boolean }>).detail ?? {};
       setOpen(true);
-      if (typeof d.question === "string") setInput(d.question.slice(0, 500));
       if (d.web) setWeb(true);
+      if (typeof d.question === "string") {
+        if (d.send && !d.web) void askRef.current(d.question.slice(0, 500));
+        else setInput(d.question.slice(0, 500));
+      }
     };
     window.addEventListener(ASK_ASSISTANT_EVENT, onAsk);
     return () => window.removeEventListener(ASK_ASSISTANT_EVENT, onAsk);
   }, []);
 
+  const askRef = useRef<(q: string) => Promise<void>>(async () => {});
   const ask = async (raw: string) => {
     const question = raw.trim();
     if (question.length < 3 || busy) return;
+    // Action directe (« je veux vendre ma veste Levi's taille M ») : la page s'ouvre, déjà remplie.
+    const action = parseAssistantAction(question);
+    if (action) {
+      setInput("");
+      void runAction(question, action);
+      return;
+    }
     // « Je veux parler à un conseiller / à quelqu'un » : passage direct au message pour l'équipe.
     if (/\b(conseill\w*|humain|une personne|quelqu'?un de (chez )?selio|support)\b/i.test(question)) {
       setInput("");
@@ -182,6 +206,46 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: local.found ? local.answer : quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false, streaming: false } : x)));
     } finally {
       setBusy(false);
+    }
+  };
+  askRef.current = ask;
+  /**
+   * Action directe : la page s'ouvre tout de suite (sur téléphone, l'assistant se replie pour la laisser voir),
+   * les chiffres se calculent sur place, la pause attend un clic. Rien n'est jamais fait sur Vinted.
+   */
+  const runAction = async (question: string, action: AssistantAction) => {
+    const userId = nextId.current++;
+    const botId = nextId.current++;
+    const link = { label: action.label, path: action.path };
+    setMessages((m) => [
+      ...m,
+      { id: userId, role: "user", text: question, links: [] },
+      { id: botId, role: "assistant", text: action.figures ? "Je regarde vos chiffres…" : action.say, links: [link], filled: action.filled.length ? action.filled : undefined, confirm: action.kind === "pause" ? "pause" : undefined },
+    ]);
+    if (action.go) {
+      navigate(action.path);
+      if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches) close();
+      return;
+    }
+    if (!action.figures) return;
+    setBusy(true);
+    try {
+      const d = await client.getOverview(action.figures);
+      const text = figuresAnswer({ periodLabel: d.periodLabel, orderCount: d.sales.orderCount, revenueCents: d.sales.revenueCents, marginCents: d.sales.marginCents, marginRate: d.sales.marginRate, previousRevenueCents: d.previousSales.revenueCents, seesFinances, toShip: d.counts.pendingOrders });
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text } : x)));
+    } catch (e) {
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: errorMessage(e) } : x)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirmPause = async (id: number) => {
+    try {
+      await client.stopBots();
+      await Promise.all(STOP_KEYS.map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      setMessages((m) => m.map((x) => (x.id === id ? { ...x, done: true, text: "C'est fait : toutes les automatisations sont en pause (réponses, négociation, relances, republications, lecture en direct de Selio Bot). Reprenez-les quand vous voulez depuis Automatisation." } : x)));
+    } catch (e) {
+      setMessages((m) => m.map((x) => (x.id === id ? { ...x, done: true, text: errorMessage(e) } : x)));
     }
   };
   const startAdvisor = (fromChat = false) => {
@@ -312,6 +376,20 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
               <div key={m.id} className={cn("as-msg flex", m.role === "user" ? "user justify-end" : "bot justify-start")}>
                 <div className={cn("max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm", m.role === "user" ? "rounded-br-md bg-accent text-white" : "rounded-bl-md bg-surface text-text shadow-sm ring-1 ring-border")} data-testid={m.role === "assistant" ? "assistant-message" : undefined}>
                   <AnswerText text={m.text} className="gap-1.5 whitespace-pre-line" caretLast={m.streaming} />
+                  {m.filled?.length ? (
+                    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Ce que j'ai compris" data-testid="assistant-filled">
+                      {m.filled.map((f, i) => (
+                        <li key={f.label} className="as-chip inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-text" style={{ animationDelay: `${i * 60}ms` }}>
+                          <Check className="size-3 text-success" aria-hidden />{f.label} : <b className="font-semibold">{f.value}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {m.confirm === "pause" && !m.done ? (
+                    <button type="button" onClick={() => void confirmPause(m.id)} data-testid="assistant-confirm-pause" className="press mt-2 inline-flex items-center gap-1.5 rounded-full bg-danger px-3 py-1 text-xs font-semibold text-white hover:opacity-90">
+                      <Power className="size-3.5" aria-hidden />Tout mettre en pause
+                    </button>
+                  ) : null}
                   {m.pending ? <p className="mt-1.5 inline-flex items-center gap-2 text-xs text-text-muted" data-testid="assistant-typing"><span className="as-dots text-accent" aria-hidden><i /><i /><i /></span>{advisor ? "Envoi…" : web ? "Recherche…" : m.streaming ? "L'IA est en train de répondre…" : "L'IA affine la réponse…"}</p> : null}
                   {m.links.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">

@@ -212,3 +212,22 @@ tr[tabindex]:focus-visible {
 }
 
 
+
+/* ---- Ordinateur : Windows et Mac ------------------------------------------------------------------------
+ * Barres de défilement fines et aux couleurs de Selio : Windows affiche sinon de larges barres grises (17 px),
+ * claires même en mode sombre ; sur Mac, la barre reste celle du système (fine, qui s'efface).
+ * La place de la barre est gardée : la page ne saute plus de côté quand une fenêtre s'ouvre ou qu'une liste s'allonge. */
+html { scrollbar-gutter: stable; }
+@supports (scrollbar-color: auto) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--text-muted) 45%, transparent) transparent; }
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--text-muted) 45%, transparent); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--text-muted) 70%, transparent); }
+}
+/* Texte sélectionné aux couleurs de Selio (Windows le surligne sinon en bleu système). */
+::selection { background: color-mix(in oklab, var(--accent) 28%, transparent); }
+/* Pointeur « main » sur tout ce qui se clique (Windows et Mac). */
+button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, label[for] { cursor: pointer; }

@@ -230,6 +230,34 @@ function buildHelpEntries(): HelpEntry[] {
     keywords: ["aide", "assistant", "poser une question", "support", "chercher", "faq", "réponse"],
     link: { label: "Ouvrir l'aide", href: "/app/help" },
   },
+  {
+    id: "assistant-actions",
+    categoryId: "demarrer",
+    question: "L'assistant peut-il ouvrir la bonne page à ma place, déjà remplie ?",
+    answer: [
+      "Oui : écrivez-le comme vous le diriez, l'assistant ouvre la bonne page, déjà remplie avec ce qu'il a compris (affiché en pastilles). Rien n'est jamais fait sur Vinted à votre place : vous relisez et vous validez.",
+      "1. « Je veux vendre ma veste Levi's taille M, achetée 12 € » : Selio Studio s'ouvre avec le type, la marque, la taille et le prix d'achat. Ajoutez vos photos.",
+      "2. « Trouve-moi des Levi's 501 W30 à moins de 25 € » : une nouvelle recherche de Selio Bot s'ouvre, remplie (marque, mots-clés, taille, prix maximum). Vérifiez, puis « Créer ».",
+      "3. « Mes messages », « mes colis à envoyer », « republier mes jeans » : la messagerie sur les non lus, les commandes payées à expédier, la Gestion de stock intelligente.",
+      "4. « Combien j'ai vendu ce mois-ci ? » : la réponse s'affiche sur place (ventes, chiffre d'affaires et bénéfice si vous avez accès aux finances). Aussi « la semaine », « le mois dernier », « depuis janvier ».",
+      "5. « Mets tout en pause » : l'assistant propose un bouton ; rien ne s'arrête avant votre clic.",
+      "Une question (« comment… ? », « pourquoi… ? ») reste une question : l'assistant y répond à partir de l'aide, sans rien ouvrir tout seul. Sur ordinateur, la même chose se fait au clavier avec la palette (⌘K sur Mac, Ctrl+K sur Windows).",
+    ].join("\n\n"),
+    keywords: ["assistant", "avec mes mots", "vendre un article", "trouve moi", "pré-rempli", "combien j'ai vendu", "mes chiffres", "actions directes"],
+    link: { label: "Générer une annonce", href: "/studio" },
+  },
+  {
+    id: "raccourcis-clavier",
+    categoryId: "demarrer",
+    question: "Quels sont les raccourcis clavier sur ordinateur (Windows et Mac) ?",
+    answer: [
+      "La palette de commandes s'ouvre avec ⌘K sur Mac ou Ctrl+K sur Windows (ou « / »), d'où que vous soyez. Écrivez ce que vous voulez faire, avec vos mots (« vendre une robe Sézane taille 38 », « comptabilité »), puis Entrée. Le bouton « Rechercher, agir… » en bas du menu fait la même chose.",
+      "« g » puis une lettre ouvre une page : d tableau de bord, s Studio, m messagerie, c commandes, a articles, r gestion de stock, b Selio Bot, t Selio Track, h aide. « ? » affiche la liste. Ces raccourcis ne s'activent jamais pendant que vous écrivez dans un champ.",
+      "Dans la messagerie, ⌘+Entrée (Mac) ou Ctrl+Entrée (Windows) envoie le message.",
+      "Glissez des photos depuis l'Explorateur (Windows) ou le Finder (Mac) sur n'importe quelle page : Selio Studio s'ouvre avec elles. Une fois Selio installé comme application, un clic droit sur son icône (barre des tâches, Dock) propose « Vendre un article », « Messages non lus », « Commandes à envoyer » et « Bonnes affaires », et « Ouvrir avec » sur une photo l'envoie à Studio.",
+    ].join("\n\n"),
+    keywords: ["raccourci", "raccourcis", "clavier", "ctrl k", "cmd k", "commande k", "palette", "windows", "mac", "ordinateur", "glisser", "déposer", "explorateur", "finder", "installer l'application"],
+  },
 
   // ---- Tutoriels pas à pas ------------------------------------------------
   // Une étape par paragraphe (« 1. … »), avec les libellés exacts des boutons de l'application.
