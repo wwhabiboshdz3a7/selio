@@ -6,6 +6,7 @@ import type { Opportunity, PurchaseRequest } from "@selio/contracts";
 import { REVIEW_THRESHOLD, dealEconomics } from "@selio/domain";
 import { Card, EmptyState, PageHeader, StatStrip, Tag, buttonClass, cn, formatCents, formatNumber, formatRelative } from "@selio/ui";
 import { ScoreRing } from "../../../components/charts";
+import { MotionVideoButton } from "../../../components/motion-video";
 import { useFeature } from "../../../lib/capabilities";
 import { useClient, useData, useRequiredSession } from "../../../lib/data/provider";
 import { QueryBoundary } from "../../components/common";
@@ -56,6 +57,7 @@ export default function BotHome() {
         title="Selio Bot : recherche et achat d'articles"
         description="Vos recherches surveillent Vinted en continu. Chaque bonne affaire arrive dans le flux, notée sur 100, avec la revente et le bénéfice estimés : achetez-la en 1 clic, Selio Cloud s'occupe du reste, dans vos limites."
         actions={<>
+          <MotionVideoButton id="selio-bot" />
           <Link to="/app/radar" className={buttonClass({ variant: "primary" })}><Search aria-hidden />Recherches et affaires</Link>
           <Link to="/app/purchase" className={buttonClass({ variant: "secondary" })} title="Les affaires qui attendent votre décision (pas l'achat automatique)">À valider{toReview ? ` (${toReview})` : ""}</Link>
         </>}

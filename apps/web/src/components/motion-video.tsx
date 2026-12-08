@@ -10,10 +10,19 @@ export const MOTION_VIDEOS = {
   "selio-en-30-secondes": { title: "Selio en 30 secondes", seconds: 30 },
   "negociation-ia": { title: "La négociation par l'IA", seconds: 20 },
   comptabilite: { title: "La comptabilité, tenue toute seule", seconds: 19 },
+  studio: { title: "Selio Studio : des photos à l'annonce", seconds: 20 },
+  "gestion-stock": { title: "La gestion de stock intelligente", seconds: 20 },
+  "selio-bot": { title: "Selio Bot : les bonnes affaires", seconds: 20 },
 } as const;
 export type MotionVideoId = keyof typeof MOTION_VIDEOS;
 
 export const motionSrc = (id: MotionVideoId) => ({ src: `/motion/${id}.mp4`, poster: `/motion/${id}.jpg` });
+
+/** Vidéo du registre derrière une adresse (« /motion/<id>.mp4 ») ; null si elle n'y est pas. */
+export function motionIdFromSrc(src: string | undefined): MotionVideoId | null {
+  const id = /^\/motion\/([a-z0-9-]+)\.mp4$/.exec(src ?? "")?.[1];
+  return id && Object.hasOwn(MOTION_VIDEOS, id) ? (id as MotionVideoId) : null;
+}
 
 /** Lecteur : contrôles, sans lecture automatique ni son ; légende « animation, données fictives ». */
 export function MotionVideo({ id, className, autoPlay = false }: { id: MotionVideoId; className?: string; autoPlay?: boolean }) {

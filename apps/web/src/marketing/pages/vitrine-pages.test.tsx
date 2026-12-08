@@ -123,6 +123,22 @@ describe("vitrine › pages de la gamme", () => {
     }
   });
 
+  it("pages produit : la vidéo de la filiale (animation aux données fictives), pas sur Track ni Compte", () => {
+    mockMotion();
+    for (const [slug, id] of [["studio", "studio"], ["bot", "selio-bot"], ["manager", "gestion-stock"]] as const) {
+      const { unmount } = renderAt(`/produits/${slug}`, "/produits/:slug", <Product />);
+      const box = screen.getByTestId("product-motion");
+      expect(box.querySelector("source")?.getAttribute("src"), slug).toBe(`/motion/${id}.mp4`);
+      expect(box.textContent, slug).toMatch(/animation de 20 s, données fictives/);
+      unmount();
+    }
+    for (const slug of ["track", "compte"]) {
+      const { unmount } = renderAt(`/produits/${slug}`, "/produits/:slug", <Product />);
+      expect(screen.queryByTestId("product-motion"), slug).toBeNull();
+      unmount();
+    }
+  });
+
   it("Selio Track analyse et identifie ; il n'achète pas", () => {
     mockMotion();
     renderAt("/produits/track", "/produits/:slug", <Product />);

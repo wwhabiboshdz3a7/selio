@@ -9,6 +9,7 @@ import {
 import { SUGGESTED_REPUBLISH_DAYS, can, daysOnline, recipeById, recipePrice, republicationPlan } from "@selio/domain";
 import { Alert, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Segmented, Select, StatCard, Switch, Tabs, Tag, Toggle, cn, formatCents, formatDateTime } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
+import { MotionVideoButton } from "../../components/motion-video";
 import { QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { StockEventRow } from "./stock/StockEventRow";
@@ -38,7 +39,7 @@ export default function StockAutopilot() {
         eyebrow={<Link to="/app/dressing" className="inline-flex items-center gap-1 hover:text-text"><Shirt className="size-3.5" aria-hidden />Dressing intelligent</Link>}
         title="Gestion de stock intelligente"
         description={VINTED_PRICE_CHANGES_OPEN ? "Selio remet vos annonces en tête des nouveautés au bon moment, et peut monter le prix d'un article très demandé. Vous choisissez, par catégorie de votre dressing, après combien de jours republier." : "Selio remet vos annonces en tête des nouveautés au bon moment. Vous choisissez, par catégorie de votre dressing, après combien de jours republier. Selio ne touche jamais au prix d'une annonce en ligne : seule la copie republiée peut partir au prix décidé par l'IA, si vous le laissez activé."}
-        actions={<Link to="/app/gestion-stock/journal"><Button variant="secondary" icon={<History />}>Journal complet</Button></Link>}
+        actions={<><MotionVideoButton id="gestion-stock" /><Link to="/app/gestion-stock/journal"><Button variant="secondary" icon={<History />}>Journal complet</Button></Link></>}
       />
       <QueryBoundary query={q}>{(d) => <Editor overview={d} />}</QueryBoundary>
     </>

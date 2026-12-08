@@ -11,6 +11,7 @@ import { errorMessage } from "../../lib/errors";
 import { matchIntents } from "./assistant-intents";
 import { Star3D } from "./star-tour";
 import { AnswerText } from "../../components/answer-text";
+import { MotionVideoButton, motionIdFromSrc, type MotionVideoId } from "../../components/motion-video";
 
 /** Événement qui ouvre l'assistant avec une question déjà écrite (`askAssistant`). */
 export const ASK_ASSISTANT_EVENT = "selio:ask-assistant";
@@ -28,7 +29,11 @@ export const ASSISTANT_SUGGESTIONS = [
 ] as const;
 
 interface ChatLink { label: string; path: string }
-interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[] }
+interface ChatMessage { id: number; role: "user" | "assistant"; text: string; links: ChatLink[]; pending?: boolean; streaming?: boolean; note?: string; sources?: { title: string; url: string }[]; animation?: MotionVideoId }
+
+/** Première vidéo en motion design des fiches d'aide citées (« Comprendre en 20 secondes » sous la réponse). */
+const animationOf = (entries: readonly ({ animation?: { src: string } } | undefined)[]): MotionVideoId | undefined =>
+  entries.map((e) => motionIdFromSrc(e?.animation?.src)).find((id): id is MotionVideoId => id !== null);
 
 /** Mouvements de l'assistant : transform et opacity seulement ; immobiles avec « réduire les animations ». */
 const ASSISTANT_CSS = `
@@ -110,7 +115,8 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
   // Échap ferme l'assistant et rend la main au bouton qui l'a ouvert.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    // Une fenêtre ouverte par-dessus (vidéo) se ferme seule : l'assistant reste ouvert.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
@@ -151,7 +157,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
     setMessages((m) => [
       ...m,
       { id: userId, role: "user", text: question, links: [] },
-      { id: botId, role: "assistant", text: local.found ? local.answer : quick.length ? "Je vous emmène au bon endroit, et je prépare les étapes…" : "Je cherche la réponse…", links: instantLinks.slice(0, 3), pending: mode !== "demo" },
+      { id: botId, role: "assistant", text: local.found ? local.answer : quick.length ? "Je vous emmène au bon endroit, et je prépare les étapes…" : "Je cherche la réponse…", links: instantLinks.slice(0, 3), pending: mode !== "demo", animation: local.found ? animationOf(local.sources) : undefined },
     ]);
     // Démonstration : la réponse de l'aide suffit (pas d'IA).
     if (mode === "demo" && local.found) {
@@ -169,7 +175,8 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
       if (action && !links.some((l) => l.path === action.href)) links.unshift({ label: action.label, path: action.href });
       const text = res.found ? res.answer : local.found ? local.answer : quick.length ? "Je n'ai pas d'explication détaillée pour cette demande, mais voici où aller." : "Je n'ai pas trouvé de réponse. Essayez avec d'autres mots, par exemple « ajouter un compte » ou « republier une annonce ».";
       const note = res.found && res.source === "faq" && mode !== "demo" && res.fallbackReason ? res.fallbackReason : undefined;
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, streaming: false, note } : x)));
+      const animation = res.found ? animationOf(res.sources.map((s) => helpEntryById(s.id))) : local.found ? animationOf(local.sources) : undefined;
+      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text, links: links.slice(0, 3), pending: false, streaming: false, note, animation } : x)));
     } catch (e) {
       // IA lente ou indisponible : la réponse de l'aide déjà affichée reste.
       setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: local.found ? local.answer : quick.length ? "L'explication n'est pas disponible pour le moment, mais voici où aller." : errorMessage(e), pending: false, streaming: false } : x)));
@@ -315,6 +322,7 @@ export function AssistantLauncher({ variant = "header" }: { variant?: "header" |
                       ))}
                     </div>
                   ) : null}
+                  {m.animation && motionIdFromSrc(`/motion/${m.animation}.mp4`) && !m.pending ? <MotionVideoButton id={m.animation} className="mt-2 text-xs" /> : null}
                   {m.sources?.length ? (
                     <ul className="mt-2 flex flex-col gap-0.5 text-xs">
                       {m.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline-offset-2 hover:underline">{s.title}</a></li>)}

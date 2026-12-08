@@ -7,6 +7,7 @@ import { ArrowLeft, Camera, Check, FolderUp, ImagePlus, ScanSearch, Shirt, Spark
 import { GARMENT_KINDS, GARMENT_KIND_LABELS, LABEL_FIELDS, MEASUREMENT_NAMES, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_MODEL_MAX_SIDE_PX, type GarmentKind, type InventoryItem, type MarketplaceConnection, type MeasurementName, type PhotoRole } from "@selio/contracts";
 import { STUDIO_LOT_MAX_PHOTOS, listingAccounts, nextLotChunk, orderPhotosByRule, photoRuleFor, splitLotArticles, suggestFloorPrice } from "@selio/domain";
 import { Alert, Button, Card, Field, IconTile, Input, PageHeader, Select, Switch, cn, feedback } from "@selio/ui";
+import { MotionVideoButton } from "../../components/motion-video";
 import { DataError, type DemoPhotoContent, type StudioDraft, type StudioPrepareRequest } from "../../lib/data/types";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { reducePhoto, toGeneratorPhoto, type ReducedPhoto } from "../../lib/studio/reduce";
@@ -396,7 +397,7 @@ export default function Studio() {
         title="Générateur d'annonces"
         eyebrow="Selio Studio · Créer"
         description="Ajoutez vos photos : Studio les trie par article, lit l'étiquette et les mesures sur un mètre ruban photographié, puis rédige l'annonce. Chaque valeur dit d'où elle vient ; rien n'est inventé. Vous relisez, puis brouillon ou mise en vente."
-        actions={step !== "photos" ? <Button variant="secondary" icon={<ArrowLeft />} onClick={reset}>Nouvelle annonce</Button> : undefined}
+        actions={step !== "photos" ? <Button variant="secondary" icon={<ArrowLeft />} onClick={reset}>Nouvelle annonce</Button> : <MotionVideoButton id="studio" />}
       />
 
       {mode === "demo" ? (

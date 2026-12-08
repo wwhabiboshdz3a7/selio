@@ -529,7 +529,7 @@ export function checkStockSettings(input: StockSettingsCheckInput): StockMissing
     if (varied >= 2) out.push({ key: "no_thresholds", title: "les délais par type d'article", detail: "Votre stock mélange plusieurs types d'articles (par exemple doudounes et t-shirts) qui ne se republient pas au même rythme : sans délais par type, le même délai s'applique à tous.", to: "/app/gestion-stock" });
   }
   if (s.republish.enabled && input.heavyActionsEnabled && input.executors === 0 && input.sellingAccounts > 0) {
-    out.push({ key: "no_executor", title: "un compte pour republier", detail: "Aucun compte Vinted n'est actif dans Selio Cloud : les republications restent en attente. L'extension ne republie pas encore seule (ses icônes sous vos annonces enregistrent l'action dans Selio, sans la faire sur Vinted). Activez Selio Cloud sur votre compte de vente.", to: "/app/cloud" });
+    out.push({ key: "no_executor", title: "un compte pour republier", detail: "Aucun compte ne peut republier pour vous : les republications restent en attente. Activez l'automatisation complète de l'extension (navigateur ouvert) ou Selio Cloud sur votre compte de vente.", to: "/app/cloud" });
   }
   const raiseOn = s.priceRaise.enabled || s.byType.some((t) => t.raise);
   if (raiseOn && input.listed.length >= 5 && input.withMarket < input.listed.length / 2) {

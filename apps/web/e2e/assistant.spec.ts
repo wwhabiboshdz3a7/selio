@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { gotoApp, isMobile, openDemo } from "./helpers";
 
-test("assistant : suggestion liée à la page, réponse animée, copier, discussion gardée au rechargement, Échap, nouvelle discussion", async ({ page }) => {
+test("assistant : suggestion liée à la page, réponse animée, vidéo de la fiche, copier, discussion gardée au rechargement, Échap, nouvelle discussion", async ({ page }) => {
   await openDemo(page);
   await gotoApp(page, "/app/comptabilite");
   const launcher = page.getByTestId(isMobile(page) ? "assistant-launcher-mobile" : "assistant-launcher");
@@ -14,6 +14,13 @@ test("assistant : suggestion liée à la page, réponse animée, copier, discuss
   await chips.first().click();
   await expect(panel.getByTestId("assistant-message").last()).toContainText("Comptabilité");
   await expect(panel.getByTestId("assistant-copy").last()).toBeVisible();
+  // La fiche citée a une vidéo : « Comprendre en 19 secondes » sous la réponse ; Échap ferme la vidéo, pas l'assistant.
+  await panel.getByTestId("assistant-message").last().getByTestId("motion-button-comptabilite").click();
+  const video = page.getByRole("dialog", { name: "La comptabilité, tenue toute seule" });
+  await expect(video.locator("video source")).toHaveAttribute("src", "/motion/comptabilite.mp4");
+  await page.keyboard.press("Escape");
+  await expect(video).toBeHidden();
+  await expect(panel).toBeVisible();
   // La discussion reste après un rechargement de la page.
   await page.reload();
   await page.getByTestId(isMobile(page) ? "assistant-launcher-mobile" : "assistant-launcher").click();

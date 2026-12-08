@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio Studio</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .title { position: absolute; top: 46px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 700; }
+  .title .k { display: block; font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold2); margin-bottom: 8px; }
+  .drop { position: absolute; left: 80px; top: 150px; width: 470px; height: 420px; border-radius: 24px; border: 2px dashed rgba(255,255,255,.28); }
+  .tiles { position: absolute; inset: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tile { border-radius: 16px; position: relative; overflow: hidden; opacity: 0; animation: falltile 700ms var(--e-spring) var(--d) forwards; box-shadow: 0 16px 40px rgba(0,0,0,.3); }
+  @keyframes falltile { from { opacity: 0; transform: translateY(-120px) rotate(var(--r)) scale(.8); } to { opacity: 1; transform: none; } }
+  .tile .lab { position: absolute; left: 10px; bottom: 10px; }
+  .tile .chip { font-size: 14px; padding: 5px 10px; }
+  .tile.label-photo { background: linear-gradient(160deg, #f6f1e7, #d9cfbd); }
+  .tagline { position: absolute; left: 34px; top: 34px; right: 34px; display: grid; gap: 6px; color: #5b4a2e; font-size: 15px; font-weight: 700; font-family: "Inter Display", "Inter", sans-serif; letter-spacing: .04em; }
+  .tagline span { height: 10px; border-radius: 5px; background: rgba(91,74,46,.22); }
+  .scan { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: linear-gradient(90deg, transparent, var(--gold), transparent); box-shadow: 0 0 18px var(--gold); opacity: 0; animation: scan 1400ms ease-in-out 4600ms 2 alternate, hide 200ms ease 7400ms forwards; }
+  @keyframes scan { 0% { opacity: 1; top: 0; } 100% { opacity: 1; top: calc(100% - 4px); } }
+  @keyframes hide { from { opacity: 1; } to { opacity: 0; } }
+  .read { position: absolute; left: 590px; top: 150px; display: flex; flex-direction: column; gap: 10px; }
+  .read .chip { font-size: 18px; }
+  .arrow { position: absolute; left: 556px; top: 440px; font-size: 48px; color: var(--gold2); }
+  .listing { position: absolute; left: 790px; top: 150px; width: 410px; padding: 22px; }
+  .listing .img { height: 150px; border-radius: 14px; background: linear-gradient(135deg, #5b7bd5, #3a4f9c); position: relative; overflow: hidden; }
+  .listing .cover { position: absolute; left: 10px; top: 10px; }
+  .listing .cover.chip { font-size: 13px; padding: 4px 10px; }
+  .type { overflow: hidden; white-space: nowrap; width: 0; animation: type 1200ms steps(30) var(--d) forwards; }
+  @keyframes type { to { width: var(--w); } }
+  .listing h3 { font-size: 23px; margin-top: 14px; color: var(--ink); }
+  .desc { margin-top: 10px; display: grid; gap: 7px; }
+  .desc span { height: 10px; border-radius: 5px; background: #e8e5f1; transform-origin: left; transform: scaleX(0); animation: grow 600ms var(--e-out) var(--d) forwards; }
+  @keyframes grow { to { transform: scaleX(1); } }
+  .price { display: flex; align-items: center; gap: 10px; margin-top: 16px; white-space: nowrap; }
+  .price b { font-size: 30px; color: var(--ink); }
+  .price .chip { font-size: 14px; padding: 6px 11px; }
+  .final { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(80% 80% at 50% 50%, rgba(29,17,80,.94), rgba(18,10,43,.98)); opacity: 0; animation: fade 700ms ease-out 15800ms forwards; }
+  .final h2 { font-size: 52px; } .final p { font-size: 24px; color: rgba(255,255,255,.78); margin-top: 16px; }
+  @property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  .big { font-family: "Inter Display", "Inter", sans-serif; font-size: 96px; font-weight: 800; color: var(--gold2); counter-reset: n var(--n); animation: count400 1400ms var(--e-out) 16200ms forwards; }
+  .big::after { content: counter(n); }
+  @keyframes count400 { to { --n: 400; } }
+</style>
+</head>
+<body data-duration="20000" data-poster="12500">
+  <div class="sky">
+    <span class="glow" style="width:520px;height:520px;left:-160px;top:-200px;background:var(--v500)"></span>
+    <span class="glow" style="width:420px;height:420px;right:-120px;top:240px;background:#c026d3;animation-delay:-6s"></span>
+    <span class="dot" style="left:6%;top:22%"></span><span class="dot" style="left:48%;top:8%;animation-delay:.8s"></span><span class="dot" style="left:93%;top:14%;animation-delay:1.6s"></span><span class="dot" style="left:30%;top:93%;animation-delay:2.1s"></span><span class="dot" style="left:71%;top:90%;animation-delay:.4s"></span>
+  </div>
+  <div class="tag-anim">Animation · données fictives</div>
+  <div class="title rise" style="--d:100ms"><span class="k">Selio Studio</span>Vos photos deviennent une annonce</div>
+
+  <div class="drop fade" style="--d:400ms">
+    <div class="tiles">
+      <div class="tile" style="--d:900ms;--r:-12deg;background:linear-gradient(160deg,#8ea3e0,#4a5fa8)"><span class="lab"><span class="chip violet pop" style="--d:3200ms">Face · couverture</span></span></div>
+      <div class="tile" style="--d:1150ms;--r:9deg;background:linear-gradient(160deg,#6f86cf,#34498f)"><span class="lab"><span class="chip violet pop" style="--d:3400ms">Dos</span></span></div>
+      <div class="tile label-photo" style="--d:1400ms;--r:-6deg"><div class="tagline"><b>LEVI'S®</b><span style="width:70%"></span><span style="width:45%"></span><b>M · 100% COTON</b></div><span class="scan"></span><span class="lab"><span class="chip gold pop" style="--d:3600ms">Étiquette</span></span></div>
+      <div class="tile" style="--d:1650ms;--r:14deg;background:linear-gradient(160deg,#9db0e6,#5568ad)"><span class="lab"><span class="chip violet pop" style="--d:3800ms">Détail</span></span></div>
+    </div>
+  </div>
+
+  <div class="read">
+    <span class="chip gold slide-l" style="--d:5400ms">Marque : Levi's</span>
+    <span class="chip gold slide-l" style="--d:5800ms">Taille : M</span>
+    <span class="chip gold slide-l" style="--d:6200ms">Matière : coton</span>
+    <span class="chip gold slide-l" style="--d:6600ms">État : très bon</span>
+  </div>
+  <div class="arrow pop" style="--d:7600ms">→</div>
+
+  <div class="listing card rise" style="--d:8000ms">
+    <div class="img"><span class="chip violet cover pop" style="--d:8600ms">Couverture : face</span></div>
+    <h3 class="type" style="--d:9000ms;--w:360px">Veste en jean Levi's · M</h3>
+    <div class="desc"><span style="--d:10100ms;width:100%"></span><span style="--d:10300ms;width:92%"></span><span style="--d:10500ms;width:64%"></span></div>
+    <div class="price"><b class="pop" style="--d:11200ms">34 €</b><span class="chip ok pop" style="--d:11600ms">Bon prix · marché 32–38 €</span></div>
+  </div>
+
+  <div class="caption" style="--d:900ms;--o:4300ms">Glissez vos photos, ou <b>un dossier entier</b> : elles sont rangées</div>
+  <div class="caption" style="--d:4500ms;--o:7700ms">Selio lit l'étiquette : <b>marque, taille, matière</b></div>
+  <div class="caption" style="--d:7900ms;--o:15500ms">Titre, description et <b>prix conseillé</b>, prêts à publier</div>
+
+  <div class="final">
+    <div class="big"></div>
+    <h2 class="blur" style="--d:16600ms">photos d'un coup, rangées par article</h2>
+    <p class="rise" style="--d:17100ms">La couverture suit vos règles par type d'article. Vous relisez, vous publiez.</p>
+  </div>
+</body>
+</html>

@@ -23,4 +23,16 @@ describe("vidéos en motion design", () => {
       if (e.video) expect(e.video.src.startsWith("/tutos/"), e.id).toBe(true);
     }
   });
+  it("une animation de l'aide reprend la durée et le titre du registre (même vidéo, même légende partout)", () => {
+    const used = new Set<string>();
+    for (const e of helpEntries()) {
+      if (!e.animation) continue;
+      const id = e.animation.src.replace(/^\/motion\//, "").replace(/\.mp4$/, "") as MotionVideoId;
+      expect(MOTION_VIDEOS[id], e.id).toBeDefined();
+      expect(e.animation, e.id).toEqual({ ...motionSrc(id), seconds: MOTION_VIDEOS[id].seconds, title: MOTION_VIDEOS[id].title });
+      used.add(id);
+    }
+    // Chaque vidéo est rangée dans au moins une fiche de l'aide (la galerie seule ne suffit pas à la retrouver).
+    expect([...used].sort()).toEqual(Object.keys(MOTION_VIDEOS).sort());
+  });
 });

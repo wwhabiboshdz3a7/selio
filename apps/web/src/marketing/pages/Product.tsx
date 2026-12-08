@@ -7,6 +7,10 @@ import { LEGACY_PRODUCT_SLUGS, MANAGER_FEATURES, PRODUCTS, productBySlug, type P
 import { productIcon } from "../spaces";
 import { PRODUCT_SHOTS } from "../productShots";
 import { breadcrumbJsonLd, softwareApplicationJsonLd, useMarketingMeta } from "../seo";
+import { MOTION_VIDEOS, MotionVideo, type MotionVideoId } from "../../components/motion-video";
+
+/** Vidéo en motion design d'une page produit (animation aux données fictives, jamais une capture). */
+const PRODUCT_VIDEOS: Partial<Record<ProductDef["slug"], MotionVideoId>> = { manager: "gestion-stock", studio: "studio", bot: "selio-bot" };
 
 /**
  * Page d'une filiale (/produits/manager, /studio, /track, /bot, /compte) ou d'une fonctionnalité
@@ -81,6 +85,14 @@ function ProductView({ product }: { product: ProductDef }) {
           ))}
         </div>
       </MarketingSection>
+
+      {PRODUCT_VIDEOS[product.slug] ? (
+        <MarketingSection reveal className="border-t border-border" eyebrow="En vidéo" title={`Comprendre en ${MOTION_VIDEOS[PRODUCT_VIDEOS[product.slug]!].seconds} secondes`}>
+          <div className="mx-auto max-w-3xl" data-testid="product-motion">
+            <MotionVideo id={PRODUCT_VIDEOS[product.slug]!} />
+          </div>
+        </MarketingSection>
+      ) : null}
 
       {product.slug === "manager" ? <ManagerFeatures /> : null}
 

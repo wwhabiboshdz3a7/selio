@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selio Bot</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .title { position: absolute; top: 46px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 700; }
+  .title .k { display: block; font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold2); margin-bottom: 8px; }
+  .search { position: absolute; left: 80px; top: 150px; width: 360px; padding: 20px; }
+  .search h4 { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .search .crit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .search .crit .chip { font-size: 16px; }
+  .live { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 16px; color: var(--ink); font-weight: 600; }
+  .live i { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: live 1.4s ease-out infinite; }
+  @keyframes live { to { box-shadow: 0 0 0 12px rgba(34,197,94,0); } }
+  .feed { position: absolute; left: 480px; top: 150px; width: 720px; height: 410px; }
+  .row { position: absolute; left: 0; right: 0; height: 108px; display: grid; grid-template-columns: 76px 1fr 120px; grid-template-rows: 80px; align-items: center; align-content: start; gap: 16px; padding: 14px 18px; border-radius: 18px; opacity: 0; animation: drop 700ms var(--e-spring) var(--d) forwards; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-60px) scale(.96); } to { opacity: 1; transform: none; } }
+  .row .im { width: 76px; height: 76px; border-radius: 14px; }
+  .row b { display: block; font-size: 20px; color: var(--ink); }
+  .row small { color: var(--muted); font-size: 16px; }
+  @property --s { syntax: '<integer>'; inherits: false; initial-value: 0; }
+  .ring { --pct: calc(var(--s) * 1%); justify-self: end; width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--pct), #ece9f5 0); counter-reset: s var(--s); animation: score 1200ms var(--e-out) var(--a) forwards; position: relative; }
+  .ring::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: #fff; }
+  .ring::after { content: counter(s); position: relative; font-family: "Inter Display", "Inter", sans-serif; font-size: 28px; font-weight: 800; color: var(--ink); }
+  @keyframes score { to { --s: var(--to); } }
+  .band { display: inline-block; margin-top: 6px; }
+  .band.chip { font-size: 14px; padding: 4px 10px; }
+  .r1 { top: 0; } .r2 { top: 122px; } .r3 { top: 244px; }
+  .r1 { animation: drop 700ms var(--e-spring) var(--d) forwards, dim 500ms ease 9000ms forwards; }
+  .r2 { animation: drop 700ms var(--e-spring) var(--d) forwards, dim 500ms ease 9000ms forwards; }
+  @keyframes dim { from { opacity: 1; } to { opacity: .28; filter: saturate(.4); } }
+  .r3 { animation: drop 700ms var(--e-spring) var(--d) forwards, lift 900ms var(--e-out) 9000ms forwards; }
+  @keyframes lift { to { top: 0; height: 380px; box-shadow: 0 0 0 4px var(--gold), 0 40px 90px rgba(10,5,40,.5); } }
+  .deal { position: absolute; left: 18px; right: 18px; top: 128px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .deal div { padding: 16px; border-radius: 14px; background: #f5f3fb; }
+  .deal span { display: block; font-size: 15px; color: var(--muted); font-weight: 600; }
+  .deal strong { display: block; font-size: 30px; color: var(--ink); margin-top: 4px; font-family: "Inter Display", "Inter", sans-serif; }
+  .deal .win { background: #ecfdf3; } .deal .win strong { color: #15803d; }
+  .market { position: absolute; left: 18px; right: 18px; top: 246px; display: flex; gap: 12px; align-items: center; font-size: 17px; color: var(--muted); }
+  .market .chip { font-size: 15px; }
+  .buy { position: absolute; left: 18px; right: 18px; bottom: 22px; display: flex; gap: 12px; align-items: center; }
+  .btn { padding: 14px 24px; border-radius: 14px; font-size: 19px; font-weight: 700; background: var(--v600); color: #fff; box-shadow: 0 10px 26px rgba(91,61,245,.4); }
+  .btn.press { animation: pop 600ms var(--e-spring) var(--d) both, press 360ms ease 12600ms 1; }
+  @keyframes press { 50% { transform: scale(.92); } }
+  .buy .note { font-size: 16px; color: var(--muted); }
+  .done { margin-left: auto; }
+  .final { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(80% 80% at 50% 50%, rgba(29,17,80,.94), rgba(18,10,43,.98)); opacity: 0; animation: fade 700ms ease-out 15800ms forwards; }
+  .final h2 { font-size: 52px; } .final p { font-size: 24px; color: rgba(255,255,255,.78); margin-top: 16px; max-width: 1000px; }
+</style>
+</head>
+<body data-duration="20000" data-poster="11800">
+  <div class="sky">
+    <span class="glow" style="width:520px;height:520px;left:-160px;top:-200px;background:var(--v500)"></span>
+    <span class="glow" style="width:420px;height:420px;right:-120px;top:240px;background:#c026d3;animation-delay:-6s"></span>
+    <span class="dot" style="left:6%;top:22%"></span><span class="dot" style="left:48%;top:8%;animation-delay:.8s"></span><span class="dot" style="left:93%;top:14%;animation-delay:1.6s"></span><span class="dot" style="left:30%;top:93%;animation-delay:2.1s"></span><span class="dot" style="left:71%;top:90%;animation-delay:.4s"></span>
+  </div>
+  <div class="tag-anim">Animation · données fictives</div>
+  <div class="title rise" style="--d:100ms"><span class="k">Selio Bot</span>Les bonnes affaires, avant les autres</div>
+
+  <div class="search card slide-l" style="--d:400ms">
+    <h4>Votre recherche</h4>
+    <div class="crit">
+      <span class="chip violet pop" style="--d:900ms">Levi's 501</span>
+      <span class="chip violet pop" style="--d:1050ms">W30</span>
+      <span class="chip violet pop" style="--d:1200ms">≤ 25 €</span>
+      <span class="chip violet pop" style="--d:1350ms">Très bon état</span>
+    </div>
+    <div class="live fade" style="--d:1700ms"><i></i>Surveillée en continu</div>
+  </div>
+
+  <div class="feed">
+    <div class="row card r1" style="--d:2400ms"><div class="im" style="background:linear-gradient(135deg,#8ea3e0,#4a5fa8)"></div><div><b>Levi's 501 · W30</b><small>24 € · état correct</small><br><span class="chip no band pop" style="--d:3800ms">Affaire faible</span></div><span class="ring" style="--a:2900ms;--to:42;--c:#f43f5e"></span></div>
+    <div class="row card r2" style="--d:4200ms"><div class="im" style="background:linear-gradient(135deg,#6f86cf,#34498f)"></div><div><b>Levi's 501 · W30</b><small>22 € · bon état</small><br><span class="chip gold band pop" style="--d:5600ms">Correcte</span></div><span class="ring" style="--a:4700ms;--to:67;--c:#f59e0b"></span></div>
+    <div class="row card r3" style="--d:6000ms">
+      <div class="im" style="background:linear-gradient(135deg,#5b7bd5,#3a4f9c)"></div><div><b>Levi's 501 · W30</b><small>18 € · très bon état</small><br><span class="chip ok band pop" style="--d:7400ms">Très bonne affaire</span></div><span class="ring" style="--a:6500ms;--to:91;--c:#22c55e"></span>
+      <div class="deal">
+        <div class="rise" style="--d:9800ms"><span>Achat</span><strong>18 €</strong></div>
+        <div class="rise" style="--d:10100ms"><span>Revente estimée</span><strong>38 €</strong></div>
+        <div class="win rise" style="--d:10400ms"><span>Bénéfice estimé</span><strong>+17 €</strong></div>
+      </div>
+      <div class="market fade" style="--d:10700ms"><span class="chip violet">Marché : 32–42 €</span><span>d'après 14 ventes récentes de ce modèle</span></div>
+      <div class="buy">
+        <span class="btn press" style="--d:11200ms">Acheter en 1 clic</span>
+        <span class="note fade" style="--d:11500ms">Frais et port compris dans le calcul</span>
+        <span class="chip ok done pop" style="--d:12900ms">✓ Achat demandé</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="caption" style="--d:900ms;--o:5800ms">Dites ce que vous cherchez : Selio Bot <b>surveille pour vous</b></div>
+  <div class="caption" style="--d:6000ms;--o:9500ms">Chaque annonce reçoit <b>une note sur 100</b>, d'après les prix du marché</div>
+  <div class="caption" style="--d:9700ms;--o:15500ms">Le bénéfice estimé d'un coup d'œil, <b>vous validez en 1 clic</b></div>
+
+  <div class="final">
+    <h2 class="blur" style="--d:16300ms">Achetez moins cher, revendez mieux.</h2>
+    <p class="rise" style="--d:16800ms">Selio Bot est en aperçu : la surveillance en direct est simulée et l'achat réel n'est pas encore ouvert.</p>
+  </div>
+</body>
+</html>

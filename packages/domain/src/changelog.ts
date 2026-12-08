@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "videos-motion-studio-stock-bot",
+    date: "2026-12-07",
+    tag: "nouveau",
+    title: "Trois vidéos de plus : Studio, Gestion de stock et Selio Bot",
+    summary: "Des photos à l'annonce, la republication au bon moment et la note des bonnes affaires, chacun en 20 secondes (animations, données fictives).",
+    steps: ["Studio : « Comprendre en 20 secondes » en haut de la page.", "Gestion de stock intelligente : même bouton, à côté du journal.", "Selio Bot : même bouton, à côté des recherches."],
+    link: { label: "Aide", href: "/app/help" },
+  },
+  {
     id: "videos-motion",
     date: "2026-12-06",
     tag: "nouveau",

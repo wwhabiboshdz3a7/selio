@@ -401,3 +401,18 @@ La sortie `tsc` d'un monorepo ESM n'est pas exécutable telle quelle (imports sa
   - « Très demandé » : top 3 avec au moins 5 ventes ;
   - « En hausse » : au moins 50 % de plus et au moins 3 ventes ;
   - « Nouveau » : aucune vente avant, au moins 2 maintenant.
+
+## D94 — Trois vidéos de plus, la règle de baisse fermée, textes de republication justes (7 décembre 2026)
+
+- **Trois nouvelles vidéos en motion design** (20 s chacune, animations aux données fictives, comme D93) :
+  - **Selio Studio** : photos glissées et rangées, lecture de l'étiquette (marque, taille, matière), titre, description et prix conseillé ; jusqu'à 400 photos d'un coup en mode rapide. Bouton sur `/studio`, fiche « Comment fonctionne le générateur d'annonces ? ».
+  - **Gestion de stock intelligente** : une règle par catégorie, les 4 meilleurs moments de la journée, prix de la copie décidé par l'IA (ou le même), une annonce toutes les 20 minutes. Bouton sur `/app/gestion-stock`, fiche « Comment republier une annonce avec Selio ? ».
+  - **Selio Bot** : recherche surveillée, note sur 100, bénéfice estimé, validation en 1 clic. La vidéo dit que Selio Bot est **en aperçu** (surveillance simulée, achat réel pas encore ouvert), comme la fiche « Qu'est-ce que Selio Bot ? ». Bouton sur `/bot`, fiche « Comment Selio Bot note-t-il une bonne affaire ? ».
+  - Un test vérifie que chaque vidéo du registre est rangée dans au moins une fiche de l'aide, avec la même durée et le même titre.
+- **Règle « Baisse de prix d'un article dormant » fermée** (suite de D87, D88) :
+  - plus aucune création (refus 409 `rule_closed`, serveur et démonstration) ;
+  - une règle déjà enregistrée est écartée au passage, et sa tâche est annulée sans toucher au prix ;
+  - la règle d'exemple de la démonstration est désactivée et marquée « (fermée) ».
+- **Textes de republication** :
+  - « Aucun compte pour republier » ne dit plus que l'extension ne republie pas : en automatisation complète, elle republie (publication de la copie, puis suppression de l'ancienne annonce) ;
+  - « Comment republier une annonce » distingue le geste manuel depuis l'annonce de la republication automatique par la Gestion de stock.
