@@ -179,19 +179,23 @@ describe("outils de la page", () => {
     expect(t.sent.find((m) => m.type === "dressingInfo")).toEqual({ type: "dressingInfo", externalRefs: ["4242", "999"] });
     expect(t.sent.find((m) => m.type === "autoSaveListings")).toEqual({ type: "autoSaveListings", connectionId: "c1", listings: [{ externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste", priceCents: null }] });
     expect(t.win.document.querySelectorAll("[data-selio-card]")).toHaveLength(2);
-    expect(t.text()).toContain("23 j en stock");
     expect(t.text()).toContain("1 enregistrée(s) automatiquement");
     // Plus d'icônes sous chaque annonce : une case à cocher, et la barre d'actions en bas de la page.
-    expect(t.buttons().filter((b) => b.getAttribute("aria-label") === "Planifier")).toHaveLength(0);
     expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
     const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
     expect(boxes).toHaveLength(2);
     t.byText("Tout sélectionner")!.click();
-    expect(t.text()).toContain("2 annonces sélectionnées");
+    expect(t.text()).toContain("2 sélectionnées");
+    // Dock de 5 carrés en bas : Republier, Planifier, Enregistrer, Transposer, Infos.
+    for (const label of ["Republier", "Planifier", "Enregistrer", "Transposer", "Infos"]) expect(t.byText(label), label).toBeTruthy();
+    t.byText("Infos")!.click();
+    expect(t.text()).toContain("23 j");
+    t.byText("Infos")!.click();
     // Changements de prix fermés (D87) : ni « Baisse » ni « Hausse », seulement la republication.
     expect(t.byText("Baisse de prix")).toBeUndefined();
     expect(t.byText("Hausse de prix")).toBeUndefined();
     t.byText("Republier")!.click();
+    t.byText("Republier 2 annonce(s)")!.click();
     await tick();
     await tick();
     const actions = t.sent.filter((m) => m.type === "listingAction");
@@ -199,7 +203,7 @@ describe("outils de la page", () => {
       { type: "listingAction", externalRef: "4242", action: "republish", percent: 10, runAt: null },
       { type: "listingAction", externalRef: "999", action: "republish", percent: 10, runAt: null },
     ]);
-    expect(t.text()).toContain("Republier : 2/2 enregistrée(s) dans Selio");
+    expect(t.text()).toContain("Republier : 2/2 enregistrée(s)");
   });
 
   it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {

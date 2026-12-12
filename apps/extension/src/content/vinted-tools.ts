@@ -499,92 +499,186 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
       }
     }
   }
-  const info = new Map(listOf<{ externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null }>(r.ok ? r.data : []).map((e) => [e.externalRef, e]));
+  const info = new Map(listOf<DressingInfo>(r.ok ? r.data : []).map((e) => [e.externalRef, e]));
   const selected = new Set<string>();
-  const bar = selectionBar(selected, refs);
+  const dock = selectionDock(selected, found, info, ctx ?? null);
+  // Sur chaque carte : seulement une petite case ronde posée sur la photo (aucune fenêtre sous l'annonce).
   for (const [ref, { card }] of found) {
     card.querySelector(`[${CARD_ATTR}]`)?.remove();
+    const view = card.ownerDocument.defaultView;
+    const pos = view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(card).position : card.style.position;
+    if (!pos || pos === "static") card.style.position = "relative";
     const host = document.createElement("div");
     host.setAttribute(CARD_ATTR, ref);
+    host.style.cssText = "position:absolute;top:8px;left:8px;z-index:5;";
     const shadow = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
-    style.textContent = PANEL_CSS;
+    style.textContent = `${PANEL_CSS}\n${PICK_CSS}`;
     shadow.append(style);
-    const e = info.get(ref);
-    const line = e ? [e.marginCents !== null ? `Marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j en stock`, e.score !== null ? `note ${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : autoOff ? "Pas dans Selio (sauvegarde automatique désactivée)." : "Pas encore dans Selio.";
     const box = document.createElement("input");
     box.type = "checkbox";
+    box.className = "pick";
+    box.title = info.has(ref) ? "Sélectionner (dans Selio)" : "Sélectionner";
     box.setAttribute("aria-label", "Sélectionner cette annonce");
-    box.addEventListener("change", () => { if (box.checked) selected.add(ref); else selected.delete(ref); bar.refresh(); });
-    bar.boxes.set(ref, box);
-    shadow.append(el("label", { className: "card-info" }, [box, el("span", { className: "badge accent", text: "Selio" }), el("span", { text: line })]));
+    box.addEventListener("click", (ev) => ev.stopPropagation());
+    box.addEventListener("change", () => { if (box.checked) selected.add(ref); else selected.delete(ref); dock.refresh(); });
+    dock.boxes.set(ref, box);
+    shadow.append(box);
     card.append(host);
   }
   return `${found.size} annonce(s) sur la page, ${known.size} dans Selio${saved ? ` (${saved} enregistrée(s) automatiquement)` : ""}${autoOff ? " · sauvegarde automatique désactivée dans le Dressing intelligent" : ""}.`;
 }
 
-/** Barre d'actions fixée en bas de la page : sélection, puis republier, planifier, baisse ou hausse de prix. */
-function selectionBar(selected: Set<string>, all: string[]): { refresh: () => void; boxes: Map<string, HTMLInputElement> } {
+type DressingInfo = { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null };
+
+const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:0;border-radius:999px;border:2px solid #fff;background:rgba(17,17,26,.35);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer;display:grid;place-content:center;transition:background .15s,transform .15s}
+.pick:hover{transform:scale(1.08)}.pick:checked{background:var(--accent);border-color:#fff}
+.pick:checked::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
+.pick:focus-visible{outline:none;box-shadow:var(--focus-ring)}`;
+
+const DOCK_CSS = `
+.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:0 12px 32px rgba(17,17,26,.18),0 2px 6px rgba(17,17,26,.08);font-size:var(--text-sm);max-width:calc(100vw - 24px)}
+.dock .brand{display:flex;flex-direction:column;line-height:1.15;min-width:92px}
+.dock .brand b{font-size:12px;color:var(--accent);letter-spacing:.02em}
+.dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
+.sq{appearance:none;width:54px;height:54px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-size:10px;font-weight:600;transition:background .15s,color .15s,transform .15s,border-color .15s}
+.sq svg{width:20px;height:20px}
+.sq:hover:not(:disabled){background:var(--accent-soft);color:var(--accent);border-color:var(--accent);transform:translateY(-2px)}
+.sq.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.sq:disabled{opacity:.4;cursor:not-allowed}
+.sq:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.pop{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 32px rgba(17,17,26,.18);padding:14px;font-size:var(--text-sm);color:var(--text)}
+.pop h4{margin:0 0 8px;font-size:var(--text-sm)}
+.pop .rows{max-height:40vh;overflow:auto}
+.pop .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px}
+.pop .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.pop .r span:last-child{color:var(--text-muted);text-align:right}
+.pop input[type=datetime-local]{width:100%}
+@media (max-width:520px){.dock{gap:6px;padding:6px 8px}.dock .brand{display:none}.sq{width:46px;height:46px}.sq svg{width:18px;height:18px}}`;
+
+/** Dock fixé en bas de la page : 5 carrés qui agissent sur les annonces cochées (jamais une barre par annonce). */
+function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement> } {
   document.querySelector(`[${BAR_ATTR}]`)?.remove();
+  const all = [...found.keys()];
   const host = document.createElement("div");
   host.setAttribute(BAR_ATTR, "1");
-  host.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483646;";
+  host.style.cssText = "position:fixed;left:0;bottom:0;z-index:2147483646;";
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
-  style.textContent = `${PANEL_CSS}
-.selbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -4px 16px rgba(0,0,0,.08);font-size:var(--text-sm);color:var(--text)}
-.selbar .count{font-weight:600;margin-right:6px}.selbar input[type=number]{width:56px}`;
+  style.textContent = `${PANEL_CSS}\n${DOCK_CSS}`;
   shadow.append(style);
   const boxes = new Map<string, HTMLInputElement>();
-  const count = el("span", { className: "count", text: "0 annonce sélectionnée" });
-  const out = msg("");
-  const pct = el("input");
-  pct.type = "number"; pct.min = "1"; pct.max = "50"; pct.value = "10";
-  pct.setAttribute("aria-label", "Pourcentage de baisse ou de hausse");
-  const when = el("input");
-  when.type = "datetime-local";
-  when.setAttribute("aria-label", "Date de la republication planifiée");
-  const selectAll = button("Tout sélectionner", "btn");
-  const actions: HTMLButtonElement[] = [];
-  const run = async (action: ListingAction, runAt: string | null) => {
-    const list = [...selected];
-    if (list.length === 0) return;
-    for (const b of actions) b.disabled = true;
-    setMsg(out, `Envoi à Selio de ${list.length} annonce(s)…`);
-    let ok = 0;
-    let waiting = 0;
-    let last = "";
+  const count = el("span", { text: "0 sélectionnée" });
+  const selectAll = el("button", { className: "all", text: "Tout sélectionner" }) as HTMLButtonElement;
+  selectAll.type = "button";
+  const pop = el("div", { className: "pop" });
+  pop.hidden = true;
+  const squares: HTMLButtonElement[] = [];
+  let openKey = "";
+  const close = () => { pop.hidden = true; pop.replaceChildren(); openKey = ""; for (const b of squares) b.classList.remove("on"); };
+  const show = (key: string, btn: HTMLButtonElement, children: Node[]) => {
+    if (openKey === key) return close();
+    close();
+    openKey = key;
+    btn.classList.add("on");
+    pop.append(...children);
+    pop.hidden = false;
+  };
+  const listOfSelected = () => [...selected];
+  const say = (text: string, tone: "" | "ok" | "err" | "warn" = "") => { const m = msg(text, tone); return m; };
+
+  const runListing = async (action: ListingAction, runAt: string | null, out: HTMLElement) => {
+    const list = listOfSelected();
+    setMsg(out, `Envoi de ${list.length} annonce(s) à Selio…`);
+    let ok = 0, waiting = 0, last = "";
     for (const ref of list) {
-      const r = await send({ type: "listingAction", externalRef: ref, action, percent: Math.min(50, Math.max(1, Math.round(Number(pct.value) || 10))), runAt });
+      const r = await send({ type: "listingAction", externalRef: ref, action, percent: 10, runAt });
       if (r.ok) { ok++; if ((r.data as { state: string }).state === "waiting_activation") waiting++; } else last = r.message;
     }
-    for (const b of actions) b.disabled = false;
-    setMsg(out, `${ACTION_LABELS[action]} : ${ok}/${list.length} enregistrée(s) dans Selio${waiting ? `, ${waiting} en attente d'activation` : ""}.${last ? ` Erreur : ${last}` : ""}`, last ? "warn" : "ok");
+    setMsg(out, `${ACTION_LABELS[action]} : ${ok}/${list.length} enregistrée(s)${waiting ? `, ${waiting} en attente d'activation` : ""}.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
   };
-  const act = (label: string, f: () => void, primary = false) => {
-    const b = button(label, primary ? "btn primary" : "btn");
-    b.addEventListener("click", f);
-    actions.push(b);
+
+  const square = (name: Parameters<typeof icon>[0], label: string, onClick: (b: HTMLButtonElement) => void) => {
+    const b = el("button", { className: "sq", title: label }) as HTMLButtonElement;
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.append(icon(name), el("span", { text: label }));
+    b.addEventListener("click", () => onClick(b));
+    squares.push(b);
     return b;
   };
+
+  square("republish", "Republier", (b) => {
+    const out = say("");
+    const go = button(`Republier ${selected.size} annonce(s)`, "btn primary");
+    go.addEventListener("click", () => { go.disabled = true; void runListing("republish", null, out); });
+    show("republish", b, [el("h4", { text: "Republier la sélection" }), msg("Selio republie au rythme humain ; le prix est décidé par l'IA à partir du marché."), el("div", { className: "actions" }, [go]), out]);
+  });
+  square("schedule", "Planifier", (b) => {
+    const out = say("");
+    const when = el("input") as HTMLInputElement;
+    when.type = "datetime-local";
+    when.setAttribute("aria-label", "Date de la republication");
+    const go = button("Planifier", "btn primary");
+    go.addEventListener("click", () => { const t = Date.parse(when.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez une date.", "err"); go.disabled = true; void runListing("republish", new Date(t).toISOString(), out); });
+    show("schedule", b, [el("h4", { text: "Planifier une republication" }), when, el("div", { className: "actions" }, [go]), out]);
+  });
+  square("save", "Enregistrer", (b) => {
+    const out = say("Enregistrement dans Selio…");
+    show("save", b, [el("h4", { text: "Enregistrer dans Selio" }), out]);
+    const listings = listOfSelected().map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
+    if (listings.length === 0) return setMsg(out, "Annonces non reconnues sur la page.", "err");
+    void send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: listings.slice(0, 60) }).then((r) => {
+      if (!r.ok) return setMsg(out, r.message, "err");
+      const d = (r.data ?? {}) as { enabled?: boolean; created?: number };
+      setMsg(out, d.enabled === false ? "Sauvegarde automatique désactivée dans le Dressing intelligent." : `${listings.length} annonce(s) à jour dans Selio${d.created ? `, dont ${d.created} nouvelle(s)` : ""}.`, d.enabled === false ? "warn" : "ok");
+    });
+  });
+  square("transfer", "Transposer", (b) => {
+    const out = say("");
+    const go = button(`Préparer ${selected.size} transfert(s)`, "btn primary");
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      let ok = 0, last = "";
+      for (const ref of listOfSelected()) {
+        const { anchor, card } = found.get(ref)!;
+        const l = cardListing(anchor, card, ref);
+        if (!l) continue;
+        const img = card.querySelector("img")?.getAttribute("src") ?? "";
+        const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: img.startsWith("https://") ? [img] : [] } });
+        if (r.ok) ok++; else last = r.message;
+      }
+      setMsg(out, `${ok} article(s) prêts : connectez-vous à l'autre compte Vinted puis ouvrez « Vendre », Selio pré-remplira le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
+    });
+    show("transfer", b, [el("h4", { text: "Transposer vers un autre compte" }), msg("Titre et prix repris ; les photos sont à rajouter sur l'autre compte."), el("div", { className: "actions" }, [go]), out]);
+  });
+  square("info", "Infos", (b) => {
+    const rows = listOfSelected().map((ref) => {
+      const e = info.get(ref);
+      const t = cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)?.title ?? `Annonce ${ref}`;
+      const line = e ? [e.marginCents !== null ? `marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j`, e.score !== null ? `${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : "pas encore dans Selio";
+      return el("div", { className: "r" }, [el("span", { text: t }), el("span", { text: line })]);
+    });
+    show("info", b, [el("h4", { text: "Infos Selio de la sélection" }), el("div", { className: "rows" }, rows)]);
+  });
+
   selectAll.addEventListener("click", () => {
     const every = selected.size < all.length;
     for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
     refresh();
   });
   const refresh = () => {
-    count.textContent = `${selected.size} annonce${selected.size > 1 ? "s" : ""} sélectionnée${selected.size > 1 ? "s" : ""}`;
-    selectAll.textContent = selected.size < all.length ? "Tout sélectionner" : "Tout désélectionner";
-    for (const b of actions) b.disabled = selected.size === 0;
+    const n = selected.size;
+    count.textContent = `${n} sélectionnée${n > 1 ? "s" : ""}`;
+    selectAll.textContent = n < all.length ? "Tout sélectionner" : "Tout désélectionner";
+    for (const b of squares) b.disabled = n === 0;
+    if (n === 0) close();
   };
-  const bar = el("div", { className: "selbar" }, [
-    el("span", { className: "badge accent", text: "Selio" }), count, selectAll,
-    act("Republier", () => void run("republish", null), true),
-    ...(PRICE_ACTIONS_OPEN ? [act("Baisse de prix", () => void run("price_down", null)), act("Hausse de prix", () => void run("price_up", null)), el("label", {}, ["% ", pct])] : []),
-    act("Planifier la republication", () => { const t = Date.parse(when.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez une date pour planifier.", "err"); void run("republish", new Date(t).toISOString()); }),
-    when, out,
-  ]);
-  shadow.append(bar);
+  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", { text: "SELIO" }), count, selectAll]), ...squares]);
+  dockEl.setAttribute("role", "toolbar");
+  dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
+  shadow.append(pop, dockEl);
   document.body.append(host);
   refresh();
   return { refresh, boxes };
