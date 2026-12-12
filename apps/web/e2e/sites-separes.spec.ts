@@ -23,21 +23,18 @@ test.describe("site public sans Selio Admin", () => {
 });
 
 test.describe("installation guidée de l'extension", () => {
-  test("Démarrage : télécharger, installer (schémas), puis ajouter ses comptes Vinted (sans jeton)", async ({ page }) => {
+  test("Démarrage : ajouter l'extension depuis le Chrome Web Store, puis ajouter ses comptes Vinted (sans jeton)", async ({ page }) => {
     await openDemo(page, "/app/onboarding");
     await page.getByRole("button", { name: /Extension et comptes Vinted/ }).click();
     const guide = page.getByTestId("extension-guide");
     await expect(guide).toBeVisible();
-    for (const step of ["Télécharger l'extension", "L'installer dans le navigateur", "Ajouter vos comptes Vinted"]) {
+    for (const step of ["Ajouter l'extension à Chrome", "Ajouter vos comptes Vinted"]) {
       await expect(guide.getByRole("heading", { name: step })).toBeVisible();
     }
     await expect(guide.getByRole("heading", { name: "Relier l'extension à votre compte Selio" })).toHaveCount(0);
-    // Ce build de test n'a pas l'archive (construite au build Netlify) : le dire clairement plutôt qu'un lien cassé.
-    await expect(page.getByTestId("extension-unavailable").or(page.getByTestId("extension-download"))).toBeVisible();
-    await expect(guide.getByRole("button", { name: "Copier l'adresse chrome://extensions" })).toBeVisible();
-    await expect(page.getByTestId("schema-page-extensions")).toBeVisible();
+    await expect(page.getByTestId("extension-store")).toHaveAttribute("href", "https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
     await expect(page.getByTestId("schema-epingler")).toBeVisible();
-    await expect(page.getByTestId("schema-dossier")).toContainText("manifest.json");
+    await expect(guide).not.toContainText("Mode développeur");
     // Plus de jeton à créer ni à copier : l'extension se relie seule.
     await expect(guide.getByRole("button", { name: "Créer un jeton" })).toHaveCount(0);
     await expect(page.getByTestId("extension-status")).toBeVisible();

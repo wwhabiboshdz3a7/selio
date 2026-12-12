@@ -30,11 +30,11 @@ export default function Extension() {
         <div className="mt-8 flex flex-wrap gap-2">
           <Link to="/inscription" className={buttonClass({ variant: "accent" })}>Créer un compte pour associer l'extension</Link>
         </div>
-        <p className="mt-3 text-xs text-text-muted">Pas encore publiée sur le Chrome Web Store : la fiche, les justifications des permissions et la politique de confidentialité sont prêtes, la publication attend la validation du compte développeur. En attendant, installation non empaquetée (docs/EXTENSION-INSTALL.md).</p>
+        <p className="mt-3 text-sm"><a href="https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk" target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">Installer l'extension depuis le Chrome Web Store</a> : en un clic, mises à jour automatiques.</p>
         <p className="mt-2 text-sm"><Link to="/extension/confidentialite" className="font-medium text-accent hover:underline">Confidentialité de l'extension : ce qu'elle lit, ce qu'elle envoie</Link></p>
         <IndependenceNotice className="mt-4" />
       </MarketingSection>
-      <CtaBand seed={17} title="Testez l'association extension ↔ compte" lead="Créez un jeton d'extension depuis les paramètres, collez-le dans l'extension, et vérifiez le diagnostic de compatibilité." />
+      <CtaBand seed={17} title="Testez l'association extension ↔ compte" lead="Ajoutez l'extension depuis le Chrome Web Store, ouvrez Selio connecté : elle se relie toute seule." />
     </>
   );
 }

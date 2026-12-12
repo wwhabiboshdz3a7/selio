@@ -238,10 +238,10 @@ describe("vitrine › extension et pages légales", () => {
     expect(screen.getByTestId("independence-notice").textContent).toBe(INDEPENDENCE_NOTICE);
   });
 
-  it("page Extension : pas encore publiée, lien vers la politique, indépendance", () => {
+  it("page Extension : lien vers le Chrome Web Store, lien vers la politique, indépendance", () => {
     mockMotion();
     renderAt("/extension", "/extension", <Extension />);
-    expect(screen.getByText(/Pas encore publiée sur le Chrome Web Store/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Installer l'extension depuis le Chrome Web Store/ }).getAttribute("href")).toBe("https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
     expect(screen.getByRole("link", { name: /Confidentialité de l'extension/ }).getAttribute("href")).toBe("/extension/confidentialite");
     expect(screen.getByTestId("independence-notice").textContent).toBe(INDEPENDENCE_NOTICE);
   });

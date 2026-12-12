@@ -40,19 +40,15 @@ afterEach(() => {
 });
 
 describe("Démarrage : installer l'extension puis ajouter ses comptes Vinted, sans jeton", () => {
-  it("étapes : Télécharger, Installer, Ajouter vos comptes Vinted ; aucun « Créer un jeton » ; dossier qui contient manifest.json", async () => {
+  it("étapes : Ajouter à Chrome (Chrome Web Store), Ajouter vos comptes Vinted ; aucun jeton ni mode développeur", async () => {
     renderOnboarding();
     fireEvent.click(await screen.findByRole("button", { name: /Extension et comptes Vinted/ }));
     const guide = await screen.findByTestId("extension-guide");
     const steps = within(guide).getAllByRole("listitem", { name: /^Étape \d/ }).map((li) => li.getAttribute("aria-label"));
-    expect(steps).toEqual(["Étape 1 : Télécharger l'extension", "Étape 2 : L'installer dans le navigateur", "Étape 3 : Ajouter vos comptes Vinted"]);
+    expect(steps).toEqual(["Étape 1 : Ajouter l'extension à Chrome", "Étape 2 : Ajouter vos comptes Vinted"]);
+    expect(within(guide).getByTestId("extension-store").getAttribute("href")).toBe("https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
     expect(within(guide).queryByRole("button", { name: "Créer un jeton" })).toBeNull();
-    expect(within(guide).queryByText(/Jeton d'extension/)).toBeNull();
-    expect(guide.textContent).toContain("choisissez le dossier qui contient manifest.json");
-    expect(guide.textContent).toContain("« Extraire tout… »");
-    expect(guide.textContent).toMatch(/Mac : double-cliquez/);
-    expect(guide.textContent).toContain("LISEZ-MOI.txt");
-    expect(within(guide).getByTestId("schema-dossier").textContent).toContain("manifest.json");
+    expect(guide.textContent).not.toContain("Mode développeur");
     expect(guide.textContent).toContain("« Oui, me connecter »");
     expect(within(guide).getByTestId("extension-status")).toBeTruthy();
   });
