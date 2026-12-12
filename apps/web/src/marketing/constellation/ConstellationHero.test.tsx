@@ -40,6 +40,8 @@ describe("ConstellationHero", () => {
     expect(screen.getAllByRole("link", { name: /Commencer l'essai gratuit/ })).toHaveLength(2);
     for (const a of screen.getAllByRole("link", { name: /Commencer l'essai gratuit/ })) expect(a.getAttribute("href")).toBe("/inscription");
     for (const a of screen.getAllByRole("link", { name: "Se connecter" })) expect(a.getAttribute("href")).toBe("/connexion");
+    // La vidéo de 30 s (animation de l'accueil) est annoncée dans le hero.
+    expect(screen.getByRole("link", { name: "Voir la vidéo · 30 s" }).getAttribute("href")).toBe("#video");
     expect(container.querySelector('a[href^="/demo"]')).toBeNull();
     expect(container.textContent).not.toMatch(/démo/i);
     // Quinzième carte : la fin de la visite porte les deux actions.

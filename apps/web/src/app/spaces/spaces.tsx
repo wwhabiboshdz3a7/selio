@@ -201,7 +201,7 @@ export const MANAGER_GROUPS: NavGroup[] = [
   { items: [
     { to: "/app/help", label: "Aide", icon: <LifeBuoy />, hint: "FAQ et assistant" },
     { to: "/app/nouveautes", label: "Nouveautés", icon: <Sparkles />, hint: "Ce qui vient d'arriver, et comment s'en servir" },
-    { to: "/app/aide-ecrite", label: "Aide écrite", icon: <BookOpen />, hint: "Toutes les réponses, par filiale" },
+    { to: "/app/aide-ecrite", label: "Aide écrite", icon: <BookOpen />, hint: "Toutes les réponses, par thème" },
     { to: "/app/settings", label: "Paramètres", icon: <Settings /> },
   ] },
 ];

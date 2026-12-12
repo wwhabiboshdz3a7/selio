@@ -94,6 +94,8 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pendingPairInfo") }),
   /** Outils sur Vinted (script des pages Vinted). */
   z.object({ type: z.literal("vintedAccounts") }),
+  /** Pastille du bouton Selio : dernière liste des comptes gardée en local (aucun appel réseau). */
+  z.object({ type: z.literal("linkState") }),
   z.object({ type: z.literal("linkVintedAccount"), memberId: memberId.nullable(), handle: handle, host: z.enum(["www.vinted.fr", "www.vinted.be", "www.vinted.com"]) }),
   z.object({ type: z.literal("favoritesRelance"), connectionId: z.string().min(1).max(64), buyerHandle: handle, buyerMemberId: memberId.nullable(), itemExternalRef: ref.nullable(), itemTitle: z.string().max(200).nullable() }),
   z.object({ type: z.literal("transferCreate"), transfer: transferItem }),

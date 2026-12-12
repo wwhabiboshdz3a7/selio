@@ -250,6 +250,8 @@
   transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
 }
 .cst-ghost:hover { background: color-mix(in oklab, var(--violet-50) 12%, transparent); border-color: color-mix(in oklab, var(--violet-100) 42%, transparent); }
+.cst-video { gap: 8px; }
+.cst-video svg { width: 18px; height: 18px; color: var(--gold-300); }
 .cst-note { margin-top: 16px; font-size: 12px; line-height: 18px; color: var(--cst-ink-subtle); }
 .cst-hint {
   margin-top: 22px;

@@ -8,7 +8,7 @@ import { MotionGallery } from "../../components/motion-video";
 
 const SHORTCUTS: { to: string; label: string; hint: string }[] = [
   { to: "/app/nouveautes", label: "Nouveautés", hint: "Les dernières fonctions, avec leur guide" },
-  { to: "/app/aide-ecrite", label: "Aide écrite", hint: "Toutes les réponses, par filiale" },
+  { to: "/app/aide-ecrite", label: "Aide écrite", hint: "Toutes les réponses, par thème" },
   { to: "/app/onboarding", label: "Démarrage", hint: "Les étapes de configuration" },
   { to: "/app/accounts", label: "Comptes Vinted", hint: "Catégories et extension" },
   { to: "/app/settings/ai", label: "État de l'IA", hint: "Disponibilité et réglages" },

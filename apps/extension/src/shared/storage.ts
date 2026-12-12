@@ -20,10 +20,12 @@ export interface StoredConfig {
    * serveur (qui seul décide d'agir) et du dernier réveil (affiché dans le popup). Aucun texte de message.
    */
   auto: { enabled: boolean; connectionId: string | null; lastTickAt: string | null; lastOutcome: string | null; pausedLabel: string | null };
+  /** Dernière liste des comptes Vinted reliés reçue de Selio (pastille verte ou rouge du bouton sur Vinted). */
+  vintedAccounts: { connectionId: string; label: string; handle: string | null; memberId: string | null; usage: string; status: string }[];
 }
 
 const AUTO_DEFAULTS: StoredConfig["auto"] = { enabled: false, connectionId: null, lastTickAt: null, lastOutcome: null, pausedLabel: null };
-const DEFAULTS: StoredConfig = { apiBaseUrl: null, token: null, orgId: null, orgName: null, siteUrl: null, pairedVia: null, scopes: [], lastPingAt: null, lastError: null, tokenRejected: false, diagnostics: [], auto: AUTO_DEFAULTS };
+const DEFAULTS: StoredConfig = { apiBaseUrl: null, token: null, orgId: null, orgName: null, siteUrl: null, pairedVia: null, scopes: [], lastPingAt: null, lastError: null, tokenRejected: false, diagnostics: [], auto: AUTO_DEFAULTS, vintedAccounts: [] };
 
 export async function readConfig(): Promise<StoredConfig> {
   const raw = await chrome.storage.local.get("selio");

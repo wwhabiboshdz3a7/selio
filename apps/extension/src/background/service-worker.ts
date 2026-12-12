@@ -1,5 +1,5 @@
 import { toBackground, type BackgroundResponse, type ExtensionStatus, type ToBackground } from "../shared/messages";
-import { clearConfig, getDeviceId, readConfig, readPendingPair, writeConfig, writePendingPair } from "../shared/storage";
+import { clearConfig, getDeviceId, readConfig, readPendingPair, writeConfig, writePendingPair, type StoredConfig } from "../shared/storage";
 import { apiRequest, ExtApiError } from "../shared/api";
 import { selioPatternsOf } from "../shared/site-bridge";
 import { senderKind, type SenderKind } from "./sender";
@@ -22,6 +22,19 @@ const BUILD_SITE_URL = ((import.meta.env.VITE_SELIO_SITE_URL as string | undefin
 async function status(): Promise<ExtensionStatus> {
   const c = await readConfig();
   return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? BUILD_SITE_URL, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError };
+}
+
+/** Comptes Vinted gardés en local pour la pastille : champs attendus seulement, 50 au plus. */
+function accountsCache(data: unknown): StoredConfig["vintedAccounts"] {
+  if (!Array.isArray(data)) return [];
+  const str = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : null);
+  return data.flatMap((a: unknown) => {
+    if (!a || typeof a !== "object") return [];
+    const o = a as Record<string, unknown>;
+    const connectionId = str(o.connectionId, 100);
+    if (!connectionId) return [];
+    return [{ connectionId, label: str(o.label) ?? "", handle: str(o.handle, 60), memberId: str(o.memberId, 20), usage: str(o.usage, 30) ?? "", status: str(o.status, 30) ?? "" }];
+  }).slice(0, 50);
 }
 
 async function withToken<T>(fn: (base: string, token: string) => Promise<T>, opts: { quiet?: (e: ExtApiError) => boolean } = {}): Promise<T> {
@@ -183,6 +196,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   diagnostic: ["vinted"],
   comparables: ["vinted"],
   vintedAccounts: ["vinted"],
+  linkState: ["vinted"],
   linkVintedAccount: ["vinted"],
   favoritesRelance: ["vinted"],
   transferCreate: ["vinted"],
@@ -287,10 +301,21 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
         if (!m.conversation.buyerHandle) return { ok: false, code: "validation", message: "Acheteur non identifié sur la page." };
         return { ok: true, data: await api("POST", "/api/ext/draft", { conversationRef: m.conversation.externalRef, buyerHandle: m.conversation.buyerHandle, itemTitle: m.conversation.itemTitle, itemExternalRef: m.itemExternalRef, messages: m.conversation.messages, url: m.conversation.url, adapterVersion: m.adapterVersion }) };
       }
-      case "vintedAccounts":
-        return { ok: true, data: await api("GET", "/api/ext/vinted-accounts") };
-      case "linkVintedAccount":
-        return { ok: true, data: await api("POST", "/api/ext/vinted-accounts/link", { memberId: m.memberId, handle: m.handle, host: m.host }) };
+      case "vintedAccounts": {
+        const data = await api("GET", "/api/ext/vinted-accounts");
+        await writeConfig({ vintedAccounts: accountsCache(data) });
+        return { ok: true, data };
+      }
+      case "linkVintedAccount": {
+        const data = await api("POST", "/api/ext/vinted-accounts/link", { memberId: m.memberId, handle: m.handle, host: m.host });
+        const linked = accountsCache([(data as { account?: unknown } | null)?.account]);
+        if (linked.length) await writeConfig({ vintedAccounts: [...linked, ...(await readConfig()).vintedAccounts.filter((a) => a.connectionId !== linked[0]!.connectionId)] });
+        return { ok: true, data };
+      }
+      case "linkState": {
+        const c = await readConfig();
+        return { ok: true, data: { paired: Boolean(c.token && c.apiBaseUrl), accounts: c.vintedAccounts } };
+      }
       case "favoritesRelance":
         return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
       case "transferCreate":

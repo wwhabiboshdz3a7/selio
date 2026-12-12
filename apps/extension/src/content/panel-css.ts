@@ -46,6 +46,9 @@ export const PANEL_RULES = `
 .msg.warn { color: var(--warning); }
 .draft { margin-top: 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: 8px; white-space: pre-wrap; }
 .toggle { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); border: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .15s, box-shadow .15s; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; }
+.toggle .dot { width: 9px; height: 9px; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--on-accent); flex: none; transition: background .2s; }
+.toggle .dot.on { background: var(--success); }
 .toggle:hover { transform: translateY(-2px); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
 input { height: 34px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 8px; font-size: var(--text-sm); width: 110px; background: var(--surface); color: var(--text); }
 label { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-muted); font-size: var(--text-xs); }

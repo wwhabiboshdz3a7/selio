@@ -74,10 +74,11 @@ export default function Home() {
     <>
       <JsonLd data={[softwareApplicationJsonLd({ name: "Selio Manager", path: "/", description: seoPage("/").description, offers: true }), faqPageJsonLd(HOME_OBJECTIONS)]} />
       <ConstellationHero />
-      <section className="border-t border-border py-14 md:py-20" aria-labelledby="en-video">
+      {/* Selio en 30 secondes (animation), annoncée dans le hero par « Voir la vidéo · 30 s ». */}
+      <section id="video" className="scroll-mt-14 border-t border-border py-14 md:py-20" aria-labelledby="en-video">
         <Container className="grid items-center gap-8 md:grid-cols-[1fr_1.4fr]">
           <div>
-            <Eyebrow>En vidéo</Eyebrow>
+            <Eyebrow>En vidéo · 30 s</Eyebrow>
             <h2 id="en-video" className="mt-2 text-2xl font-semibold tracking-tight text-text md:text-3xl">Selio en 30 secondes</h2>
             <Lead className="mt-3">Vos photos deviennent une annonce, l'IA négocie à votre place sans passer sous votre prix plancher, vos annonces remontent au bon moment, et votre livre des recettes se tient tout seul.</Lead>
           </div>

@@ -8,7 +8,7 @@ import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
 import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
-import { renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
+import { accountLinked, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
 /**
  * Content script Selio (monde isolé). Lit la page visible via les adaptateurs
@@ -69,9 +69,21 @@ async function render() {
   const url = location.href;
   const kind = detectPage(url);
   if (!open) {
-    const btn = el("button", { className: "toggle", text: kind === "unknown" ? "Selio" : "Selio ·" + (kind === "item" ? " article" : kind === "conversation" ? " conversation" : " page") });
+    const btn = el("button", { className: "toggle" });
+    // Pastille d'état : verte si le compte Vinted de la page est relié à Selio, rouge sinon (clic : panneau pour le relier).
+    const dot = el("span", { className: "dot" });
+    dot.setAttribute("aria-hidden", "true");
+    const label = kind === "unknown" ? "Selio" : "Selio ·" + (kind === "item" ? " article" : kind === "conversation" ? " conversation" : " page");
+    btn.append(dot, el("span", { text: label }));
+    const setLinked = (linked: boolean) => {
+      dot.classList.toggle("on", linked);
+      btn.title = linked ? "Compte Vinted relié" : "Compte Vinted non relié : cliquez pour le relier";
+      btn.setAttribute("aria-label", `${label} (${btn.title})`);
+    };
+    setLinked(false);
     btn.addEventListener("click", () => { open = true; void render(); });
     shadow.appendChild(btn);
+    void accountLinked().then((linked) => { if (btn.isConnected) setLinked(linked); });
     return;
   }
   const wrap = el("div", { className: "wrap" });

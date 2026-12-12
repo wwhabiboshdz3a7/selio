@@ -52,6 +52,22 @@ export function matchAccount(list: VintedAccount[], member: CurrentMember): Vint
 
 // ---------------------------------------------------------------- compte Vinted en un clic
 
+/**
+ * Pastille du bouton Selio : le compte Vinted connecté sur la page est-il relié à Selio ? Réponse lue dans le
+ * stockage local de l'extension (dernière liste des comptes reçue de Selio) : aucun appel réseau, rien de la page
+ * ne sort. Liste encore jamais chargée : « non relié » jusqu'à la première ouverture du panneau.
+ */
+export async function accountLinked(): Promise<boolean> {
+  const member = parseCurrentMember(doc());
+  if (member.state !== "logged_in") return false;
+  const r = await send({ type: "linkState" });
+  if (!r.ok) return false;
+  const d = r.data as { paired?: boolean; accounts?: unknown } | null;
+  if (!d?.paired) return false;
+  const found = matchAccount(listOf<VintedAccount>(d.accounts), member);
+  return Boolean(found && found.status !== "disconnected");
+}
+
 /** Section « Compte Vinted » : rien n'est demandé si le compte est déjà relié. */
 export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
   const box = el("section", { className: "sec" });
@@ -420,7 +436,7 @@ export function renderWardrobe(body: HTMLElement, ctx: ToolsContext): void {
     setMsg(out, await overlayWardrobe(ctx), "ok");
     again.disabled = false;
   });
-  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Cochez des annonces, puis choisissez l'action dans la barre en bas de la page."), out, el("div", { className: "actions" }, [again])]));
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Cliquez sur « Sélectionner » dans la barre en bas de la page, cochez vos annonces, puis choisissez l'action."), out, el("div", { className: "actions" }, [again])]));
   void overlayWardrobe(ctx).then((text) => setMsg(out, text, "ok"));
 }
 
@@ -511,6 +527,8 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
     const host = document.createElement("div");
     host.setAttribute(CARD_ATTR, ref);
     host.style.cssText = "position:absolute;top:8px;left:8px;z-index:5;";
+    // Mode sélection (bouton « Sélectionner » du dock) : cases cachées tant qu'il n'est pas activé.
+    host.style.display = dock.selecting() ? "" : "none";
     const shadow = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
     style.textContent = `${PANEL_CSS}\n${PICK_CSS}`;
@@ -542,6 +560,11 @@ const DOCK_CSS = `
 .dock .brand b{font-size:12px;color:var(--accent);letter-spacing:.02em}
 .dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
+.dock .mode{appearance:none;height:54px;padding:0 14px;border-radius:14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,transform .15s}
+.dock .mode:hover{background:var(--accent-hover);transform:translateY(-2px)}
+.dock .mode.done{background:var(--surface-muted);color:var(--text);border-color:var(--border)}
+.dock .mode.done:hover{background:var(--surface);color:var(--accent);border-color:var(--accent)}
+.dock .mode:focus-visible,.dock .all:focus-visible{outline:none;box-shadow:var(--focus-ring)}
 .sq{appearance:none;width:54px;height:54px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-size:10px;font-weight:600;transition:background .15s,color .15s,transform .15s,border-color .15s}
 .sq svg{width:20px;height:20px}
 .sq:hover:not(:disabled){background:var(--accent-soft);color:var(--accent);border-color:var(--accent);transform:translateY(-2px)}
@@ -554,11 +577,13 @@ const DOCK_CSS = `
 .pop .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px}
 .pop .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
 .pop .r span:last-child{color:var(--text-muted);text-align:right}
+.pop .note{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:12px;line-height:1.4}
+.pop .note b{color:var(--accent)}
 .pop input[type=datetime-local]{width:100%}
-@media (max-width:520px){.dock{gap:6px;padding:6px 8px}.dock .brand{display:none}.sq{width:46px;height:46px}.sq svg{width:18px;height:18px}}`;
+@media (max-width:520px){.dock{gap:6px;padding:6px 8px}.dock .brand{display:none}.dock .mode{height:46px;padding:0 10px}.sq{width:46px;height:46px}.sq svg{width:18px;height:18px}}`;
 
 /** Dock fixé en bas de la page : 5 carrés qui agissent sur les annonces cochées (jamais une barre par annonce). */
-function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement> } {
+function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement>; selecting: () => boolean } {
   document.querySelector(`[${BAR_ATTR}]`)?.remove();
   const all = [...found.keys()];
   const host = document.createElement("div");
@@ -572,6 +597,11 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
   const count = el("span", { text: "0 sélectionnée" });
   const selectAll = el("button", { className: "all", text: "Tout sélectionner" }) as HTMLButtonElement;
   selectAll.type = "button";
+  // Mode sélection (retour d'Ibrahim) : les cases n'apparaissent sur les photos qu'après « Sélectionner ».
+  let selecting = false;
+  const mode = el("button", { className: "mode", text: "Sélectionner" }) as HTMLButtonElement;
+  mode.type = "button";
+  mode.setAttribute("aria-pressed", "false");
   const pop = el("div", { className: "pop" });
   pop.hidden = true;
   const squares: HTMLButtonElement[] = [];
@@ -609,11 +639,18 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     return b;
   };
 
+  // Récapitulatif avant de republier : annonces concernées (titre, prix actuel) et ce que Selio fera. Aucune option
+  // de retouche photo : la republication côté serveur ne modifie pas les photos, rien n'est proposé qui ne serait pas fait.
   square("republish", "Republier", (b) => {
     const out = say("");
-    const go = button(`Republier ${selected.size} annonce(s)`, "btn primary");
+    const rows = listOfSelected().map((ref) => {
+      const l = cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref);
+      return el("div", { className: "r" }, [el("span", { text: l?.title ?? `Annonce ${ref}` }), el("span", { text: typeof l?.priceCents === "number" ? eur(l.priceCents) : "prix non lu" })]);
+    });
+    const note = el("p", { className: "note" }, [el("b", { text: "Prix : " }), "décidé par l'IA de Selio à partir des ventes comparables du marché. ", el("b", { text: "Rythme : " }), "les annonces sont republiées une à une, à un rythme humain, jamais d'un bloc."]);
+    const go = button(`Confirmer la republication (${selected.size})`, "btn primary");
     go.addEventListener("click", () => { go.disabled = true; void runListing("republish", null, out); });
-    show("republish", b, [el("h4", { text: "Republier la sélection" }), msg("Selio republie au rythme humain ; le prix est décidé par l'IA à partir du marché."), el("div", { className: "actions" }, [go]), out]);
+    show("republish", b, [el("h4", { text: `Récapitulatif : ${selected.size} annonce(s) à republier` }), el("div", { className: "rows" }, rows), note, el("div", { className: "actions" }, [go]), out]);
   });
   square("schedule", "Planifier", (b) => {
     const out = say("");
@@ -668,18 +705,30 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
     refresh();
   });
+  const setMode = (on: boolean) => {
+    selecting = on;
+    mode.textContent = on ? "Terminer" : "Sélectionner";
+    mode.classList.toggle("done", on);
+    mode.setAttribute("aria-pressed", String(on));
+    mode.title = on ? "Quitter le mode sélection (vide la sélection)" : "Afficher les cases à cocher sur vos annonces";
+    if (!on) { selected.clear(); for (const box of boxes.values()) box.checked = false; }
+    for (const h of document.querySelectorAll<HTMLElement>(`[${CARD_ATTR}]`)) h.style.display = on ? "" : "none";
+    refresh();
+  };
+  mode.addEventListener("click", () => setMode(!selecting));
   const refresh = () => {
     const n = selected.size;
-    count.textContent = `${n} sélectionnée${n > 1 ? "s" : ""}`;
+    count.textContent = selecting ? `${n} sélectionnée${n > 1 ? "s" : ""}` : "Mode sélection";
+    selectAll.hidden = !selecting;
     selectAll.textContent = n < all.length ? "Tout sélectionner" : "Tout désélectionner";
     for (const b of squares) b.disabled = n === 0;
     if (n === 0) close();
   };
-  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", { text: "SELIO" }), count, selectAll]), ...squares]);
+  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", { text: "SELIO" }), count, selectAll]), mode, ...squares]);
   dockEl.setAttribute("role", "toolbar");
   dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
   shadow.append(pop, dockEl);
   document.body.append(host);
-  refresh();
-  return { refresh, boxes };
+  setMode(false);
+  return { refresh, boxes, selecting: () => selecting };
 }

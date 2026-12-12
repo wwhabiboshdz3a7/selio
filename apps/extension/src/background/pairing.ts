@@ -31,7 +31,7 @@ export async function pairWithToken(deps: PairDeps, input: { apiBaseUrl: string;
     return { ok: false, code: (e as { code?: string }).code ?? "ping_failed", message };
   }
   const before = await deps.readConfig();
-  await deps.writeConfig({ apiBaseUrl, token: input.token, orgId: ping.orgId ?? null, orgName: ping.orgName, scopes: ping.scopes, siteUrl: input.siteUrl ?? before.siteUrl, pairedVia: input.via, lastPingAt: new Date(deps.now()).toISOString(), lastError: null, tokenRejected: false });
+  await deps.writeConfig({ apiBaseUrl, token: input.token, orgId: ping.orgId ?? null, orgName: ping.orgName, scopes: ping.scopes, siteUrl: input.siteUrl ?? before.siteUrl, pairedVia: input.via, lastPingAt: new Date(deps.now()).toISOString(), lastError: null, tokenRejected: false, vintedAccounts: [] });
   await deps.writePending(null);
   if (before.token && before.apiBaseUrl && before.token !== input.token) await deps.revokeOwn(before.apiBaseUrl, before.token).catch(() => undefined);
   return { ok: true, orgName: ping.orgName };

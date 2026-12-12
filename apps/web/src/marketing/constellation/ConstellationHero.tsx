@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, PlayCircle } from "lucide-react";
 import { TRIAL_DAYS } from "@selio/contracts";
 import { buttonClass } from "@selio/ui";
 import { Sparkle } from "../components";
@@ -157,6 +157,7 @@ export function ConstellationHero() {
                     Commencer l'essai gratuit de {TRIAL_DAYS} jours <ArrowRight aria-hidden="true" />
                   </Link>
                   <Link to="/connexion" className="cst-ghost" data-cst-intro="cta" style={{ "--i": 1 } as CSSProperties}>Se connecter</Link>
+                  <a href="#video" className="cst-ghost cst-video" data-cst-intro="cta" style={{ "--i": 2 } as CSSProperties}><PlayCircle aria-hidden="true" />Voir la vidéo · 30 s</a>
                   {live ? <a href="#application" className="cst-skip-a11y">Passer la visite des fonctionnalités</a> : null}
                 </div>
                 <p className="cst-note" data-cst-intro="note">{TRIAL_DAYS} jours gratuits avec toutes les fonctions du plan Pro. Aucune carte à l'inscription, rien n'est débité pendant l'essai ; résiliable à tout moment.</p>

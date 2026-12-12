@@ -184,6 +184,14 @@ describe("outils de la page", () => {
     expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
     const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
     expect(boxes).toHaveLength(2);
+    // Mode sélection : cases cachées et carrés inactifs tant que « Sélectionner » n'est pas cliqué.
+    const hosts = Array.from(t.win.document.querySelectorAll("[data-selio-card]")) as unknown as HTMLElement[];
+    expect(hosts.every((h) => h.style.display === "none")).toBe(true);
+    expect(t.byText("Tout sélectionner")!.hidden).toBe(true);
+    expect(t.byText("Republier")!.disabled).toBe(true);
+    t.byText("Sélectionner")!.click();
+    expect(hosts.every((h) => h.style.display === "")).toBe(true);
+    expect(t.byText("Republier")!.disabled).toBe(true);
     t.byText("Tout sélectionner")!.click();
     expect(t.text()).toContain("2 sélectionnées");
     // Dock de 5 carrés en bas : Republier, Planifier, Enregistrer, Transposer, Infos.
@@ -194,8 +202,15 @@ describe("outils de la page", () => {
     // Changements de prix fermés (D87) : ni « Baisse » ni « Hausse », seulement la republication.
     expect(t.byText("Baisse de prix")).toBeUndefined();
     expect(t.byText("Hausse de prix")).toBeUndefined();
+    // Récapitulatif avant republication : annonces (titre, prix lu), prix décidé par l'IA, rythme humain ; aucune option photo.
     t.byText("Republier")!.click();
-    t.byText("Republier 2 annonce(s)")!.click();
+    expect(t.text()).toContain("Récapitulatif : 2 annonce(s) à republier");
+    expect(t.text()).toContain("Veste");
+    expect(t.text()).toContain("prix non lu");
+    expect(t.text()).toContain("rythme humain");
+    expect(t.text()).not.toMatch(/recadr|retouche/i);
+    expect(t.sent.filter((m) => m.type === "listingAction")).toHaveLength(0);
+    t.byText("Confirmer la republication (2)")!.click();
     await tick();
     await tick();
     const actions = t.sent.filter((m) => m.type === "listingAction");
@@ -204,6 +219,26 @@ describe("outils de la page", () => {
       { type: "listingAction", externalRef: "999", action: "republish", percent: 10, runAt: null },
     ]);
     expect(t.text()).toContain("Republier : 2/2 enregistrée(s)");
+    // « Terminer » : sortie du mode sélection, sélection vidée, cases cachées.
+    t.byText("Terminer")!.click();
+    expect(hosts.every((h) => h.style.display === "none")).toBe(true);
+    expect(boxes.every((x) => !x.checked)).toBe(true);
+    expect(t.byText("Republier")!.disabled).toBe(true);
+  });
+
+  it("pastille du bouton Selio : rouge sans compte relié, verte quand il l'est (liste locale, aucun appel « vintedAccounts »)", async () => {
+    if (!script) return;
+    const dot = (t: ReturnType<typeof boot>) => t.shadows.map((sh) => sh.querySelector(".toggle .dot")).find(Boolean)!;
+    const red = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts: [] } }) });
+    await tick();
+    expect(dot(red).classList.contains("on")).toBe(false);
+    expect(red.text()).not.toContain("Compte Vinted relié");
+    expect(red.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted non relié : cliquez pour le relier");
+    const green = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts: linked.vintedAccounts().data } }) });
+    await tick();
+    expect(dot(green).classList.contains("on")).toBe(true);
+    expect(green.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted relié");
+    expect(types(green.sent)).not.toContain("vintedAccounts");
   });
 
   it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {

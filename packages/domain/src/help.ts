@@ -1427,3 +1427,71 @@ export function answerFromHelp(question: string, opts: { maxSources?: number } =
   const sources = matches.filter((m) => m.score >= top.score * 0.5).slice(0, opts.maxSources ?? 3).map((m) => m.entry);
   return { found: true, answer: top.entry.answer, sources, matches };
 }
+
+// ---------------------------------------------------------------------------
+// Centre d'aide par thèmes (page « Aide écrite ») : une vue de plus sur les mêmes questions
+// ---------------------------------------------------------------------------
+
+export type HelpThemeId = "demarrer" | "installation" | "fonctionnalites" | "ventes-compta" | "assistant-ia" | "depannage" | "abonnement-compte";
+
+export interface HelpTheme {
+  id: HelpThemeId;
+  title: string;
+  summary: string;
+  /** Animation en motion design liée au thème (« /motion/<id>.mp4 »), quand il y en a une. */
+  animation?: string;
+}
+
+export const HELP_THEMES: readonly HelpTheme[] = [
+  { id: "demarrer", title: "Démarrer", summary: "Ce qu'est Selio, par où commencer et comment s'y retrouver.", animation: "/motion/selio-en-30-secondes.mp4" },
+  { id: "installation", title: "Installation", summary: "Relier Vinted, installer l'extension et l'application sur le téléphone, connecter les outils." },
+  { id: "fonctionnalites", title: "Fonctionnalités", summary: "Studio, dressing et republication, Selio Bot, Track, Cloud et les automatisations.", animation: "/motion/studio.mp4" },
+  { id: "ventes-compta", title: "Ventes et compta", summary: "Offres, marges, prix plancher, stock, commandes, expédition et livre des recettes.", animation: "/motion/comptabilite.mp4" },
+  { id: "assistant-ia", title: "Assistant IA", summary: "L'assistant de Selio, le rôle exact de l'IA, ses réglages et vos données.", animation: "/motion/negociation-ia.mp4" },
+  { id: "depannage", title: "Dépannage", summary: "Quand un compte n'est pas connecté, qu'une page n'est pas reconnue ou que l'IA ne répond pas." },
+  { id: "abonnement-compte", title: "Abonnement et compte", summary: "Essai, offres, paiement, équipe, sécurité et données de votre compte." },
+];
+
+const THEME_BY_ENTRY: Record<string, HelpThemeId> = {
+  "tuto-importer-stock": "demarrer", "filiales-selio": "demarrer", "global-pays": "demarrer",
+  "tuto-tout-connecter": "installation", "tuto-relier-vinted": "installation", "tuto-installer-telephone": "installation", "tuto-bot-navigateur": "installation",
+  "tuto-mettre-a-jour-extension": "installation", "cloud-comment-ca-marche": "installation", "connecteur-ia-mcp": "installation", mobile: "installation",
+  "assistant-aide": "assistant-ia", "assistant-actions": "assistant-ia", "role-ia": "assistant-ia", "modele-ia": "assistant-ia", "limite-ia": "assistant-ia",
+  "reglages-ia": "assistant-ia", "ia-confidentialite": "assistant-ia", "tuto-negociation-ia": "assistant-ia", "prix-conseille": "assistant-ia",
+  "statut-compte-extension": "depannage", "ia-indisponible": "depannage", "tuto-verifier-page-vinted": "depannage", "rythme-ajuste": "depannage", "parler-conseiller": "depannage",
+  "regles-marge": "ventes-compta", "analyse-boutique": "ventes-compta", "apres-vente": "ventes-compta", "cout-reel-achat": "ventes-compta",
+  "tuto-code-promo-abonnement": "abonnement-compte", "tuto-inviter-agent": "abonnement-compte", "generateur-compte": "abonnement-compte", "agence-marque-blanche": "abonnement-compte", "beta-selio": "abonnement-compte",
+};
+
+const THEME_BY_CATEGORY: Record<HelpCategoryId, HelpThemeId> = {
+  demarrer: "demarrer", tutoriels: "fonctionnalites", comptes: "installation", generateur: "fonctionnalites", dressing: "fonctionnalites", achats: "fonctionnalites",
+  messagerie: "ventes-compta", automatisation: "fonctionnalites", gestion: "ventes-compta", equipe: "abonnement-compte", tarifs: "abonnement-compte", donnees: "abonnement-compte", filiales: "fonctionnalites",
+};
+
+/** Thème d'une question (centre d'aide) : d'abord la question elle-même, sinon sa catégorie. */
+export function helpThemeOf(entry: Pick<HelpEntry, "id" | "categoryId">): HelpThemeId {
+  return THEME_BY_ENTRY[entry.id] ?? THEME_BY_CATEGORY[entry.categoryId];
+}
+
+/** Temps de lecture estimé d'une réponse : 200 mots par minute, 1 minute au moins. */
+export function helpReadingMinutes(entry: Pick<HelpEntry, "question" | "answer">): number {
+  const words = `${entry.question} ${entry.answer}`.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+/**
+ * Questions liées (même thème) : d'abord celles qui partagent le plus de mots-clés, puis les plus proches dans
+ * l'ordre de l'aide. Jamais la question elle-même ni la vue d'ensemble.
+ */
+export function relatedHelpEntries(entry: HelpEntry, limit = 3): HelpEntry[] {
+  const all = helpEntries();
+  const theme = helpThemeOf(entry);
+  const at = all.indexOf(entry);
+  const mine = new Set(entry.keywords.map((k) => normalizeHelpText(k)));
+  return all
+    .map((e, i) => ({ e, i, shared: e.keywords.filter((k) => mine.has(normalizeHelpText(k))).length }))
+    .filter(({ e }) => e.id !== entry.id && e.id !== HELP_OVERVIEW_ID && helpThemeOf(e) === theme)
+    .sort((a, b) => b.shared - a.shared || Math.abs(a.i - at) - Math.abs(b.i - at))
+    .slice(0, limit)
+    .map(({ e }) => e);
+}
