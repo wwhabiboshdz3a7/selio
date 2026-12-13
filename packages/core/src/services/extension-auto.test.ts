@@ -315,20 +315,20 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "wait", reason: "paused" });
   });
 
-  it("changements de prix sur Vinted fermés (D87) : « baisse » refusée, une tâche de prix déjà en file est annulée sans être faite", async () => {
+  it("changements de prix sur Vinted rouverts (D97) : « baisse » planifiée jamais sous le plancher, remise à l'extension, prix relevé une fois fait", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
     await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
     await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
-    const item = await services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Jean Levi's 501", status: "listed", listedPriceCents: 2500, floorPriceCents: 2100, externalRef: "778899", connectionId } as never));
-    await expect(planListingAction(ctx, { externalRef: "778899", action: "price_down", percent: 20 })).rejects.toMatchObject({ code: "price_changes_closed" });
-    await expect(planListingAction(ctx, { externalRef: "778899", action: "price_up", percent: 5 })).rejects.toMatchObject({ code: "price_changes_closed" });
-    // Tâche de prix créée avant la décision : jamais remise à l'extension, annulée.
-    const old = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.create(tx, { kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1, dedupeKey: `ext.listing:${item.id}:price_down:old`, payload: { extAuto: true, connectionId, cloudKind: "edit_price", listingAction: "price_down", heavy: true, itemId: item.id, externalRef: "778899", targetPriceCents: 2100 }, result: { awaitingBrowser: true }, scheduledFor: new Date(clock.getTime() - 60_000).toISOString(), createdAt: new Date(clock.getTime() - 60_000).toISOString() }));
+    await services.db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Jean Levi's 501", status: "listed", listedPriceCents: 2500, floorPriceCents: 2100, externalRef: "778899", connectionId } as never));
+    const down = await planListingAction(ctx, { externalRef: "778899", action: "price_down", percent: 20 });
+    // 25 € − 20 % = 20 €, sous le plancher de 21 € : le plancher est gardé.
+    expect(down).toMatchObject({ state: "planned", targetPriceCents: 2100 });
+    const up = await planListingAction(ctx, { externalRef: "778899", action: "price_up", percent: 5 });
+    expect(up.targetPriceCents).toBe(2630);
     const next = await ext.nextAction(ctx, DEV);
-    expect(next.action).not.toBe("edit_price");
-    expect(await jobOf(ctx, old.id)).toMatchObject({ status: "cancelled" });
-    expect(await services.db.withOrg(ctx.orgId, (tx) => repos.items.byId(tx, item.id))).toMatchObject({ listedPriceCents: 2500 });
+    expect(next).toMatchObject({ action: "edit_price", editUrl: expect.stringContaining("778899"), priceCents: 2100 });
+    expect(await jobOf(ctx, down.jobId)).not.toMatchObject({ status: "cancelled" });
   });
 
   it("publication sur Vinted par l'extension : référence relevée, article « en vente » ; republication : copie publiée puis ancienne supprimée", async () => {

@@ -1,4 +1,4 @@
-import { REAL_TEST_MESSAGE_TEXT, type ItemCategory, type ItemCondition } from "@selio/contracts";
+import { REAL_TEST_MESSAGE_TEXT, type ItemCategory, type ItemCondition, type ListingGenerationOutput } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { isWithinSchedule } from "@selio/domain";
 import { providerCanSeeImages } from "@selio/ai";
@@ -160,7 +160,7 @@ async function extensionReady(services: Services, orgId: string, connectionId: s
 }
 
 /** Studio sur des photos : contrôle, tri, étiquette, mètre ruban, rédaction (mêmes appels que la préparation). */
-async function studioPipeline(services: Services, orgId: string, photos: { id: string; data: Uint8Array; contentType: string; role?: string }[], signal: AbortSignal): Promise<(StudioMeasure & { draft: import("@selio/contracts").ListingGenerationOutput }) | { skipped: string; hint?: string }> {
+async function studioPipeline(services: Services, orgId: string, photos: { id: string; data: Uint8Array; contentType: string; role?: string }[], signal: AbortSignal): Promise<(StudioMeasure & { draft: ListingGenerationOutput }) | { skipped: string; hint?: string }> {
   const vision = studioVisionOf(services);
   if (!vision || !vision.canSeeImages) return { skipped: "Aucun modèle de vision configuré (OLLAMA_VISION_MODEL) : Studio ne lit pas les photos.", hint: "deploy/ai-models.env : OLLAMA_VISION_MODEL=qwen3-vl:8b, puis ollama pull qwen3-vl:8b." };
   const stages: StudioMeasure["stages"] = [];
@@ -404,7 +404,7 @@ export function serviceProbes(services: Services, run: RealTestRunView, deps: Re
       const fromCents = item.listedPriceCents ?? 1500;
       const toCents = fromCents + 100;
       const nowIso = services.now().toISOString();
-      // Exception D96 : modification de prix de TEST (VINTED_PRICE_CHANGES_OPEN reste fermé pour tout le reste).
+      // Modification de prix de TEST (D96) : faite même si VINTED_PRICE_CHANGES_OPEN était refermé (marque `realTestEdit`).
       const job = await services.db.withOrg(a.orgId, (tx) => repos.jobs.create(tx, {
         kind: "automation.evaluate", status: "queued", ruleId: null, runsIn: "browser", maxAttempts: 1, dedupeKey: `realtest.edit_price:${run.id}`,
         payload: { extAuto: true, connectionId: a.connectionId, cloudKind: "edit_price", heavy: true, itemId: sc.itemId, externalRef: sc.externalRef, targetPriceCents: toCents, realTestEdit: true, ruleName: "Tests réels (modification de test)" },

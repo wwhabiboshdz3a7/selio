@@ -762,11 +762,20 @@ export function buildBattery(run: BatteryRun, probes: RealTestProbes, flags: Bat
     if (r.kind === "done") return warn(`Prix modifié sur Vinted${r.fromCents && r.toCents ? ` (${(r.fromCents / 100).toFixed(2).replace(".", ",")} € → ${(r.toCents / 100).toFixed(2).replace(".", ",")} €)` : ""}${r.ms !== null ? ` en ${sec(r.ms)}` : ""}. ${descr}`, { ms: r.ms, fromCents: r.fromCents ?? null, toCents: r.toCents ?? null, descriptionEdited: false });
     return cloudOutcome(r, { label: "la modification du prix", done: () => ok("Prix modifié.") });
   } });
-  add({ key: "scenario.replies", category: "scenario", vinted: true, phase: 2, name: "Scénario : réponses automatiques aux messages", timeoutMs: 30_000, run: async () => {
+  add({ key: "scenario.replies", category: "scenario", vinted: true, phase: 2, name: "Scénario : réponses automatiques aux messages", timeoutMs: 10 * 60_000, run: async (c) => {
     const gate = (await scenarioGate()) ?? needsPublished();
     if (gate) return gate;
+    // Une lecture de la messagerie d'abord (Selio Cloud, lecture seule) : le message écrit par le second compte de
+    // l'équipe arrive dans Selio et les règles en automatisation complète peuvent y répondre. Sans Cloud, on compte
+    // ce que l'extension et les passages habituels ont déjà lu.
+    let inboxSync = "non faite";
+    if (vinted) {
+      const sync = await vinted.cloudSync(c.signal);
+      if (sync.kind === "signal" || sync.kind === "paused_before") return cloudOutcome(sync, { label: "la lecture de la messagerie", done: () => ok("") });
+      inboxSync = sync.kind === "done" ? "faite" : sync.kind === "skipped" ? "ignorée (Cloud indisponible)" : "pas encore faite";
+    }
     const r = await scenario!.replies();
-    const metrics = { ...r } as unknown as RealTestMetrics;
+    const metrics = { ...r, inboxSync } as unknown as RealTestMetrics;
     const manual = "Partie manuelle : depuis un second compte Vinted de l'équipe, écrivez à l'annonce de test (« Bonjour, toujours disponible ? »), puis relancez une batterie ; ou indiquez une conversation de test au lancement.";
     if (r.conversationKnown === false) return warn("La conversation de test indiquée est inconnue de Selio : la messagerie du compte n'a pas encore été lue.", metrics, manual);
     if (r.jobsCreated === 0) return warn(`Aucune réponse automatique depuis le début du scénario (${r.inboxReads} lecture(s) de la messagerie, ${r.conversations} conversation(s)).`, metrics, manual);

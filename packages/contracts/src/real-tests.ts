@@ -63,8 +63,8 @@ export const REAL_TEST_PHOTO_MAX_CHARS = 2_100_000;
 
 /** Référence Vinted (numéro de conversation ou d'annonce) : chiffres seulement. */
 const vintedRef = z.string().trim().regex(/^\d{1,20}$/, "Numéro Vinted attendu (chiffres seulement).");
-/** Case « J'autorise une action réelle sur ce compte de test » : obligatoire, cochée, pour chaque action réelle. */
-const explicitConsent = z.literal(true, { errorMap: () => ({ message: "Cochez « J'autorise une action réelle sur ce compte de test » pour cette étape." }) });
+/** Case « J'autorise des actions réelles sur ce compte de test » : obligatoire, cochée, pour chaque action réelle. */
+const explicitConsent = z.literal(true, { errorMap: () => ({ message: "Cochez « J'autorise des actions réelles sur ce compte de test » pour cette étape." }) });
 
 /**
  * Lancement d'une batterie. `connectionId` : compte Vinted de test de l'équipe (null : étapes Vinted ignorées).

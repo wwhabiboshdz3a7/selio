@@ -57,7 +57,7 @@ export default function AdminRealTests() {
 // ---------------------------------------------------------------- lancement
 
 function Consent({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return <Checkbox className="text-sm font-medium" checked={checked} onChange={(e) => onChange(e.target.checked)} label="J'autorise une action réelle sur ce compte de test" />;
+  return <Checkbox className="text-sm font-medium" checked={checked} onChange={(e) => onChange(e.target.checked)} label="J'autorise des actions réelles sur ce compte de test" />;
 }
 
 function Optional({ title, children, enabled, onToggle, note }: { title: string; children: ReactNode; enabled: boolean; onToggle: (v: boolean) => void; note: string }) {
@@ -127,15 +127,15 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
       <p className="mb-4 text-sm text-text-muted">Une seule batterie à la fois, {o.config.maxMinutes} minutes au plus. Les étapes sans réglage sont « ignorées » avec la raison, jamais réussies par défaut.</p>
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Compte Vinted de test" hint={o.accounts.length === 0 ? "Aucun compte Vinted dans votre organisation ni dans une organisation de test désignée (REAL_TESTS_ORG_IDS)." : "Comptes de l'équipe seulement."}>
-          <Select value={connectionId} onChange={(e) => setConnectionId(e.target.value)} aria-label="Compte Vinted de test">
+          {(f) => <Select id={f.id} aria-describedby={f.describedBy} value={connectionId} onChange={(e) => setConnectionId(e.target.value)} aria-label="Compte Vinted de test">
             <option value="">Aucun (étapes Vinted ignorées)</option>
             {o.accounts.map((a) => (
               <option key={a.connectionId} value={a.connectionId}>{a.label} · {a.orgName}{a.usage === "personal" ? " (Perso)" : ""}{a.cloud?.hasSession ? " · Cloud connecté" : ""}</option>
             ))}
-          </Select>
+          </Select>}
         </Field>
         <Field label="Recherche de test (Track / Bot)" hint="Quelques mots, lus une fois sur le catalogue public.">
-          <Input value={searchText} onChange={(e) => setSearchText(e.target.value)} maxLength={60} />
+          {(f) => <Input id={f.id} aria-describedby={f.describedBy} value={searchText} onChange={(e) => setSearchText(e.target.value)} maxLength={60} />}
         </Field>
       </div>
       {account ? (
@@ -147,11 +147,11 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
       <div className="mt-5 flex flex-col gap-3">
         <p className="text-xs font-bold tracking-wider text-text uppercase">Actions réelles (facultatives, décochées par défaut)</p>
         <Optional title="Envoyer un message de test" enabled={msg.on} onToggle={(v) => setMsg({ ...msg, on: v, ok: false })} note="Par Selio Cloud, dans une conversation du compte de test que vous choisissez. Texte fixe : « Message de test Selio (vérification technique), merci de l'ignorer. »">
-          <Field label="Conversation (numéro ou lien Vinted)"><Input value={msg.ref} onChange={(e) => setMsg({ ...msg, ref: e.target.value })} placeholder="https://www.vinted.fr/inbox/123456789" /></Field>
+          <Field label="Conversation (numéro ou lien Vinted)">{(f) => <Input id={f.id} aria-describedby={f.describedBy} value={msg.ref} onChange={(e) => setMsg({ ...msg, ref: e.target.value })} placeholder="https://www.vinted.fr/inbox/123456789" />}</Field>
           <Consent checked={msg.ok} onChange={(v) => setMsg({ ...msg, ok: v })} />
         </Optional>
         <Optional title="Republier une annonce" enabled={rep.on} onToggle={(v) => setRep({ ...rep, on: v, ok: false })} note={o.config.heavyActions ? "Par l'extension (Chrome ouvert sur Vinted, automatisation complète activée) : copie publiée puis ancienne annonce supprimée." : "Actions lourdes fermées sur le serveur (CLOUD_HEAVY_ACTIONS=false) : l'étape sera ignorée."}>
-          <Field label="Annonce (numéro ou lien Vinted)"><Input value={rep.ref} onChange={(e) => setRep({ ...rep, ref: e.target.value })} placeholder="https://www.vinted.fr/items/123456789" /></Field>
+          <Field label="Annonce (numéro ou lien Vinted)">{(f) => <Input id={f.id} aria-describedby={f.describedBy} value={rep.ref} onChange={(e) => setRep({ ...rep, ref: e.target.value })} placeholder="https://www.vinted.fr/items/123456789" />}</Field>
           <Consent checked={rep.ok} onChange={(v) => setRep({ ...rep, ok: v })} />
         </Optional>
         <Optional title="Scénario complet" enabled={sc.on} onToggle={(v) => setSc({ ...sc, on: v, ok: false })} note="Vos photos → annonce Studio → publication sur Vinted par l'extension → modification du prix après le délai → réponses automatiques → Track et Bot → suppression. La batterie reste « en cours » pendant le délai.">
@@ -171,8 +171,8 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
             ) : null}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Modification après (minutes)"><Input type="number" min={1} max={240} value={sc.delay} onChange={(e) => setSc({ ...sc, delay: Math.max(1, Math.min(240, Number(e.target.value) || 60)) })} /></Field>
-            <Field label="Conversation de test pour les réponses (facultatif)"><Input value={sc.reply} onChange={(e) => setSc({ ...sc, reply: e.target.value })} placeholder="numéro ou lien Vinted" /></Field>
+            <Field label="Modification après (minutes)">{(f) => <Input id={f.id} aria-describedby={f.describedBy} type="number" min={1} max={240} value={sc.delay} onChange={(e) => setSc({ ...sc, delay: Math.max(1, Math.min(240, Number(e.target.value) || 60)) })} />}</Field>
+            <Field label="Conversation de test pour les réponses (facultatif)">{(f) => <Input id={f.id} aria-describedby={f.describedBy} value={sc.reply} onChange={(e) => setSc({ ...sc, reply: e.target.value })} placeholder="numéro ou lien Vinted" />}</Field>
           </div>
           <Checkbox className="text-sm" checked={sc.cleanup} onChange={(e) => setSc({ ...sc, cleanup: e.target.checked })} label="Supprimer l'annonce de test à la fin" />
           <Consent checked={sc.ok} onChange={(v) => setSc({ ...sc, ok: v })} />
@@ -240,8 +240,8 @@ function RunView({ runId }: { runId: string }) {
                 </div>
               ) : null}
               {run.resumeAt ? (
-                <Alert tone="info" className="mt-3" data-testid="real-tests-countdown">
-                  <span className="inline-flex items-center gap-1.5"><Timer className="size-4" aria-hidden />Scénario complet : modification de l'annonce dans <strong className="num">{countdown(run.resumeAt, now)}</strong> ({formatDateTime(run.resumeAt)}). Laissez Chrome ouvert sur Vinted avec le compte de test.</span>
+                <Alert tone="info" className="mt-3">
+                  <span className="inline-flex items-center gap-1.5" data-testid="real-tests-countdown"><Timer className="size-4" aria-hidden />Scénario complet : modification de l'annonce dans <strong className="num">{countdown(run.resumeAt, now)}</strong> ({formatDateTime(run.resumeAt)}). Laissez Chrome ouvert sur Vinted avec le compte de test.</span>
                 </Alert>
               ) : null}
               {run.status === "queued" ? <Alert tone="info" className="mt-3">En attente du worker… Si rien ne bouge après une minute, vérifiez que le worker tourne (Supervision).</Alert> : null}

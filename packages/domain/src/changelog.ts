@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    id: "prix-et-retrait-rouverts",
+    date: "2026-12-14",
+    tag: "nouveau",
+    title: "Hausse et baisse de prix sur Vinted, retrait automatique d'une annonce vendue ailleurs",
+    summary: "Sur votre annonce Vinted, le panneau Selio propose de nouveau « Hausse de prix » et « Baisse de prix » : l'extension change le prix pour vous, jamais sous votre plancher. Et quand un article est vendu sur une autre plateforme, Selio Cloud masque son annonce Vinted.",
+    steps: ["Activez l'automatisation complète dans votre navigateur (Options de l'extension).", "Sur Vinted, ouvrez votre annonce, cliquez le bouton Selio, puis « Baisse de prix » ou « Hausse de prix ».", "Choisissez le pourcentage et confirmez : le prix change dans les minutes qui suivent."],
+    link: { label: "Ouvrir le dressing intelligent", href: "/app/dressing" },
+  },
+  {
     id: "assistant-actions-directes",
     date: "2026-12-08",
     tag: "nouveau",

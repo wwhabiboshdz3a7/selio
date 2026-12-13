@@ -84,7 +84,7 @@ export const SPACES: readonly SpaceDef[] = [
     id: "track", name: "Selio Track", short: "Track", tagline: "Analyse du marché et des opportunités",
     description: "Suivez des filtres Vinted (prix médian, annonces actives, ventes estimées), notez une niche sur 100 et estimez un prix à partir d'une photo. Track analyse et identifie ; Selio Bot achète. Statistiques seulement : aucune annonce, aucun pseudo.",
     forWhom: "Pour sourcer et fixer ses prix (Pro et Agence)",
-    home: "/track", icon: <TrendingUp />, state: "development",
+    home: "/track", icon: <TrendingUp />, state: "available",
     does: ["Filtres suivis, tendances sur 30 jours", "Scans de niche notés sur 100", "Recherche par photo : fourchette et délai"],
   },
   {
@@ -110,7 +110,7 @@ export const MANAGER_FEATURES: readonly FeatureDef[] = [
     id: "cloud", name: "Selio Cloud", short: "Cloud", tagline: "Vos automatisations tournent à distance, ordinateur éteint",
     description: "L'infrastructure qui fait tourner certaines automatisations de Selio Manager à distance, sans ordinateur allumé : un navigateur isolé par compte Vinted sur notre machine, où vous vous connectez vous-même, au rythme humain et avec votre accord.",
     forWhom: "Pour vendre même ordinateur éteint",
-    home: "/cloud", icon: <Cloud />, state: "preview",
+    home: "/cloud", icon: <Cloud />, state: "available",
     does: ["Répondre aux messages, relancer après 24 h", "Jusqu'à 10 comptes Vinted, pause en un clic", "Journal des actions gardé 90 jours"],
     nav: [
       { to: "/cloud", label: "Tableau de bord", icon: <Cloud />, end: true, hint: "État du Cloud, comptes, dernières actions" },

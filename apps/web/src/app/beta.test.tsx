@@ -135,11 +135,41 @@ describe("écran « Bienvenue dans la bêta »", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bienvenue dans la bêta Selio");
     expect(page.textContent).toMatch(/Votre mois de Selio Pro est offert jusqu'au 30\/12\/2026\. Rien à payer, aucune carte demandée\./);
     expect(page.textContent).toMatch(/Vos retours comptent/);
-    expect(page.querySelector("svg[role=img]")).toBeTruthy();
+    // Nouvelle animation (D97) : aurore floue et logo révélé, plus de constellation ni d'étoile.
+    expect(screen.getByTestId("beta-welcome-aurora")).toBeTruthy();
+    expect(screen.getByTestId("beta-welcome-mark").querySelector("img[alt=Selio]")).toBeTruthy();
+    expect(page.querySelector("svg[role=img]")).toBeNull();
+    expect(page.innerHTML).not.toMatch(/constellation|bw-star|bw-fly/i);
+    expect(page.getAttribute("data-motion")).toBe("full");
     expect(page.querySelector("style")?.textContent).toMatch(/prefers-reduced-motion: reduce/);
     fireEvent.click(screen.getByTestId("beta-welcome-start"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/onboarding"));
     expect(calls.some((c) => c.method === "POST" && c.url === "/api/beta/welcome")).toBe(true);
+  });
+
+  it("« réduire les animations » : état final affiché d'emblée, immobile, et départ immédiat", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("prefers-reduced-motion"), media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+    try {
+      stubApi({
+        "GET /api/auth/session": () => [200, session(beta({ welcomeSeen: false }))],
+        "POST /api/beta/welcome": () => [200, { beta: beta() }],
+      });
+      const router = renderApp([{ path: "/app/bienvenue", element: <BetaWelcome /> }, { path: "/app/onboarding", element: <p>Démarrage</p> }], "/app/bienvenue");
+      const page = await screen.findByTestId("beta-welcome");
+      expect(page.getAttribute("data-motion")).toBe("reduced");
+      expect(page.className).toContain("bw-reduced");
+      // Les règles « bw-reduced » coupent toute animation et posent l'état final (opacité 1, sans décalage ni masque).
+      const css = page.querySelector("style")!.textContent!;
+      expect(css).toMatch(/\.bw-reduced \.bw-mark, \.bw-reduced \.bw-rule, \.bw-reduced \.bw-word[^{]*\{ animation: none !important; opacity: 1 !important; transform: none !important; filter: none !important; clip-path: none !important; \}/);
+      expect(css).toMatch(/\.bw-reduced \.bw-flare, \.bw-reduced \.bw-spark \{ display: none !important; \}/);
+      // Pas de profondeur qui suit la souris.
+      expect((page.querySelector(".bw-depth") as HTMLElement).style.transform).toBe("");
+      fireEvent.click(screen.getByTestId("beta-welcome-start"));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/app/onboarding"));
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   it("sans bêta en cours : retour à l'application", async () => {

@@ -32,7 +32,7 @@ curl -s https://seliovprod.netlify.app/api/health            # depuis Internet, 
 | 2 | [Paiement simulé](#2-paiement-simulé-comprendre-et-forcer) | actif tant que Stripe n'est pas configuré |
 | 3 | [Paiement Stripe en mode test](#3-paiement-stripe-en-mode-test) | à faire avec les clés `sk_test_…` |
 | 4 | [Paiement Stripe réel](#4-paiement-stripe-réel) | fermé (`STRIPE_LIVE_ALLOWED=false`) |
-| 5 | [Parrainage](#5-parrainage) | fermé (`REFERRAL_ENABLED=false`) |
+| 5 | [Parrainage](#5-parrainage) | fermé par défaut ; **à ouvrir** (`REFERRAL_ENABLED=true`, décision D97) |
 | 6 | [Notifications push (clés VAPID)](#6-notifications-push-clés-vapid) | désactivées |
 | 7 | [Alertes de supervision sur le téléphone](#7-alertes-de-supervision-sur-le-téléphone) | à brancher |
 | 8 | [Ajouter un opérateur et qualifier un compte](#8-ajouter-un-opérateur-et-qualifier-un-compte) | — |
@@ -51,6 +51,7 @@ curl -s https://seliovprod.netlify.app/api/health            # depuis Internet, 
 | 21 | [Site Selio Admin séparé](#21-site-selio-admin-séparé) | à créer (deuxième projet Netlify) |
 | 22 | [Bêta : le code BETA2026SELIO](#22-bêta-le-code-beta2026selio) | **actif** (créé par la migration 0024) |
 | 23 | [Brancher Stripe](#23-brancher-stripe) | branché : clés de test dans `deploy/.env`, webhook, moyens de paiement dans Selio Admin |
+| 24 | [Lancer les tests réels](#24-lancer-les-tests-réels) | page Selio Admin › Tests réels (opérateur technique) |
 
 ---
 
@@ -660,6 +661,46 @@ Stripe est **branché** (adaptateur `packages/connectors/src/payments/stripe.ts`
 - Les factures restent numérotées `SEL-AAAA-000001` par Selio ; Stripe n'émet pas de facture séparée.
 
 **Revenir en arrière** : `PAYMENT_MODE=simulated`, relancer : plus aucun débit, la page de paiement redevient le récapitulatif sans carte.
+
+---
+
+## 24. Lancer les tests réels
+
+Une page de Selio Admin vérifie **en un clic** que tout marche vraiment sur le PC de production : API, base, Redis, worker, migrations, disque des photos, relais Netlify → PC, modèles d'IA (avec leur vitesse), Studio, prix, stockage des photos, e-mails, configuration de Stripe, compte Vinted de test de l'équipe, automatisations. Chaque étape finit **OK** (vert), **avertissement** (orange), **échec** (rouge) ou **ignoré** (gris, avec la raison). Rien n'est jamais réussi « par défaut » : sans réglage, l'étape est ignorée et dit pourquoi.
+
+**Il faut**
+- Être opérateur **technique** (`OPERATOR_EMAILS`) : les opérateurs business ne voient pas la page.
+- Un compte Vinted **de l'équipe** relié dans Selio. Seuls deux endroits comptent comme « équipe » :
+  1. l'organisation Selio de l'opérateur qui lance (celle avec laquelle vous êtes connecté) ;
+  2. les organisations de test listées dans `REAL_TESTS_ORG_IDS` (dans `deploy/.env`, identifiants séparés par des virgules ; l'identifiant d'une organisation est la fin de l'adresse de sa fiche : Selio Admin › Comptes › le compte, `/admin/comptes/<identifiant>`).
+  Un compte client n'apparaît jamais dans la liste et le serveur refuse tout autre compte (403). Un compte « Perso » ne sert jamais aux actions réelles.
+- Pour la partie Vinted complète : Selio Cloud connecté sur ce compte (Selio Cloud › Comptes › « Se connecter »), l'extension installée dans Chrome sur ce compte, avec l'**automatisation complète** activée dans ses Options.
+- Pour le « Scénario complet » : **3 à 8 photos** d'un vrai article de test (face, étiquette, détail…), et si possible un **second compte Vinted de l'équipe** pour écrire à l'annonce de test.
+
+**Étapes (batterie simple, lecture seule sur Vinted)**
+1. Ouvrir Selio Admin › **Tests réels** (`/admin/tests-reels`).
+2. Choisir le **compte Vinted de test** (ou « Aucun » : les étapes Vinted seront ignorées).
+3. Laisser toutes les cases d'actions réelles **décochées**.
+4. Cliquer **« Lancer la batterie »**. Comptez 5 à 15 minutes ; la page se met à jour toute seule toutes les 3 secondes.
+5. Lire le bilan en haut (par exemple « 18 OK · 2 avertissements · 1 échec · 3 ignorés »), puis les étapes en rouge et en orange : chacune dit quoi faire (→). Les mesures sont dans « Détails ».
+6. Faire la **partie manuelle** listée sous « Vinted réel » (Chrome ouvert sur Vinted, pastille verte du bouton Selio, panneau qui s'ouvre, automatisation complète activée), puis relancer une batterie.
+7. « **Exporter le rapport** » copie le rapport en texte (à coller dans un message) ; « JSON » le télécharge.
+
+**Étapes (Scénario complet, actions réelles sur le compte de test)**
+1. Cocher « Scénario complet », ajouter les photos, choisir le délai avant modification (60 min par défaut), et la conversation de test si vous en avez une.
+2. Cocher **« J'autorise des actions réelles sur ce compte de test »** (sans cette case, le bouton reste grisé et le serveur refuse).
+3. Lancer : Studio rédige l'annonce (temps de chaque étape), le prix est estimé, puis l'**extension publie l'annonce sur Vinted** (Chrome doit rester ouvert sur Vinted avec le compte de test).
+4. La page affiche un **compte à rebours**. À la fin, le worker reprend tout seul : modification du **prix** par l'extension (la description n'est pas modifiable automatiquement : l'étape le dit), lecture de la messagerie et **réponses automatiques**, lecture par Track et Bot, puis **suppression de l'annonce de test** (si la case est cochée).
+5. Partie manuelle pour les réponses : pendant le délai, depuis le **second compte Vinted de l'équipe**, écrivez à l'annonce de test (« Bonjour, toujours disponible ? »). L'étape « réponses automatiques » dit combien de réponses les règles ont préparées, envoyées ou mises en validation (jamais leur texte).
+6. Si la suppression n'a pas pu se faire, supprimez l'annonce « Test Selio » à la main dans le dressing Vinted ; l'article de test est archivé dans Selio.
+
+**Bon à savoir**
+- Une seule batterie à la fois, 25 minutes au plus par phase. « Arrêter » la coupe (les étapes restantes passent en « ignoré »).
+- **Signal de Vinted** (CAPTCHA, avertissement, blocage, « trop de requêtes ») : toutes les étapes Vinted suivantes s'arrêtent tout de suite, et les règles habituelles s'appliquent (pause du compte, coupe-circuit de 60 min du Cloud après un blocage). Vérifiez le compte dans Vinted avant de relancer.
+- Rien de secret n'est enregistré : ni clé, ni texte de message, ni pseudo d'acheteur, ni texte de page. Chaque batterie est inscrite au journal d'audit.
+- Les actions réelles respectent les interrupteurs du serveur : sans `CLOUD_HEAVY_ACTIONS=true`, la publication échoue avec la raison ; sans `TRACK_LIVE_ENABLED=true`, la lecture du catalogue est ignorée.
+
+**Revenir en arrière** : rien à défaire (la batterie lit, mesure et nettoie). Vider `REAL_TESTS_ORG_IDS` retire les organisations de test de la liste.
 
 ---
 

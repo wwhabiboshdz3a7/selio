@@ -82,7 +82,7 @@ async function removalEnvTx(services: Services, tx: Tx): Promise<RemovalEnv & { 
   for (const a of await repos.cloudAccounts.list(tx)) accounts.set(a.connectionId, { id: a.id, status: a.status, allowsHeavy: a.settings.levels.includes("heavy") });
   return {
     connections,
-    // Retrait automatique d'une annonce vendue ailleurs fermé (D89), même avec la republication ouverte.
+    // Retrait automatique d'une annonce vendue ailleurs : rouvert (D97 ; fermé par D89 du 5 au 13 décembre), avec les actions lourdes.
     heavyActionsEnabled: services.config?.cloudHeavyActions === true && SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN,
     // Compte Perso : jamais utilisé par le Cloud → retrait manuel.
     cloudAccountFor: (id) => (connections.get(id)?.usage === "personal" ? null : accounts.get(id) ?? null),

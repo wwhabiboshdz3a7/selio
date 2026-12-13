@@ -241,9 +241,9 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
           return { action: "delete_listing", jobId: job.id, itemUrl: `https://${host}/items/${ref}`, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         if (job.payload.cloudKind === "edit_price") {
-          // Changements de prix sur Vinted fermés (D87) : une tâche déjà en file est annulée, jamais exécutée. Seule
-          // exception (D96) : la modification de test du « Scénario complet » de Selio Admin, créée par le serveur
-          // seulement (jamais par une requête du client), sur un compte de l'équipe et avec l'accord explicite coché.
+          // Changements de prix sur Vinted : ouverts (D97). Si la constante est refermée (comme D87), une tâche déjà en
+          // file est annulée, jamais exécutée, sauf la modification de test du « Scénario complet » de Selio Admin (D96),
+          // créée par le serveur seulement (jamais par une requête du client), sur un compte de l'équipe, avec l'accord coché.
           if (!VINTED_PRICE_CHANGES_OPEN && job.payload.realTestEdit !== true) {
             await repos.jobs.update(tx, job.id, { status: "cancelled", finishedAt: nowIso, error: VINTED_PRICE_CHANGES_CLOSED_TEXT.slice(0, 500) });
             continue;

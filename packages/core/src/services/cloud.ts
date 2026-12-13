@@ -1310,7 +1310,7 @@ async function prepareRunTx(services: Services, tx: Tx, job: Job, account: Cloud
 async function prepareHideListingTx(tx: Tx, job: Job, account: CloudAccount, level: CloudActionLevel, sessionSavedAt: string | null, session: CloudStorageState | null, nowIso: string, refuse: (reason: string) => Promise<PrepareResult>): Promise<PrepareResult> {
   const claimed = await repos.jobs.claimCloud(tx, job.id, nowIso);
   if (!claimed) return refuse("already_claimed");
-  // Retrait automatique d'une annonce vendue ailleurs fermé (D89) : une tâche déjà en file n'est jamais faite.
+  // Retrait automatique d'une annonce vendue ailleurs (rouvert par D97) : si la constante est refermée, une tâche déjà en file n'est jamais faite.
   if (!SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN) {
     await skipJobTx(tx, claimed, account, "listing_obsolete", nowIso);
     return refuse("listing_obsolete");

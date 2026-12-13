@@ -199,7 +199,7 @@ describe("outils de la page", () => {
     t.byText("Infos")!.click();
     expect(t.text()).toContain("23 j");
     t.byText("Infos")!.click();
-    // Changements de prix fermés (D87) : ni « Baisse » ni « Hausse », seulement la republication.
+    // Le dock agit sur plusieurs annonces : pas de « Hausse » ni de « Baisse » ici (elles sont sur la page de l'annonce, D97).
     expect(t.byText("Baisse de prix")).toBeUndefined();
     expect(t.byText("Hausse de prix")).toBeUndefined();
     // Récapitulatif avant republication : annonces (titre, prix lu), prix décidé par l'IA, rythme humain ; aucune option photo.
@@ -256,5 +256,20 @@ describe("outils de la page", () => {
     t.byText("Confirmer : préparer le transfert")!.click();
     await tick();
     expect(t.sent.find((m) => m.type === "transferCreate")).toMatchObject({ transfer: { externalRef: "123456", sourceMemberId: "12345", photoUrls: ["https://images.example.invalid/photo-1.jpg", "https://images.example.invalid/photo-2.jpg"] } });
+  });
+
+  it("changements de prix rouverts (D97) : « Hausse » et « Baisse » sur sa propre annonce, envoyées après confirmation seulement", async () => {
+    if (!script) return;
+    const html = fixture("item-page.v1.html").replace("<main>", '<header><nav data-testid="header--user-menu"><a href="/member/12345-vendeur_demo">Profil</a></nav></header><main>');
+    const t = boot("https://www.vinted.fr/items/123456-veste", html, { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "vendeur_demo", handle: "vendeur_demo", memberId: "12345", usage: "sale", status: "connected" }] }), listingAction: () => ({ ok: true, data: { state: "planned", message: "Baisse de prix : le prix passera à 31,50 €.", targetPriceCents: 3150 } }) });
+    t.openPanel();
+    await tick();
+    expect(t.byText("Hausse de prix")).toBeTruthy();
+    t.byText("Baisse de prix")!.click();
+    expect(t.sent.some((m) => m.type === "listingAction")).toBe(false);
+    t.byText("Confirmer : Baisse de prix")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "listingAction")).toMatchObject({ externalRef: "123456", action: "price_down", percent: 10 });
+    expect(t.text()).toContain("31,50 €");
   });
 });

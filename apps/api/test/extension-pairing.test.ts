@@ -254,9 +254,9 @@ describe("outils sur Vinted", () => {
     expect(info.json[0]).toMatchObject({ externalRef: "4242", title: "Pull en laine mérinos" });
     expect(typeof info.json[0].daysInStock).toBe("number");
     const down = await call("POST", "/api/ext/listing-actions", { bearer: token, body: { externalRef: "4242", action: "price_down", percent: 10 } });
-    // Changements de prix sur Vinted fermés (D87) : refusés avec la raison.
-    expect(down.status, down.text).toBe(409);
-    expect(down.json).toMatchObject({ error: { code: "price_changes_closed" } });
+    // Changements de prix sur Vinted rouverts (D97) : planifiés, faits par l'extension (25 € − 10 %).
+    expect(down.status, down.text).toBe(201);
+    expect(down.json).toMatchObject({ state: "planned", targetPriceCents: 2520 });
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const plan = await call("POST", "/api/ext/listing-actions", { bearer: token, body: { externalRef: "4242", action: "republish", runAt: later } });
     expect(plan.json.scheduledFor).toBe(later);

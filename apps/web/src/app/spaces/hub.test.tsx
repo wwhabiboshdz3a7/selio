@@ -47,7 +47,8 @@ describe("accueil central des espaces", () => {
     expect(within(card("Selio Manager")).getByText("Disponible")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ouvrir Selio Manager" }).textContent).toContain("Ouvrir Selio Manager");
     expect(within(card("Selio Agent")).getAllByText("Aperçu").length).toBeGreaterThan(0);
-    expect(within(card("Selio Track")).getByText("En développement")).toBeTruthy();
+    // Track et Cloud ouverts (D97) : « Disponible ».
+    expect(within(card("Selio Track")).getByText("Disponible")).toBeTruthy();
     // Selio Bot : recherche et achat d'articles, inclus selon le forfait, achat automatique fermé.
     const bot = card("Selio Bot");
     expect(within(bot).getByText("Disponible")).toBeTruthy();
@@ -61,9 +62,9 @@ describe("accueil central des espaces", () => {
     expect(within(compte).getByText("Services liés aux comptes et accompagnement")).toBeTruthy();
     expect(within(compte).getByText("Checklist").nextElementSibling?.textContent).toMatch(/^0\/\d+$/);
     expect(within(compte).getByRole("link", { name: "Demander un devis" }).getAttribute("href")).toBe("/contact?sujet=compte");
-    // Selio Cloud : en aperçu, avec ses chiffres (comptes de la démonstration) et l'état de l'accord.
+    // Selio Cloud : disponible, avec ses chiffres (comptes de la démonstration) et l'état de l'accord.
     const cloud = card("Selio Cloud");
-    expect(within(cloud).getAllByText("Aperçu").length).toBeGreaterThan(0);
+    expect(within(cloud).getAllByText("Disponible").length).toBeGreaterThan(0);
     expect((await within(cloud).findByText("Comptes Cloud")).nextElementSibling?.textContent).toBe("2");
     expect(await within(cloud).findByText("Accord à donner avant toute action")).toBeTruthy();
     expect(within(card("Selio Agent")).getAllByText(/fictives|exemples fictifs/).length).toBeGreaterThan(0);

@@ -225,16 +225,16 @@ export const STOCK_PRICE_DATA_NOTICE = "Les baisses et les hausses s'appuient su
 
 /**
  * Changements de prix sur Vinted par pourcentage (hausse de +5 % de la gestion de stock, « Hausse » / « Baisse » de
- * 10 % de l'extension) : FERMÉS (décision du 5 décembre 2026, D87). Selio ne change aucun prix sur Vinted ; la
- * republication, elle, est ouverte. Rouvrir : passer à `true` (Pull Request datée).
+ * l'extension) : OUVERTS (« ouvrir toutes les vannes », décision d'Ibrahim du 13 décembre 2026, D97, qui rouvre ce que
+ * D87 avait fermé). Faits par l'extension dans le Chrome du vendeur, jamais sous le prix plancher. Refermer : `false`.
  */
-export const VINTED_PRICE_CHANGES_OPEN = false;
+export const VINTED_PRICE_CHANGES_OPEN: boolean = true;
 /**
  * Retrait automatique sur Vinted d'une annonce vendue sur un autre canal (Selio Cloud, « masquer l'annonce ») :
- * FERMÉ (décision du 5 décembre 2026, D89), même avec les actions lourdes ouvertes pour la republication. Le vendeur
- * est prévenu et retire l'annonce lui-même. Rouvrir : passer à `true` (Pull Request datée).
+ * OUVERT (D97, rouvre ce que D89 avait fermé), seulement avec les actions lourdes ouvertes (CLOUD_HEAVY_ACTIONS).
+ * Refermer : `false`.
  */
-export const SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN = false;
+export const SOLD_ELSEWHERE_AUTO_REMOVAL_OPEN: boolean = true;
 export const VINTED_PRICE_CHANGES_CLOSED_TEXT = "Selio ne change pas les prix sur Vinted (décision du 5 décembre) : changez-le vous-même sur Vinted si besoin. La republication, elle, est ouverte.";
 
 /** Statut d'attente d'une action lourde (republication ou prix sur Vinted) quand le serveur ne l'autorise pas. */

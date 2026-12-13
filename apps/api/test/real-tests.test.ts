@@ -119,7 +119,7 @@ describe("Selio Admin › Tests réels (API)", () => {
     expect((await inject("ops", "POST", "/api/admin/real-tests", { connectionId: clientConnection })).statusCode).toBe(403);
     const noConsent = await inject("ops", "POST", "/api/admin/real-tests", { connectionId: teamConnection, sendMessage: { conversationRef: "123" } });
     expect(noConsent.statusCode).toBe(400);
-    expect(noConsent.body).toContain("J'autorise une action réelle");
+    expect(noConsent.body).toContain("J'autorise des actions réelles");
     expect((await owner.query("select count(*)::int as n from real_test_runs")).rows[0].n).toBe(0);
   });
 
@@ -193,5 +193,50 @@ describe("Selio Admin › Tests réels (API)", () => {
     expect(byKey["scenario.publish"].status).not.toBe("ok");
     expect(["scenario.edit", "scenario.catalog"].every((k) => byKey[k].status === "skipped")).toBe(true);
     expect(JSON.stringify(detail)).not.toContain("base64");
+  });
+  it("scénario complet : publication réussie → batterie « en cours » avec reprise prévue, rien avant l'heure, seconde phase après", async () => {
+    if (!available) return;
+    const services = built.services;
+    // Lancement direct par le cœur (le plafond HTTP de 6 lancements par 10 min est atteint par les tests précédents).
+    const opsUser = (await owner.query("select id from users where email = 'ops@real.test'")).rows[0].id;
+    const ctx = { services, orgId: orgs.ops!, userId: opsUser, role: "owner" as const, isOperator: true, operatorRole: "tech" as const, ip: null };
+    const run = await realTests.launch(ctx, { connectionId: teamConnection, scenario: { photos: [PNG, PNG, PNG], editDelayMinutes: 30, authorized: true } }, { enqueue: async () => undefined });
+    const calls: string[] = [];
+    // Exécuteurs simulés (aucune page Vinted) : la publication réussit, puis la modification, la lecture et la suppression.
+    const scenarioFakes = {
+      generate: async () => ({ model: { vision: "v", text: "t" }, stages: [{ key: "write", label: "rédaction", ms: 10 }], totalMs: 20, brandRead: true, sizeRead: true, measurementsRead: 0, titleLength: 20, confidence: 0.8, warnings: 0, priceCents: 2000, priceMs: 5, comparables: 3 }),
+      publish: async () => { calls.push("publish"); return { kind: "done" as const, ms: 1000, detail: {}, externalRef: "987654" }; },
+      editPrice: async () => { calls.push("edit"); return { kind: "done" as const, ms: 1000, detail: {}, fromCents: 2000, toCents: 2100 }; },
+      replies: async () => ({ conversations: 1, jobsCreated: 1, sent: 1, queued: 0, awaitingApproval: 0, skipped: 0, inboxReads: 1, conversationKnown: null }),
+      catalog: async () => ({ kind: "ok" as const, ms: 100, items: 5, seen: 6, adapterVersion: "v", warnings: 0, found: true }),
+      cleanup: async () => { calls.push("cleanup"); return { kind: "done" as const, ms: 1000, detail: {} }; },
+    };
+    const opts = { flags: { heavyActions: true }, probes: (r: Parameters<typeof realTestProbes>[1], scenario: Parameters<typeof realTestProbes>[3]["scenario"]) => ({ ...realTestProbes(services, r, fakeDeps(), { operatorEmail: null, scenario }), scenario: scenarioFakes }) };
+    const first = await realTests.runBattery(services, run.id, opts);
+    expect(first?.status).toBe("running");
+    expect(first?.resumeAt).toBeTruthy();
+    expect(new Date(first!.resumeAt!).getTime() - Date.now()).toBeGreaterThan(29 * 60_000);
+    let detail = JSON.parse((await inject("ops", "GET", `/api/admin/real-tests/${run.id}`)).body);
+    expect(detail.status).toBe("running");
+    expect(detail.resumeAt).toBeTruthy();
+    expect(detail.steps.find((s: { key: string }) => s.key === "scenario.publish").status).toBe("ok");
+    expect(detail.steps.find((s: { key: string }) => s.key === "scenario.edit").status).toBe("pending");
+    // Une autre batterie reste refusée pendant l'attente (verrou).
+    await expect(realTests.launch(ctx, {}, { enqueue: async () => undefined })).rejects.toMatchObject({ status: 409 });
+    // Reprise demandée trop tôt : rien n'est fait.
+    expect(await realTests.resumeBattery(services, run.id, opts)).toBeNull();
+    expect(calls).toEqual(["publish"]);
+    // L'heure de reprise est passée : seconde phase, puis bilan.
+    await owner.query("update real_test_runs set resume_at = now() - interval '1 minute' where id = $1", [run.id]);
+    const second = await realTests.resumeBattery(services, run.id, opts);
+    expect(second?.status).toBe("done");
+    expect(calls).toEqual(["publish", "edit", "cleanup"]);
+    detail = JSON.parse((await inject("ops", "GET", `/api/admin/real-tests/${run.id}`)).body);
+    expect(detail.status).toBe("done");
+    expect(detail.resumeAt).toBeNull();
+    const byKey = Object.fromEntries(detail.steps.map((s: { key: string }) => [s.key, s]));
+    expect(byKey["scenario.edit"]).toMatchObject({ status: "warning", message: expect.stringContaining("Description : non disponible") });
+    expect(byKey["scenario.cleanup"].status).toBe("ok");
+    expect(detail.steps.every((s: { status: string }) => s.status !== "pending" && s.status !== "running")).toBe(true);
   });
 });

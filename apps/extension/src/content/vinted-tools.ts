@@ -299,10 +299,11 @@ export async function renderSellPrefill(body: HTMLElement, ctx: ToolsContext): P
 
 type ListingAction = "republish" | "price_up" | "price_down";
 /**
- * Changements de prix sur Vinted (hausse, baisse en %) : fermés (décision du 5 décembre 2026, D87, même règle que
- * `VINTED_PRICE_CHANGES_OPEN` sur le serveur, qui refuse de toute façon). Seule la republication est proposée.
+ * Changements de prix sur Vinted (hausse, baisse en %) : ouverts (« ouvrir toutes les vannes », D97, 13 décembre 2026 ;
+ * même règle que `VINTED_PRICE_CHANGES_OPEN` sur le serveur, qui refuse si elle est refermée). Faits par l'extension en
+ * automatisation complète, jamais sous le prix plancher.
  */
-const PRICE_ACTIONS_OPEN = false;
+const PRICE_ACTIONS_OPEN: boolean = true;
 const ACTION_LABELS: Record<ListingAction, string> = { republish: "Republier", price_up: "Hausse de prix", price_down: "Baisse de prix" };
 
 /** Barre d'icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */

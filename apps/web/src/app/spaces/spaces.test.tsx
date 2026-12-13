@@ -48,7 +48,8 @@ describe("la gamme Selio", () => {
     expect(botLinks).toEqual(expect.arrayContaining(["/bot", "/app/radar", "/app/purchase", "/bot/achat-auto"]));
     // Plus aucune automatisation de compte dans le menu de Selio Bot.
     expect(botLinks.some((to) => /negociation|relance|reponse|republication|apres-vente/.test(to))).toBe(false);
-    expect(SPACES.find((s) => s.id === "track")!.state).toBe("development");
+    // Track lit Vinted en direct sur le serveur de production (D97) : disponible.
+    expect(SPACES.find((s) => s.id === "track")!.state).toBe("available");
     // Selio Compte : services liés aux comptes et accompagnement (identifiant historique « generateur »).
     const compte = SPACES.find((s) => s.id === "generateur")!;
     expect(compte).toMatchObject({ name: "Selio Compte", home: "/comptes", state: "available", tagline: "Services liés aux comptes et accompagnement" });
