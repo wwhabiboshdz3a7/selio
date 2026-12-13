@@ -15,6 +15,8 @@ export const QUEUE_NAMES = ["selio-automation", "selio-sync", "selio-maintenance
  */
 export const MAINTENANCE_QUEUE = "selio-maintenance";
 export const PRICING_TRAIN_JOB = "pricing.train";
+/** Tests réels de Selio Admin (même nom dans apps/worker/src/real-tests.ts, à garder aligné). */
+export const REAL_TESTS_RUN_JOB = "realtests.run";
 
 /** File et job de reprise 3-D Secure (mêmes noms dans apps/worker/src/radar.ts, à garder alignés). */
 export const RADAR_QUEUE = "selio-radar";

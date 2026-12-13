@@ -78,3 +78,8 @@ export * as mcp from "./services/mcp";
 export * as responseStats from "./services/response-stats";
 export * as priceAdvice from "./services/price-advice";
 export * as accounting from "./services/accounting";
+export * as realTests from "./services/real-tests";
+export { serviceProbes as realTestProbes, automationDryRun as realTestsAutomationDryRun } from "./services/real-tests-probes";
+export type { CatalogRead as RealTestCatalogRead, RealTestWorkerDeps } from "./services/real-tests-probes";
+export type { PaymentSummary as RealTestPaymentSummary, RealTestProbes, RealTestStepDef, ScenarioState as RealTestScenarioState } from "./services/real-tests";
+export { realTestsConfigFromEnv } from "./services/real-tests";

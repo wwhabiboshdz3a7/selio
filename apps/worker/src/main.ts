@@ -17,6 +17,7 @@ import { automationTick, connectorSyncTick, followUpEmailsTick, processJobs, ren
 import { createPricingServices } from "./pricing";
 import { CloudTrackReader, TRACK_TICK_BUDGET_MINUTES, pricingReferencesTick, pricingTrainTask, trackTick, type PricingTrainSummary, type TrackTickSummary } from "./track";
 import { studioWornTick } from "./studio";
+import { REAL_TESTS_RESUME_JOB, REAL_TESTS_RUN_JOB, RealTestsRunner, realTestsDeps } from "./real-tests";
 
 /**
  * Worker Selio : tâches planifiées et traitements asynchrones (BullMQ/Redis).
@@ -47,7 +48,7 @@ async function main() {
     payments: createPaymentProvider(paymentConfig, { logger: log }),
     billing: { franchiseTva: env.FRANCHISE_TVA, paymentMode },
     // Parrainage : même lecture que l'API (seul « true » ouvre) ; le premier prélèvement après l'essai passe ici.
-    config: { ...cloudServicesConfig(env), ...radarServicesConfig(env), ...trackServicesConfig(env), ...studioServicesConfig(env), ...referralConfigFromEnv(process.env) },
+    config: { ...cloudServicesConfig(env), ...radarServicesConfig(env), ...trackServicesConfig(env), ...studioServicesConfig(env), ...referralConfigFromEnv(process.env), ...(env.REAL_TESTS_ORG_IDS.length ? { realTestsOrgIds: [...env.REAL_TESTS_ORG_IDS] } : {}) },
     // Photos portées : AUCUN fournisseur choisi (décision d'Ibrahim) ; « noop » refuse proprement, « mock » (tests) jamais en production.
     wornPhotos: wornPhotos.createWornPhotoProvider(env.WORN_PHOTO_PROVIDER, { production: env.NODE_ENV === "production" }),
     // Supervision : destinataires (OPERATOR_EMAILS), seuil de 3 échecs, rappel toutes les 60 min (réglables).
@@ -207,6 +208,14 @@ async function main() {
   // Radar Auto fermé : son planning d'un démarrage précédent est retiré.
   for (const name of disabledSchedules(env)) await maintenance.removeJobScheduler(name).catch(() => false);
 
+  // Tests réels de Selio Admin : batterie lancée par l'API, exécutée hors de la file (une à la fois), mêmes
+  // navigateurs, plafonds de pages et garde-fous que le Cloud et Track.
+  const realTestsReader = runner ? new RadarReader({ fetcher: runner, pageBudgetMs: env.RADAR_PAGE_BUDGET_MS, ...(cloudLog ? { logger: cloudLog } : {}) }) : null;
+  const realTestsRunner = new RealTestsRunner(services, () => realTestsDeps({
+    env, processEnv: process.env, storage,
+    redisPing: async () => { const t0 = Date.now(); await connection.ping(); return Date.now() - t0; },
+    executor, reader: realTestsReader, limiters: [trackLimiter, limiter],
+  }), log, maintenance);
   const worker = new Worker(
     "selio-maintenance",
     async (job: Job) => {
@@ -236,6 +245,9 @@ async function main() {
         case "studio.worn": result = wornTicks.trigger(); break;
         // Supervision : passage lancé sans retenir la file (un seul à la fois ; délai borné par cible).
         case "supervision.tick": result = supervisionTicks.trigger(); break;
+        // Tests réels de Selio Admin : batterie (et reprise différée du scénario complet), lancée sans retenir la file.
+        case REAL_TESTS_RUN_JOB: result = realTestsRunner.trigger(String(job.data?.runId ?? "")); break;
+        case REAL_TESTS_RESUME_JOB: result = realTestsRunner.resume(String(job.data?.runId ?? "")); break;
         default: log.warn({ name: job.name }, "tâche inconnue"); return null;
       }
       log.info({ name: job.name, result, ms: Date.now() - started }, "tâche terminée");
@@ -287,6 +299,7 @@ async function main() {
     trainings.stop();
     wornTicks.stop();
     supervisionTicks.stop();
+    realTestsRunner.stop();
     wornStop.abort();
     await worker.close();
     // Fenêtres de connexion et reprises 3-D Secure : attente bornée (le client se reconnectera ; les fenêtres
@@ -303,6 +316,7 @@ async function main() {
       trainings.drain(30_000),
       wornTicks.drain(30_000),
       supervisionTicks.drain(env.SUPERVISION_TIMEOUT_MS + 5_000),
+      realTestsRunner.drain(30_000),
     ]);
     // Navigateurs tenus ouverts pour une validation 3-D Secure : fermés (les demandes expireront, avec alerte).
     await purchases?.closeAll();

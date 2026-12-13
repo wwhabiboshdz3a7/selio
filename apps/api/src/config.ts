@@ -156,6 +156,11 @@ export const apiEnvSchema = z
      * n'a pas tranché. En production, il exige RADAR_AUTO_ORG_IDS (organisations de l'équipe).
      */
     RADAR_AUTO_ENABLED: bool,
+    /**
+     * Tests réels de Selio Admin : organisations de TEST de l'équipe (identifiants, virgules) dont les comptes Vinted
+     * peuvent être choisis, en plus de l'organisation de l'opérateur. Vide par défaut. Même valeur que le worker.
+     */
+    REAL_TESTS_ORG_IDS: z.string().optional().transform((v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
     /** Organisations (comptes de l'équipe) autorisées pour Radar Auto, séparées par des virgules. */
     RADAR_AUTO_ORG_IDS: z.string().optional().transform((v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
     /** Achat réel (D11) : faux par défaut ; sans lui, l'achat s'arrête avant le bouton de paiement (« simulé »). */

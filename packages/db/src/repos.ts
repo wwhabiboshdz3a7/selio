@@ -11,6 +11,7 @@ import { itemListing as itemListingSchema, stockSyncEvent as stockSyncEventSchem
 import { stockEvent as stockEventSchema, type StockEvent, type StockEventQuery } from "@selio/contracts";
 import { studioDrop as studioDropSchema, type StudioDrop } from "@selio/contracts";
 import { advisorRequest as advisorRequestSchema, type AdvisorRequest } from "@selio/contracts";
+import type { RealTestCategory, RealTestMetrics, RealTestRunOptions, RealTestRunStatus, RealTestRunView, RealTestStepStatus, RealTestStepView, RealTestSummary } from "@selio/contracts";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { AccountStats } from "@selio/domain";
 import { objectToColumns } from "./mapping";
@@ -3605,5 +3606,109 @@ export const advisorRequests = {
   async setHandled(tx: Tx, id: string, handled: boolean, userId: string, at: string): Promise<AdvisorRequest | null> {
     const r = await tx.maybeOne<{ id: string }>("update advisor_requests set handled_at = $2, handled_by = $3 where id = $1 returning id", [id, handled ? at : null, handled ? userId : null]);
     return r ? advisorRequests.byId(tx, r.id) : null;
+  },
+};
+
+/**
+ * Tests réels de Selio Admin (migration 0040, tables globales) : batteries et étapes. Une seule batterie en file
+ * ou en cours à la fois (index unique partiel : une seconde insertion lève « conflict »).
+ */
+const RUN_SELECT = "select r.*, u.display_name as requested_by_name from real_test_runs r left join users u on u.id = r.requested_by";
+const toRun = (r: Record<string, unknown>): RealTestRunView => ({
+  id: String(r.id),
+  status: r.status as RealTestRunStatus,
+  orgId: (r.orgId as string | null) ?? null,
+  connectionId: (r.connectionId as string | null) ?? null,
+  connectionLabel: (r.connectionLabel as string | null) ?? null,
+  requestedBy: (r.requestedBy as string | null) ?? null,
+  requestedByName: (r.requestedByName as string | null) ?? null,
+  options: { searchText: "", sendMessage: false, republish: false, ...((r.options as Partial<RealTestRunOptions> | null) ?? {}) },
+  summary: (r.summary as RealTestSummary | null) ?? null,
+  error: (r.error as string | null) ?? null,
+  createdAt: String(r.createdAt),
+  startedAt: (r.startedAt as string | null) ?? null,
+  finishedAt: (r.finishedAt as string | null) ?? null,
+  resumeAt: (r.resumeAt as string | null) ?? null,
+});
+const toStep = (r: Record<string, unknown>): RealTestStepView => ({
+  id: String(r.id),
+  position: Number(r.position),
+  key: String(r.key),
+  category: r.category as RealTestCategory,
+  name: String(r.name),
+  status: r.status as RealTestStepStatus,
+  durationMs: r.durationMs === null || r.durationMs === undefined ? null : Number(r.durationMs),
+  metrics: (r.metrics as RealTestMetrics | null) ?? {},
+  message: (r.message as string | null) ?? null,
+  hint: (r.hint as string | null) ?? null,
+  startedAt: (r.startedAt as string | null) ?? null,
+  finishedAt: (r.finishedAt as string | null) ?? null,
+});
+export const realTests = {
+  async createRun(tx: Tx, input: { orgId: string; requestedBy: string; connectionId: string | null; connectionLabel: string | null; options: RealTestRunOptions; state?: Record<string, unknown>; createdAt: string }): Promise<RealTestRunView> {
+    const row = await tx.one<{ id: string }>(
+      "insert into real_test_runs (org_id, requested_by, connection_id, connection_label, options, state, created_at) values ($1, $2, $3, $4, $5, $6, $7) returning id",
+      [input.orgId, input.requestedBy, input.connectionId, input.connectionLabel, JSON.stringify(input.options), JSON.stringify(input.state ?? {}), input.createdAt],
+      "Batterie de tests",
+    );
+    return (await realTests.byId(tx, row.id))!;
+  },
+  async byId(tx: Tx, id: string): Promise<RealTestRunView | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>(`${RUN_SELECT} where r.id = $1`, [id]);
+    return r ? toRun(r) : null;
+  },
+  /** Batterie en file ou en cours (au plus une). */
+  async active(tx: Tx): Promise<RealTestRunView | null> {
+    const r = await tx.maybeOne<Record<string, unknown>>(`${RUN_SELECT} where r.status in ('queued', 'running') order by r.created_at desc limit 1`);
+    return r ? toRun(r) : null;
+  },
+  async list(tx: Tx, limit = 20): Promise<RealTestRunView[]> {
+    return (await tx.query<Record<string, unknown>>(`${RUN_SELECT} order by r.created_at desc limit $1`, [Math.min(100, Math.max(1, limit))])).map(toRun);
+  },
+  /** Batteries restées en file ou en cours au-delà de `before` (worker arrêté) : closes « interrompues ». */
+  async interruptStale(tx: Tx, before: string, at: string): Promise<number> {
+    return (await tx.query("update real_test_runs set status = 'interrupted', finished_at = $2, resume_at = null, error = coalesce(error, 'Batterie interrompue (worker arrêté ou délai dépassé).') where status in ('queued', 'running') and coalesce(resume_at, started_at, created_at) < $1 returning id", [before, at])).length;
+  },
+  /** Arrêt demandé par l'opérateur : batterie close « interrompue », étapes non terminées ignorées. */
+  async cancel(tx: Tx, id: string, at: string): Promise<boolean> {
+    const r = await tx.maybeOne<{ id: string }>("update real_test_runs set status = 'interrupted', finished_at = $2, resume_at = null, error = 'Arrêtée par l''opérateur.' where id = $1 and status in ('queued', 'running') returning id", [id, at]);
+    if (!r) return false;
+    await tx.query("update real_test_steps set status = 'skipped', message = 'Batterie arrêtée par l''opérateur : étape non lancée.', finished_at = $2 where run_id = $1 and status in ('pending', 'running')", [id, at]);
+    return true;
+  },
+  async state(tx: Tx, id: string): Promise<{ options: Record<string, unknown>; state: Record<string, unknown> } | null> {
+    return tx.maybeOne<{ options: Record<string, unknown>; state: Record<string, unknown> }>("select options, state from real_test_runs where id = $1", [id]);
+  },
+  async setState(tx: Tx, id: string, state: Record<string, unknown>): Promise<void> {
+    await tx.query("update real_test_runs set state = $2 where id = $1", [id, JSON.stringify(state)]);
+  },
+  /** Scénario : reprise prévue ; la batterie reste « en cours ». */
+  async scheduleResume(tx: Tx, id: string, at: string): Promise<void> {
+    await tx.query("update real_test_runs set resume_at = $2 where id = $1 and status = 'running'", [id, at]);
+  },
+  /** Reprise par le worker : seulement une batterie encore en cours dont la reprise est due. */
+  async takeResume(tx: Tx, id: string, now: string): Promise<RealTestRunView | null> {
+    const r = await tx.maybeOne<{ id: string }>("update real_test_runs set resume_at = null where id = $1 and status = 'running' and resume_at is not null and resume_at <= $2 returning id", [id, now]);
+    return r ? realTests.byId(tx, r.id) : null;
+  },
+  /** Prise par le worker : seulement une batterie encore « en file ». */
+  async start(tx: Tx, id: string, at: string): Promise<RealTestRunView | null> {
+    const r = await tx.maybeOne<{ id: string }>("update real_test_runs set status = 'running', started_at = $2 where id = $1 and status = 'queued' returning id", [id, at]);
+    return r ? realTests.byId(tx, r.id) : null;
+  },
+  async finish(tx: Tx, id: string, patch: { status: Exclude<RealTestRunStatus, "queued" | "running">; summary: RealTestSummary | null; error: string | null; at: string }): Promise<void> {
+    await tx.query("update real_test_runs set status = $2, summary = $3, error = $4, finished_at = $5 where id = $1 and status in ('queued', 'running')", [id, patch.status, patch.summary ? JSON.stringify(patch.summary) : null, patch.error?.slice(0, 300) ?? null, patch.at]);
+  },
+  async addSteps(tx: Tx, runId: string, steps: { key: string; category: RealTestCategory; name: string; position: number }[]): Promise<RealTestStepView[]> {
+    for (const s of steps) await tx.query("insert into real_test_steps (run_id, position, key, category, name) values ($1, $2, $3, $4, $5) on conflict (run_id, key) do nothing", [runId, s.position, s.key, s.category, s.name]);
+    return realTests.steps(tx, runId);
+  },
+  async steps(tx: Tx, runId: string): Promise<RealTestStepView[]> {
+    return (await tx.query<Record<string, unknown>>("select * from real_test_steps where run_id = $1 order by position", [runId])).map(toStep);
+  },
+  async updateStep(tx: Tx, runId: string, key: string, patch: { status: RealTestStepStatus; durationMs?: number | null; metrics?: RealTestMetrics; message?: string | null; hint?: string | null; startedAt?: string | null; finishedAt?: string | null }): Promise<void> {
+    const { columns, values } = objectToColumns(patch as Record<string, unknown>);
+    if (columns.length === 0) return;
+    await tx.query(`update real_test_steps set ${columns.map((c, i) => `${c} = $${i + 3}`).join(", ")} where run_id = $1 and key = $2`, [runId, key, ...values]);
   },
 };

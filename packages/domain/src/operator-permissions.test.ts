@@ -18,6 +18,7 @@ const EXPECTED: Record<OperatorCapability, string> = {
   "admin.plans": "T-",
   "admin.radar": "T-",
   "admin.audit": "T-",
+  "admin.real_tests": "T-",
 };
 
 describe("Selio Admin : matrice des droits des opérateurs", () => {

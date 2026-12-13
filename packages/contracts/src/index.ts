@@ -35,3 +35,4 @@ export * from "./activity";
 export * from "./vinted-rules";
 export * from "./stock-autopilot";
 export * from "./accounting";
+export * from "./real-tests";

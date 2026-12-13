@@ -55,6 +55,7 @@ import offerRoutes from "./routes/offers";
 import betaRoutes from "./routes/beta";
 import comptesRoutes from "./routes/comptes";
 import adminAccountsRoutes from "./routes/admin-accounts";
+import adminRealTestsRoutes from "./routes/admin-real-tests";
 import activityRoutes from "./routes/activity";
 import capabilitiesRoutes from "./routes/capabilities";
 import { StoragePhotoStore } from "./studio-photos";
@@ -116,7 +117,7 @@ export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, lo
     // Multi-canal (D67) : API officielle Etsy seulement avec ETSY_API_KEY (clé de l'application, côté serveur) ;
     // sans elle, aucun appel à Etsy et les retraits Etsy restent des tâches manuelles. Les tests injectent un faux.
     channels: overrides.channels ?? { etsy: etsyApiFromEnv(process.env) },
-    config: overrides.config ?? { ...cloudServicesConfig(env), ...radarServicesConfig(env), ...trackServicesConfig(env), ...studioServicesConfig(env), ...referralServicesConfig(env) },
+    config: overrides.config ?? { ...cloudServicesConfig(env), ...radarServicesConfig(env), ...trackServicesConfig(env), ...studioServicesConfig(env), ...referralServicesConfig(env), ...(env.REAL_TESTS_ORG_IDS.length ? { realTestsOrgIds: [...env.REAL_TESTS_ORG_IDS] } : {}) },
     // Modèle de prix : chargé depuis `price_models` (jamais entraîné ici) ; les tests injectent le leur.
     pricing: overrides.pricing ?? createApiPricingServices(now),
     // Photos portées : AUCUN fournisseur choisi (décision d'Ibrahim) ; « noop » refuse proprement, « mock » pour les
@@ -244,6 +245,8 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(comptesRoutes);
   // Selio Admin : croissance, comptes, qualification, accès offert, prolongation d'essai (opérateurs business et tech).
   await app.register(adminAccountsRoutes);
+  // Selio Admin › Tests réels : batterie de bout en bout exécutée par le worker (opérateur technique seulement).
+  await app.register(adminRealTestsRoutes, { maintenanceQueue: queues.queues.get(MAINTENANCE_QUEUE) ?? null, flags: { heavyActions: env.CLOUD_HEAVY_ACTIONS, trackLive: env.TRACK_LIVE_ENABLED, cloudEnabled: env.CLOUD_ENABLED } });
   // Capacités du serveur (public) : l'application affiche « En cours d'activation » pour ce qui n'est pas branché.
   await app.register(capabilitiesRoutes, { trackLive: services.config?.trackLiveEnabled === true, cloud: env.CLOUD_ENABLED });
 

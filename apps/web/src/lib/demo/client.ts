@@ -1,4 +1,5 @@
 import type { AccountingBook } from "@selio/contracts";
+import { REAL_TESTS_MAX_MINUTES, type RealTestRunView, type RealTestsLaunchInput, type RealTestsOverview } from "@selio/contracts";
 import { CLOSED_RULE_KINDS, CLOSED_RULE_MESSAGE } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AccountHealthView } from "@selio/contracts";
@@ -3263,6 +3264,20 @@ export class DemoClient implements DataClient {
     if (!r) throw new DataError("not_found", "Demande introuvable.", 404);
     r.handledAt = handled ? this.now() : null;
     return { ...r };
+  }
+
+  // ---------- Selio Admin › Tests réels : serveur de production seulement ----------
+  async adminRealTestsOverview(): Promise<RealTestsOverview> {
+    return { accounts: [], config: { heavyActions: false, trackLive: false, cloudEnabled: false, designatedOrgs: 0, maxMinutes: REAL_TESTS_MAX_MINUTES }, active: null, runs: [] };
+  }
+  async adminRealTestRun(): Promise<RealTestRunView> {
+    throw new DataError("not_found", "Batterie de tests introuvable.", 404);
+  }
+  async adminLaunchRealTests(_input: RealTestsLaunchInput): Promise<RealTestRunView> {
+    throw new DataError("demo", "Démonstration : les tests réels ne tournent que sur le serveur de production.", 400);
+  }
+  async adminCancelRealTests(): Promise<RealTestRunView> {
+    throw new DataError("demo", "Démonstration : aucune batterie en cours.", 400);
   }
 
   // ---------- sécurité et données ----------

@@ -140,6 +140,8 @@ export const workerEnvSchema = z
      * tests ; pas activable pour les clients sur l'adresse partagée tant qu'Ibrahim n'a pas tranché.
      */
     RADAR_AUTO_ENABLED: bool,
+    /** Tests réels de Selio Admin : organisations de test de l'équipe (virgules), en plus de celle de l'opérateur. Même valeur que l'API. */
+    REAL_TESTS_ORG_IDS: z.string().optional().transform((v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
     /** Organisations de l'équipe autorisées (virgules) ; obligatoire en production si RADAR_AUTO_ENABLED=true. */
     RADAR_AUTO_ORG_IDS: z.string().optional().transform((v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
     /** Achat réel (D11) : faux par défaut ; sans lui, le parcours s'arrête avant le bouton de paiement. */

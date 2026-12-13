@@ -11,6 +11,7 @@ import type { ReplySuggestion } from "@selio/contracts";
 import type { BillingCycle, CheckoutResult, Invoice, InvoiceView, PaidPlan, SubsidiaryUsage, TrialDays, UsageCounter } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AdvisorRequest, AdvisorRequestInput, AdvisorRequestResult, HelpAnswer } from "@selio/contracts";
+import type { RealTestRunView, RealTestsLaunchInput, RealTestsOverview } from "@selio/contracts";
 import type { ConnectionListingCount, InventoryItem as StockItem, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
 
 /** Résultat de « Vendu sur … » : article vendu et annonces passées « à retirer » ailleurs. */
@@ -1254,6 +1255,11 @@ export interface DataClient {
   /** Selio Admin › Conseiller. */
   adminListAdvisorRequests(opts?: { open?: boolean }): Promise<AdvisorRequest[]>;
   adminSetAdvisorHandled(id: string, handled: boolean): Promise<AdvisorRequest>;
+  /** Selio Admin › Tests réels (opérateur technique, serveur de production seulement). */
+  adminRealTestsOverview(): Promise<RealTestsOverview>;
+  adminRealTestRun(id: string): Promise<RealTestRunView>;
+  adminLaunchRealTests(input: RealTestsLaunchInput): Promise<RealTestRunView>;
+  adminCancelRealTests(id: string): Promise<RealTestRunView>;
 }
 
 export class DataError extends Error {

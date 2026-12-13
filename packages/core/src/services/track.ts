@@ -422,6 +422,31 @@ const skip = (fingerprint: string, source: TrackSource, skipped: TrackSkipReason
  * un instantané et des références. `source` : « demo » (simulateur) ou « cloud » (pages publiques, si
  * TRACK_LIVE_ENABLED et un lecteur sont disponibles ; sinon refus).
  */
+/**
+ * Signal de Vinted vu hors du passage de Track (tests réels de Selio Admin) : mêmes règles qu'une lecture du
+ * passage — Track en pause TRACK_SIGNAL_PAUSE_MINUTES (fenêtre partagée), ralentissement doublé, coupe-circuit de
+ * la machine après un blocage ou un « trop de requêtes ». Rien n'est retenté.
+ */
+export async function pauseTrackForSignal(services: Services, signal: RadarSignal, now: Date = services.now()): Promise<{ pausedUntil: string; circuitUntil: string | null }> {
+  const iso = now.toISOString();
+  const runtime = await services.db.withGlobal((tx) => repos.trackReads.runtime(tx));
+  const runtimeFactor = Math.min(TRACK_MAX_SLOWDOWN_FACTOR, effectiveSlowdownFactor({ slowdownFactor: runtime.slowdownFactor, lastBlockAt: runtime.lastBlockAt }, now));
+  const pauseUntil = new Date(now.getTime() + TRACK_SIGNAL_PAUSE_MINUTES * 60_000).toISOString();
+  const factor = Math.min(TRACK_MAX_SLOWDOWN_FACTOR, slowdownAfterRead(runtimeFactor, true, { reads: (runtime.windowReads ?? 0) + 1, blocks: (runtime.windowBlocks ?? 0) + 1 }));
+  await services.db.withGlobal((tx) => repos.trackReads.recordRuntime(tx, { blocked: true, factor, blockAt: iso, pauseUntil, pauseReason: signal }));
+  const circuitUntil = signal === "rate_limited" || signal === "blocked" ? await cloud.tripCircuit(services, signal, now) : null;
+  return { pausedUntil: pauseUntil, circuitUntil };
+}
+
+/** Track peut-il lire maintenant (pause manuelle, pause après un signal, coupe-circuit de la machine) ? Raison sinon. */
+export async function trackReadBlocker(services: Services, now: Date = services.now()): Promise<string | null> {
+  if ((await services.db.withGlobal((tx) => repos.trackReads.manualPause(tx))).paused) return "Track est en pause manuelle (Selio Admin › Track).";
+  const runtime = await services.db.withGlobal((tx) => repos.trackReads.runtime(tx));
+  if (runtime.pausedUntil && new Date(runtime.pausedUntil).getTime() > now.getTime()) return `Track est en pause jusqu'à ${runtime.pausedUntil} après un signal de Vinted.`;
+  if (await cloud.machinePausedUntil(services, now)) return "Selio Cloud est suspendu sur la machine après un signal de Vinted (coupe-circuit).";
+  return null;
+}
+
 export async function runTrackRead(services: Services, fingerprint: string, source: TrackSource, opts: { now?: Date } = {}): Promise<TrackReadResult> {
   const now = opts.now ?? services.now();
   // Pause manuelle d'un opérateur (/admin/track) : relue à chaque lecture, sans redémarrage du worker.

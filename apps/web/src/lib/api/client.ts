@@ -12,6 +12,7 @@ import type { ConnectorDescriptor } from "@selio/connectors";
 import type { ActivityPage, ActivityQuery, ItemSummary, UserPreferences, UserPreferencesUpdate } from "@selio/contracts";
 import type { WebSearchAnswer } from "@selio/contracts";
 import type { AdvisorRequest, AdvisorRequestInput, AdvisorRequestResult, HelpAnswer } from "@selio/contracts";
+import type { RealTestRunView, RealTestsLaunchInput, RealTestsOverview } from "@selio/contracts";
 import type { StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
 import type { AccountStats, NegotiationResult, PeriodPreset } from "@selio/domain";
 import { DataError, type AdminOverview, type AdminUsageReport, type AnalyticsData, type AnalyticsFilters, type AutoBuyRunResult, type AutomationState, type DressingData, type DressingQuery, type MarketData, type MarketQuery, type ConversationDetail, type CustomerTimeline, type DataClient, type OverviewData, type ServiceStatus, type Session, type SuggestionResult, type UsageSummary } from "../data/types";
@@ -655,4 +656,8 @@ export class ApiClient implements DataClient {
   requestAdvisor(input: AdvisorRequestInput) { return this.post<AdvisorRequestResult>("/api/help/advisor", input); }
   adminListAdvisorRequests(opts: { open?: boolean } = {}) { return this.get<AdvisorRequest[]>(`/api/admin/advisor-requests${opts.open ? "?open=1" : ""}`); }
   adminSetAdvisorHandled(id: string, handled: boolean) { return this.patch<AdvisorRequest>(`/api/admin/advisor-requests/${encodeURIComponent(id)}`, { handled }); }
+  adminRealTestsOverview() { return this.get<RealTestsOverview>("/api/admin/real-tests"); }
+  adminRealTestRun(id: string) { return this.get<RealTestRunView>(`/api/admin/real-tests/${encodeURIComponent(id)}`); }
+  adminLaunchRealTests(input: RealTestsLaunchInput) { return this.post<RealTestRunView>("/api/admin/real-tests", input); }
+  adminCancelRealTests(id: string) { return this.post<RealTestRunView>(`/api/admin/real-tests/${encodeURIComponent(id)}/cancel`, {}); }
 }

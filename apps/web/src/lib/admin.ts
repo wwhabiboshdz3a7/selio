@@ -35,6 +35,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin/acces", label: "Accès de l'équipe", capability: "admin.accounts.read", group: "pilotage" },
   { to: "/admin/sante", label: "Santé et plans", capability: "admin.health", group: "technique" },
   { to: "/admin/supervision", label: "Supervision", capability: "admin.supervision", group: "technique" },
+  { to: "/admin/tests-reels", label: "Tests réels", capability: "admin.real_tests", group: "technique" },
 ];
 
 /** Rôle d'opérateur de la session : `operatorRole`, sinon « tech » pour un ancien `isOperator`. */

@@ -184,6 +184,11 @@ export interface ServicesConfig {
    * à l'inscription, ni crédit accordé. Les crédits déjà accordés restent consommés au renouvellement.
    */
   referralEnabled?: boolean;
+  /**
+   * REAL_TESTS_ORG_IDS : organisations de test de l'équipe dont les comptes Vinted peuvent servir aux tests réels de
+   * Selio Admin, en plus de l'organisation de l'opérateur. Jamais un compte client.
+   */
+  realTestsOrgIds?: string[];
 }
 
 /** Contexte d'une requête authentifiée dans une organisation. */

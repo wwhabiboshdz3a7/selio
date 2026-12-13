@@ -53,6 +53,8 @@ export const adminRoutes: RouteObject[] = [
       // Technique : santé, files, IA, plans et quotas ; supervision (/api/health et /api/ai/health chaque minute).
       { path: "sante", lazy: adminLazy("admin.health", () => import("../app/pages/Admin")) },
       { path: "supervision", lazy: adminLazy("admin.supervision", () => import("../app/pages/AdminSupervision")) },
+      // Tests réels : batterie de bout en bout sur la machine de production (Vinted compris, compte de l'équipe).
+      { path: "tests-reels", lazy: adminLazy("admin.real_tests", () => import("../app/pages/admin/RealTests")) },
       { path: "*", element: <Navigate to="/admin" replace /> },
     ]),
   },

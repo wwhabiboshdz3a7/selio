@@ -24,6 +24,8 @@ export const OPERATOR_CAPABILITIES = [
   "admin.plans",
   "admin.radar",
   "admin.audit",
+  // Tests réels de bout en bout sur la machine de production (Vinted compris) : technique seulement.
+  "admin.real_tests",
 ] as const;
 export type OperatorCapability = (typeof OPERATOR_CAPABILITIES)[number];
 
