@@ -44,12 +44,18 @@ export async function pairWithToken(deps: PairDeps, input: { apiBaseUrl: string;
  * le clic « Activer l'extension », qui ouvre la page de l'extension où l'autorisation est demandée.
  */
 export async function pairFromSite(deps: PairDeps, input: { apiBaseUrl: string; token: string; siteUrl: string; hostPatterns: readonly string[] }): Promise<PairOutcome> {
-  if (!apiBaseAllowed(input.apiBaseUrl, input.siteUrl, input.hostPatterns)) return { ok: false, code: "api_not_allowed", message: "Adresse de l'API refusée : elle doit être celle du site Selio." };
-  const origin = new URL(input.apiBaseUrl).origin;
+  // Adresse non déclarée (site construit avec une autre adresse d'API) : repli sur le site lui-même, qui relaie
+  // /api/* (Netlify). Jamais une adresse libre : seulement l'origine de la page Selio déjà vérifiée.
+  let apiBaseUrl = input.apiBaseUrl;
+  if (!apiBaseAllowed(apiBaseUrl, input.siteUrl, input.hostPatterns)) {
+    apiBaseUrl = new URL(input.siteUrl).origin;
+    if (!apiBaseAllowed(apiBaseUrl, input.siteUrl, input.hostPatterns)) return { ok: false, code: "api_not_allowed", message: "Adresse de l'API refusée : elle doit être celle du site Selio." };
+  }
+  const origin = new URL(apiBaseUrl).origin;
   const siteOrigin = new URL(input.siteUrl).origin;
   if (!(await deps.hasOrigin(origin))) {
-    await deps.writePending({ apiBaseUrl: input.apiBaseUrl, token: input.token, siteUrl: siteOrigin, expiresAt: deps.now() + PENDING_PAIR_TTL_MS });
+    await deps.writePending({ apiBaseUrl, token: input.token, siteUrl: siteOrigin, expiresAt: deps.now() + PENDING_PAIR_TTL_MS });
     return { ok: false, code: "permission_required", message: "Le navigateur doit autoriser l'extension à joindre Selio : cliquez « Activer l'extension »." };
   }
-  return pairWithToken(deps, { apiBaseUrl: input.apiBaseUrl, token: input.token, siteUrl: siteOrigin, via: "site" });
+  return pairWithToken(deps, { apiBaseUrl, token: input.token, siteUrl: siteOrigin, via: "site" });
 }

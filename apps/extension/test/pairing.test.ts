@@ -35,12 +35,13 @@ describe("association (service worker)", () => {
     expect(t.calls.revoked).toEqual(["slx_old.ancienjetonancienjeton"]);
   });
 
-  it("adresse d'API d'un autre site : refusée sans même appeler l'API", async () => {
+  it("adresse d'API d'un autre site : jamais appelée, repli sur le site Selio lui-même (relais /api/*)", async () => {
     const t = deps();
     const out = await pairFromSite(t.d, { apiBaseUrl: "https://evil.example", token: TOKEN, siteUrl: "https://seliovprod.netlify.app/app", hostPatterns: ["https://api.selio.fr/*"] });
-    expect(out).toMatchObject({ ok: false, code: "api_not_allowed" });
-    expect(t.calls.ping).toEqual([]);
-    expect(t.config().token).toBeNull();
+    expect(out).toMatchObject({ ok: true });
+    expect(JSON.stringify(t.calls.ping)).not.toContain("evil.example");
+    expect(JSON.stringify(t.calls.ping)).toContain("https://seliovprod.netlify.app");
+    expect(t.config().apiBaseUrl).toBe("https://seliovprod.netlify.app");
   });
 
   it("accès non déclaré au build : association en attente (« Activer l'extension »), rien d'enregistré", async () => {

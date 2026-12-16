@@ -118,6 +118,14 @@ export interface ExtensionStatus {
   scopes: string[];
   lastPingAt: string | null;
   lastError: string | null;
+  /** Jeton refusé par l'API (401 : révoqué ou expiré). `lastError` seul peut n'être qu'une panne passagère. */
+  tokenRejected: boolean;
+  /** Version de l'extension installée (manifeste). */
+  version: string;
+  /** Association faite depuis le site (automatique) ou avec un jeton collé (secours). */
+  pairedVia: "site" | "manual" | null;
+  /** Comptes Vinted reliés à Selio, connus de l'extension (dernière lecture). */
+  vintedAccounts: { handle: string | null; label: string; status: string }[];
 }
 
 export type BackgroundResponse =

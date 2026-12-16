@@ -61,7 +61,7 @@ const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 const types = (sent: Record<string, unknown>[]) => sent.map((m) => m.type);
 
 describe("compte Vinted en un clic", () => {
-  it("compte connecté non relié : « Oui, me connecter » envoie le pseudo et le numéro lus sur la page, puis « Compte connecté »", async () => {
+  it("compte connecté non relié : « Relier @pseudo » envoie le pseudo et le numéro lus sur la page, puis « Compte connecté »", async () => {
     if (!script) return;
     const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"));
     await tick();
@@ -70,7 +70,7 @@ describe("compte Vinted en un clic", () => {
     t.openPanel();
     await tick();
     expect(t.text()).toContain("Connectez votre compte Vinted à Selio");
-    t.byText("Oui, me connecter")!.click();
+    t.byText("Relier @ma_boutique")!.click();
     await tick();
     expect(t.sent.find((m) => m.type === "linkVintedAccount")).toEqual({ type: "linkVintedAccount", memberId: "123456", handle: "ma_boutique", host: "www.vinted.fr" });
     expect(t.text()).toContain("Compte connecté");
@@ -81,7 +81,7 @@ describe("compte Vinted en un clic", () => {
     const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "Boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }] }) });
     t.openPanel();
     await tick();
-    expect(t.byText("Oui, me connecter")).toBeUndefined();
+    expect(t.byText("Relier @ma_boutique")).toBeUndefined();
     expect(t.text()).toContain("Compte ma_boutique relié à Selio");
   });
 
@@ -233,11 +233,15 @@ describe("outils de la page", () => {
     await tick();
     expect(dot(red).classList.contains("on")).toBe(false);
     expect(red.text()).not.toContain("Compte Vinted relié");
-    expect(red.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted non relié : cliquez pour le relier");
+    const redBtn = red.buttons().find((b) => b.className === "toggle")!;
+    expect(redBtn.dataset.linked).toBe("non");
+    expect(redBtn.querySelector(".tip")!.textContent).toBe("Compte Vinted non relié : cliquez pour le relier à Selio");
     const green = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts: linked.vintedAccounts().data } }) });
     await tick();
     expect(dot(green).classList.contains("on")).toBe(true);
-    expect(green.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted relié");
+    const greenBtn = green.buttons().find((b) => b.className === "toggle")!;
+    expect(greenBtn.dataset.linked).toBe("oui");
+    expect(greenBtn.querySelector(".tip")!.textContent).toBe("Compte Vinted relié à Selio");
     expect(types(green.sent)).not.toContain("vintedAccounts");
   });
 

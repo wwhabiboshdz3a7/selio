@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { type AccountHealthView, AUTO_PAIR_STALE_MINUTES, AUTO_PAIR_TOKEN_LABEL, connectionCreate, connectionUpdate, type ConnectionTestResult, type ExtensionPairingToken, type ExtensionToken, type MarketplaceConnection } from "@selio/contracts";
 import { repos, hashSecret, newSecret, secretsMatch } from "@selio/db";
 import { accountHealth, monthStart, type AccountStats } from "@selio/domain";
@@ -178,9 +179,18 @@ const TOKEN_SCOPES = ["capture:items", "read:rules", "draft:messages", "sync:con
 
 export const listTokens = (ctx: OrgContext) => withOrg(ctx, (tx) => repos.tokens.list(tx));
 
+/**
+ * Préfixe public d'un jeton (`slx_` + 6 caractères [a-z0-9]). Tiré en hexadécimal : l'ancien tirage (base64 dont on
+ * retirait « - » et « _ ») laissait parfois moins de 4 caractères, et le jeton était alors refusé par l'extension et
+ * par l'API (format `slx_[a-z0-9]{4,8}`), environ une fois sur six cents.
+ */
+export function tokenPrefix(): string {
+  return `slx_${randomBytes(3).toString("hex")}`;
+}
+
 export function createToken(ctx: OrgContext, label: string): Promise<{ token: ExtensionToken; secret: string }> {
   requireAction(ctx, "tokens.manage");
-  const prefix = `slx_${newSecret(6).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toLowerCase()}`;
+  const prefix = tokenPrefix();
   const secretPart = newSecret(32);
   const secret = `${prefix}.${secretPart}`;
   return withOrg(ctx, async (tx) => {
@@ -199,7 +209,7 @@ export const MCP_TOKEN_SCOPE = "mcp";
  */
 export function createMcpToken(ctx: OrgContext, label: string): Promise<{ token: ExtensionToken; secret: string }> {
   requireAction(ctx, "tokens.manage");
-  const prefix = `slx_${newSecret(6).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toLowerCase()}`;
+  const prefix = tokenPrefix();
   const secretPart = newSecret(32);
   return withOrg(ctx, async (tx) => {
     const token = await repos.tokens.create(tx, { userId: ctx.userId, label: (label || "Connecteur IA").slice(0, 80), prefix, secretHash: hashSecret(secretPart), scopes: [MCP_TOKEN_SCOPE], expiresAt: new Date(ctx.services.now().getTime() + 365 * 86_400_000).toISOString() });
@@ -215,7 +225,7 @@ export function createMcpToken(ctx: OrgContext, label: string): Promise<{ token:
  */
 export function issuePairingToken(ctx: OrgContext): Promise<ExtensionPairingToken> {
   requireAction(ctx, "tokens.manage");
-  const prefix = `slx_${newSecret(6).replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toLowerCase()}`;
+  const prefix = tokenPrefix();
   const secretPart = newSecret(32);
   const now = ctx.services.now();
   return withOrg(ctx, async (tx) => {

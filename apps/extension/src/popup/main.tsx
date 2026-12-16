@@ -1,11 +1,14 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, Copy, ExternalLink, RefreshCw, Settings, X } from "lucide-react";
-import { Button, StatusBadge, Wordmark, formatRelative } from "@selio/ui";
+import { Button, StatusBadge, formatRelative } from "@selio/ui";
 import { isSupportedUrl, type ExtensionStatus } from "../shared/messages";
 import { activeTab, getStatus, sendToBackground, sendToContent } from "../shared/runtime";
 import type { BotPageCheck } from "../content/auto";
 import "../styles.css";
+
+/** Installée depuis le Chrome Web Store (manifeste avec update_url) : Chrome la met à jour, aucun zip à proposer. */
+const fromStore = Boolean((chrome.runtime.getManifest() as { update_url?: string }).update_url);
 
 function Popup() {
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
@@ -45,10 +48,10 @@ function Popup() {
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between">
-        <Wordmark size={22} />
+        <span className="inline-flex h-6"><img src="brand/logo-noir.png" alt="Selio" className="h-6 w-auto dark:hidden" /><img src="brand/logo-blanc.png" alt="" aria-hidden className="hidden h-6 w-auto dark:block" /></span>
         <Button size="sm" variant="ghost" icon={<Settings />} onClick={() => chrome.runtime.openOptionsPage()}>Options</Button>
       </div>
-      {update ? (
+      {update && !fromStore ? (
         <div className="card border-accent p-3 text-sm" data-testid="update-banner">
           <p className="font-medium">Nouvelle version {update.latest} disponible</p>
           <p className="mt-1 text-xs text-text-muted">Téléchargez-la, décompressez-la dans le dossier actuel de l'extension (remplacer les fichiers), puis cliquez sur ↻ dans chrome://extensions et rechargez vos onglets Vinted.</p>
@@ -57,8 +60,8 @@ function Popup() {
       ) : null}
       <div className="card p-3 text-sm">
         <div className="flex items-center justify-between">
-          <span className="text-text-muted">Compte</span>
-          {status === null ? <StatusBadge tone="muted">…</StatusBadge> : status.paired ? <StatusBadge tone={status.lastError ? "danger" : "success"}>{status.lastError ? "Jeton refusé" : "Associé"}</StatusBadge> : <StatusBadge tone="muted">Non associé</StatusBadge>}
+          <span className="text-text-muted">Compte Selio</span>
+          {status === null ? <StatusBadge tone="muted">…</StatusBadge> : status.paired ? <StatusBadge tone={status.tokenRejected ? "danger" : "success"}>{status.tokenRejected ? "Jeton refusé" : "Connecté"}</StatusBadge> : <StatusBadge tone="danger">Non connecté</StatusBadge>}
         </div>
         {status?.orgName ? <p className="mt-1 font-medium">{status.orgName}</p> : null}
         {status?.lastPingAt ? <p className="text-xs text-text-muted">Dernier contact {formatRelative(status.lastPingAt)}</p> : null}

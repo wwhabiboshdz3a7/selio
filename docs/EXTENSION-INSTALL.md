@@ -17,7 +17,7 @@ Dans l'application : **Démarrage** (`/app/onboarding`, étape « Extension et c
    - ouvrir `chrome://extensions` (ou `edge://extensions`, `brave://extensions`), activer le **Mode développeur**, **Charger l'extension non empaquetée** → **choisir le dossier qui contient `manifest.json`** (pas le .zip) ; schéma du dossier dans le guide ;
    - épingler l'extension ;
    - revenir sur Selio, **connecté** : l'extension s'y relie **toute seule** (« Extension reliée »). À l'installation, l'extension ouvre elle-même Selio (`/app/onboarding`).
-3. **Ajouter les comptes Vinted** : ouvrir vinted.fr (.be, .com) connecté au compte, cliquer le logo Selio (pièce de puzzle › Selio ; autoriser l'accès au site si Chrome le demande) : le panneau Selio s'ouvre sur la page, « Connectez votre compte Vinted à Selio » › **« Oui, me connecter »** › « Compte connecté ». Déjà relié : rien n'est demandé. Pas connecté à Vinted : « Connectez-vous d'abord à Vinted ». Plusieurs comptes : se connecter à chacun tour à tour. **Aucun mot de passe Vinted n'est jamais demandé.**
+3. **Ajouter les comptes Vinted** : ouvrir vinted.fr (.be, .com) connecté au compte, cliquer le logo Selio (pièce de puzzle › Selio ; autoriser l'accès au site si Chrome le demande) : le panneau Selio s'ouvre sur la page, « Connectez votre compte Vinted à Selio » › **« Relier @pseudo »** › « Compte … relié à Selio ». Déjà relié : rien n'est demandé. Pas connecté à Vinted : « Connectez-vous d'abord à Vinted ». Plusieurs comptes : un compte Vinted par profil Chrome (extension installée dans chaque profil). **Aucun mot de passe Vinted n'est jamais demandé.**
 4. (Comptes Vinted) **Configuration de départ** : marges et négociation, automatisations, Studio.
 
 ## Publier une nouvelle version pour les clients

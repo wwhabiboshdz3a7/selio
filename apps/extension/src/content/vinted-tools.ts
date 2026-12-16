@@ -1,3 +1,4 @@
+import MARK_WHITE from "../assets/mark-white-56.png?inline";
 import {
   SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
   TOOLS_ADAPTER_VERSION, type CurrentMember, type MinimalDocument,
@@ -106,8 +107,8 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
     return { member, account: found };
   }
   const host = HOSTS.find((h) => h === location.hostname);
-  box.append(el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }), msg(`Compte connecté dans ce navigateur : ${member.handle}. Aucun mot de passe n'est demandé.`));
-  const yes = button("Oui, me connecter", "btn primary");
+  box.append(el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }), msg(`Compte connecté dans ce navigateur : @${member.handle}. Aucun mot de passe n'est demandé. Un compte Vinted par profil Chrome : pour un autre compte, utilisez un autre profil Chrome.`));
+  const yes = button(`Relier @${member.handle}`, "btn primary");
   const out = msg("");
   const ctx: ToolsContext = { member, account: null };
   yes.addEventListener("click", async () => {
@@ -558,7 +559,9 @@ const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:22px;heigh
 const DOCK_CSS = `
 .dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:0 12px 32px rgba(17,17,26,.18),0 2px 6px rgba(17,17,26,.08);font-size:var(--text-sm);max-width:calc(100vw - 24px)}
 .dock .brand{display:flex;flex-direction:column;line-height:1.15;min-width:92px}
-.dock .brand b{font-size:12px;color:var(--accent);letter-spacing:.02em}
+.dock .brand b{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);font-weight:600}
+.dock .brand .mk{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:var(--accent)}
+.dock .brand .mk img{height:12px;width:auto}
 .dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
 .dock .mode{appearance:none;height:54px;padding:0 14px;border-radius:14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,transform .15s}
@@ -584,6 +587,14 @@ const DOCK_CSS = `
 @media (max-width:520px){.dock{gap:6px;padding:6px 8px}.dock .brand{display:none}.dock .mode{height:46px;padding:0 10px}.sq{width:46px;height:46px}.sq svg{width:18px;height:18px}}`;
 
 /** Dock fixé en bas de la page : 5 carrés qui agissent sur les annonces cochées (jamais une barre par annonce). */
+/** Logo Selio (marque blanche sur pastille violette) + nom, en tête du dock. */
+function brandMark(): HTMLElement {
+  const img = document.createElement("img");
+  img.src = MARK_WHITE;
+  img.alt = "";
+  return el("b", {}, [el("span", { className: "mk" }, [img]), "Selio"]);
+}
+
 function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement>; selecting: () => boolean } {
   document.querySelector(`[${BAR_ATTR}]`)?.remove();
   const all = [...found.keys()];
@@ -725,7 +736,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     for (const b of squares) b.disabled = n === 0;
     if (n === 0) close();
   };
-  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", { text: "SELIO" }), count, selectAll]), mode, ...squares]);
+  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [brandMark(), count, selectAll]), mode, ...squares]);
   dockEl.setAttribute("role", "toolbar");
   dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
   shadow.append(pop, dockEl);

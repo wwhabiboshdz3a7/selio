@@ -46,6 +46,7 @@ const server = createServer((req, res) => {
   if (url.pathname === "/app") { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return res.end(PAGE); }
   if (url.pathname === "/api/extension-tokens/auto" && req.method === "POST") { issued.push(req.headers.host); return json(201, { secret: SECRET, tokenId: "t1", expiresAt: "2027-01-01T00:00:00.000Z" }); }
   if (url.pathname === "/api/ext/ping") return req.headers.authorization === `Bearer ${SECRET}` ? json(200, { ok: true, orgId: "org-test", orgName: "Boutique de test", scopes: ["capture:items", "read:rules", "draft:messages", "sync:conversations"] }) : json(401, { error: { code: "unauthorized", message: "Jeton refusé" } });
+  if (url.pathname === "/api/ext/vinted-accounts") return json(200, []);
   if (url.pathname === "/api/ext/token/revoke") { revoked.push(req.headers.authorization); res.writeHead(204); return res.end(); }
   json(404, { error: { code: "not_found" } });
 });
@@ -92,16 +93,35 @@ try {
   check(result.status === "paired" && result.orgName === "Boutique de test", `page Selio locale : extension reliée automatiquement (${JSON.stringify(result)})`);
   const stored = await read();
   check(stored?.token === SECRET && stored?.pairedVia === "site" && stored?.orgId === "org-test" && stored?.siteUrl === `http://127.0.0.1:${port}`, "jeton gardé dans le stockage de l'extension (service worker), organisation et site enregistrés");
-  check(await page.evaluate(() => document.documentElement.getAttribute("data-selio-extension")) === "0.3.0", "page marquée par l'extension (version 0.3.0)");
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  check(await page.evaluate(() => document.documentElement.getAttribute("data-selio-extension")) === version, `page marquée par l'extension (version ${version})`);
   check(!(await page.content()).includes(SECRET) && (await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).indexOf("slx_") === -1, "jeton jamais affiché ni gardé dans le stockage du site");
   // 3. Rechargement : déjà reliée, aucun nouveau jeton.
   await page.reload();
   await page.waitForFunction(() => window.__result !== null, null, { timeout: 20000 });
   check((await page.evaluate(() => window.__result)).status === "paired" && issued.length === 1, `rechargement : déjà reliée, aucun nouveau jeton (${issued.length} demandé)`);
+
+  // 4. Repli manuel : Options › Dissocier, puis « Relier avec un jeton (secours) » : jeton collé, « Relier ».
+  const extId = new URL(sw.url()).host;
+  const opts = await ctx.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  await opts.getByTestId("row-selio").waitFor();
+  check((await opts.getByTestId("row-selio").getAttribute("data-ok")) === "oui", "écran d'état des Options : compte Selio connecté");
+  await opts.getByRole("button", { name: "Dissocier" }).click();
+  await opts.getByTestId("manual-pairing").waitFor();
+  check((await read())?.token == null && revoked.length === 1, "Dissocier : jeton effacé et révoqué auprès de l'API");
+  await opts.locator("[data-testid=manual-pairing] summary").click();
+  await opts.getByTestId("manual-token-input").fill(SECRET);
+  await opts.getByLabel("Adresse de Selio").fill(`http://127.0.0.1:${port}`);
+  await opts.getByTestId("manual-pair").click();
+  await opts.waitForFunction(() => document.querySelector("[data-testid=row-selio]")?.getAttribute("data-ok") === "oui", null, { timeout: 15000 });
+  const manual = await read();
+  check(manual?.token === SECRET && manual?.pairedVia === "manual" && manual?.orgName === "Boutique de test", "repli manuel : jeton collé dans les Options, extension reliée (pairedVia = manual)");
+  check((await opts.getByTestId("row-version").innerText()).includes(version), "écran d'état : version affichée");
 } finally {
   await ctx.close();
   server.close();
   other.close();
 }
 if (failures) { console.error(`${failures} vérification(s) en échec`); process.exit(1); }
-console.log("Association automatique vérifiée dans Chromium, sans jeton tapé.");
+console.log("Association automatique (sans jeton tapé) et repli manuel par jeton vérifiés dans Chromium.");

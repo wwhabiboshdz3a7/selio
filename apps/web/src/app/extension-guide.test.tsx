@@ -49,7 +49,7 @@ describe("Démarrage : installer l'extension puis ajouter ses comptes Vinted, sa
     expect(within(guide).getByTestId("extension-store").getAttribute("href")).toBe("https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
     expect(within(guide).queryByRole("button", { name: "Créer un jeton" })).toBeNull();
     expect(guide.textContent).not.toContain("Mode développeur");
-    expect(guide.textContent).toContain("« Oui, me connecter »");
+    expect(guide.textContent).toContain("« Relier @votre-pseudo »");
     expect(within(guide).getByTestId("extension-status")).toBeTruthy();
   });
 
@@ -57,7 +57,7 @@ describe("Démarrage : installer l'extension puis ajouter ses comptes Vinted, sa
     const posted: unknown[] = [];
     vi.spyOn(window, "postMessage").mockImplementation(((data: Record<string, unknown>) => {
       posted.push(data);
-      if (data.source === "selio-app" && data.type === "ping") setTimeout(() => window.dispatchEvent(new MessageEvent("message", { data: { source: "selio-extension", type: "hello", version: "0.3.0", paired: false, orgId: null, rejected: false, needsPermission: false }, origin: window.location.origin, source: window })), 1);
+      if (data.source === "selio-app" && data.type === "ping") setTimeout(() => window.dispatchEvent(new MessageEvent("message", { data: { source: "selio-extension", type: "hello", version: "2.0.0", paired: false, orgId: null, rejected: false, needsPermission: false }, origin: window.location.origin, source: window })), 1);
     }) as typeof window.postMessage);
     const issue = vi.spyOn(getDemoClient(), "issueExtensionPairingToken");
     renderOnboarding();

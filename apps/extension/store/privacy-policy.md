@@ -32,7 +32,7 @@ Automatisation complète dans ce navigateur (désactivée par défaut, seulement
 
 Association automatique (version 0.3.0) : sur le site Selio seulement, l'extension reçoit de l'application, où vous êtes connecté, le jeton qui la relie à votre organisation ; elle n'y lit rien d'autre.
 
-Relier votre compte Vinted (« Oui, me connecter », au clic) : votre pseudo et votre numéro de membre Vinted, lus sur la page déjà affichée, et le domaine Vinted.
+Relier votre compte Vinted (« Relier @pseudo », au clic) : votre pseudo et votre numéro de membre Vinted, lus sur la page déjà affichée, et le domaine Vinted.
 
 Outils sur Vinted (version 0.3.0, toujours au clic) : « Relancer » un favori envoie le pseudo du membre, son numéro et la référence et le titre de l'article ; « Transposer vers un autre compte » et « Enregistrer les modifications de l'annonce » envoient le titre, la description, le prix, la marque, la taille, l'état (et pour le transfert les adresses des photos) de VOTRE annonce ; « Afficher Selio sous mes annonces » envoie les références des annonces affichées sur votre dressing ; « Republier », « Hausse » ou « Baisse de prix » et « Planifier » envoient la référence de l'annonce, l'action, le pourcentage et la date choisis. Les bordereaux s'ouvrent dans un onglet sans rien envoyer à Selio. Les photos ne sont pas copiées.
 

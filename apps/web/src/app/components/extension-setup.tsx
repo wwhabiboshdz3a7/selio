@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, Download, MoreVertical, Pin, Plus, Puzzle, ShieldCheck } from "lucide-react";
+import { Check, Copy, Download, KeyRound, MoreVertical, Pin, Plus, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
+import { can } from "@selio/domain";
 import { Alert, Button, StatusBadge, buttonClass, cn } from "@selio/ui";
 import { apiBaseUrl } from "../../lib/env";
-import { useExtensionBridge } from "../../lib/extension-bridge";
-import { useDataMode } from "../../lib/data/provider";
+import { pairingErrorMessage, useExtensionBridge } from "../../lib/extension-bridge";
+import { useClient, useDataMode, useSession } from "../../lib/data/provider";
 
 /** Archive de l'extension servie par le site lui-même (construite au build Netlify, voir apps/web/scripts/extension-zip.mjs). */
 export const EXTENSION_ZIP_PATH = "/extension/selio-extension.zip";
@@ -65,6 +66,7 @@ export function ExtensionStatus() {
     paired: <StatusBadge tone="success">Extension reliée</StatusBadge>,
     permission_required: <StatusBadge tone="warning">À activer</StatusBadge>,
     error: <StatusBadge tone="danger">Liaison impossible</StatusBadge>,
+    outdated: <StatusBadge tone="warning">Extension à mettre à jour</StatusBadge>,
     demo: <StatusBadge tone="muted">Démonstration</StatusBadge>,
   }[bridge.status];
   return (
@@ -82,8 +84,61 @@ export function ExtensionStatus() {
         </div>
       ) : null}
       {mode === "demo" ? <p className="text-xs">En démonstration, l'extension ne se relie pas : utilisez Selio en mode connecté.</p> : null}
-      {bridge.message ? <Alert tone={bridge.status === "error" ? "danger" : "info"}>{bridge.message}</Alert> : null}
+      {bridge.message ? <Alert tone={bridge.status === "error" ? "danger" : bridge.status === "outdated" ? "warning" : "info"}>{bridge.message}</Alert> : null}
+      {bridge.status === "error" || bridge.status === "outdated" ? (
+        <div><Button variant="secondary" size="sm" onClick={() => bridge.retry()} data-testid="extension-retry"><RefreshCw aria-hidden /> Réessayer</Button></div>
+      ) : null}
+      {mode !== "demo" && bridge.status !== "paired" && bridge.status !== "unknown" ? <ManualTokenFallback /> : null}
     </div>
+  );
+}
+
+/**
+ * Repli manuel (si la liaison automatique échoue) : un jeton d'extension créé ici, affiché une seule fois, à coller
+ * dans les Options de l'extension (section « Relier avec un jeton »).
+ */
+export function ManualTokenFallback() {
+  const client = useClient();
+  const session = useSession().data ?? null;
+  const canPair = session ? can(session.role, "tokens.manage") : false;
+  const [secret, setSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  if (!session) return null;
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSecret((await client.createExtensionToken({ label: "Extension (jeton de secours)" })).secret);
+    } catch (e) {
+      setError(pairingErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="rounded-md border border-border p-3 text-sm" data-testid="manual-token">
+      <summary className="flex cursor-pointer items-center gap-2 font-medium text-text"><KeyRound className="size-4 text-accent" aria-hidden />Relier avec un jeton (secours)</summary>
+      <div className="mt-3 flex flex-col gap-3 text-text-muted">
+        <ol className="flex list-decimal flex-col gap-1 pl-5">
+          <li>Créez un jeton ci-dessous et copiez-le (il ne sera affiché qu'une fois).</li>
+          <li>Clic droit sur l'icône Selio de la barre d'outils › <span className="font-medium text-text">Options</span>.</li>
+          <li>Dans « Relier avec un jeton », collez-le puis cliquez <span className="font-medium text-text">Relier</span>. Adresse de Selio : <span className="font-mono text-xs text-text">{extensionApiAddress()}</span></li>
+        </ol>
+        {canPair ? (
+          <div><Button variant="secondary" size="sm" onClick={() => void create()} loading={busy} data-testid="manual-token-create">Créer un jeton</Button></div>
+        ) : <p>Votre rôle ne permet pas de créer de jeton : demandez au titulaire ou à un administrateur.</p>}
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {secret ? (
+          <Alert tone="warning" title="Copiez ce jeton maintenant : il ne sera plus affiché">
+            <span className="block break-all font-mono text-sm text-text" data-testid="manual-token-secret">{secret}</span>
+            <Button className="mt-2" variant="secondary" size="sm" onClick={() => void navigator.clipboard?.writeText(secret).then(() => setCopied(true), () => setCopied(false))}><Copy aria-hidden /> {copied ? "Copié" : "Copier"}</Button>
+            <span className="mt-1 block text-xs">Valable 90 jours. Pour le révoquer : Options de l'extension › Dissocier.</span>
+          </Alert>
+        ) : null}
+      </div>
+    </details>
   );
 }
 
@@ -119,8 +174,8 @@ export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boole
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           <li>Ouvrez vinted.fr (ou .be, .com), connecté au compte à ajouter.</li>
           <li>Cliquez sur le logo Selio (pièce de puzzle › Selio ; si le navigateur le demande, autorisez l'accès au site).</li>
-          <li>Sur la page, le panneau Selio propose « Connectez votre compte Vinted à Selio » : cliquez <span className="font-medium text-text">« Oui, me connecter »</span>. Le compte arrive dans Selio en catégorie « Vente », modifiable ensuite.</li>
-          <li>Plusieurs comptes Vinted : connectez-vous à chacun tour à tour et recommencez.</li>
+          <li>Sur la page, le panneau Selio propose « Connectez votre compte Vinted à Selio » : cliquez <span className="font-medium text-text">« Relier @votre-pseudo »</span>. Le compte arrive dans Selio en catégorie « Vente », modifiable ensuite.</li>
+          <li>Plusieurs comptes Vinted : un compte Vinted par profil Chrome (Chrome › Profils › Ajouter). Installez l'extension dans chaque profil et reliez-y son compte.</li>
         </ol>
         <div><Link to="/app/accounts?ajouter=1" className={buttonClass({ variant: "secondary" })}><Plus aria-hidden /> Ajouter un compte à la main</Link></div>
       </Step>

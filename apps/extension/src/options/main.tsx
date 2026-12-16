@@ -1,12 +1,30 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Alert, Button, Checkbox, Field, Input, StatusBadge, Toggle, Wordmark, formatDateTime, formatRelative } from "@selio/ui";
+import type { ReactNode } from "react";
+import { CheckCircle2, CircleAlert, ExternalLink, KeyRound, Link2, Puzzle, UserRound } from "lucide-react";
+import { Alert, Button, Checkbox, Field, Input, StatusBadge, Toggle, buttonClass, formatDateTime, formatRelative } from "@selio/ui";
 import type { ExtensionAutoState } from "@selio/contracts";
 import type { ExtensionStatus } from "../shared/messages";
 import { getStatus, sendToBackground } from "../shared/runtime";
 import "../styles.css";
 
 const DEFAULT_API = (import.meta.env.VITE_DEFAULT_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8787";
+
+function StatusRow({ icon, label, value, hint, ok, testId }: { icon: ReactNode; label: string; value: string; hint: string; ok: boolean; testId: string }) {
+  return (
+    <div className="flex items-start gap-3 py-3" data-testid={testId} data-ok={ok ? "oui" : "non"}>
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent [&>svg]:size-[18px]">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <dt className="text-xs text-text-muted">{label}</dt>
+        <dd className="flex items-center gap-1.5 font-medium text-text">
+          {ok ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="oui" /> : <CircleAlert className="size-4 shrink-0 text-danger" aria-label="non" />}
+          <span className="truncate">{value}</span>
+        </dd>
+        <dd className="mt-0.5 text-xs text-text-muted">{hint}</dd>
+      </div>
+    </div>
+  );
+}
 
 function Options() {
   const [status, setStatus] = useState<ExtensionStatus | null>(null);
@@ -38,13 +56,20 @@ function Options() {
   };
   const refresh = async () => {
     const s = await getStatus();
-    if (s.paired) void refreshAuto();
+    if (s.paired) {
+      void refreshAuto();
+      // Comptes Vinted reliés (pour l'écran d'état) : relus auprès de Selio, gardés en cache par le service worker.
+      void sendToBackground({ type: "vintedAccounts" }).then(async (r) => { if (r.ok) setStatus(await getStatus()); });
+    }
     setStatus(s);
     if (s.apiBaseUrl) setApi(s.apiBaseUrl);
     const d = await sendToBackground({ type: "getDiagnostics" });
     if (d.ok) setDiags(d.data as typeof diags);
   };
   const [pending, setPending] = useState<{ origin: string } | null>(null);
+  const linked = (status?.vintedAccounts ?? []).filter((a) => a.status !== "disabled");
+  const siteUrl = status?.siteUrl && /^https?:\/\//.test(status.siteUrl) ? status.siteUrl : null;
+  const manualOpen = typeof location !== "undefined" && location.hash === "#jeton";
   useEffect(() => {
     void refresh();
     void sendToBackground({ type: "pendingPairInfo" }).then((r) => setPending(r.ok ? (r.data as { origin: string } | null) : null));
@@ -65,7 +90,7 @@ function Options() {
     setMsg(null);
     const res = await sendToBackground({ type: "pair", apiBaseUrl: apiBaseUrl.trim(), token: token.trim() });
     setBusy(false);
-    if (res.ok) { setMsg({ tone: "success", text: "Extension associée. Le jeton est conservé uniquement dans le stockage de l'extension." }); setToken(""); }
+    if (res.ok) { setMsg({ tone: "success", text: "Extension reliée à Selio. Le jeton reste dans le stockage de l'extension." }); setToken(""); }
     else setMsg({ tone: "danger", text: res.message });
     await refresh();
   };
@@ -76,42 +101,45 @@ function Options() {
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between"><Wordmark size={24} /><span className="text-xs text-text-muted">Options de l'extension</span></div>
-      <div className="card p-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-md font-semibold">Association au compte Selio</h1>
-          {status?.paired ? <StatusBadge tone={status.lastError ? "danger" : "success"}>{status.lastError ? "Jeton refusé" : "Associée"}</StatusBadge> : <StatusBadge tone="muted">Non associée</StatusBadge>}
+      <header className="flex items-center justify-between">
+        <img src="brand/logo-noir.png" alt="Selio" className="h-7 w-auto dark:hidden" />
+        <img src="brand/logo-blanc.png" alt="Selio" className="hidden h-7 w-auto dark:block" />
+        <span className="text-xs text-text-muted">Options de l'extension · version {status?.version ?? "…"}</span>
+      </header>
+      <section className="card p-4" aria-label="État de l'extension" data-testid="status-screen">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-md font-semibold">État</h1>
+          {siteUrl ? <a className={buttonClass({ variant: "accent", size: "sm" })} href={`${siteUrl}/app`} target="_blank" rel="noreferrer" data-testid="open-selio"><ExternalLink aria-hidden /> Ouvrir Selio</a> : null}
         </div>
-        {status?.paired ? (
-          <div className="mt-3 text-sm">
-            <p>Organisation : <span className="font-medium">{status.orgName ?? "—"}</span></p>
-            <p className="text-text-muted">API : {status.apiBaseUrl}</p>
-            <p className="text-text-muted">Portées : {status.scopes.join(", ") || "—"}</p>
-            {status.lastError ? <Alert tone="danger" className="mt-2">{status.lastError}</Alert> : null}
-            <div className="mt-3"><Button variant="danger" onClick={() => void unpair()}>Dissocier</Button></div>
+        <dl className="mt-3 divide-y divide-border text-sm">
+          <StatusRow icon={<Link2 aria-hidden />} label="Compte Selio" ok={Boolean(status?.paired && !status.tokenRejected)} testId="row-selio"
+            value={status?.paired ? (status.tokenRejected ? "Jeton refusé" : `Connecté${status.orgName ? ` · ${status.orgName}` : ""}`) : "Non connecté"}
+            hint={status?.paired ? (status.tokenRejected ? (status.lastError ?? "Jeton refusé.") : (status.pairedVia === "manual" ? "Relié avec un jeton." : "Relié automatiquement depuis le site.")) : "Ouvrez Selio dans ce navigateur, connecté à votre compte : l'extension se relie toute seule."} />
+          <StatusRow icon={<UserRound aria-hidden />} label="Compte Vinted" ok={linked.length > 0} testId="row-vinted"
+            value={linked.length ? linked.map((a) => (a.handle ? `@${a.handle}` : a.label)).join(", ") : "Non relié"}
+            hint={linked.length ? "Un compte Vinted par profil Chrome." : "Ouvrez vinted.fr connecté à votre compte, puis cliquez le bouton Selio en bas à droite › « Relier »."} />
+          <StatusRow icon={<Puzzle aria-hidden />} label="Extension" ok testId="row-version" value={`Version ${status?.version ?? "…"}`} hint="Mise à jour automatique par le Chrome Web Store." />
+        </dl>
+        {status?.paired ? <div className="mt-3 flex justify-end"><Button variant="ghost" size="sm" onClick={() => void unpair()}>Dissocier</Button></div> : null}
+        {pending && !status?.paired ? (
+          <div className="mt-3 flex flex-col gap-2 rounded-md bg-surface-muted p-3 text-sm" id="activer" data-testid="pending-pair">
+            <p>Selio demande à relier l'extension à <span className="font-medium">{pending.origin}</span>. Le navigateur doit d'abord l'autoriser à joindre cette adresse.</p>
+            <div><Button onClick={() => void activate(pending.origin)} loading={busy}>Activer l'extension</Button></div>
           </div>
-        ) : (
-          <div className="mt-3 flex flex-col gap-3 text-sm">
-            {pending ? (
-              <div className="flex flex-col gap-2" id="activer" data-testid="pending-pair">
-                <p>Selio demande à relier l'extension à <span className="font-medium">{pending.origin}</span>. Le navigateur doit d'abord l'autoriser à joindre cette adresse.</p>
-                <div><Button onClick={() => void activate(pending.origin)} loading={busy}>Activer l'extension</Button></div>
-              </div>
-            ) : (
-              <p className="text-text-muted">Plus de jeton à copier : ouvrez Selio dans ce navigateur, connecté à votre compte, et l'extension se relie toute seule.</p>
-            )}
-            <details className="rounded-md border border-border p-3" data-testid="manual-pairing">
-              <summary className="cursor-pointer text-text-muted">Avancé — relier avec un jeton</summary>
-              <div className="mt-3 flex flex-col gap-3">
-                <Field label="URL de l'API Selio" hint="L'extension demandera l'autorisation d'accéder à cette origine.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field>
-                <Field label="Jeton d'extension" hint="Créé dans Selio › Comptes Vinted › Avancé. Affiché une seule fois.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" />}</Field>
-                <div><Button variant="secondary" onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()}>Associer</Button></div>
-              </div>
-            </details>
-          </div>
-        )}
+        ) : null}
         {msg ? <Alert tone={msg.tone} className="mt-3">{msg.text}</Alert> : null}
-      </div>
+      </section>
+      {!status?.paired ? (
+        <details className="card p-4 text-sm" data-testid="manual-pairing" open={manualOpen}>
+          <summary className="flex cursor-pointer items-center gap-2 font-medium"><KeyRound className="size-4 text-accent" aria-hidden />Relier avec un jeton (secours)</summary>
+          <p className="mt-2 text-text-muted">Si la liaison automatique échoue : dans Selio, sur la page Démarrage, ouvrez « Relier avec un jeton (secours) », créez un jeton, puis collez-le ici.</p>
+          <div className="mt-3 flex flex-col gap-3">
+            <Field label="Jeton d'extension" hint="Commence par slx_. Affiché une seule fois dans Selio.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" data-testid="manual-token-input" />}</Field>
+            <Field label="Adresse de Selio" hint="Déjà remplie : ne la changez que si l'équipe Selio vous le demande.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field>
+            <div><Button onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()} data-testid="manual-pair">Relier</Button></div>
+          </div>
+        </details>
+      ) : null}
       {status?.paired ? (
         <div className="card p-4 text-sm" aria-label="Automatisation complète dans ce navigateur">
           <h2 className="text-md font-semibold">Automatisation complète dans ce navigateur</h2>

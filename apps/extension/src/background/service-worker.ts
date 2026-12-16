@@ -21,7 +21,7 @@ const BUILD_SITE_URL = ((import.meta.env.VITE_SELIO_SITE_URL as string | undefin
 
 async function status(): Promise<ExtensionStatus> {
   const c = await readConfig();
-  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? BUILD_SITE_URL, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError };
+  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? siteUrl(), orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError, tokenRejected: c.tokenRejected, version: chrome.runtime.getManifest().version, pairedVia: c.pairedVia, vintedAccounts: c.vintedAccounts.map((a) => ({ handle: a.handle, label: a.label, status: a.status })) };
 }
 
 /** Comptes Vinted gardés en local pour la pastille : champs attendus seulement, 50 au plus. */
@@ -195,7 +195,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   draft: ["vinted"],
   diagnostic: ["vinted"],
   comparables: ["vinted"],
-  vintedAccounts: ["vinted"],
+  vintedAccounts: ["vinted", "extension"],
   linkState: ["vinted"],
   linkVintedAccount: ["vinted"],
   favoritesRelance: ["vinted"],
@@ -344,12 +344,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-chrome.runtime.onInstalled.addListener((details) => {
-  // Plus de jeton à coller : à l'installation, Selio s'ouvre (adresse fixée au build) et l'extension s'y relie
-  // seule si la personne est connectée. Sans adresse connue (build de développement) : la page d'options.
-  if (details.reason === "install") {
-    if (BUILD_SITE_URL && /^https:\/\//.test(BUILD_SITE_URL)) void chrome.tabs.create({ url: `${BUILD_SITE_URL}/app/onboarding`, active: true });
-    else void chrome.runtime.openOptionsPage();
+/** Adresse du site Selio : celle du build, sinon la première origine HTTPS déclarée pour `selio-site.js` (paquet du Store). */
+function siteUrl(): string | null {
+  if (BUILD_SITE_URL && /^https:\/\//.test(BUILD_SITE_URL)) return BUILD_SITE_URL;
+  const p = manifestInfo().selioPatterns.find((x) => /^https:\/\/[a-z0-9.-]+\/\*$/.test(x));
+  return p ? p.slice(0, -2) : null;
+}
+
+/**
+ * Installation ou mise à jour : Chrome n'injecte PAS le script du site dans les onglets déjà ouverts. Sans
+ * rechargement, la page Selio ouverte pendant l'installation (Démarrage) ne voit jamais l'extension et rien ne se
+ * relie. On recharge donc les onglets Selio ouverts (accès déjà déclaré dans host_permissions ; aucune permission
+ * de plus) ; à l'installation, sans onglet Selio ouvert, on ouvre la page Démarrage.
+ */
+async function wakeSelioTabs(reason: string): Promise<void> {
+  const patterns = manifestInfo().selioPatterns;
+  let tabs: chrome.tabs.Tab[] = [];
+  try {
+    tabs = patterns.length ? await chrome.tabs.query({ url: patterns }) : [];
+  } catch {
+    tabs = [];
   }
+  for (const t of tabs) if (t.id !== undefined) void chrome.tabs.reload(t.id).catch(() => undefined);
+  if (reason !== "install") return;
+  const first = tabs.find((t) => t.id !== undefined);
+  if (first?.id !== undefined) {
+    void chrome.tabs.update(first.id, { active: true }).catch(() => undefined);
+    return;
+  }
+  const site = siteUrl();
+  if (site) void chrome.tabs.create({ url: `${site}/app/onboarding`, active: true });
+  else void chrome.runtime.openOptionsPage();
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install" || details.reason === "update") void wakeSelioTabs(details.reason);
   void ensureAutoAlarm();
 });

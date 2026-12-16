@@ -1,4 +1,5 @@
 import { fire } from "./events";
+import MARK_WHITE from "../assets/mark-white-56.png?inline";
 import { runtimeErrorMessage } from "../shared/runtime";
 import { COMPOSER_SELECTORS, detectPage, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
@@ -6,6 +7,7 @@ import { toContent, type BackgroundResponse, type CapturedConversation, type Cap
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
 import { PANEL_CSS } from "./panel-css";
+import { icon } from "./dom-helpers";
 import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { accountLinked, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
@@ -70,15 +72,25 @@ async function render() {
   const kind = detectPage(url);
   if (!open) {
     const btn = el("button", { className: "toggle" });
-    // Pastille d'état : verte si le compte Vinted de la page est relié à Selio, rouge sinon (clic : panneau pour le relier).
+    // Logo Selio + pastille d'état : verte si le compte Vinted de la page est relié à Selio, rouge sinon.
+    const logo = el("span", { className: "logo" });
+    const img = document.createElement("img");
+    img.src = MARK_WHITE;
+    img.alt = "";
+    logo.append(img);
     const dot = el("span", { className: "dot" });
     dot.setAttribute("aria-hidden", "true");
-    const label = kind === "unknown" ? "Selio" : "Selio ·" + (kind === "item" ? " article" : kind === "conversation" ? " conversation" : " page");
-    btn.append(dot, el("span", { text: label }));
+    logo.append(dot);
+    const label = "Selio";
+    const tip = el("span", { className: "tip" });
+    tip.setAttribute("role", "tooltip");
+    btn.append(logo, el("span", { text: label }), tip);
     const setLinked = (linked: boolean) => {
       dot.classList.toggle("on", linked);
-      btn.title = linked ? "Compte Vinted relié" : "Compte Vinted non relié : cliquez pour le relier";
-      btn.setAttribute("aria-label", `${label} (${btn.title})`);
+      const text = linked ? "Compte Vinted relié à Selio" : "Compte Vinted non relié : cliquez pour le relier à Selio";
+      tip.textContent = text;
+      btn.setAttribute("aria-label", `Selio, ${text}`);
+      btn.dataset.linked = linked ? "oui" : "non";
     };
     setLinked(false);
     btn.addEventListener("click", () => { open = true; void render(); });
@@ -88,8 +100,15 @@ async function render() {
   }
   const wrap = el("div", { className: "wrap" });
   const card = el("div", { className: "card" });
-  const head = el("div", { className: "head" }, [el("span", { className: "title", text: "Selio" }), el("span", { className: "badge", text: `adaptateur ${ADAPTER_VERSION}` })]);
-  const close = el("button", { className: "btn", text: "Fermer" });
+  const mk = el("span", { className: "mk" });
+  const mkImg = document.createElement("img");
+  mkImg.src = MARK_WHITE;
+  mkImg.alt = "";
+  mk.append(mkImg);
+  const head = el("div", { className: "head" }, [el("span", { className: "brand" }, [mk, el("span", { className: "title", text: "Selio" })]), el("span", { className: "badge", text: `v${typeof chrome.runtime.getManifest === "function" ? chrome.runtime.getManifest().version : "?"} · lecteur ${ADAPTER_VERSION}` })]);
+  const close = el("button", { className: "btn icon", title: "Fermer" });
+  close.setAttribute("aria-label", "Fermer le panneau Selio");
+  close.append(icon("x"));
   close.addEventListener("click", () => { open = false; void render(); });
   head.appendChild(close);
   card.appendChild(head);
