@@ -29,18 +29,15 @@ La panne chez les clients vient donc de l'usage réel. Voici ce qui a été trou
 | 5 | Une adresse d'API différente de celle du site (variable Netlify `VITE_API_BASE_URL`) était refusée. | « Adresse de l'API refusée ». | Repli sur l'adresse du site lui-même, qui relaie `/api/*`. Une adresse étrangère n'est jamais appelée. |
 | 6 | N'importe quelle panne passagère (404, réseau) affichait « Jeton refusé ». | Fausse alerte. | « Jeton refusé » ne s'affiche que si l'API a vraiment refusé le jeton (401). |
 
-**Pas encore vérifié sur la vraie production**, car cette session n'a pas accès à `seliovprod.netlify.app` :
+**Vérifié ensuite sur la vraie production** (`seliovprod.netlify.app`, le 16 décembre à 21 h 37) :
 
-- un PC pas à jour, qui renverrait 404 sur la route ;
-- un compte dont la bêta est terminée, qui renverrait 402.
+- `GET /api/health` répond 200 : base, Redis et file d'attente OK ;
+- `POST /api/extension-tokens/auto`, `POST /api/extension-tokens` et `GET /api/ext/ping` répondent 401 sans session. Les routes existent donc : le PC est à jour ;
+- le site en ligne est compilé avec `VITE_API_BASE_URL = https://seliovprod.netlify.app` et contient le pont de liaison.
 
-Ces deux cas affichent désormais leur propre message. Pour lever le doute :
+Le serveur et le site ne sont donc pas en cause. **La cause la plus probable est la n° 1** : l'onglet Selio, déjà ouvert pendant l'installation depuis le Store, ne voit jamais l'extension tant qu'il n'est pas rechargé. S'y ajoute peut-être une version publiée plus ancienne : la version 2.0.0 affiche désormais « Extension trop ancienne » quand c'est le cas.
 
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://seliovprod.netlify.app/api/extension-tokens/auto -H "content-type: application/json" -d "{}"
-```
-
-`401` veut dire que la route existe. `404` veut dire que le PC n'est pas à jour.
+Un seul cas n'a pas été testé sur un vrai compte de production, pour ne pas y créer de compte : la bêta terminée (402). Ce cas affiche maintenant son propre message.
 
 **Messages ajoutés**, selon la cause :
 
