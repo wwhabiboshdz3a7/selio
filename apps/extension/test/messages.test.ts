@@ -20,7 +20,7 @@ describe("extension — contrat de messages et manifeste", () => {
     const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
     expect(manifest.manifest_version).toBe(3);
     // « alarms » : réveils de l'automatisation complète (D64), désactivée par défaut ; aucun processus permanent.
-    expect(manifest.permissions).toEqual(["storage", "activeTab", "alarms"]);
+    expect(manifest.permissions).toEqual(["storage", "activeTab", "alarms", "scripting"]);
     // Développement seulement (retirées de la version publiée) : API locale.
     expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*"]);
     // Script du site Selio : jamais sur Vinted, jamais avec le script Vinted.

@@ -118,6 +118,9 @@ export interface ExtensionStatus {
   scopes: string[];
   lastPingAt: string | null;
   lastError: string | null;
+  /** Comptes Vinted reliés à l'organisation (copie locale, pour l'écran d'état). */
+  vintedAccounts?: { label: string; handle: string | null }[];
+  version?: string;
 }
 
 export type BackgroundResponse =

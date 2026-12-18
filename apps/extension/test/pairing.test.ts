@@ -76,6 +76,7 @@ describe("script du site Selio compilé (poignée de main, pages synthétiques)"
     const sent: { type: string; [k: string]: unknown }[] = [];
     const chrome = {
       runtime: {
+        id: "ext-test",
         lastError: undefined,
         getManifest: () => ({ version: "0.3.0", content_scripts: [{ matches: ["https://www.vinted.fr/*"], js: ["content.js"] }, { matches: opts.matches ?? ["https://seliovprod.netlify.app/*", "http://localhost/*"], js: ["selio-site.js"] }] }),
         sendMessage: (msg: { type: string }, cb: (r: unknown) => void) => {

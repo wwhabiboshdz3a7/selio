@@ -1,6 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Alert, Button, Checkbox, Field, Input, StatusBadge, Toggle, Wordmark, formatDateTime, formatRelative } from "@selio/ui";
+import { ExternalLink } from "lucide-react";
+import { Alert, Button, Checkbox, Field, Input, StatusBadge, Toggle, buttonClass, formatDateTime, formatRelative } from "@selio/ui";
+import { BrandLogo, StatusLine } from "../shared/brand";
 import type { ExtensionAutoState } from "@selio/contracts";
 import type { ExtensionStatus } from "../shared/messages";
 import { getStatus, sendToBackground } from "../shared/runtime";
@@ -28,17 +30,20 @@ function Options() {
     const res = await sendToBackground({ type: "autoSet", connectionId, enabled });
     if (res.ok) {
       setAuto((res.data as { server: ExtensionAutoState }).server);
-      setAutoMsg({ tone: enabled ? "success" : "info", text: enabled ? "Automatisation complète activée : tant que ce navigateur est ouvert, Selio lit votre messagerie et envoie les réponses automatiques dans un onglet en arrière-plan." : "Automatisation complète désactivée : les réponses en attente reviennent à valider dans Selio." });
+      setAutoMsg({ tone: enabled ? "success" : "info", text: enabled ? "Automatisation activée. Selio lit vos messages tant que Chrome est ouvert." : "Automatisation désactivée. Les réponses reviennent à valider dans Selio." });
     } else setAutoMsg({ tone: "danger", text: res.message });
   };
   const resumeAuto = async (connectionId: string) => {
     const res = await sendToBackground({ type: "autoResume", connectionId, acknowledge: ack });
-    if (res.ok) { setAuto((res.data as { server: ExtensionAutoState }).server); setAck(false); setAutoMsg({ tone: "success", text: "Automatisation complète reprise." }); }
+    if (res.ok) { setAuto((res.data as { server: ExtensionAutoState }).server); setAck(false); setAutoMsg({ tone: "success", text: "Automatisation reprise." }); }
     else setAutoMsg({ tone: "danger", text: res.message });
   };
   const refresh = async () => {
     const s = await getStatus();
-    if (s.paired) void refreshAuto();
+    if (s.paired) {
+      void refreshAuto();
+      void sendToBackground({ type: "vintedAccounts" }).then(async (r) => { if (r.ok) setStatus(await getStatus()); });
+    }
     setStatus(s);
     if (s.apiBaseUrl) setApi(s.apiBaseUrl);
     const d = await sendToBackground({ type: "getDiagnostics" });
@@ -54,9 +59,9 @@ function Options() {
     setBusy(true);
     setMsg(null);
     const granted = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
-    const res = granted ? await sendToBackground({ type: "completePendingPair" }) : { ok: false as const, code: "permission", message: `Autorisation refusée pour ${origin} : l'extension ne peut pas joindre Selio.` };
+    const res = granted ? await sendToBackground({ type: "completePendingPair" }) : { ok: false as const, code: "permission", message: `Chrome n'a pas donné l'autorisation pour ${origin}. Réessayez et cliquez « Autoriser ».` };
     setBusy(false);
-    if (res.ok) { setPending(null); setMsg({ tone: "success", text: "Extension reliée à Selio. Vous pouvez fermer cet onglet." }); }
+    if (res.ok) { setPending(null); setMsg({ tone: "success", text: "C'est fait : l'extension est reliée à Selio. Vous pouvez fermer cet onglet." }); }
     else setMsg({ tone: "danger", text: res.message });
     await refresh();
   };
@@ -65,74 +70,84 @@ function Options() {
     setMsg(null);
     const res = await sendToBackground({ type: "pair", apiBaseUrl: apiBaseUrl.trim(), token: token.trim() });
     setBusy(false);
-    if (res.ok) { setMsg({ tone: "success", text: "Extension associée. Le jeton est conservé uniquement dans le stockage de l'extension." }); setToken(""); }
+    if (res.ok) { setMsg({ tone: "success", text: "C'est fait : l'extension est reliée à Selio." }); setToken(""); }
     else setMsg({ tone: "danger", text: res.message });
     await refresh();
   };
   const unpair = async () => {
     await sendToBackground({ type: "unpair" });
-    setMsg({ tone: "info", text: "Extension dissociée : son jeton a été révoqué. Rouvrez Selio dans ce navigateur pour la relier à nouveau." });
+    setMsg({ tone: "info", text: "Extension déliée. Ouvrez Selio dans ce navigateur pour la relier à nouveau." });
     await refresh();
   };
+  const site = (status?.siteUrl ?? status?.apiBaseUrl ?? "").replace(/\/api.*$/, "").replace(/\/+$/, "");
+  const accounts = status?.vintedAccounts ?? [];
+  const linked = accounts.find((a) => a.handle) ?? accounts[0] ?? null;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between"><Wordmark size={24} /><span className="text-xs text-text-muted">Options de l'extension</span></div>
-      <div className="card p-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-md font-semibold">Association au compte Selio</h1>
-          {status?.paired ? <StatusBadge tone={status.lastError ? "danger" : "success"}>{status.lastError ? "Jeton refusé" : "Associée"}</StatusBadge> : <StatusBadge tone="muted">Non associée</StatusBadge>}
+    <div className="flex flex-col gap-5">
+      <header className="flex items-center justify-between">
+        <BrandLogo height={26} />
+        <span className="text-xs text-text-muted">Extension · version {status?.version ?? chrome.runtime.getManifest().version}</span>
+      </header>
+
+      <section className="card p-5" aria-label="État" data-testid="status-screen">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold">État</h1>
+          {site ? <a className={buttonClass({ size: "sm" })} href={`${site}/app`} target="_blank" rel="noreferrer" data-testid="open-selio"><ExternalLink className="size-4" aria-hidden /> Ouvrir Selio</a> : null}
         </div>
-        {status?.paired ? (
-          <div className="mt-3 text-sm">
-            <p>Organisation : <span className="font-medium">{status.orgName ?? "—"}</span></p>
-            <p className="text-text-muted">API : {status.apiBaseUrl}</p>
-            <p className="text-text-muted">Portées : {status.scopes.join(", ") || "—"}</p>
-            {status.lastError ? <Alert tone="danger" className="mt-2">{status.lastError}</Alert> : null}
-            <div className="mt-3"><Button variant="danger" onClick={() => void unpair()}>Dissocier</Button></div>
+        <div className="mt-2 divide-y divide-border">
+          <StatusLine testId="status-selio" label="Compte Selio" tone={!status?.paired ? "off" : status.lastError ? "bad" : "ok"} value={!status ? "…" : !status.paired ? "Non relié" : status.lastError ? "À relier de nouveau" : (status.orgName ?? "Relié")} />
+          <StatusLine testId="status-vinted" label="Compte Vinted" tone={linked ? "ok" : "off"} value={linked ? (linked.handle ? `@${linked.handle}` : linked.label) : "Aucun relié"} />
+          <StatusLine label="Dernier contact" tone={status?.lastPingAt ? "ok" : "off"} value={status?.lastPingAt ? formatRelative(status.lastPingAt) : "Jamais"} />
+        </div>
+        {status?.lastError ? <Alert tone="danger" className="mt-3">{status.lastError}</Alert> : null}
+        {status && !status.paired && !pending ? <p className="mt-3 text-sm text-text-muted">Ouvrez Selio dans ce navigateur et connectez-vous : l'extension se relie toute seule. Si rien ne se passe, utilisez un jeton (plus bas).</p> : null}
+        {status?.paired && !linked ? <p className="mt-3 text-sm text-text-muted">Pour relier votre compte Vinted, ouvrez vinted.fr connecté à votre compte, puis cliquez sur le bouton Selio en bas à droite.</p> : null}
+        {pending ? (
+          <div className="mt-3 flex flex-col gap-2 rounded-md bg-surface-muted p-3 text-sm" id="activer" data-testid="pending-pair">
+            <p>Dernière étape : autorisez l'extension à joindre <span className="font-medium">{pending.origin}</span>.</p>
+            <div><Button onClick={() => void activate(pending.origin)} loading={busy}>Autoriser et relier</Button></div>
           </div>
-        ) : (
-          <div className="mt-3 flex flex-col gap-3 text-sm">
-            {pending ? (
-              <div className="flex flex-col gap-2" id="activer" data-testid="pending-pair">
-                <p>Selio demande à relier l'extension à <span className="font-medium">{pending.origin}</span>. Le navigateur doit d'abord l'autoriser à joindre cette adresse.</p>
-                <div><Button onClick={() => void activate(pending.origin)} loading={busy}>Activer l'extension</Button></div>
-              </div>
-            ) : (
-              <p className="text-text-muted">Plus de jeton à copier : ouvrez Selio dans ce navigateur, connecté à votre compte, et l'extension se relie toute seule.</p>
-            )}
-            <details className="rounded-md border border-border p-3" data-testid="manual-pairing">
-              <summary className="cursor-pointer text-text-muted">Avancé — relier avec un jeton</summary>
-              <div className="mt-3 flex flex-col gap-3">
-                <Field label="URL de l'API Selio" hint="L'extension demandera l'autorisation d'accéder à cette origine.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field>
-                <Field label="Jeton d'extension" hint="Créé dans Selio › Comptes Vinted › Avancé. Affiché une seule fois.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" />}</Field>
-                <div><Button variant="secondary" onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()}>Associer</Button></div>
-              </div>
-            </details>
-          </div>
-        )}
+        ) : null}
         {msg ? <Alert tone={msg.tone} className="mt-3">{msg.text}</Alert> : null}
-      </div>
+        {status?.paired ? <div className="mt-4"><Button size="sm" variant="ghost" onClick={() => void unpair()}>Délier l'extension</Button></div> : null}
+      </section>
+
+      {!status?.paired ? (
+        <section className="card p-5" aria-label="Relier avec un jeton" data-testid="manual-pairing">
+          <h2 className="text-md font-semibold">Relier avec un jeton</h2>
+          <p className="mt-1 text-sm text-text-muted">Si la liaison automatique ne marche pas : dans Selio, ouvrez Démarrage › Extension, puis « Relier avec un jeton » et « Créer un jeton ». Collez-le ici.</p>
+          <div className="mt-4 flex flex-col gap-3">
+            <Field label="Jeton">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" placeholder="slx_…" data-testid="manual-token-input" />}</Field>
+            <details className="text-sm">
+              <summary className="cursor-pointer text-text-muted">Adresse du serveur</summary>
+              <div className="mt-2"><Field label="Adresse du serveur Selio" hint="À changer seulement si l'équipe Selio vous le demande.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={apiBaseUrl} onChange={(e) => setApi(e.target.value)} />}</Field></div>
+            </details>
+            <div><Button onClick={() => void pair()} loading={busy} disabled={!token.trim() || !apiBaseUrl.trim()} data-testid="manual-token-submit">Relier</Button></div>
+          </div>
+        </section>
+      ) : null}
+
       {status?.paired ? (
-        <div className="card p-4 text-sm" aria-label="Automatisation complète dans ce navigateur">
-          <h2 className="text-md font-semibold">Automatisation complète dans ce navigateur</h2>
-          <p className="mt-1 text-text-muted">Sans Selio Cloud : tant que ce Chrome est ouvert et connecté à Vinted, Selio lit votre messagerie et envoie les réponses et la négociation automatiques, sans validation (l'activation crée les règles de réponse IA et de négociation et coupe la validation avant envoi), dans un onglet en arrière-plan ouvert puis refermé. Le serveur décide du rythme ; au premier CAPTCHA ou avertissement de Vinted, tout s'arrête et reprend tout seul après une pause. Les baisses et hausses de prix décidées sous vos annonces passent aussi par ici. Aucun cookie n'est lu.</p>
-          {auto === null ? <p className="mt-2 text-text-muted">Chargement…</p> : !auto.consentCurrent ? (
+        <section className="card p-5 text-sm" aria-label="Automatisation complète dans ce navigateur">
+          <h2 className="text-md font-semibold">Automatisation complète</h2>
+          <p className="mt-1 text-text-muted">Tant que Chrome est ouvert et connecté à Vinted, Selio lit vos messages et envoie les réponses et contre-offres, sans validation de votre part. Selio choisit le rythme. Au premier CAPTCHA ou avertissement de Vinted, tout s'arrête. Aucun cookie n'est lu.</p>
+          {auto === null ? <p className="mt-3 text-text-muted">Chargement…</p> : !auto.consentCurrent ? (
             <Alert tone="info" className="mt-3">
-              Acceptez d'abord l'accord pour l'automatisation complète (extension ou Cloud, version {auto.consentVersion}) dans Selio : il vaut pour l'extension quel que soit votre forfait. Puis revenez ici.
-              {status.siteUrl ? <> <a className="font-medium text-accent underline" href={`${status.siteUrl}/cloud/accord`} target="_blank" rel="noreferrer" data-testid="consent-link">Ouvrir l'accord dans Selio</a></> : <> (Selio › Selio Cloud › Accord)</>}
+              Acceptez d'abord l'accord d'automatisation dans Selio (version {auto.consentVersion}), puis revenez ici.
+              {status.siteUrl ? <> <a className="font-medium text-accent underline" href={`${status.siteUrl}/cloud/accord`} target="_blank" rel="noreferrer" data-testid="consent-link">Ouvrir l'accord</a></> : null}
             </Alert>
           ) : auto.connections.length === 0 ? (
-            <p className="mt-2 text-text-muted">Aucun compte Vinted automatisable (ajoutez-en un dans Selio ; un compte Perso n'est jamais automatisé).</p>
+            <p className="mt-3 text-text-muted">Aucun compte Vinted à automatiser. Ajoutez-en un dans Selio (un compte « Perso » n'est jamais automatisé).</p>
           ) : (
             <ul className="mt-3 flex flex-col gap-3">
               {auto.connections.map((c) => (
                 <li key={c.connectionId} className="flex flex-col gap-2">
-                  <Toggle label={c.label} description={c.cloudActive ? "Déjà actif dans Selio Cloud : le Cloud s'en charge en premier." : c.enabled && !c.onThisDevice ? "Activée dans un autre navigateur : ce navigateur ne fait rien. Réactivez-la ici pour l'y déplacer." : c.enabled ? (c.lastActionAt ? `Dernière action ${formatRelative(c.lastActionAt)}` : "Activée dans ce navigateur : première lecture dans la minute.") : "Désactivée (par défaut)."} checked={c.enabled && c.onThisDevice} onChange={(v) => void toggleAuto(c.connectionId, v)} />
+                  <Toggle label={c.label} description={c.cloudActive ? "Déjà géré par Selio Cloud." : c.enabled && !c.onThisDevice ? "Activée dans un autre navigateur. Réactivez-la ici pour la déplacer." : c.enabled ? (c.lastActionAt ? `Dernière action ${formatRelative(c.lastActionAt)}` : "Activée ici. Première lecture dans la minute.") : "Désactivée."} checked={c.enabled && c.onThisDevice} onChange={(v) => void toggleAuto(c.connectionId, v)} />
                   {c.pausedReason ? (
                     <Alert tone="danger">
-                      <p>En pause : {c.pausedLabel}. Rien n'est retenté. Vérifiez le compte dans Vinted, puis reprenez.</p>
+                      <p>En pause : {c.pausedLabel}. Rien n'est retenté. Vérifiez votre compte sur Vinted, puis reprenez.</p>
                       <div className="mt-2 flex flex-wrap items-center gap-3">
-                        <Checkbox checked={ack} onChange={(e) => setAck(e.target.checked)} label="J'ai vérifié mon compte dans Vinted" />
+                        <Checkbox checked={ack} onChange={(e) => setAck(e.target.checked)} label="J'ai vérifié mon compte Vinted" />
                         <Button size="sm" onClick={() => void resumeAuto(c.connectionId)}>Reprendre</Button>
                       </div>
                     </Alert>
@@ -141,24 +156,24 @@ function Options() {
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-text-muted">Un seul compte Vinted par navigateur, et ce navigateur doit être connecté à CE compte Vinted : sinon rien n'est lu ni envoyé (« Mauvais compte Vinted connecté dans ce navigateur »). Lecture régulière de la messagerie ; chaque action est inscrite au journal de Selio (source « navigateur »).</p>
+          <p className="mt-3 text-xs text-text-muted">Un compte Vinted par profil Chrome. Pour plusieurs comptes, créez un profil Chrome par compte.</p>
           {autoMsg ? <Alert tone={autoMsg.tone} className="mt-3">{autoMsg.text}</Alert> : null}
-        </div>
+        </section>
       ) : null}
-      <div className="card p-4 text-sm">
+
+      <section className="card p-5 text-sm">
         <h2 className="text-md font-semibold">Ce que fait l'extension</h2>
-        <ul className="mt-2 list-disc pl-5 text-text-muted">
-          <li>Lit la page article ou conversation que vous avez ouverte sur vinted.fr (adaptateurs versionnés, échec propre si la page change).</li>
-          <li>Propose de capturer un article vers votre stock et de préparer une réponse. Vous confirmez chaque action.</li>
-          <li>Sans l'automatisation complète, n'envoie jamais de message à votre place : le texte est inséré dans le champ, vous cliquez sur Envoyer. Avec elle (désactivée par défaut, ci-dessus), envoie les réponses automatiques décidées par Selio.</li>
-          <li>Ne stocke ni mot de passe ni cookie Vinted ; le jeton Selio reste dans le stockage de l'extension et peut être révoqué depuis l'application.</li>
-          <li>Permissions : stockage, onglet actif, réveils programmés (automatisation complète), vinted.fr/.be/.com, le site Selio (association automatique) et l'adresse de l'API Selio fixée à la construction de l'extension.</li>
+        <ul className="mt-2 flex flex-col gap-1.5 text-text-muted">
+          <li>Lit la page Vinted ouverte : annonce, dressing, messagerie, formulaire de vente.</li>
+          <li>Vous demande de confirmer avant chaque action, sauf si l'automatisation complète est activée.</li>
+          <li>Ne lit ni mot de passe ni cookie Vinted. Le jeton Selio reste dans l'extension.</li>
         </ul>
-        <p className="mt-2 text-xs text-text-muted">Les adaptateurs sont construits sur des fixtures et restent expérimentaux tant qu'ils n'ont pas été validés sur le site réel. Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
-      </div>
-      <div className="card p-4 text-sm">
-        <h2 className="text-md font-semibold">Diagnostics de compatibilité</h2>
-        {diags.length === 0 ? <p className="mt-2 text-text-muted">Aucun diagnostic. Ouvrez une page prise en charge puis lancez « Diagnostic » depuis le popup.</p> : (
+        <p className="mt-3 text-xs text-text-muted">Selio est indépendant de Vinted.</p>
+      </section>
+
+      <details className="card p-5 text-sm">
+        <summary className="cursor-pointer font-semibold">Diagnostic des pages</summary>
+        {diags.length === 0 ? <p className="mt-2 text-text-muted">Rien pour l'instant. Sur une page Vinted, ouvrez la fenêtre Selio et cliquez « Vérifier cette page ».</p> : (
           <ul className="mt-2 divide-y divide-border">
             {diags.map((d, i) => (
               <li key={i} className="py-2">
@@ -169,7 +184,7 @@ function Options() {
             ))}
           </ul>
         )}
-      </div>
+      </details>
     </div>
   );
 }

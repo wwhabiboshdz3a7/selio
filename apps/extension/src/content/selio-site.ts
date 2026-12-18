@@ -12,6 +12,10 @@ import type { BackgroundResponse, ToBackground } from "../shared/messages";
  * Tout message d'une autre fenêtre (cadre, fenêtre ouverte) ou d'une autre origine est ignoré.
  */
 function boot(): void {
+  // Injecté à nouveau après une installation ou une mise à jour : une seule instance vivante par page.
+  const w = window as unknown as { __selioSiteBridge?: string };
+  if (w.__selioSiteBridge === chrome.runtime.id) return;
+  w.__selioSiteBridge = chrome.runtime.id;
   const origin = window.location.origin;
   const manifest = chrome.runtime.getManifest() as chrome.runtime.Manifest & { content_scripts?: { matches?: string[]; js?: string[] }[] };
   // Double garde : le manifeste limite déjà ce script aux origines du site Selio.
@@ -38,7 +42,12 @@ function boot(): void {
   };
 
   let busy = false;
-  window.addEventListener("message", (ev: MessageEvent) => {
+  const onMessage = (ev: MessageEvent) => {
+    // Ancienne copie du script après une mise à jour : l'extension ne l'écoute plus, elle se retire sans répondre.
+    if (!chrome.runtime?.id) {
+      window.removeEventListener("message", onMessage);
+      return;
+    }
     if (ev.source !== window || ev.origin !== origin) return;
     const parsed = fromSelioPage.safeParse(ev.data);
     if (!parsed.success) return;
@@ -54,7 +63,8 @@ function boot(): void {
       busy = false;
       toPage({ source: EXT_SOURCE, type: "pairResult", requestId: m.requestId, ok: res.ok, code: res.ok ? null : res.code, message: res.ok ? null : res.message, orgName: res.ok ? ((res.data as { orgName?: string } | null)?.orgName ?? null) : null });
     });
-  });
+  };
+  window.addEventListener("message", onMessage);
   void hello();
 }
 

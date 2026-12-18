@@ -17,11 +17,12 @@ import { UPDATE_CHECK_ALARM, checkForUpdate } from "./update-check";
  */
 
 /** Adresse du site Selio fixée au build (zip servi par le site) ; sinon celle de l'association automatique. */
-const BUILD_SITE_URL = ((import.meta.env.VITE_SELIO_SITE_URL as string | undefined) ?? "").replace(/\/+$/, "") || null;
+// Sans VITE_SELIO_SITE_URL (build du Chrome Web Store), le site est à la même adresse que l'API (Netlify relaie /api/*).
+const BUILD_SITE_URL = (((import.meta.env.VITE_SELIO_SITE_URL as string | undefined) ?? "").trim() || (/^https:\/\//.test(((import.meta.env.VITE_DEFAULT_API_BASE_URL as string | undefined) ?? "").trim()) ? ((import.meta.env.VITE_DEFAULT_API_BASE_URL as string | undefined) ?? "").trim() : "")).replace(/\/+$/, "") || null;
 
 async function status(): Promise<ExtensionStatus> {
   const c = await readConfig();
-  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? BUILD_SITE_URL, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError };
+  return { paired: Boolean(c.token && c.apiBaseUrl), apiBaseUrl: c.apiBaseUrl, siteUrl: c.siteUrl ?? BUILD_SITE_URL, orgName: c.orgName, scopes: c.scopes, lastPingAt: c.lastPingAt, lastError: c.lastError, vintedAccounts: c.vintedAccounts.map((a) => ({ label: a.label, handle: a.handle })), version: chrome.runtime.getManifest().version };
 }
 
 /** Comptes Vinted gardés en local pour la pastille : champs attendus seulement, 50 au plus. */
@@ -195,7 +196,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   draft: ["vinted"],
   diagnostic: ["vinted"],
   comparables: ["vinted"],
-  vintedAccounts: ["vinted"],
+  vintedAccounts: ["vinted", "extension"],
   linkState: ["vinted"],
   linkVintedAccount: ["vinted"],
   favoritesRelance: ["vinted"],
@@ -344,7 +345,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
+/**
+ * Chrome n'injecte pas les scripts de contenu dans les onglets déjà ouverts au moment de l'installation ou d'une
+ * mise à jour. Sans ça, l'onglet Selio resté ouvert (celui d'où l'on a cliqué « Ajouter à Chrome ») ne voyait
+ * jamais l'extension : pas de liaison, pas de jeton. On y injecte donc le script du site Selio tout de suite.
+ */
+async function injectIntoOpenSelioTabs(): Promise<void> {
+  const patterns = manifestInfo().selioPatterns;
+  if (!patterns.length || !chrome.scripting) return;
+  const tabs = await chrome.tabs.query({ url: [...patterns] }).catch(() => [] as chrome.tabs.Tab[]);
+  for (const t of tabs) {
+    if (t.id === undefined) continue;
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["selio-site.js"] }).catch(() => undefined);
+  }
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
+  void injectIntoOpenSelioTabs();
   // Plus de jeton à coller : à l'installation, Selio s'ouvre (adresse fixée au build) et l'extension s'y relie
   // seule si la personne est connectée. Sans adresse connue (build de développement) : la page d'options.
   if (details.reason === "install") {

@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Check, Download, MoreVertical, Pin, Plus, Puzzle, ShieldCheck } from "lucide-react";
 import { Alert, Button, StatusBadge, buttonClass, cn } from "@selio/ui";
 import { apiBaseUrl } from "../../lib/env";
-import { useExtensionBridge } from "../../lib/extension-bridge";
-import { useDataMode } from "../../lib/data/provider";
+import { pairingErrorMessage, useExtensionBridge } from "../../lib/extension-bridge";
+import { can } from "@selio/domain";
+import { useClient, useDataMode, useSession } from "../../lib/data/provider";
 
 /** Archive de l'extension servie par le site lui-même (construite au build Netlify, voir apps/web/scripts/extension-zip.mjs). */
 export const EXTENSION_ZIP_PATH = "/extension/selio-extension.zip";
@@ -83,7 +84,53 @@ export function ExtensionStatus() {
       ) : null}
       {mode === "demo" ? <p className="text-xs">En démonstration, l'extension ne se relie pas : utilisez Selio en mode connecté.</p> : null}
       {bridge.message ? <Alert tone={bridge.status === "error" ? "danger" : "info"}>{bridge.message}</Alert> : null}
+      {bridge.status === "error" ? <div><Button size="sm" variant="secondary" onClick={() => bridge.retry()} data-testid="extension-retry">Réessayer</Button></div> : null}
+      {mode !== "demo" && bridge.status !== "paired" ? <ManualTokenFallback /> : null}
     </div>
+  );
+}
+
+/**
+ * Secours si la liaison automatique échoue : créer un jeton ici, puis le coller dans les options de l'extension
+ * (« Relier avec un jeton »). Le jeton n'est affiché qu'une fois.
+ */
+export function ManualTokenFallback() {
+  const client = useClient();
+  const session = useSession().data ?? null;
+  const [secret, setSecret] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  if (!session || !can(session.role, "tokens.manage")) return null;
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSecret((await client.createExtensionToken({ label: "Extension (jeton manuel)" })).secret);
+    } catch (e) {
+      setError(pairingErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="rounded-md border border-border p-3 text-sm" data-testid="manual-token">
+      <summary className="cursor-pointer text-text-muted">La liaison ne se fait pas ? Relier avec un jeton</summary>
+      <ol className="mt-2 list-decimal pl-5 text-text-muted">
+        <li>Créez un jeton ici.</li>
+        <li>Ouvrez les options de l'extension (clic droit sur l'icône Selio, puis « Options »).</li>
+        <li>Collez le jeton dans « Relier avec un jeton ».</li>
+      </ol>
+      <div className="mt-3"><Button size="sm" onClick={() => void create()} loading={busy} data-testid="manual-token-create">Créer un jeton</Button></div>
+      {error ? <Alert tone="danger" className="mt-3">{error}</Alert> : null}
+      {secret ? (
+        <Alert tone="warning" className="mt-3" title="Copiez ce jeton maintenant : il ne sera plus affiché">
+          <span className="block break-all font-mono text-sm" data-testid="manual-token-secret">{secret}</span>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => void navigator.clipboard?.writeText(secret).then(() => setCopied(true))}>{copied ? "Copié" : "Copier"}</Button>
+          <span className="mt-1 block text-xs">Valable 90 jours. Adresse du serveur : {extensionApiAddress()}</span>
+        </Alert>
+      ) : null}
+    </details>
   );
 }
 

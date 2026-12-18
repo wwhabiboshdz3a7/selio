@@ -42,7 +42,7 @@ export interface BridgeOptions {
 
 let state: ExtensionBridgeState = { status: "unknown", version: null, orgName: null, message: null };
 const listeners = new Set<() => void>();
-let current: { activate: () => void } | null = null;
+let current: { activate: () => void; retry: () => void } | null = null;
 
 function set(patch: Partial<ExtensionBridgeState>) {
   state = { ...state, ...patch };
@@ -53,9 +53,21 @@ export function getExtensionBridgeState(): ExtensionBridgeState {
   return state;
 }
 
-export function useExtensionBridge(): ExtensionBridgeState & { activate: () => void } {
+export function useExtensionBridge(): ExtensionBridgeState & { activate: () => void; retry: () => void } {
   const s = useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, getExtensionBridgeState, getExtensionBridgeState);
-  return { ...s, activate: () => current?.activate() };
+  return { ...s, activate: () => current?.activate(), retry: () => current?.retry() };
+}
+
+/** Message clair quand Selio ne peut pas créer le jeton de liaison. */
+export function pairingErrorMessage(e: unknown): string {
+  const status = typeof (e as { status?: unknown })?.status === "number" ? (e as { status: number }).status : null;
+  const code = typeof (e as { code?: unknown })?.code === "string" ? (e as { code: string }).code : null;
+  if (code === "unavailable" || status === 0 || (status !== null && status >= 500)) return "Le serveur Selio ne répond pas. Réessayez dans quelques minutes.";
+  if (status === 401) return "Votre session a expiré. Reconnectez-vous à Selio, puis rechargez cette page.";
+  if (status === 403) return "Votre rôle ne permet pas de relier l'extension. Demandez-le au titulaire du compte.";
+  if (status === 404) return "Le serveur Selio n'est pas à jour. Réessayez plus tard ou utilisez le jeton de secours ci-dessous.";
+  if (status === 429) return "Trop d'essais en peu de temps. Patientez une heure ou utilisez le jeton de secours ci-dessous.";
+  return e instanceof Error && e.message ? e.message : "Impossible de relier l'extension.";
 }
 
 /** Remise à zéro (tests). */
@@ -92,7 +104,7 @@ export function startExtensionBridge(opts: BridgeOptions): () => void {
     try {
       secret = (await opts.issueToken()).secret;
     } catch (e) {
-      set({ status: "error", message: e instanceof Error ? e.message : "Impossible de relier l'extension." });
+      set({ status: "error", message: pairingErrorMessage(e) });
       return;
     }
     if (stopped) return;
@@ -140,7 +152,20 @@ export function startExtensionBridge(opts: BridgeOptions): () => void {
   const absent = win.setTimeout(() => {
     if (state.status === "unknown" && !win.document.documentElement.getAttribute(PRESENCE_ATTRIBUTE)) set({ status: "absent" });
   }, Math.max(...(opts.pingDelaysMs ?? [800, 2500])) + 500);
+  // Extension installée pendant que cette page est ouverte : elle injecte son script ici, on continue donc d'appeler
+  // toutes les 3 s pendant 15 min au plus, sans rechargement.
+  let polls = 0;
+  const poll = win.setInterval(() => {
+    polls += 1;
+    if (polls > 300) return win.clearInterval(poll);
+    if (state.status === "absent" || state.status === "unknown") ping();
+  }, 3000);
   current = {
+    retry: () => {
+      attemptedOrg = null;
+      if (state.status === "error") set({ status: "detected", message: null });
+      ping();
+    },
     activate: () => {
       activateRequest = randomId(win);
       post({ type: "activate", requestId: activateRequest });
@@ -150,5 +175,6 @@ export function startExtensionBridge(opts: BridgeOptions): () => void {
     stopped = true;
     win.removeEventListener("message", onMessage);
     for (const t of [...timers, absent]) win.clearTimeout(t);
+    win.clearInterval(poll);
   };
 }

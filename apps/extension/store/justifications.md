@@ -15,6 +15,7 @@ Aider un revendeur, depuis la page Vinted qu'il a ouverte, à capturer un articl
 | `storage` | Garder dans l'extension le jeton d'association à Selio, l'adresse de l'API, le nom de l'organisation et l'historique des diagnostics. | Aucune donnée de navigation, aucun cookie, aucun mot de passe. |
 | `activeTab` | Quand l'utilisateur ouvre le popup, savoir si l'onglet actif est une page Vinted prise en charge et y lancer le diagnostic ou ouvrir le panneau. | Pas d'accès aux autres onglets ; pas de permission `tabs`. |
 | `alarms` | Automatisation complète (désactivée par défaut) : se réveiller à l'heure indiquée par le serveur Selio pour demander la prochaine action, sans processus permanent. | Aucun réveil tant que l'utilisateur n'a pas activé l'automatisation complète ; aucun accès aux cookies ni à l'historique. |
+| `scripting` | Liaison au compte Selio : à l'installation ou à la mise à jour, relancer le petit script de liaison dans les onglets du site Selio déjà ouverts (Chrome ne le fait pas tout seul). | Utilisé seulement sur le site Selio déclaré dans le manifeste ; jamais sur d'autres sites, aucun code distant. |
 
 ## Domaines du script de contenu
 
