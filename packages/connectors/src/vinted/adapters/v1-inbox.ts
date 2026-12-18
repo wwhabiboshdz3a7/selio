@@ -240,10 +240,11 @@ export function inboxLinkRef(href: string | null, pageUrl: string): string | nul
   const vinted = u.protocol === "https:" && u.port === "" && isVintedHost(u.hostname);
   if (!sameOrigin && !vinted) return null;
   if (u.username || u.password) return null;
-  const m = /^\/inbox\/(\d{1,20})\/?$/.exec(u.pathname);
-  return m ? m[1]! : null;
+  const m = /^\/inbox\/(\d{1,20}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(u.pathname);
+  return m ? m[1]!.toLowerCase() : null;
 }
 
+const INBOX_ROW_TESTID = /^inbox-list-item-(\d{1,20}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const UNREAD_RE = /unread|non[\s_-]?lu/i;
 const UNREAD_HINT_SELECTORS = ['[data-testid*="unread"]', '[aria-label*="non lu"]', '[aria-label*="Non lu"]', '[aria-label*="unread"]', '[class*="unread"]', '[data-testid*="badge"]', '[class*="badge"]'];
 
@@ -272,6 +273,11 @@ export function parseInboxDocumentLoose(doc: MinimalDocument, pageUrl: string): 
     const refs = new Set(safeAll(row, 'a[href*="/inbox/"]').map((a) => inboxLinkRef(attr(a, "href"), pageUrl)).filter((r): r is string => r !== null));
     if (refs.size !== 1) continue;
     add([...refs][0]!, hasUnreadHint(row));
+  }
+  // Vrai Vinted (12/2026) : lignes sans lien, `data-testid="inbox-list-item-<identifiant>"` (rôle bouton).
+  for (const row of safeAll(doc, '[data-testid^="inbox-list-item-"][role="button"]')) {
+    const ref = INBOX_ROW_TESTID.exec(attr(row, "data-testid") ?? "")?.[1];
+    if (ref) add(ref.toLowerCase(), hasUnreadHint(row));
   }
   for (const a of safeAll(doc, 'a[href*="/inbox/"]')) {
     const ref = inboxLinkRef(attr(a, "href"), pageUrl);

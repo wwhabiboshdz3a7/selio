@@ -156,8 +156,31 @@ export function parseCurrentMember(doc: MinimalDocument): CurrentMember {
     const only = [...headerMembers.values()][0]!;
     return { state: "logged_in", memberId: only.memberId, handle: only.handle, source: "dom" };
   }
+  // Son propre profil (vrai Vinted, 12/2026) : lien « Modifier mon profil » hors en-tête, pseudo du profil et
+  // liens « Abonnés / Abonnements » qui portent le numéro du membre.
+  const own = ownProfileMember(doc);
+  if (own) return { state: "logged_in", memberId: own.memberId, handle: own.handle, source: "dom" };
   if (first(doc, LOGGED_OUT_SELECTORS)) return { state: "logged_out" };
   return { state: "unknown", diagnostic: toolsPageDiagnostic(doc) };
+}
+
+/** Menu du compte présent dans l'en-tête : la personne est connectée (pseudo et numéro pas encore lus). */
+export function hasLoggedInHeader(doc: MinimalDocument): boolean {
+  return first(doc, ['[data-testid="user-menu-button"]', "#user-menu-button"]) !== null;
+}
+
+/** Profil affiché = celui de la personne connectée (lien d'édition réservé au propriétaire). */
+export function ownProfileMember(doc: MinimalDocument): { memberId: string; handle: string } | null {
+  // Hors en-tête : le menu du compte, une fois ouvert, porte aussi ce lien.
+  if (safe(doc, 'a[href*="/settings/profile"]').length <= safe(doc, 'header a[href*="/settings/profile"]').length) return null;
+  const handle = cleanHandle(text(first(doc, ['[data-testid="profile-username"]'])));
+  if (!handle) return null;
+  const ids = new Set<string>();
+  for (const a of safe(doc, 'a[href*="/member/general/followers/"], a[href*="/member/general/following/"]')) {
+    const id = /\/member\/general\/follow(?:ers|ing)\/(\d{1,20})/.exec(attr(a, "href") ?? "")?.[1];
+    if (id) ids.add(id);
+  }
+  return ids.size === 1 ? { memberId: [...ids][0]!, handle } : null;
 }
 
 /** Structure seulement : compteurs et préfixes de data-testid (chiffres masqués), jamais de texte de la page. */
@@ -169,6 +192,7 @@ export function toolsPageDiagnostic(doc: MinimalDocument): Record<string, string
   out.itemLinks = safe(doc, 'a[href*="/items/"]').length;
   out.jsonScripts = safe(doc, 'script[type="application/json"]').length;
   out.nextData = safe(doc, "script#__NEXT_DATA__").length;
+  out.userMenu = hasLoggedInHeader(doc) ? 1 : 0;
   const prefixes = new Map<string, number>();
   for (const el of safe(doc, "header [data-testid]")) {
     const key = (attr(el, "data-testid") ?? "").replace(/\d+/g, "#").replace(/[^a-zA-Z0-9#_-]/g, "").slice(0, 40);
@@ -281,7 +305,7 @@ export function findSellForm(doc: MinimalDocument): { found: (keyof typeof SELL_
 // ---------------------------------------------------------------- dressing
 
 /** Liens d'annonce d'un dressing (hors en-tête et pied de page). */
-export const WARDROBE_ITEM_LINK_SELECTORS = ['[data-testid*="grid-item"] a[href*="/items/"]', '[data-testid*="item-box"] a[href*="/items/"]', 'main a[href*="/items/"]'];
+export const WARDROBE_ITEM_LINK_SELECTORS = ['[data-testid^="product-item-id-"] a[href*="/items/"]', 'a[data-testid^="product-item-id-"][href*="/items/"]', '[data-testid*="grid-item"] a[href*="/items/"]', '[data-testid*="item-box"] a[href*="/items/"]', 'main a[href*="/items/"]'];
 
 export function wardrobeMemberId(url: string): string | null {
   try {
