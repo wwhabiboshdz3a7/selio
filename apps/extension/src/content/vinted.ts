@@ -5,6 +5,7 @@ import { escapeHtml } from "@selio/domain";
 import { toContent, type BackgroundResponse, type CapturedConversation, type CapturedItem, type ToBackground } from "../shared/messages";
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
+import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
 import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
@@ -73,12 +74,11 @@ async function render() {
     // Pastille d'état : verte si le compte Vinted de la page est relié à Selio, rouge sinon (clic : panneau pour le relier).
     const dot = el("span", { className: "dot" });
     dot.setAttribute("aria-hidden", "true");
-    const label = kind === "unknown" ? "Selio" : "Selio ·" + (kind === "item" ? " article" : kind === "conversation" ? " conversation" : " page");
-    btn.append(dot, el("span", { text: label }));
+    btn.append(brandMark("light"), el("span", { text: "Selio" }), dot);
     const setLinked = (linked: boolean) => {
       dot.classList.toggle("on", linked);
-      btn.title = linked ? "Compte Vinted relié" : "Compte Vinted non relié : cliquez pour le relier";
-      btn.setAttribute("aria-label", `${label} (${btn.title})`);
+      btn.title = linked ? "Compte Vinted relié à Selio" : "Compte Vinted pas encore relié. Cliquez pour le relier.";
+      btn.setAttribute("aria-label", `Selio : ${btn.title}`);
     };
     setLinked(false);
     btn.addEventListener("click", () => { open = true; void render(); });
@@ -88,8 +88,10 @@ async function render() {
   }
   const wrap = el("div", { className: "wrap" });
   const card = el("div", { className: "card" });
-  const head = el("div", { className: "head" }, [el("span", { className: "title", text: "Selio" }), el("span", { className: "badge", text: `adaptateur ${ADAPTER_VERSION}` })]);
-  const close = el("button", { className: "btn", text: "Fermer" });
+  const head = el("div", { className: "head" }, [el("span", { className: "brand" }, [brandMark("auto"), el("span", { className: "title", text: "Selio" })])]);
+  const close = el("button", { className: "ibtn sm", title: "Fermer" });
+  close.setAttribute("aria-label", "Fermer");
+  close.append(icon("close"));
   close.addEventListener("click", () => { open = false; void render(); });
   head.appendChild(close);
   card.appendChild(head);
@@ -101,7 +103,7 @@ async function render() {
   const status = await send({ type: "status" });
   const paired = status.ok && (status.data as { paired: boolean }).paired;
   if (!paired) {
-    body.append(el("p", { text: "Extension non reliée à Selio. Ouvrez Selio dans ce navigateur, connecté à votre compte : elle se relie toute seule, sans jeton." }));
+    body.append(el("p", { text: "L'extension n'est pas encore reliée à votre compte Selio. Ouvrez Selio dans ce navigateur et connectez-vous : la liaison se fait toute seule." }));
     const siteUrl = status.ok ? (status.data as { siteUrl: string | null }).siteUrl : null;
     if (siteUrl && /^https?:\/\//.test(siteUrl)) {
       const go = el("button", { className: "btn primary", text: "Ouvrir Selio" });
@@ -113,7 +115,7 @@ async function render() {
     if (kind === "item") body.append(renderComparables(document, { state: "unpaired", message: COMPARABLES_MESSAGES.unpaired }));
     return;
   }
-  body.append(el("p", { className: "msg", text: `Organisation Selio : ${(status.data as { orgName: string | null }).orgName ?? "?"}` }));
+  body.append(el("p", { className: "msg", text: `Compte Selio : ${(status.data as { orgName: string | null }).orgName ?? "relié"}` }));
 
   // Compte Vinted relié en un clic (rien n'est demandé s'il l'est déjà), puis les outils de la page.
   const ctx = await renderAccount(body);
@@ -127,14 +129,14 @@ async function render() {
   else if (kind === "wardrobe") renderWardrobe(body, ctx);
   renderFavorites(body, ctx);
   renderLabels(body);
-  if (body.childElementCount === before) body.append(el("p", { className: "msg", text: "Outils Selio : page article, conversation, votre dressing, vos notifications (favoris), vos commandes à expédier (bordereaux) ou la page « Vendre »." }));
+  if (body.childElementCount === before) body.append(el("p", { className: "msg", text: "Rien à faire ici. Selio vous aide sur une annonce, une conversation, votre dressing, vos notifications, vos commandes et la page « Vendre »." }));
 }
 
 function renderItem(body: HTMLElement, url: string) {
   const result = parseItemPage(document as unknown as MinimalDocument, url);
   void send({ type: "diagnostic", report: { url, pageKind: "item", adapterVersion: result.adapterVersion, ok: result.ok, missing: result.missing, warnings: result.warnings, at: new Date().toISOString() } });
   if (!result.ok || !result.data) {
-    body.append(el("p", { className: "msg err", text: `Structure de page non reconnue (champs manquants : ${result.missing.join(", ")}). Aucune action possible : l'adaptateur doit être mis à jour.` }));
+    body.append(el("p", { className: "msg err", text: `Selio ne reconnaît pas cette page (il manque : ${result.missing.join(", ")}). Aucune action n'est possible tant que Selio n'est pas mis à jour.` }));
     return;
   }
   const d = result.data;

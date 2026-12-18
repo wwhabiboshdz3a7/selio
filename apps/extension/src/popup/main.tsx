@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Check, Copy, ExternalLink, RefreshCw, Settings, X } from "lucide-react";
-import { Button, StatusBadge, Wordmark, formatRelative } from "@selio/ui";
+import { Button, StatusBadge, formatRelative } from "@selio/ui";
+import { BrandLogo } from "../shared/brand";
 import { isSupportedUrl, type ExtensionStatus } from "../shared/messages";
 import { activeTab, getStatus, sendToBackground, sendToContent } from "../shared/runtime";
 import type { BotPageCheck } from "../content/auto";
@@ -39,13 +40,13 @@ function Popup() {
     setBusy(true);
     setCopied(false);
     const res = await sendToContent(tab.id, { type: "runDiagnostic" });
-    setDiag(res?.ok ? (res.data as typeof diag) : { pageKind: "unknown", ok: false, missing: ["content script injoignable : rechargez la page"], warnings: [], adapterVersion: "?" });
+    setDiag(res?.ok ? (res.data as typeof diag) : { pageKind: "unknown", ok: false, missing: ["Selio ne répond pas sur cette page : rechargez-la"], warnings: [], adapterVersion: "?" });
     setBusy(false);
   };
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between">
-        <Wordmark size={22} />
+        <BrandLogo height={22} />
         <Button size="sm" variant="ghost" icon={<Settings />} onClick={() => chrome.runtime.openOptionsPage()}>Options</Button>
       </div>
       {update ? (
@@ -57,43 +58,43 @@ function Popup() {
       ) : null}
       <div className="card p-3 text-sm">
         <div className="flex items-center justify-between">
-          <span className="text-text-muted">Compte</span>
-          {status === null ? <StatusBadge tone="muted">…</StatusBadge> : status.paired ? <StatusBadge tone={status.lastError ? "danger" : "success"}>{status.lastError ? "Jeton refusé" : "Associé"}</StatusBadge> : <StatusBadge tone="muted">Non associé</StatusBadge>}
+          <span className="text-text-muted">Compte Selio</span>
+          {status === null ? <StatusBadge tone="muted">…</StatusBadge> : status.paired ? <StatusBadge tone={status.lastError ? "danger" : "success"}>{status.lastError ? "À relier" : "Relié"}</StatusBadge> : <StatusBadge tone="muted">Non relié</StatusBadge>}
         </div>
         {status?.orgName ? <p className="mt-1 font-medium">{status.orgName}</p> : null}
         {status?.lastPingAt ? <p className="text-xs text-text-muted">Dernier contact {formatRelative(status.lastPingAt)}</p> : null}
         {status?.lastError ? <p className="mt-1 text-xs text-danger">{status.lastError}</p> : null}
-        {status && !status.paired ? <p className="mt-1 text-xs text-text-muted">Ouvrez Selio dans ce navigateur, connecté à votre compte : l'extension se relie toute seule.</p> : null}
+        {status && !status.paired ? <p className="mt-1 text-xs text-text-muted">Ouvrez Selio dans ce navigateur et connectez-vous : l'extension se relie toute seule.</p> : null}
         {auto ? (
           <div className="mt-2 flex items-center justify-between gap-2" data-testid="auto-status">
-            <span className="text-text-muted">Automatisation complète</span>
+            <span className="text-text-muted">Automatisation</span>
             <StatusBadge tone={!auto.enabled ? "muted" : auto.pausedLabel ? "danger" : "success"}>{!auto.enabled ? "désactivée" : auto.pausedLabel ? `en pause (${auto.pausedLabel})` : "active"}</StatusBadge>
           </div>
         ) : null}
         {auto && !auto.enabled ? (
           <div className="mt-2 rounded-md bg-surface-muted p-2 text-xs" data-testid="auto-explain">
-            <p className="text-text">Automatisation complète : tant que ce navigateur est ouvert, Selio répond, négocie et relance tout seul sur Vinted, sans que vous validiez chaque message.</p>
-            <p className="mt-1 text-text-muted">Désactivée : Selio prépare les réponses, vous les validez dans Selio. Pour l'activer, lisez l'accord puis cochez la case dans les options.</p>
-            <Button size="sm" className="mt-2" onClick={() => chrome.runtime.openOptionsPage()} data-testid="auto-activate">Activer l'automatisation complète</Button>
+            <p className="text-text">Avec l'automatisation, Selio répond et négocie sur Vinted tant que Chrome est ouvert, sans vous demander de valider chaque message.</p>
+            <p className="mt-1 text-text-muted">Pour l'instant, Selio prépare les réponses et vous les validez dans Selio.</p>
+            <Button size="sm" className="mt-2" onClick={() => chrome.runtime.openOptionsPage()} data-testid="auto-activate">Activer dans les options</Button>
           </div>
         ) : null}
-        {auto?.enabled && auto.lastTickAt ? <p className="text-xs text-text-muted">Dernier réveil {formatRelative(auto.lastTickAt)}{auto.lastOutcome ? ` · ${auto.lastOutcome}` : ""}</p> : null}
+        {auto?.enabled && auto.lastTickAt ? <p className="text-xs text-text-muted">Dernière vérification {formatRelative(auto.lastTickAt)}{auto.lastOutcome ? ` · ${auto.lastOutcome}` : ""}</p> : null}
       </div>
       <div className="card p-3 text-sm">
         <div className="flex items-center justify-between">
-          <span className="text-text-muted">Page courante</span>
-          <StatusBadge tone={supported ? "success" : "muted"}>{supported ? "Prise en charge" : "Non prise en charge"}</StatusBadge>
+          <span className="text-text-muted">Cet onglet</span>
+          <StatusBadge tone={supported ? "success" : "muted"}>{supported ? "Page Vinted" : "Autre site"}</StatusBadge>
         </div>
         <p className="mt-1 truncate text-xs text-text-muted">{tab?.url ?? "—"}</p>
         {supported ? (
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy} data-testid="bot-check" title="Vérifie que Selio reconnaît bien cette page de Vinted (utile si quelque chose ne marche pas)">Vérifier que Selio lit bien cette page</Button>
+            <Button size="sm" variant="secondary" icon={<RefreshCw />} onClick={() => void runDiag()} loading={busy} data-testid="bot-check" title="Vérifie que Selio lit bien cette page Vinted">Vérifier cette page</Button>
             <Button size="sm" variant="secondary" onClick={() => tab?.id && void sendToContent(tab.id, { type: "togglePanel" })}>Panneau</Button>
           </div>
-        ) : <p className="mt-2 text-xs text-text-muted">Ouvrez une page article ou une conversation sur vinted.fr.</p>}
+        ) : <p className="mt-2 text-xs text-text-muted">Ouvrez vinted.fr pour utiliser Selio.</p>}
         {diag ? (
           <div className="mt-2 rounded-md bg-surface-muted p-2 text-xs">
-            <p>Page : {diag.pageKind} · adaptateur {diag.adapterVersion} · {diag.ok ? "structure reconnue" : "structure NON reconnue"}</p>
+            <p>Page : {diag.pageKind} · adaptateur {diag.adapterVersion} · {diag.ok ? "page reconnue" : "page non reconnue"}</p>
             {diag.missing.length ? <p className="text-danger">Manquant : {diag.missing.join(", ")}</p> : null}
             {diag.warnings.length ? <p className="text-text-muted">{diag.warnings.join(" · ")}</p> : null}
             {diag.bot ? (
@@ -111,7 +112,7 @@ function Popup() {
           </div>
         ) : null}
       </div>
-      <p className="text-[11px] text-text-muted">{auto?.enabled ? "Automatisation complète active : réponses et négociation partent automatiquement depuis ce navigateur, au rythme décidé par Selio." : "Aucune action n'est déclenchée sans votre confirmation."} L'extension ne stocke ni mot de passe ni cookie Vinted. Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
+      <p className="text-[11px] text-text-muted">{auto?.enabled ? "Automatisation active : les réponses partent depuis ce navigateur, au rythme choisi par Selio." : "Rien n'est envoyé sans votre accord."} Aucun mot de passe ni cookie Vinted n'est lu. Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
       {status?.siteUrl ?? status?.apiBaseUrl ? <a className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text" href={(status.siteUrl ?? status.apiBaseUrl ?? "").replace(/\/api.*$/, "")} target="_blank" rel="noreferrer"><ExternalLink className="size-3" /> Ouvrir Selio</a> : null}
     </div>
   );

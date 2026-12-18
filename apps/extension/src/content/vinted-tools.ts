@@ -3,7 +3,7 @@ import {
   TOOLS_ADAPTER_VERSION, type CurrentMember, type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { PANEL_CSS } from "./panel-css";
-import { el, eur, fillField, icon, send } from "./dom-helpers";
+import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
 
 /**
@@ -102,18 +102,18 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
   }
   const found = matchAccount(listOf<VintedAccount>(res.data), member);
   if (found && found.status !== "disconnected") {
-    box.append(msg(`Compte ${member.handle} relié à Selio.`, "ok"));
+    box.append(msg(`Compte @${member.handle} relié à Selio.`, "ok"));
     return { member, account: found };
   }
   const host = HOSTS.find((h) => h === location.hostname);
-  box.append(el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }), msg(`Compte connecté dans ce navigateur : ${member.handle}. Aucun mot de passe n'est demandé.`));
-  const yes = button("Oui, me connecter", "btn primary");
+  box.append(el("p", { className: "title", text: "Relier votre compte Vinted" }), msg(`Compte ouvert dans ce navigateur : @${member.handle}. Aucun mot de passe demandé.`));
+  const yes = button(`Relier @${member.handle}`, "btn primary");
   const out = msg("");
   const ctx: ToolsContext = { member, account: null };
   yes.addEventListener("click", async () => {
-    if (!host) return setMsg(out, "Domaine Vinted non pris en charge.", "err");
+    if (!host) return setMsg(out, "Ce site Vinted n'est pas encore pris en charge.", "err");
     yes.disabled = true;
-    setMsg(out, "Connexion du compte…");
+    setMsg(out, "Liaison en cours…");
     const r = await send({ type: "linkVintedAccount", memberId: member.memberId, handle: member.handle, host });
     if (!r.ok) {
       yes.disabled = false;
@@ -121,7 +121,7 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
     }
     ctx.account = (r.data as { account: VintedAccount }).account;
     yes.remove();
-    setMsg(out, "Compte connecté. Catégorie « Vente » par défaut, modifiable dans Selio › Comptes Vinted.", "ok");
+    setMsg(out, "C'est fait : compte relié.", "ok");
   });
   box.append(el("div", { className: "actions" }, [yes]), out);
   return ctx;
@@ -134,8 +134,8 @@ export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
 function renderManualLink(box: HTMLElement, member: CurrentMember): ToolsContext {
   const ctx: ToolsContext = { member, account: null };
   box.append(
-    el("p", { className: "title", text: "Connectez votre compte Vinted à Selio" }),
-    msg("Selio n'a pas reconnu automatiquement le compte connecté sur cette page. Tapez votre pseudo Vinted (celui affiché sur votre profil) :"),
+    el("p", { className: "title", text: "Relier votre compte Vinted" }),
+    msg("Selio ne voit pas quel compte est ouvert sur cette page. Tapez votre pseudo Vinted, ou ouvrez votre profil Vinted pour que Selio le lise :"),
   );
   const input = document.createElement("input");
   input.type = "text";
@@ -148,10 +148,10 @@ function renderManualLink(box: HTMLElement, member: CurrentMember): ToolsContext
   go.addEventListener("click", async () => {
     const handle = input.value.trim().replace(/^@+/, "");
     const host = HOSTS.find((h) => h === location.hostname);
-    if (!host) return setMsg(out, "Domaine Vinted non pris en charge.", "err");
-    if (!/^[\p{L}\p{N}._-]{2,60}$/u.test(handle)) return setMsg(out, "Pseudo invalide : lettres, chiffres, point, tiret ou tiret bas.", "err");
+    if (!host) return setMsg(out, "Ce site Vinted n'est pas encore pris en charge.", "err");
+    if (!/^[\p{L}\p{N}._-]{2,60}$/u.test(handle)) return setMsg(out, "Pseudo non valide. Lettres, chiffres, point, tiret et tiret bas seulement.", "err");
     go.disabled = true;
-    setMsg(out, "Connexion du compte…");
+    setMsg(out, "Liaison en cours…");
     const r = await send({ type: "linkVintedAccount", memberId: null, handle, host });
     if (!r.ok) {
       go.disabled = false;
@@ -160,7 +160,7 @@ function renderManualLink(box: HTMLElement, member: CurrentMember): ToolsContext
     ctx.account = (r.data as { account: VintedAccount }).account;
     go.remove();
     input.disabled = true;
-    setMsg(out, `Compte ${handle} connecté. Catégorie « Vente » par défaut, modifiable dans Selio › Comptes.`, "ok");
+    setMsg(out, `C'est fait : @${handle} est relié.`, "ok");
   });
   box.append(input, el("div", { className: "actions" }, [go]), out);
   return ctx;
@@ -556,9 +556,11 @@ const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:22px;heigh
 .pick:focus-visible{outline:none;box-shadow:var(--focus-ring)}`;
 
 const DOCK_CSS = `
-.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:0 12px 32px rgba(17,17,26,.18),0 2px 6px rgba(17,17,26,.08);font-size:var(--text-sm);max-width:calc(100vw - 24px)}
+.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow-lg),0 2px 6px rgba(17,17,26,.08);font-size:var(--text-sm);max-width:calc(100vw - 24px)}
 .dock .brand{display:flex;flex-direction:column;line-height:1.15;min-width:92px}
-.dock .brand b{font-size:12px;color:var(--accent);letter-spacing:.02em}
+.dock .brand b{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);font-weight:600}
+.dock .brand .mark img{height:14px}
+.mark{display:inline-flex}.mark.auto .mark-white{display:none}@media (prefers-color-scheme: dark){.mark.auto .mark-white{display:block}.mark.auto .mark-ink{display:none}}
 .dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
 .dock .mode{appearance:none;height:54px;padding:0 14px;border-radius:14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,transform .15s}
@@ -572,7 +574,7 @@ const DOCK_CSS = `
 .sq.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .sq:disabled{opacity:.4;cursor:not-allowed}
 .sq:focus-visible{outline:none;box-shadow:var(--focus-ring)}
-.pop{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 32px rgba(17,17,26,.18);padding:14px;font-size:var(--text-sm);color:var(--text)}
+.pop{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);padding:14px;font-size:var(--text-sm);color:var(--text)}
 .pop h4{margin:0 0 8px;font-size:var(--text-sm)}
 .pop .rows{max-height:40vh;overflow:auto}
 .pop .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px}
@@ -648,10 +650,10 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
       const l = cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref);
       return el("div", { className: "r" }, [el("span", { text: l?.title ?? `Annonce ${ref}` }), el("span", { text: typeof l?.priceCents === "number" ? eur(l.priceCents) : "prix non lu" })]);
     });
-    const note = el("p", { className: "note" }, [el("b", { text: "Prix : " }), "décidé par l'IA de Selio à partir des ventes comparables du marché. ", el("b", { text: "Rythme : " }), "les annonces sont republiées une à une, à un rythme humain, jamais d'un bloc."]);
-    const go = button(`Confirmer la republication (${selected.size})`, "btn primary");
+    const note = el("p", { className: "note" }, [el("b", { text: "Prix : " }), "fixé par Selio d'après les ventes comparables. ", el("b", { text: "Rythme : " }), "une annonce à la fois, avec une pause entre chaque. ", el("b", { text: "Conseil : " }), "moins de 30 republications par jour et par compte."]);
+    const go = button(`Confirmer (${selected.size})`, "btn primary");
     go.addEventListener("click", () => { go.disabled = true; void runListing("republish", null, out); });
-    show("republish", b, [el("h4", { text: `Récapitulatif : ${selected.size} annonce(s) à republier` }), el("div", { className: "rows" }, rows), note, el("div", { className: "actions" }, [go]), out]);
+    show("republish", b, [el("h4", { text: `Republier ${selected.size} annonce${selected.size > 1 ? "s" : ""}` }), el("div", { className: "rows" }, rows), note, el("div", { className: "actions" }, [go]), out]);
   });
   square("schedule", "Planifier", (b) => {
     const out = say("");
@@ -666,11 +668,11 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     const out = say("Enregistrement dans Selio…");
     show("save", b, [el("h4", { text: "Enregistrer dans Selio" }), out]);
     const listings = listOfSelected().map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
-    if (listings.length === 0) return setMsg(out, "Annonces non reconnues sur la page.", "err");
+    if (listings.length === 0) return setMsg(out, "Selio ne trouve pas ces annonces sur la page.", "err");
     void send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: listings.slice(0, 60) }).then((r) => {
       if (!r.ok) return setMsg(out, r.message, "err");
       const d = (r.data ?? {}) as { enabled?: boolean; created?: number };
-      setMsg(out, d.enabled === false ? "Sauvegarde automatique désactivée dans le Dressing intelligent." : `${listings.length} annonce(s) à jour dans Selio${d.created ? `, dont ${d.created} nouvelle(s)` : ""}.`, d.enabled === false ? "warn" : "ok");
+      setMsg(out, d.enabled === false ? "L'enregistrement est désactivé dans Selio (Dressing intelligent)." : `${listings.length} annonce(s) à jour dans Selio${d.created ? `, dont ${d.created} nouvelle(s)` : ""}.`, d.enabled === false ? "warn" : "ok");
     });
   });
   square("transfer", "Transposer", (b) => {
@@ -687,9 +689,9 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
         const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: img.startsWith("https://") ? [img] : [] } });
         if (r.ok) ok++; else last = r.message;
       }
-      setMsg(out, `${ok} article(s) prêts : connectez-vous à l'autre compte Vinted puis ouvrez « Vendre », Selio pré-remplira le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
+      setMsg(out, `${ok} article(s) prêt(s). Connectez-vous à l'autre compte Vinted et ouvrez « Vendre » : Selio remplit le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
     });
-    show("transfer", b, [el("h4", { text: "Transposer vers un autre compte" }), msg("Titre et prix repris ; les photos sont à rajouter sur l'autre compte."), el("div", { className: "actions" }, [go]), out]);
+    show("transfer", b, [el("h4", { text: "Transposer vers un autre compte" }), msg("Le titre et le prix sont repris. Les photos sont à ajouter à la main sur l'autre compte."), el("div", { className: "actions" }, [go]), out]);
   });
   square("info", "Infos", (b) => {
     const rows = listOfSelected().map((ref) => {
@@ -698,7 +700,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
       const line = e ? [e.marginCents !== null ? `marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j`, e.score !== null ? `${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : "pas encore dans Selio";
       return el("div", { className: "r" }, [el("span", { text: t }), el("span", { text: line })]);
     });
-    show("info", b, [el("h4", { text: "Infos Selio de la sélection" }), el("div", { className: "rows" }, rows)]);
+    show("info", b, [el("h4", { text: "Infos Selio" }), el("div", { className: "rows" }, rows)]);
   });
 
   selectAll.addEventListener("click", () => {
@@ -711,7 +713,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     mode.textContent = on ? "Terminer" : "Sélectionner";
     mode.classList.toggle("done", on);
     mode.setAttribute("aria-pressed", String(on));
-    mode.title = on ? "Quitter le mode sélection (vide la sélection)" : "Afficher les cases à cocher sur vos annonces";
+    mode.title = on ? "Quitter la sélection" : "Cocher des annonces";
     if (!on) { selected.clear(); for (const box of boxes.values()) box.checked = false; }
     for (const h of document.querySelectorAll<HTMLElement>(`[${CARD_ATTR}]`)) h.style.display = on ? "" : "none";
     refresh();
@@ -725,7 +727,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     for (const b of squares) b.disabled = n === 0;
     if (n === 0) close();
   };
-  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", { text: "SELIO" }), count, selectAll]), mode, ...squares]);
+  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", {}, [brandMark("auto"), "Selio"]), count, selectAll]), mode, ...squares]);
   dockEl.setAttribute("role", "toolbar");
   dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
   shadow.append(pop, dockEl);

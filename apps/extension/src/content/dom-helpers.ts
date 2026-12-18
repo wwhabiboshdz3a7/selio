@@ -1,4 +1,6 @@
 import { fire } from "./events";
+import markInk from "./assets/mark-ink-48.png?inline";
+import markWhite from "./assets/mark-white-48.png?inline";
 import { runtimeErrorMessage } from "../shared/runtime";
 import type { BackgroundResponse, ToBackground } from "../shared/messages";
 
@@ -33,8 +35,29 @@ const ICONS: Record<string, string[]> = {
   save: ["M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", "M7 3v4a1 1 0 0 0 1 1h7"],
   transfer: ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
   info: ["M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z", "M12 16v-4", "M12 8h.01"],
+  close: ["M18 6 6 18", "m6 6 12 12"],
+  check: ["M20 6 9 17l-5-5"],
   schedule: ["M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", "M16 2v4", "M8 2v4", "M3 10h5", "M17.5 17.5 16 16.3V14", "M22 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z"],
 };
+
+/** Symbole du logo Selio (mêmes fichiers que le site), en image intégrée : aucune ressource exposée aux pages. */
+export function brandMark(tone: "light" | "auto"): HTMLElement {
+  const wrap = el("span", { className: `mark ${tone}` });
+  const white = document.createElement("img");
+  white.src = markWhite;
+  white.alt = "";
+  white.className = "mark-white";
+  wrap.append(white);
+  if (tone === "auto") {
+    const ink = document.createElement("img");
+    ink.src = markInk;
+    ink.alt = "";
+    ink.className = "mark-ink";
+    wrap.append(ink);
+  }
+  wrap.setAttribute("aria-hidden", "true");
+  return wrap;
+}
 
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";

@@ -22,8 +22,15 @@ export const PANEL_RULES = `
 .wrap { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; width: 360px; max-width: calc(100vw - 32px); color: var(--text); animation: rise .22s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); overflow: hidden; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg, var(--accent-soft), var(--surface)); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.brand { display: inline-flex; align-items: center; gap: 8px; }
 .title { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.mark { display: inline-flex; flex: none; }
+.mark img { height: 18px; width: auto; display: block; }
+.mark.auto .mark-white { display: none; }
+@media (prefers-color-scheme: dark) { .mark.auto .mark-white { display: block; } .mark.auto .mark-ink { display: none; } }
+.ibtn.sm { width: 32px; height: 32px; border-radius: 10px; background: transparent; border-color: transparent; color: var(--text-muted); }
+.ibtn.sm:hover { background: var(--surface-muted); color: var(--text); transform: none; }
 .badge { font-size: 11px; font-weight: var(--weight-medium); color: var(--text-muted); background: var(--surface-muted); border-radius: var(--radius-sm); padding: 2px 6px; white-space: nowrap; }
 .badge.accent { color: var(--accent); background: var(--accent-soft); }
 .body { padding: 14px; font-size: var(--text-sm); line-height: 1.45; max-height: 62vh; overflow: auto; }
@@ -46,8 +53,9 @@ export const PANEL_RULES = `
 .msg.warn { color: var(--warning); }
 .draft { margin-top: 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: 8px; white-space: pre-wrap; }
 .toggle { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); border: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .15s, box-shadow .15s; }
-.toggle { display: inline-flex; align-items: center; gap: 8px; }
-.toggle .dot { width: 9px; height: 9px; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--on-accent); flex: none; transition: background .2s; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 14px; }
+.toggle .mark img { height: 20px; }
+.toggle .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--accent); flex: none; transition: background .2s; }
 .toggle .dot.on { background: var(--success); }
 .toggle:hover { transform: translateY(-2px); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
 input { height: 34px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 8px; font-size: var(--text-sm); width: 110px; background: var(--surface); color: var(--text); }
@@ -70,7 +78,7 @@ p { margin: 0 0 6px; }
 .sec .title { display: block; margin-bottom: 4px; }
 .iconbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ibtn { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-muted); color: var(--text); cursor: pointer; transition: background .15s, color .15s, transform .15s; }
-.ibtn svg { width: 18px; height: 18px; }
+.ibtn svg { width: 18px; height: 18px; stroke-width: 2; }
 .ibtn:hover { transform: translateY(-1px); }
 .ibtn:hover { background: var(--surface-muted); color: var(--accent); }
 .ibtn:focus-visible, select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
