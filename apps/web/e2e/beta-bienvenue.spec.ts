@@ -34,6 +34,8 @@ test.describe("réduire les animations", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const word = page.locator("h1 .bw-word").first();
     expect(await word.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-    expect(await page.locator(".bw-p").first().evaluate((el) => getComputedStyle(el).display)).toBe("none");
+    await expect(page.getByTestId("beta-welcome")).toHaveAttribute("data-motion", "reduced");
+    // Particules (éclats et étincelles) masquées.
+    for (const el of await page.locator(".bw-flare, .bw-spark").all()) expect(await el.evaluate((e) => getComputedStyle(e).display)).toBe("none");
   });
 });

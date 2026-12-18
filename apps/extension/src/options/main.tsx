@@ -168,7 +168,7 @@ function Options() {
           <li>Vous demande de confirmer avant chaque action, sauf si l'automatisation complète est activée.</li>
           <li>Ne lit ni mot de passe ni cookie Vinted. Le jeton Selio reste dans l'extension.</li>
         </ul>
-        <p className="mt-3 text-xs text-text-muted">Selio est indépendant de Vinted.</p>
+        <p className="mt-3 text-xs text-text-muted">Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.</p>
       </section>
 
       <details className="card p-5 text-sm">

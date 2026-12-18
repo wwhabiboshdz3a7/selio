@@ -51,7 +51,7 @@ test.describe("constellation de l'accueil", () => {
 
   test("clavier : le lien d'évitement est visible au focus et mène à la suite", async ({ page }) => {
     await liveHero(page);
-    await page.locator(".cst-hero .cst-ghost").focus();
+    await page.locator(".cst-hero .cst-video").focus();
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Passer la visite des fonctionnalités" });
     await expect(skip).toBeFocused();

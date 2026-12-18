@@ -217,7 +217,7 @@ test.describe("vitrine", () => {
 
   test("extension : fiche, politique de confidentialité provisoire et mention d'indépendance", async ({ page }) => {
     await page.goto("/extension");
-    await expect(page.getByText(/Pas encore publiée sur le Chrome Web Store/)).toBeVisible();
+    await expect(page.locator('a[href*="chromewebstore.google.com/detail/"]').first()).toBeVisible();
     await expect(page.getByTestId("independence-notice")).toHaveText(INDEPENDENCE_NOTICE);
     await page.getByRole("link", { name: /Confidentialité de l'extension : ce qu'elle lit/ }).click();
     await expect(page).toHaveURL(/\/extension\/confidentialite$/);
