@@ -324,6 +324,8 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     const down = await planListingAction(ctx, { externalRef: "778899", action: "price_down", percent: 20 });
     // 25 € − 20 % = 20 €, sous le plancher de 21 € : le plancher est gardé.
     expect(down).toMatchObject({ state: "planned", targetPriceCents: 2100 });
+    // Une minute plus tard : la baisse, planifiée en premier, part en premier (sinon même heure, ordre au hasard).
+    advance(1);
     const up = await planListingAction(ctx, { externalRef: "778899", action: "price_up", percent: 5 });
     expect(up.targetPriceCents).toBe(2630);
     const next = await ext.nextAction(ctx, DEV);
