@@ -20,8 +20,10 @@ test.describe("assistant qui agit et ergonomie ordinateur", () => {
     expect(new URL(page.url()).search).toBe("");
 
     // Sur téléphone, l'assistant s'est replié pour montrer la page : on le rouvre.
-    if (isMobile(page)) await launcher().click();
+    // (s'il n'est pas déjà rouvert : un clic de trop le refermerait).
     panel = page.getByTestId("assistant-panel");
+    if (isMobile(page) && !(await panel.getByRole("textbox").isVisible())) await launcher().click();
+    await expect(panel.getByRole("textbox")).toBeVisible();
     await expect(panel.getByTestId("assistant-filled").last()).toContainText("Marque : Levi's");
     await panel.getByRole("textbox").fill("Trouve-moi des Levi's 501 W30 à moins de 25 €");
     await panel.getByRole("textbox").press("Enter");

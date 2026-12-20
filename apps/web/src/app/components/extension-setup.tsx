@@ -159,6 +159,7 @@ export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boole
         </ol>
         <PinSketch />
         <ExtensionStatus />
+        {paired ? null : <ManualTokenFallback />}
       </Step>
 
       <Step n={2} title="Ajouter vos comptes Vinted">

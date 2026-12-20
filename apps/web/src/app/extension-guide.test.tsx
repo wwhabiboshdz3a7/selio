@@ -47,7 +47,9 @@ describe("Démarrage : installer l'extension puis ajouter ses comptes Vinted, sa
     const steps = within(guide).getAllByRole("listitem", { name: /^Étape \d/ }).map((li) => li.getAttribute("aria-label"));
     expect(steps).toEqual(["Étape 1 : Ajouter l'extension à Chrome", "Étape 2 : Ajouter vos comptes Vinted"]);
     expect(within(guide).getByTestId("extension-store").getAttribute("href")).toBe("https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
-    expect(within(guide).queryByRole("button", { name: "Créer un jeton" })).toBeNull();
+    // Jeton : seulement en secours, replié sous « La liaison ne se fait pas ? ».
+    const token = within(guide).queryByRole("button", { name: "Créer un jeton" });
+    if (token) expect(token.closest("[data-testid='manual-token']")).not.toBeNull();
     expect(guide.textContent).not.toContain("Mode développeur");
     expect(guide.textContent).toContain("« Oui, me connecter »");
     expect(within(guide).getByTestId("extension-status")).toBeTruthy();

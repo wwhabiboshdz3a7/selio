@@ -115,7 +115,7 @@ function Options() {
       {!status?.paired ? (
         <section className="card p-5" aria-label="Relier avec un jeton" data-testid="manual-pairing">
           <h2 className="text-md font-semibold">Relier avec un jeton</h2>
-          <p className="mt-1 text-sm text-text-muted">Si la liaison automatique ne marche pas : dans Selio, ouvrez Démarrage › Extension, puis « Relier avec un jeton » et « Créer un jeton ». Collez-le ici.</p>
+          <p className="mt-1 text-sm text-text-muted">Si la liaison automatique ne marche pas : dans Selio, ouvrez Comptes Vinted › « Installer l'extension Selio, pas à pas » (ou Démarrage › Extension), dépliez « La liaison ne se fait pas ? Relier avec un jeton » et cliquez « Créer un jeton ». Collez-le ici.</p>
           <div className="mt-4 flex flex-col gap-3">
             <Field label="Jeton">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" placeholder="slx_…" data-testid="manual-token-input" />}</Field>
             <details className="text-sm">

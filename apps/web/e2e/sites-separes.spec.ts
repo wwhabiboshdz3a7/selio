@@ -35,7 +35,7 @@ test.describe("installation guidée de l'extension", () => {
     await expect(page.getByTestId("extension-store")).toHaveAttribute("href", "https://chromewebstore.google.com/detail/mindocnojjokpbiakankkjmmnnbhnfmk");
     await expect(page.getByTestId("schema-epingler")).toBeVisible();
     await expect(guide).not.toContainText("Mode développeur");
-    // Plus de jeton à créer ni à copier : l'extension se relie seule.
+    // Le jeton reste un secours replié (« La liaison ne se fait pas ? ») : aucun bouton visible d'emblée.
     await expect(guide.getByRole("button", { name: "Créer un jeton" })).toHaveCount(0);
     await expect(page.getByTestId("extension-status")).toBeVisible();
     // Jamais de mot de passe Vinted demandé.
