@@ -404,6 +404,8 @@ export interface CatalogSearchCriteria {
   minPriceCents?: number;
   /** « search » (défaut) : mots-clés seulement envoyés à Vinted ; « title » / « word » : vérifiés dans le titre. */
   keywordMatch?: "search" | "title" | "word";
+  /** Identifiants Vinted gardés d'un lien importé (`brand_ids[]=53&…`), renvoyés tels quels (voir `KEPT_SEARCH_PARAMS`). */
+  vintedParams?: string;
   /** Mots interdits dans le titre (mot entier). */
   excludedKeywords?: readonly string[];
   /** Marques écartées. */
@@ -448,9 +450,22 @@ export function buildSearchUrl(criteria: CatalogSearchCriteria, options: BuildSe
   if (typeof min === "number" && Number.isInteger(min) && min > 0) params.set("price_from", String(min / 100));
   const max = criteria.maxPriceCents;
   if (typeof max === "number" && Number.isInteger(max) && max > 0) params.set("price_to", String(max / 100));
+  for (const [k, v] of keptParams(criteria.vintedParams ?? "")) params.append(k, v);
   params.set("currency", "EUR");
   params.set("order", "newest_first");
   return `https://${host}/catalog?${params.toString()}`;
+}
+
+/** Filtres Vinted repris tels quels d'un lien importé : identifiants numériques seulement. */
+export const KEPT_SEARCH_PARAMS = ["brand_ids[]", "size_ids[]", "status_ids[]", "catalog[]", "color_ids[]", "material_ids[]"] as const;
+
+/** Paires (clé, identifiant) gardées d'une chaîne `brand_ids[]=53&size_ids[]=207` ; le reste est ignoré. */
+export function keptParams(raw: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [k, v] of new URLSearchParams(raw)) {
+    if ((KEPT_SEARCH_PARAMS as readonly string[]).includes(k) && /^\d{1,12}$/.test(v) && out.length < 120) out.push([k, v]);
+  }
+  return out;
 }
 
 /** Critères relus dans l'adresse d'une page catalogue Vinted (inverse de `buildSearchUrl`). */
@@ -460,8 +475,12 @@ export interface ParsedSearchUrl {
   maxPriceCents: number | null;
   /** `price_from` relu (null sans prix minimum). */
   minPriceCents: number | null;
-  /** Paramètres présents mais non repris (identifiants numériques de Vinted, prix minimum…), en clair. */
+  /** Paramètres présents mais non repris, en clair. */
   ignored: string[];
+  /** Identifiants Vinted gardés (marques, tailles, états, catégories, couleurs, matières) : `brand_ids[]=53&…`. */
+  vintedParams: string;
+  /** Ce que ces identifiants filtrent, en clair (« marques, tailles »). */
+  kept: string[];
 }
 
 /** Paramètres de Vinted dont les identifiants numériques ne sont pas relevés (voir `buildSearchUrl`). */
@@ -501,12 +520,11 @@ export function parseSearchUrl(raw: string): ParsedSearchUrl | null {
   const maxPriceCents = Number.isFinite(priceTo) && priceTo > 0 && priceTo <= 10_000_000 ? Math.round(priceTo * 100) : null;
   const priceFrom = Number((url.searchParams.get("price_from") ?? "").replace(",", "."));
   const minPriceCents = Number.isFinite(priceFrom) && priceFrom > 0 && priceFrom <= 10_000_000 ? Math.round(priceFrom * 100) : null;
-  const ignored: string[] = [];
-  for (const key of new Set(url.searchParams.keys())) {
-    const label = UNMAPPED_SEARCH_PARAMS[key];
-    if (label && url.searchParams.getAll(key).some((v) => v.trim() !== "")) ignored.push(label);
-  }
-  return { host, keywords, maxPriceCents, minPriceCents, ignored };
+  const pairs = keptParams(url.search.slice(1));
+  const vintedParams = new URLSearchParams(pairs).toString();
+  const kept: string[] = [];
+  for (const key of new Set(pairs.map(([k]) => k))) kept.push(UNMAPPED_SEARCH_PARAMS[key]!.replace(/ \(identifiants Vinted\)/, ""));
+  return { host, keywords, maxPriceCents, minPriceCents, ignored: [], vintedParams: vintedParams.length <= 2000 ? vintedParams : "", kept };
 }
 
 const looseKey = (s: string) => norm(s).replace(/['’\s.-]+/g, "");

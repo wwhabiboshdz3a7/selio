@@ -127,6 +127,12 @@ export const radarCriteria = z.object({
   excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(CRITERIA_EXCLUDED_KEYWORDS_MAX).default([]),
   /** Marques écartées (quelle que soit la recherche). */
   excludedBrands: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  /**
+   * Filtres Vinted gardés tels quels depuis un lien de recherche importé (V-Tools, autre bot) : marques, tailles,
+   * états, catégories, couleurs et matières par leurs identifiants Vinted (`brand_ids[]=53&size_ids[]=207…`).
+   * Renvoyés à Vinted à chaque recherche : la recherche importée est exactement la même. Vide : aucun.
+   */
+  vintedParams: z.string().max(2000).regex(/^[A-Za-z0-9_[\]=&%.-]*$/).optional(),
 });
 export type RadarCriteria = z.infer<typeof radarCriteria>;
 

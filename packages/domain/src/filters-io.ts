@@ -30,6 +30,9 @@ export interface SearchUrlCriteria {
   /** `price_from` de l'adresse (absent des anciens lecteurs). */
   minPriceCents?: number | null;
   ignored: string[];
+  /** Identifiants Vinted gardés tels quels (absent des anciens lecteurs). */
+  vintedParams?: string;
+  kept?: string[];
 }
 export type SearchUrlParser = (url: string) => SearchUrlCriteria | null;
 
@@ -277,7 +280,8 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
   const km = asText(raw.keywordMatch);
   const keywordMatch: RadarCriteria["keywordMatch"] = km === "title" || km === "word" ? km : "search";
 
-  // Adresse d'une recherche Vinted : convertie en mots-clés et prix minimum / maximum (identifiants Vinted non repris).
+  // Adresse d'une recherche Vinted : mots-clés, prix minimum / maximum, et identifiants Vinted gardés tels quels.
+  let vintedParams = "";
   const url = clean(asText(raw.url), 2000);
   if (url) {
     const parsed = opts.parseUrl ? opts.parseUrl(url) : null;
@@ -287,6 +291,7 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
       if (maxPriceCents === null && parsed.maxPriceCents !== null) maxPriceCents = parsed.maxPriceCents;
       if (minPriceCents === null && typeof parsed.minPriceCents === "number" && parsed.minPriceCents > 0) minPriceCents = parsed.minPriceCents;
       if (parsed.ignored.length) warnings.push(`Non repris depuis l'adresse Vinted : ${parsed.ignored.join(", ")}. À compléter à la main si besoin.`);
+      if (parsed.vintedParams) vintedParams = parsed.vintedParams;
     }
   }
   if (maxPriceCents === null) {
@@ -302,10 +307,10 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
   if (!name) name = [brands[0], keywords[0], sizes[0] ? `T. ${sizes[0]}` : null].filter(Boolean).join(" · ").slice(0, 120) || `Filtre importé ${line}`;
 
   const enabled = parseEnabled(raw.enabled, warnings);
-  if (keywords.length === 0 && brands.length === 0 && sizes.length === 0 && categories.length === 0 && conditions.length === 0) {
+  if (keywords.length === 0 && brands.length === 0 && sizes.length === 0 && categories.length === 0 && conditions.length === 0 && !vintedParams) {
     errors.push("Aucun critère reconnu (mots-clés, marques, tailles, catégories, états ou adresse de recherche Vinted).");
   }
-  const extra = { minPriceCents: minPriceCents ?? 0, keywordMatch, excludedKeywords, excludedBrands };
+  const extra = { minPriceCents: minPriceCents ?? 0, keywordMatch, excludedKeywords, excludedBrands, vintedParams };
   const crit = radarCriteria.safeParse({ keywords, brands, sizes, categories, conditions, maxPriceCents, ...extra });
   if (!crit.success) errors.push("Critères invalides.");
   const criteria: RadarCriteria = crit.success ? crit.data : { keywords, brands, sizes, categories, conditions, maxPriceCents, ...extra };

@@ -91,7 +91,7 @@ describe("Import de filtres : JSON générique et export Selio", () => {
   });
 
   it("export JSON complet → réimport identique (sans identifiants, sans compte Achat, sans activation de l'achat automatique)", () => {
-    const search = { name: "Levi's", enabled: true, criteria: { keywords: ["501"], brands: ["Levi's"], sizes: ["W32"], categories: ["men" as const], conditions: ["good" as const], maxPriceCents: 3000, minPriceCents: 1000, keywordMatch: "word" as const, excludedKeywords: ["lot"], excludedBrands: ["Zara"] }, budgetCents: 15000, targetMarginRate: 0.35, targetMarginCents: 1500, source: "cloud" as const, id: "s1", connectionId: "c1", priority: true };
+    const search = { name: "Levi's", enabled: true, criteria: { keywords: ["501"], brands: ["Levi's"], sizes: ["W32"], categories: ["men" as const], conditions: ["good" as const], maxPriceCents: 3000, minPriceCents: 1000, keywordMatch: "word" as const, vintedParams: "", excludedKeywords: ["lot"], excludedBrands: ["Zara"] }, budgetCents: 15000, targetMarginRate: 0.35, targetMarginCents: 1500, source: "cloud" as const, id: "s1", connectionId: "c1", priority: true };
     const file = buildFiltersExport({ exportedAt: "2026-11-28T10:00:00.000Z", searches: [search], trackFilters: [{ name: "Track A", enabled: false, criteria: search.criteria }], settings: { radar: { alertMinScore: 80 }, autoBuy: { threshold: 90, enabled: true } as never } });
     const text = JSON.stringify(file);
     expect(text).not.toMatch(/connectionId|priority|"id"|"enabled":true,"threshold"/);
@@ -105,7 +105,7 @@ describe("Import de filtres : JSON générique et export Selio", () => {
   });
 
   it("CSV d'export : formules neutralisées, relu par l'import avec les mêmes critères", () => {
-    const csv = filtersToCsv({ searches: [{ name: "=HYPERLINK(\"http://x\")", enabled: true, criteria: { keywords: ["+cmd"], brands: ["@marque"], sizes: [], categories: [], conditions: [], maxPriceCents: 1999, minPriceCents: 0, keywordMatch: "search" as const, excludedKeywords: [], excludedBrands: [] }, targetMarginRate: 0.01 }] }, { searchUrl: () => "https://www.vinted.fr/catalog?search_text=x" });
+    const csv = filtersToCsv({ searches: [{ name: "=HYPERLINK(\"http://x\")", enabled: true, criteria: { keywords: ["+cmd"], brands: ["@marque"], sizes: [], categories: [], conditions: [], maxPriceCents: 1999, minPriceCents: 0, keywordMatch: "search" as const, excludedKeywords: [], excludedBrands: [], vintedParams: "" }, targetMarginRate: 0.01 }] }, { searchUrl: () => "https://www.vinted.fr/catalog?search_text=x" });
     const cells = parseCsv(csv)[1]!;
     expect(cells[1]).toBe("'=HYPERLINK(\"http://x\")");
     expect(cells[3]).toBe("'+cmd");
