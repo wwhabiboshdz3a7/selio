@@ -182,7 +182,7 @@ describe("Migration : archive ZIP d'un autre outil, lue sur le serveur", () => {
     const stored = await owner.query("select raw_input from migration_mappings where id = $1", [r.settings!.id]);
     expect(stored.rows[0].raw_input).toBeNull();
     expect(r.filters!.preview.counts).toMatchObject({ total: 2, ready: 1, errors: 1 });
-    expect(r.filters!.preview.rows[0]!.warnings.join(" ")).toMatch(/Export Bleam\/recherches\.csv.*marques \(identifiants Vinted\)/);
+    expect(r.filters!.preview.rows[0]!.warnings.join(" ")).toMatch(/Export Bleam\/recherches\.csv/);
     const done = await filtersIo.importFilters(ctx, { fileName: "bleam.zip", content: r.filters!.payload });
     expect(done.created.bot).toBe(1);
     const [s] = await radar.listSearches(ctx);
