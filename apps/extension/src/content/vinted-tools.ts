@@ -662,11 +662,42 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
     dock.boxes.set(ref, box);
     shadow.append(box);
     card.append(host);
+    card.querySelector(`[${SCORE_ATTR}]`)?.remove();
+    const e = info.get(ref);
+    if (e && e.score !== null) card.append(scoreBadge(ref, e));
   }
   return `${found.size} annonce(s) sur la page, ${known.size} dans Selio${saved ? ` (${saved} enregistrée(s) automatiquement)` : ""}${autoOff ? " · sauvegarde automatique désactivée dans le Dressing intelligent" : ""}.`;
 }
 
-type DressingInfo = { externalRef: string; marginCents: number | null; daysInStock: number; suggestedAction: string | null; score: number | null };
+type DressingInfo = { externalRef: string; marginCents: number | null; daysInStock: number; daysOnline?: number | null; suggestedAction: string | null; score: number | null };
+
+const SCORE_ATTR = "data-selio-score";
+const SCORE_CSS = `.score{display:flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);box-shadow:0 1px 4px rgba(0,0,0,.25);font:600 12px/1 var(--font-sans,system-ui);font-variant-numeric:tabular-nums;cursor:help}
+.score i{width:8px;height:8px;border-radius:3px;display:block}
+.score.good i{background:var(--success,#16a34a)}.score.mid i{background:var(--warning,#d97706)}.score.low i{background:var(--danger,#dc2626)}`;
+
+/**
+ * Score Selio posé en haut à droite de la photo (retour d'Ibrahim : « les petits scores pour les vêtements »).
+ * Visible seulement dans ce navigateur, par le vendeur : rien n'est ajouté à l'annonce sur Vinted.
+ */
+function scoreBadge(ref: string, e: DressingInfo): HTMLElement {
+  const host = document.createElement("div");
+  host.setAttribute(SCORE_ATTR, ref);
+  host.style.cssText = "position:absolute;top:8px;right:8px;z-index:5;";
+  const shadow = host.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = `${PANEL_CSS}\n${SCORE_CSS}`;
+  const score = e.score ?? 0;
+  const band = score >= 70 ? "good" : score >= 40 ? "mid" : "low";
+  const badge = el("span", { className: `score ${band}` }, [el("i"), String(score)]);
+  const days = typeof e.daysOnline === "number" ? `en ligne depuis ${e.daysOnline} j` : `${e.daysInStock} j en stock`;
+  const tip = `Score Selio ${score}/100 : chances de vendre vite (prix, ancienneté, photos), ${days}.${e.suggestedAction ? ` Conseil : ${e.suggestedAction}.` : ""} Visible par vous seul.`;
+  badge.title = tip;
+  badge.setAttribute("aria-label", tip);
+  shadow.append(style, badge);
+  host.addEventListener("click", (ev) => { ev.stopPropagation(); ev.preventDefault(); });
+  return host;
+}
 
 const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:0;border-radius:999px;border:2px solid #fff;background:rgba(17,17,26,.35);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer;display:grid;place-content:center;transition:background .15s,transform .15s}
 .pick:hover{transform:scale(1.08)}.pick:checked{background:var(--accent);border-color:#fff}

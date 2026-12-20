@@ -206,6 +206,9 @@ describe("outils de la page", () => {
     expect(t.sent.find((m) => m.type === "autoSaveListings")).toMatchObject({ type: "autoSaveListings", connectionId: "c1", listings: [{ externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste", priceCents: null }] });
     expect(t.win.document.querySelectorAll("[data-selio-card]")).toHaveLength(2);
     expect(t.text()).toContain("1 enregistrée(s) automatiquement");
+    // Score Selio sur la photo des annonces notées (ici 55/100), visible par le vendeur seul.
+    expect(t.win.document.querySelectorAll("[data-selio-score]")).toHaveLength(1);
+    expect(t.text()).toContain("55");
     // Plus d'icônes sous chaque annonce : une case à cocher, et la barre d'actions en bas de la page.
     expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
     const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
