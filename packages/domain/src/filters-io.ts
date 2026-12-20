@@ -390,20 +390,34 @@ function selioRows(file: Record<string, unknown>, opts: ParseFiltersOptions, max
 const VINTED_LINK = /https?:\/\/(?:www\.)?vinted\.[a-z.]{2,10}\/(?:catalog|vetements)[^\s"'<>]*/i;
 
 /**
- * Liste de liens de recherche Vinted, un par ligne (migration depuis V-Tools ou un autre bot, qui ne fournissent
- * pas d'export : on copie le lien Vinted de chaque recherche). Un texte avant le lien sur la même ligne (« Nike
- * TN : https://… », « Nike TN<tab>https://… ») devient le nom. Null si le texte ne contient aucun lien Vinted.
+ * Liens de recherche Vinted collés (migration depuis V-Tools ou un autre bot, qui ne fournissent pas d'export).
+ * Un lien par ligne : le texte avant le lien (« Nike TN : https://… ») devient le nom. Plusieurs liens sur une
+ * ligne, ou une page entière copiée (Cmd+A, Cmd+C) ou enregistrée en HTML : chaque lien est repris, le texte du
+ * lien HTML devient le nom. Doublons écartés. Null si le texte ne contient aucun lien Vinted.
  */
 function linkListRows(text: string, opts: ParseFiltersOptions, maxRows: number): ParsedFiltersFile | null {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const found = lines.map((l) => ({ line: l, m: VINTED_LINK.exec(l) })).filter((x): x is { line: string; m: RegExpExecArray } => x.m !== null);
-  if (found.length === 0) return null;
-  const rows = found.slice(0, maxRows).map(({ line, m }, i) => {
-    const name = line.slice(0, m.index).replace(/[\s:;,|\-–—\t]+$/, "").replace(/^[\s\d.)\-–—•*]+/, "").trim();
-    return buildRow({ url: m[0], ...(name ? { name } : {}) }, i + 1, opts);
-  });
-  const ignored = lines.length - found.length;
-  return { format: "csv", rows, settings: null, warnings: ignored > 0 ? [`${ignored} ligne(s) sans lien de recherche Vinted ignorée(s).`] : [], truncated: found.length > maxRows };
+  const links: { url: string; name: string }[] = [];
+  const seen = new Set<string>();
+  const add = (rawUrl: string, rawName: string) => {
+    const url = rawUrl.replace(/&amp;/g, "&").replace(/[),.;]+$/, "");
+    if (!VINTED_LINK.test(url) || seen.has(url)) return;
+    seen.add(url);
+    links.push({ url, name: rawName.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").replace(/[\s:;,|\-–—\t]+$/, "").replace(/^[\s\d.)\-–—•*]+/, "").trim().slice(0, 80) });
+  };
+  for (const a of text.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]{0,400}?)<\/a>/gi)) add(a[1]!, VINTED_LINK.test(a[2]!) ? "" : a[2]!);
+  let ignored = 0;
+  if (links.length === 0) {
+    const all = new RegExp(VINTED_LINK.source, "gi");
+    for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+      const ms = [...line.matchAll(all)];
+      if (ms.length === 0) ignored++;
+      ms.forEach((m, k) => add(m[0], k === 0 && ms.length === 1 ? line.slice(0, m.index) : ""));
+    }
+  }
+  if (links.length === 0) return null;
+  const rows = links.slice(0, maxRows).map(({ url, name }, i) => buildRow({ url, ...(name ? { name } : {}) }, i + 1, opts));
+  const warnings = ignored > 0 ? [`${ignored} ligne(s) sans lien de recherche Vinted ignorée(s).`] : [];
+  return { format: "csv", rows, settings: null, warnings, truncated: links.length > maxRows };
 }
 
 /**
@@ -441,6 +455,7 @@ export function parseFiltersFile(content: string, opts: ParseFiltersOptions = {}
     const rows = mapped.slice(0, maxRows).map((m, i) => buildRow(m.raw, i + 1, opts));
     return { format: "json", rows, settings: null, warnings: [], truncated: mapped.length > maxRows };
   }
+  if (trimmed.startsWith("<")) return linkListRows(text, opts, maxRows) ?? { format: "unknown", rows: [], settings: null, warnings: ["Aucun lien de recherche Vinted dans cette page."], truncated: false };
   const table = parseCsv(text.slice(0, 4_000_000));
   const header = (table[0] ?? []).map((h) => COLUMN_OF.get(headerKey(h)) ?? null);
   if (!header.some((c) => c !== null && FILTER_SIGNAL.has(c))) {

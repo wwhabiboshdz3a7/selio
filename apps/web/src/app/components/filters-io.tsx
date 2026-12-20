@@ -251,8 +251,22 @@ export function ImportFiltersDialog({ target, invalidate, label, onClose, initia
         </div>
         <details className="rounded-md border border-border px-3 py-2 text-sm" data-testid="paste-links">
           <summary className="cursor-pointer font-medium text-text">Vous venez de V-Tools ou d'un autre bot ? Collez vos liens de recherche</summary>
-          <p className="mt-2 text-text-muted">Ces outils ne fournissent pas de fichier d'export. Dans V-Tools, ouvrez chaque recherche, copiez son lien Vinted (il commence par https://www.vinted.fr/catalog) et collez-les ici, un par ligne. Vous pouvez écrire un nom avant le lien : « Nike TN : https://… ».</p>
-          <textarea className="mt-2 min-h-28 w-full rounded-md border border-border-strong bg-surface px-2 py-1.5 font-mono text-xs" aria-label="Liens de recherche Vinted, un par ligne" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Nike TN : https://www.vinted.fr/catalog?search_text=nike%20tn&price_to=40\nhttps://www.vinted.fr/catalog?search_text=carhartt"} />
+          <p className="mt-2 text-text-muted">Le plus rapide : ouvrez la page de V-Tools qui liste vos recherches, faites Cmd+A puis Cmd+C (Ctrl+A puis Ctrl+C sur PC), et collez ici. Selio reprend chaque lien Vinted d'un coup, avec son nom, ses marques, tailles, états et catégories. Vous pouvez aussi coller des liens un par un : « Nike TN : https://… ».</p>
+          <textarea className="mt-2 min-h-28 w-full rounded-md border border-border-strong bg-surface px-2 py-1.5 font-mono text-xs" aria-label="Liens de recherche Vinted ou page V-Tools copiée" value={pasted} onChange={(e) => setPasted(e.target.value)} onPaste={(e) => {
+            // Page copiée (Cmd+A, Cmd+C) : le texte brut perd les liens, la version HTML les garde.
+            const html = e.clipboardData.getData("text/html");
+            if (html && /href\s*=\s*["']https?:\/\/(?:www\.)?vinted\./i.test(html)) {
+              e.preventDefault();
+              const doc = new DOMParser().parseFromString(html, "text/html");
+              const lines = [...doc.querySelectorAll<HTMLAnchorElement>("a[href]")]
+                .filter((a) => /^https?:\/\/(?:www\.)?vinted\.[a-z.]+\/(?:catalog|vetements)/i.test(a.href))
+                .map((a) => {
+                  const name = (a.textContent ?? "").replace(/\s+/g, " ").trim();
+                  return name && !/^https?:/.test(name) ? `${name.slice(0, 80)} : ${a.href}` : a.href;
+                });
+              setPasted([pasted.trim(), ...new Set(lines)].filter(Boolean).join("\n"));
+            }
+          }} placeholder={"Nike TN : https://www.vinted.fr/catalog?search_text=nike%20tn&price_to=40\nhttps://www.vinted.fr/catalog?search_text=carhartt"} />
           <Button size="sm" variant="secondary" className="mt-2" disabled={!pasted.trim()} onClick={() => { setLocalError(null); setBatch([]); previewAll.mutate({ files: [{ name: "liens-recherches.txt", content: pasted.slice(0, FILTERS_IMPORT_MAX_BYTES) }], target: dest }); }}>Lire les liens</Button>
         </details>
         {localError ? <p role="alert" className="text-sm text-danger">{localError}</p> : null}

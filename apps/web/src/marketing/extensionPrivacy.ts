@@ -5,13 +5,13 @@
  * ci-dessous s'y retrouve. Décrit ce que fait le code de apps/extension (messages.ts,
  * service-worker.ts), rien de plus. Version provisoire, définitive après l'avocat.
  */
-export const EXTENSION_PRIVACY_UPDATED = "8 novembre 2026";
+export const EXTENSION_PRIVACY_UPDATED = "20 décembre 2026";
 
 export const EXTENSION_PRIVACY: readonly { h: string; p: string[] }[] = [
   {
     h: "En bref",
     p: [
-      "L'extension Selio lit la page Vinted que vous avez ouverte et n'envoie des données à Selio que lorsque vous cliquez sur une action du panneau Selio (capturer un article, voir les comparables, voir les règles de prix, préparer une réponse). Ouvrir le panneau ou naviguer dans Vinted n'envoie rien.",
+      "L'extension Selio lit la page Vinted que vous avez ouverte et n'envoie des données à Selio que lorsque vous cliquez sur une action du panneau Selio (capturer un article, voir les comparables, voir les règles de prix, préparer une réponse), ou, sur VOTRE dressing et vos commandes, pour les outils décrits plus bas (dressing intelligent, sauvegarde du dressing, bordereaux). Naviguer sur les annonces des autres membres n'envoie rien.",
       "Elle ne lit ni ne stocke votre mot de passe, vos cookies ou votre session Vinted, et ne suit pas votre navigation.",
     ],
   },
@@ -34,6 +34,7 @@ export const EXTENSION_PRIVACY: readonly { h: string; p: string[] }[] = [
       "Association automatique (version 0.3.0) : sur le site Selio seulement, l'extension reçoit de l'application, où vous êtes connecté, le jeton qui la relie à votre organisation ; elle n'y lit rien d'autre.",
       "Relier votre compte Vinted (« Relier @votre_pseudo », au clic) : votre pseudo et votre numéro de membre Vinted, lus sur la page déjà affichée, et le domaine Vinted.",
       "Outils sur Vinted (version 0.3.0, toujours au clic) : « Relancer » un favori envoie le pseudo du membre, son numéro et la référence et le titre de l'article ; « Transposer vers un autre compte » et « Enregistrer les modifications de l'annonce » envoient le titre, la description, le prix, la marque, la taille, l'état (et pour le transfert les adresses des photos) de VOTRE annonce ; « Afficher Selio sous mes annonces » envoie les références des annonces affichées sur votre dressing ; « Republier », « Hausse » ou « Baisse de prix » et « Planifier » envoient la référence de l'annonce, l'action, le pourcentage et la date choisis. Les bordereaux s'ouvrent dans un onglet sans rien envoyer à Selio. Les photos ne sont pas copiées.",
+      "Dressing intelligent et sauvegarde (version 3.0, automatiques sur VOTRE compte relié) : quand vous ouvrez votre propre dressing, l'extension envoie les références des annonces affichées pour afficher leur score et leur état Selio. Si la sauvegarde automatique est activée dans Selio, elle lit au plus toutes les 10 minutes la liste de VOS annonces auprès de Vinted, avec votre session déjà ouverte dans ce navigateur (jamais copiée ni envoyée), et envoie pour chacune la référence, le titre, le prix, la marque, la taille, l'état et l'adresse de ses photos (12 au plus). « Sauvegarder tout le dressing » fait la même chose au clic. Bordereaux : sur la page de vos commandes, l'extension demande à Vinted les adresses des bordereaux déjà disponibles de VOS ventes et les ouvre dans un onglet ; elle n'en commande jamais et n'envoie rien à Selio.",
       "Les données partent uniquement vers l'adresse de l'API Selio fixée à la construction de l'extension (ou que vous avez autorisée en l'associant à la main), par une connexion chiffrée, avec un jeton propre à votre organisation.",
     ],
   },

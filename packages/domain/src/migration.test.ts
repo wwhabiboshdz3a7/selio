@@ -234,3 +234,12 @@ describe("fichier de portabilité RGPD (format libre, aucun schéma supposé)", 
     expect(parseRgpdExport("   ")).toEqual({ format: "empty", candidates: [], warnings: ["Fichier vide."] });
   });
 });
+
+describe("page Bleam copiée telle quelle", () => {
+  it("reprend le message aux favoris écrit sous son titre, boutons et compteur sautés", () => {
+    const page = "Relancer les favoris\nSur @XXX\nActivé\nMessage par défaut (1 article)\nInsérer le prénom\n72 / 2000\nCoucou {prenom}, merci pour le like ! Je fais -10 % sur un lot.\nAjouter un message";
+    const c = parseSettingsText(page);
+    expect(c).toContainEqual({ sourceLabel: "Message par défaut", sourceValue: "Coucou {prenom}, merci pour le like ! Je fais -10 % sur un lot." });
+    expect(matchCatalog("Message par défaut")?.target).toBe("favorites.message");
+  });
+});

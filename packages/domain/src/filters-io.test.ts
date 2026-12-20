@@ -139,3 +139,24 @@ describe("Aperçu : doublons, limite de l'offre, Track non compris", () => {
     expect(again.rows[0]).toMatchObject({ name: "A", origin: "export/a.csv", criteria: parsed.rows[0]!.criteria, bot: { targetMarginRate: 0.01, budgetCents: 12000 } });
   });
 });
+
+const keptParseUrl = (url: string) => {
+  const u = new URL(url);
+  if (!/vinted\./.test(u.host)) return null;
+  const ids = u.searchParams.getAll("brand_ids[]");
+  return { keywords: [u.searchParams.get("search_text") ?? ""].filter(Boolean), maxPriceCents: null, ignored: [], vintedParams: ids.map((v) => `brand_ids%5B%5D=${v}`).join("&") };
+};
+
+describe("collage en masse depuis V-Tools", () => {
+  it("page HTML copiée : chaque lien Vinted devient un filtre, nommé par le texte du lien, sans doublon", () => {
+    const html = '<html><body><ul><li><a href="https://www.vinted.fr/catalog?search_text=nike%20tn&amp;brand_ids[]=53&amp;price_to=40">Nike <b>TN</b></a></li><li><a href="https://www.vinted.fr/catalog?search_text=nike%20tn&amp;brand_ids[]=53&amp;price_to=40">doublon</a></li><li><a href="https://www.vinted.fr/catalog?search_text=levis%20501">https://www.vinted.fr/catalog?search_text=levis%20501</a></li><li><a href="https://exemple.com">autre</a></li></ul></body></html>';
+    const p = parseFiltersFile(html, { parseUrl: keptParseUrl });
+    expect(p.rows.map((r) => r.name)).toEqual(["Nike TN", expect.any(String)]);
+    expect(p.rows[0]!.criteria.vintedParams).toContain("brand_ids");
+  });
+
+  it("plusieurs liens sur une même ligne sont tous repris", () => {
+    const p = parseFiltersFile("https://www.vinted.fr/catalog?search_text=a https://www.vinted.be/catalog?search_text=b, https://www.vinted.fr/catalog?search_text=c", { parseUrl: keptParseUrl });
+    expect(p.rows.length).toBe(3);
+  });
+});

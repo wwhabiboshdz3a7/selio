@@ -53,7 +53,7 @@ export const MIGRATION_CATALOG: readonly MigrationCatalogEntry[] = [
   { target: "autoReply.enabled", label: "Réponse automatique activée", kind: "bool", synonyms: ["reponse automatique", "reponses auto", "message auto", "repondeur", "reponse auto activee", "auto reply", "auto repondre"], hint: "oui / non." },
   { target: "autoReply.awayMessage", label: "Message d'absence", kind: "text", synonyms: ["message d'absence", "message hors horaires", "message de nuit", "message auto hors ligne", "reponse hors horaires", "message en dehors des horaires"], hint: "Texte recopié tel quel." },
   { target: "favorites.enabled", label: "Message aux favoris activé", kind: "bool", synonyms: ["message aux favoris", "relance favoris", "offre aux favoris", "message favori", "favoris automatiques"], hint: "oui / non." },
-  { target: "favorites.message", label: "Message aux favoris", kind: "text", synonyms: ["texte favoris", "message envoye aux favoris", "texte de l'offre aux favoris", "message like"], hint: "Texte recopié tel quel." },
+  { target: "favorites.message", label: "Message aux favoris", kind: "text", synonyms: ["texte favoris", "message envoye aux favoris", "texte de l'offre aux favoris", "message like", "message par defaut", "message par defaut 1 article", "message par defaut favoris", "message favoris par defaut", "defaultFavoriteSingleMessage", "favorite message"], hint: "Texte recopié tel quel." },
   { target: "favorites.offerRate", label: "Remise proposée aux favoris", kind: "rate", synonyms: ["remise favoris", "reduction favoris", "offre favoris en %", "pourcentage favoris", "remise like"], hint: "Taux entre 0 et 1 (10 % → 0,1)." },
   { target: "favorites.delayMinutes", label: "Délai avant le message aux favoris", kind: "minutes", synonyms: ["delai favoris", "attente avant message favoris", "delai avant offre favoris", "temps avant message favoris"], hint: "Minutes." },
   { target: "lot.enabled", label: "Remise sur les lots activée", kind: "bool", synonyms: ["remise lot", "lots", "remise sur les lots", "reduction lot", "negociation des lots", "bundle"], hint: "oui / non." },
@@ -307,12 +307,37 @@ export interface MigrationCandidate {
 
 const MAX_CANDIDATES = 500;
 
-/** Lignes « libellé : valeur » (ou « = », tabulation, « → ») d'un texte collé. Aucune interprétation. */
+/** Ligne d'interface sans contenu dans une page copiée (bouton, compteur « 72 / 2000 », interrupteur). */
+const UI_NOISE = /^(\d+\s*\/?\s*\d+|inserer le prenom|ajouter un message|ajouter une regle|active|activee|coupe|en marche|enregistrer|modifier|apercu.*|essayer .*|sur @?\S+|configurer)$/;
+
+/**
+ * Lignes « libellé : valeur » (ou « = », tabulation, « → ») d'un texte collé. Page d'un autre outil copiée
+ * telle quelle (Cmd+A, Cmd+C) : un titre de message reconnu seul sur sa ligne, puis le texte sur une ligne
+ * suivante (boutons et compteurs sautés), donne aussi une paire. Aucune autre interprétation.
+ */
 export function parseSettingsText(text: string): MigrationCandidate[] {
   const out: MigrationCandidate[] = [];
-  for (const line of sanitizeUntrustedText(text, 50_000).split("\n")) {
+  const lines = sanitizeUntrustedText(text, 50_000).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
     const m = line.match(/^\s*[-•*]?\s*([^:=\t→]{2,80}?)\s*(?::|=|\t|→)\s*(.{1,600})\s*$/);
-    if (!m) continue;
+    if (!m) {
+      const heading = line.trim().replace(/\s*\([^)]*\)\s*$/, "");
+      const hit = heading.length >= 6 && heading.length <= 80 ? matchCatalog(heading) : null;
+      if (hit && hit.score >= 0.85 && catalogEntry(hit.target).kind === "text") {
+        for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
+          const next = lines[j]!.trim();
+          if (!next || UI_NOISE.test(simplifyText(next))) continue;
+          if (next.length >= 10 && !matchCatalog(next.replace(/\s*\([^)]*\)\s*$/, ""))) {
+            out.push({ sourceLabel: heading, sourceValue: next.slice(0, 600) });
+            i = j;
+          }
+          break;
+        }
+        if (out.length >= MAX_CANDIDATES) break;
+      }
+      continue;
+    }
     const sourceLabel = m[1]!.trim();
     const sourceValue = m[2]!.trim();
     if (!sourceLabel || !sourceValue) continue;
