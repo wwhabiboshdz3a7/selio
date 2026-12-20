@@ -2,6 +2,7 @@ import { z } from "zod";
 import { VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN, itemCondition, vintedUrl, type InventoryItem } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
+import { newId } from "@selio/domain";
 import { cloudSettings } from "./cloud";
 import { createItemTx, updateItemTx } from "./items";
 
@@ -163,6 +164,8 @@ export const autoSaveInput = z.object({
     url: vintedUrl,
     title: z.string().trim().min(1).max(200),
     priceCents: z.number().int().min(0).max(10_000_000).nullable(),
+    /** Photos de l'annonce (adresses https des images Vinted), dans l'ordre. */
+    photoUrls: z.array(z.string().max(500).regex(/^https:\/\/[^\s"'<>]+$/)).max(12).default([]),
   }).strict()).min(1).max(60),
 }).strict();
 
@@ -171,27 +174,39 @@ export const autoSaveInput = z.object({
  * de Selio entre dans le stock, sans clic. Les annonces déjà connues ne sont pas modifiées (la page de l'annonce
  * reste la source complète : description, marque, taille, état). Réglage « sauvegarde automatique » coupé : rien.
  */
-export function autoSaveListings(ctx: OrgContext, raw: unknown): Promise<{ enabled: boolean; created: number }> {
+export function autoSaveListings(ctx: OrgContext, raw: unknown): Promise<{ enabled: boolean; created: number; photosAdded: number }> {
   requireAction(ctx, "items.write");
   const parsed = autoSaveInput.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Annonces illisibles", 400, parsed.error.flatten());
   const { listings } = parsed.data;
   return withOrg(ctx, async (tx) => {
     const org = await repos.orgs.byId(tx, ctx.orgId);
-    if (!org.settings.dressing.autoSave) return { enabled: false, created: 0 };
+    if (!org.settings.dressing.autoSave) return { enabled: false, created: 0, photosAdded: 0 };
     const connectionId = await ownVintedConnection(tx, parsed.data.connectionId);
-    const known = new Set((await repos.items.all(tx)).map((i) => i.externalRef).filter(Boolean));
+    const byRef = new Map((await repos.items.all(tx)).filter((i) => i.externalRef).map((i) => [i.externalRef!, i]));
     let created = 0;
+    let photosAdded = 0;
     for (const l of listings) {
-      if (known.has(l.externalRef)) continue;
-      known.add(l.externalRef);
-      await createItemTx(ctx, tx, {
+      const photos = l.photoUrls.map((url, position) => ({ id: newId(), url, alt: l.title, position }));
+      const existing = byRef.get(l.externalRef);
+      if (existing) {
+        // Déjà dans Selio : on ne touche à rien de ce que le vendeur a pu corriger, sauf des photos encore absentes.
+        if (existing.photos.length === 0 && photos.length > 0) {
+          await repos.items.update(tx, existing.id, { photos });
+          await repos.itemEvents.add(tx, { itemId: existing.id, actorUserId: ctx.userId, kind: "updated", changes: { photos: { from: 0, to: photos.length } }, note: "Photos reprises de Vinted (sauvegarde automatique)" });
+          photosAdded++;
+        }
+        continue;
+      }
+      const item = await createItemTx(ctx, tx, {
         title: l.title, description: "", condition: "good", externalRef: l.externalRef, externalUrl: l.url, status: "listed", purchasePriceCents: 0,
         tags: ["sauvegarde-auto"], ...(l.priceCents !== null ? { listedPriceCents: l.priceCents } : {}), ...(connectionId ? { connectionId } : {}),
+        ...(photos.length ? { photos } : {}),
       }, "Sauvegarde automatique du dressing (extension)");
+      byRef.set(l.externalRef, item);
       created++;
     }
-    return { enabled: true, created };
+    return { enabled: true, created, photosAdded };
   });
 }
 
