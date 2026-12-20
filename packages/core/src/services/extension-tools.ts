@@ -172,11 +172,17 @@ export function createTransfer(ctx: OrgContext, raw: unknown): Promise<{ transfe
   if (!parsed.success) throw new AppError("validation", "Article à transférer invalide", 400, parsed.error.flatten());
   const t = parsed.data;
   return withOrg(ctx, async (tx) => {
+    if (t.targetConnectionId) {
+      const target = (await repos.connections.list(tx)).find((c) => c.id === t.targetConnectionId && c.provider === "vinted");
+      if (!target) throw new AppError("validation", "Compte de destination inconnu.", 400);
+      if (target.id === t.sourceConnectionId) throw new AppError("validation", "Choisissez un autre compte que celui de l'annonce.", 400);
+    }
     if (t.externalRef) {
       const open = await repos.extensionTransfers.pendingByRef(tx, t.externalRef);
-      if (open) return { transfer: open, existed: true };
+      // Même annonce déjà en attente : on garde la demande, avec le compte choisi cette fois-ci.
+      if (open) return { transfer: open.targetConnectionId === t.targetConnectionId ? open : await repos.extensionTransfers.retarget(tx, open.id, t.targetConnectionId), existed: true };
     }
-    const transfer = await repos.extensionTransfers.create(tx, { createdBy: ctx.userId, sourceConnectionId: t.sourceConnectionId, sourceMemberId: t.sourceMemberId, externalRef: t.externalRef, url: t.url, title: t.title, description: t.description, priceCents: t.priceCents, brand: t.brand, size: t.size, condition: t.condition, photoUrls: t.photoUrls });
+    const transfer = await repos.extensionTransfers.create(tx, { createdBy: ctx.userId, sourceConnectionId: t.sourceConnectionId, sourceMemberId: t.sourceMemberId, targetConnectionId: t.targetConnectionId, externalRef: t.externalRef, url: t.url, title: t.title, description: t.description, priceCents: t.priceCents, brand: t.brand, size: t.size, condition: t.condition, photoUrls: t.photoUrls });
     await repos.audit.add(tx, { actorUserId: ctx.userId, action: "transfer.created", targetType: "extension_transfer", targetId: transfer.id, meta: { photos: t.photoUrls.length }, ip: ctx.ip });
     return { transfer, existed: false };
   });

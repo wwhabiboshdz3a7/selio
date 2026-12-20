@@ -1668,12 +1668,15 @@ export const pacingSignals = {
 
 /** Transferts d'article entre deux comptes Vinted (extension 0.3.0, migration 0028). */
 export const extensionTransfers = {
-  async create(tx: Tx, input: Omit<ExtensionTransfer, "id" | "orgId" | "status" | "doneAt" | "targetMemberId" | "createdAt" | "updatedAt">): Promise<ExtensionTransfer> {
+  async create(tx: Tx, input: Omit<ExtensionTransfer, "id" | "orgId" | "status" | "doneAt" | "targetMemberId" | "targetConnectionId" | "createdAt" | "updatedAt"> & { targetConnectionId?: string | null }): Promise<ExtensionTransfer> {
     return parse(extensionTransferSchema, await tx.insert("extension_transfers", { ...input, orgId: tx.orgId }));
   },
   async byId(tx: Tx, id: string): Promise<ExtensionTransfer | null> {
     const r = await tx.maybeOne("select * from extension_transfers where org_id = $1 and id = $2", [tx.orgId, id]);
     return r ? parse(extensionTransferSchema, r) : null;
+  },
+  async retarget(tx: Tx, id: string, targetConnectionId: string | null): Promise<ExtensionTransfer> {
+    return parse(extensionTransferSchema, await tx.one("update extension_transfers set target_connection_id = $3, updated_at = now() where org_id = $1 and id = $2 returning *", [tx.orgId, id, targetConnectionId]));
   },
   async pending(tx: Tx, limit = 20): Promise<ExtensionTransfer[]> {
     return (await tx.query("select * from extension_transfers where org_id = $1 and status = 'pending' order by created_at desc limit $2", [tx.orgId, limit])).map((r) => parse(extensionTransferSchema, r));

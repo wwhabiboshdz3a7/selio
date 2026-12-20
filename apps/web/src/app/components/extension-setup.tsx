@@ -167,7 +167,7 @@ export function ExtensionInstallGuide({ showSetup = false }: { showSetup?: boole
         <ol className="flex list-decimal flex-col gap-1 pl-5">
           <li>Ouvrez vinted.fr (ou .be, .com), connecté au compte à ajouter.</li>
           <li>Cliquez sur le logo Selio (pièce de puzzle › Selio ; si le navigateur le demande, autorisez l'accès au site).</li>
-          <li>Sur la page, le panneau Selio propose « Connectez votre compte Vinted à Selio » : cliquez <span className="font-medium text-text">« Oui, me connecter »</span>. Le compte arrive dans Selio en catégorie « Vente », modifiable ensuite.</li>
+          <li>Sur la page, le panneau Selio propose « Relier votre compte Vinted » : cliquez <span className="font-medium text-text">« Relier @votre_pseudo »</span>. Le compte arrive dans Selio en catégorie « Vente », modifiable ensuite.</li>
           <li>Plusieurs comptes Vinted : connectez-vous à chacun tour à tour et recommencez.</li>
         </ol>
         <div><Link to="/app/accounts?ajouter=1" className={buttonClass({ variant: "secondary" })}><Plus aria-hidden /> Ajouter un compte à la main</Link></div>

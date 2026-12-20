@@ -51,7 +51,7 @@ describe("Démarrage : installer l'extension puis ajouter ses comptes Vinted, sa
     const token = within(guide).queryByRole("button", { name: "Créer un jeton" });
     if (token) expect(token.closest("[data-testid='manual-token']")).not.toBeNull();
     expect(guide.textContent).not.toContain("Mode développeur");
-    expect(guide.textContent).toContain("« Oui, me connecter »");
+    expect(guide.textContent).toContain("« Relier @votre_pseudo »");
     expect(within(guide).getByTestId("extension-status")).toBeTruthy();
   });
 

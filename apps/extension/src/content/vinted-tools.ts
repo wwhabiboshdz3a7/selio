@@ -225,11 +225,49 @@ export function renderLabels(body: HTMLElement): void {
 
 // ---------------------------------------------------------------- transfert vers un autre compte
 
+interface PickableAccount { connectionId: string; label: string; handle: string | null }
+
+/** Nom affiché d'un compte Vinted relié : son nom dans Selio, sinon son pseudo. */
+function accountName(a: PickableAccount): string {
+  return a.label.trim() || (a.handle ? `@${a.handle}` : "Compte Vinted");
+}
+
+/**
+ * Écran « Vers quel compte ? » (retour d'Ibrahim et Elias, 20 décembre) : un carré par compte Vinted relié, sauf celui de
+ * l'annonce. Un clic choisit le compte de destination.
+ */
+function accountPicker(ctx: ToolsContext | null, onPick: (a: PickableAccount) => void): HTMLElement {
+  const box = el("div", { className: "acc-grid" });
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Compte de destination");
+  box.append(msg("Chargement de vos comptes…"));
+  void send({ type: "vintedAccounts" }).then((r) => {
+    box.replaceChildren();
+    if (!r.ok) { box.append(msg(r.message, "err")); return; }
+    const others = listOf<PickableAccount>(r.data).filter((a) => a && a.connectionId && a.connectionId !== ctx?.account?.connectionId);
+    if (others.length === 0) { box.append(msg("Aucun autre compte Vinted relié. Ajoutez-le dans Selio › Comptes Vinted, puis revenez ici.", "warn")); return; }
+    for (const a of others) {
+      const b = el("button", { className: "acc" }) as HTMLButtonElement;
+      b.type = "button";
+      const name = accountName(a);
+      b.append(el("span", { className: "acc-i", text: name.replace(/^@/, "").slice(0, 1).toUpperCase() }), el("span", { className: "acc-n", text: name }));
+      if (a.handle && a.label.trim()) b.append(el("span", { className: "acc-h", text: `@${a.handle}` }));
+      b.addEventListener("click", () => {
+        for (const x of box.querySelectorAll(".acc")) x.classList.remove("on");
+        b.classList.add("on");
+        onPick(a);
+      });
+      box.append(b);
+    }
+  });
+  return box;
+}
+
 function capturedTransfer(ctx: ToolsContext): TransferItem | null {
   const r = parseItemPage(doc(), location.href);
   if (!r.ok || !r.data) return null;
   const d = r.data;
-  return { sourceConnectionId: ctx.account?.connectionId ?? null, sourceMemberId: ctx.member.state === "logged_in" ? ctx.member.memberId : null, externalRef: d.externalRef, url: d.url, title: d.title, description: d.description, priceCents: d.priceCents, brand: d.brand, size: d.size, condition: d.condition, photoUrls: d.photoUrls.filter((u) => u.startsWith("https://")).slice(0, 20) };
+  return { sourceConnectionId: ctx.account?.connectionId ?? null, sourceMemberId: ctx.member.state === "logged_in" ? ctx.member.memberId : null, targetConnectionId: null, externalRef: d.externalRef, url: d.url, title: d.title, description: d.description, priceCents: d.priceCents, brand: d.brand, size: d.size, condition: d.condition, photoUrls: d.photoUrls.filter((u) => u.startsWith("https://")).slice(0, 20) };
 }
 
 function capturedListing(ctx: ToolsContext): ListingFields | null {
@@ -250,9 +288,18 @@ export async function renderSellPrefill(body: HTMLElement, ctx: ToolsContext): P
   if (!isSellPage(location.href)) return false;
   const res = await send({ type: "transfersPending" });
   if (!res.ok) return false;
-  const list = listOf<{ id: string; title: string; description: string; priceCents: number | null; brand: string | null; size: string | null; condition: string | null; photoUrls: string[]; sourceMemberId: string | null }>(res.data);
+  const all = listOf<{ id: string; title: string; description: string; priceCents: number | null; brand: string | null; size: string | null; condition: string | null; photoUrls: string[]; sourceMemberId: string | null; targetConnectionId?: string | null }>(res.data);
+  // Seulement les articles destinés au compte connecté (ou sans compte choisi).
+  const here = ctx.account?.connectionId ?? null;
+  const list = all.filter((x) => !x.targetConnectionId || x.targetConnectionId === here);
   const t = list[0];
-  if (!t) return false;
+  if (!t) {
+    if (all.length === 0) return false;
+    const names = new Map((await send({ type: "linkState" }).then((r) => (r.ok ? listOf<PickableAccount>((r.data as { accounts?: unknown }).accounts) : []))).map((a) => [a.connectionId, accountName(a)]));
+    const forWho = [...new Set(all.map((x) => names.get(x.targetConnectionId ?? "") ?? "un autre compte"))].join(", ");
+    body.append(el("section", { className: "sec" }, [msg(`${all.length} article(s) à transposer, prévu(s) pour : ${forWho}. Connectez-vous à ce compte sur Vinted pour les publier.`, "warn")]));
+    return true;
+  }
   const box = el("section", { className: "sec" }, [el("p", { className: "title", text: `Article à transférer : ${t.title}` })]);
   const memberId = ctx.member.state === "logged_in" ? ctx.member.memberId : null;
   if (memberId && t.sourceMemberId === memberId) box.append(msg("Vous êtes connecté au même compte que l'annonce d'origine : connectez-vous à l'autre compte Vinted.", "warn"));
@@ -307,7 +354,7 @@ const PRICE_ACTIONS_OPEN: boolean = true;
 const ACTION_LABELS: Record<ListingAction, string> = { republish: "Republier", price_up: "Hausse de prix", price_down: "Baisse de prix" };
 
 /** Barre d'icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */
-export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) | null; onTransfer: (() => Promise<string>) | null; itemUrl: string }): HTMLElement {
+export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) | null; onTransfer: ((target: PickableAccount) => Promise<string>) | null; itemUrl: string; ctx?: ToolsContext | null }): HTMLElement {
   const wrap = el("div", { className: "tools" });
   const bar = el("div", { className: "iconbar" });
   const panel = el("div", { className: "confirm" });
@@ -365,13 +412,16 @@ export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) |
       return;
     }
     panel.replaceChildren();
-    const ok = button("Confirmer : préparer le transfert", "btn primary");
+    let target: PickableAccount | null = null;
+    const ok = button("Choisissez un compte", "btn primary");
+    ok.disabled = true;
     ok.addEventListener("click", async () => {
+      if (!target) return;
       ok.disabled = true;
-      setMsg(out, await opts.onTransfer!(), "ok");
+      setMsg(out, await opts.onTransfer!(target), "ok");
       panel.replaceChildren();
     });
-    panel.append(el("div", { className: "actions" }, [ok]));
+    panel.append(el("p", { className: "title", text: "Vers quel compte ?" }), accountPicker(opts.ctx ?? null, (a) => { target = a; ok.disabled = false; ok.textContent = `Transposer vers ${accountName(a)}`; }), el("div", { className: "actions" }, [ok]));
   });
   iconBtn("schedule", "Planifier", () => {
     panel.replaceChildren();
@@ -404,11 +454,11 @@ async function saveListing(ctx: ToolsContext): Promise<string> {
   return r.ok ? ((r.data as { created: boolean }).created ? "Annonce ajoutée au stock Selio." : "Modifications de l'annonce enregistrées dans Selio.") : r.message;
 }
 
-async function transferListing(ctx: ToolsContext): Promise<string> {
-  const transfer = capturedTransfer(ctx);
-  if (!transfer) return "Annonce non reconnue sur la page : rien n'est préparé.";
-  const r = await send({ type: "transferCreate", transfer });
-  return r.ok ? "Article prêt à transférer : connectez-vous à l'autre compte Vinted et ouvrez « Vendre », Selio proposera de pré-remplir le formulaire. Les photos ne sont pas copiées." : r.message;
+async function transferListing(ctx: ToolsContext, target: PickableAccount): Promise<string> {
+  const captured = capturedTransfer(ctx);
+  if (!captured) return "Annonce non reconnue sur la page : rien n'est préparé.";
+  const r = await send({ type: "transferCreate", transfer: { ...captured, targetConnectionId: target.connectionId } });
+  return r.ok ? `Prêt pour ${accountName(target)} : connectez-vous à ce compte sur Vinted et ouvrez « Vendre », Selio remplira le formulaire.` : r.message;
 }
 
 /** Sa propre annonce : barre d'actions dans le panneau (enregistrer et transposer directement). */
@@ -418,7 +468,7 @@ export function renderOwnItemTools(body: HTMLElement, ctx: ToolsContext): void {
   if (own === false || !ref) return;
   const box = el("section", { className: "sec" }, [el("p", { className: "title", text: "Actions sur votre annonce" })]);
   if (own === null) box.append(msg("Impossible de vérifier que l'annonce est la vôtre : n'utilisez ces actions que sur vos annonces.", "warn"));
-  box.append(actionBar(ref, { onSave: () => saveListing(ctx), onTransfer: () => transferListing(ctx), itemUrl: location.origin + location.pathname }));
+  box.append(actionBar(ref, { onSave: () => saveListing(ctx), onTransfer: (target) => transferListing(ctx, target), itemUrl: location.origin + location.pathname, ctx }));
   body.append(box);
 }
 
@@ -677,21 +727,25 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
   });
   square("transfer", "Transposer", (b) => {
     const out = say("");
-    const go = button(`Préparer ${selected.size} transfert(s)`, "btn primary");
+    let target: PickableAccount | null = null;
+    const go = button("Choisissez un compte", "btn primary");
+    go.disabled = true;
     go.addEventListener("click", async () => {
+      if (!target) return;
       go.disabled = true;
       let ok = 0, last = "";
       for (const ref of listOfSelected()) {
         const { anchor, card } = found.get(ref)!;
         const l = cardListing(anchor, card, ref);
         if (!l) continue;
-        const img = card.querySelector("img")?.getAttribute("src") ?? "";
-        const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: img.startsWith("https://") ? [img] : [] } });
+        const photos = [...card.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "").filter((u) => u.startsWith("https://")).slice(0, 20);
+        const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, targetConnectionId: target.connectionId, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: photos } });
         if (r.ok) ok++; else last = r.message;
       }
-      setMsg(out, `${ok} article(s) prêt(s). Connectez-vous à l'autre compte Vinted et ouvrez « Vendre » : Selio remplit le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
+      setMsg(out, `${ok} article(s) prêt(s) pour ${accountName(target)}. Connectez-vous à ce compte sur Vinted et ouvrez « Vendre » : Selio remplit le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
     });
-    show("transfer", b, [el("h4", { text: "Transposer vers un autre compte" }), msg("Le titre et le prix sont repris. Les photos sont à ajouter à la main sur l'autre compte."), el("div", { className: "actions" }, [go]), out]);
+    const picker = accountPicker(ctx, (a) => { target = a; go.disabled = false; go.textContent = `Transposer ${selected.size} article${selected.size > 1 ? "s" : ""} vers ${accountName(a)}`; });
+    show("transfer", b, [el("h4", { text: "Vers quel compte ?" }), picker, el("div", { className: "actions" }, [go]), out]);
   });
   square("info", "Infos", (b) => {
     const rows = listOfSelected().map((ref) => {

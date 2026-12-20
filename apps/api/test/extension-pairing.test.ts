@@ -223,8 +223,12 @@ describe("outils sur Vinted", () => {
     expect(c.status, c.text).toBe(201);
     expect((await call("POST", "/api/ext/transfers", { bearer: token, body: item })).status).toBe(200);
     expect((await call("POST", "/api/ext/transfers", { bearer: token, body: { ...item, photoUrls: ["http://x.invalid/a.jpg"] } })).status).toBe(400);
+    // Compte de destination choisi : jamais le compte de l'annonce, jamais un compte inconnu.
+    expect((await call("POST", "/api/ext/transfers", { bearer: token, body: { ...item, targetConnectionId: connectionId } })).status).toBe(400);
+    expect((await call("POST", "/api/ext/transfers", { bearer: token, body: { ...item, targetConnectionId: "inconnu" } })).status).toBe(400);
     const list = await call("GET", "/api/ext/transfers", { bearer: token });
     expect(list.json).toHaveLength(1);
+    expect(list.json[0]).toMatchObject({ targetConnectionId: null });
     const done = await call("POST", `/api/ext/transfers/${c.json.transfer.id}/close`, { bearer: token, body: { outcome: "done", targetMemberId: "777" } });
     expect(done.json).toMatchObject({ status: "done", targetMemberId: "777" });
     expect((await call("GET", "/api/ext/transfers", { bearer: token })).json).toHaveLength(0);

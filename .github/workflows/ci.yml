@@ -29,6 +29,8 @@ jobs:
           PGPASSWORD=selio psql -h 127.0.0.1 -U selio -d selio_test -c "create database selio_test_api owner selio" -c "create database selio_test_worker owner selio"
       - run: pnpm lint
       - run: pnpm typecheck
+      # L'extension est construite avant les tests : ses tests de page lisent le script construit (sinon ils sont sautés).
+      - run: pnpm --filter @selio/extension build
       - run: pnpm test
       - run: pnpm build
       - name: Playwright (démonstration)

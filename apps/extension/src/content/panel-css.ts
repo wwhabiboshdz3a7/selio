@@ -86,6 +86,15 @@ p { margin: 0 0 6px; }
 .tools { font-size: var(--text-xs); color: var(--text); }
 select { height: 32px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 0 6px; font-size: var(--text-sm); background: var(--surface); color: var(--text); }
 input[type="datetime-local"] { width: auto; }
+/* Choix du compte (Transposer) : petits carrés, comme le dock. */
+.acc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.acc { appearance: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--text); cursor: pointer; font: inherit; transition: background .15s, border-color .15s, transform .15s; min-width: 0; }
+.acc:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
+.acc.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent) inset; }
+.acc:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.acc-i { width: 32px; height: 32px; border-radius: 10px; display: grid; place-content: center; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 14px; }
+.acc-n { font-size: 12px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-h { font-size: 11px; color: var(--text-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 `;
 

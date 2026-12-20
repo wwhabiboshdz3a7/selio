@@ -61,7 +61,7 @@ const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 const types = (sent: Record<string, unknown>[]) => sent.map((m) => m.type);
 
 describe("compte Vinted en un clic", () => {
-  it("compte connecté non relié : « Oui, me connecter » envoie le pseudo et le numéro lus sur la page, puis « Compte connecté »", async () => {
+  it("compte connecté non relié : « Relier @pseudo » envoie le pseudo et le numéro lus sur la page, puis « compte relié »", async () => {
     if (!script) return;
     const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"));
     await tick();
@@ -69,11 +69,11 @@ describe("compte Vinted en un clic", () => {
     expect(types(t.sent)).not.toContain("vintedAccounts");
     t.openPanel();
     await tick();
-    expect(t.text()).toContain("Connectez votre compte Vinted à Selio");
-    t.byText("Oui, me connecter")!.click();
+    expect(t.text()).toContain("Relier votre compte Vinted");
+    t.byText("Relier @ma_boutique")!.click();
     await tick();
     expect(t.sent.find((m) => m.type === "linkVintedAccount")).toEqual({ type: "linkVintedAccount", memberId: "123456", handle: "ma_boutique", host: "www.vinted.fr" });
-    expect(t.text()).toContain("Compte connecté");
+    expect(t.text()).toContain("C'est fait : compte relié.");
   });
 
   it("déjà relié : rien n'est demandé", async () => {
@@ -81,8 +81,8 @@ describe("compte Vinted en un clic", () => {
     const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "Boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }] }) });
     t.openPanel();
     await tick();
-    expect(t.byText("Oui, me connecter")).toBeUndefined();
-    expect(t.text()).toContain("Compte ma_boutique relié à Selio");
+    expect(t.byText("Relier @ma_boutique")).toBeUndefined();
+    expect(t.text()).toContain("Compte @ma_boutique relié à Selio");
   });
 
   it("non connecté à Vinted : « Connectez-vous d'abord à Vinted », aucun appel", async () => {
@@ -204,13 +204,13 @@ describe("outils de la page", () => {
     expect(t.byText("Hausse de prix")).toBeUndefined();
     // Récapitulatif avant republication : annonces (titre, prix lu), prix décidé par l'IA, rythme humain ; aucune option photo.
     t.byText("Republier")!.click();
-    expect(t.text()).toContain("Récapitulatif : 2 annonce(s) à republier");
+    expect(t.text()).toContain("Republier 2 annonces");
     expect(t.text()).toContain("Veste");
     expect(t.text()).toContain("prix non lu");
-    expect(t.text()).toContain("rythme humain");
+    expect(t.text()).toContain("une annonce à la fois");
     expect(t.text()).not.toMatch(/recadr|retouche/i);
     expect(t.sent.filter((m) => m.type === "listingAction")).toHaveLength(0);
-    t.byText("Confirmer la republication (2)")!.click();
+    t.byText("Confirmer (2)")!.click();
     await tick();
     await tick();
     const actions = t.sent.filter((m) => m.type === "listingAction");
@@ -233,18 +233,18 @@ describe("outils de la page", () => {
     await tick();
     expect(dot(red).classList.contains("on")).toBe(false);
     expect(red.text()).not.toContain("Compte Vinted relié");
-    expect(red.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted non relié : cliquez pour le relier");
+    expect(red.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted pas encore relié. Cliquez pour le relier.");
     const green = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts: linked.vintedAccounts().data } }) });
     await tick();
     expect(dot(green).classList.contains("on")).toBe(true);
-    expect(green.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted relié");
+    expect(green.buttons().find((b) => b.className === "toggle")!.title).toBe("Compte Vinted relié à Selio");
     expect(types(green.sent)).not.toContain("vintedAccounts");
   });
 
   it("sa propre annonce : « Enregistrer les modifications » et « Transposer » envoient les champs lus, après confirmation", async () => {
     if (!script) return;
     const html = fixture("item-page.v1.html").replace("<main>", '<header><nav data-testid="header--user-menu"><a href="/member/12345-vendeur_demo">Profil</a></nav></header><main>');
-    const t = boot("https://www.vinted.fr/items/123456-veste", html, { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "vendeur_demo", handle: "vendeur_demo", memberId: "12345", usage: "sale", status: "connected" }] }), listingSync: () => ({ ok: true, data: { created: false } }), transferCreate: () => ({ ok: true, data: { existed: false } }) });
+    const t = boot("https://www.vinted.fr/items/123456-veste", html, { vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "vendeur_demo", handle: "vendeur_demo", memberId: "12345", usage: "sale", status: "connected" }, { connectionId: "c2", label: "Laura", handle: "laura_dressing", memberId: "777", usage: "sale", status: "connected" }] }), listingSync: () => ({ ok: true, data: { created: false } }), transferCreate: () => ({ ok: true, data: { existed: false } }) });
     t.openPanel();
     await tick();
     expect(t.text()).toContain("Actions sur votre annonce");
@@ -253,9 +253,15 @@ describe("outils de la page", () => {
     await tick();
     expect(t.sent.find((m) => m.type === "listingSync")).toMatchObject({ listing: { externalRef: "123456", title: "Veste en jean Levi's Trucker", priceCents: 3500, condition: "very_good", connectionId: "c1" } });
     t.byText("Transposer vers un autre compte")!.click();
-    t.byText("Confirmer : préparer le transfert")!.click();
     await tick();
-    expect(t.sent.find((m) => m.type === "transferCreate")).toMatchObject({ transfer: { externalRef: "123456", sourceMemberId: "12345", photoUrls: ["https://images.example.invalid/photo-1.jpg", "https://images.example.invalid/photo-2.jpg"] } });
+    // Écran « Vers quel compte ? » : le compte de l'annonce n'est pas proposé.
+    expect(t.text()).toContain("Vers quel compte ?");
+    const acc = (name: string) => t.buttons().find((b) => b.classList.contains("acc") && (b.textContent ?? "").includes(name));
+    expect(acc("vendeur_demo")).toBeFalsy();
+    acc("Laura")!.click();
+    t.byText("Transposer vers Laura")!.click();
+    await tick();
+    expect(t.sent.find((m) => m.type === "transferCreate")).toMatchObject({ transfer: { externalRef: "123456", sourceMemberId: "12345", targetConnectionId: "c2", photoUrls: ["https://images.example.invalid/photo-1.jpg", "https://images.example.invalid/photo-2.jpg"] } });
   });
 
   it("changements de prix rouverts (D97) : « Hausse » et « Baisse » sur sa propre annonce, envoyées après confirmation seulement", async () => {

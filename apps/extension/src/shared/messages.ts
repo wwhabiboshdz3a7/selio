@@ -44,6 +44,7 @@ const conditionEnum = z.enum(["new_with_tags", "new_without_tags", "very_good", 
 export const transferItem = z.object({
   sourceConnectionId: z.string().min(1).max(64).nullable(),
   sourceMemberId: memberId.nullable(),
+  targetConnectionId: z.string().min(1).max(64).nullable(),
   externalRef: ref.nullable(),
   url: z.string().url().max(500),
   title: z.string().min(1).max(200),

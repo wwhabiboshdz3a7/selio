@@ -89,6 +89,8 @@ export const extensionTransferInput = z
   .object({
     sourceConnectionId: id.nullable(),
     sourceMemberId: vintedMemberId.nullable(),
+    /** Compte Vinted de destination choisi au clic sur « Transposer » (null : n'importe quel autre compte). */
+    targetConnectionId: id.nullable().default(null),
     externalRef: z.string().regex(/^\d{1,20}$/).nullable(),
     url: vintedUrl,
     title: z.string().trim().min(1).max(200),
@@ -110,6 +112,7 @@ export const extensionTransfer = z.object({
   sourceConnectionId: z.string().nullable().default(null),
   sourceMemberId: z.string().nullable().default(null),
   targetMemberId: z.string().nullable().default(null),
+  targetConnectionId: z.string().nullable().default(null),
   externalRef: z.string().nullable().default(null),
   url: z.string(),
   title: z.string(),
