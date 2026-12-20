@@ -309,7 +309,7 @@ if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
 // Bordereaux en automatique (réglage Selio › Après-vente) : sur la page des commandes, le panneau s'ouvre seul.
 if (isOrdersPage(location.href)) {
   void send({ type: "orgPrefs" }).then((r) => {
-    if (r.ok && (r.data as { autoLabels?: boolean }).autoLabels !== false && !open) { open = true; void render(); }
+    if (r.ok && (r.data as { autoLabels?: boolean } | null)?.autoLabels !== false && !open) { open = true; void render(); }
   });
 }
 if (isSellPage(location.href)) {

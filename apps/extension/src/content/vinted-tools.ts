@@ -937,6 +937,7 @@ export async function autoTools(): Promise<void> {
   await overlayWardrobe(ctx);
   // Vinted charge les annonces suivantes en bas de page : on les ajoute sans rien demander.
   watcher?.disconnect();
+  if (typeof MutationObserver === "undefined") return;
   let seen = cards().size;
   let pending: ReturnType<typeof setTimeout> | null = null;
   watcher = new MutationObserver(() => {
