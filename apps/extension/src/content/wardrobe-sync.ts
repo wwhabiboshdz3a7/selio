@@ -102,7 +102,7 @@ export async function fetchWardrobe(memberId: string, origin: string, env: Fetch
 }
 
 const pageEnv = (onProgress?: FetchEnv["onProgress"]): FetchEnv => ({
-  fetch: (url) => fetch(url, { credentials: "include", headers: { Accept: "application/json" } }),
+  fetch: (url) => window.fetch(url, { credentials: "include", headers: { Accept: "application/json" } }),
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
   onProgress,
 });

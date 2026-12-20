@@ -6,6 +6,8 @@ import { PANEL_CSS } from "./panel-css";
 import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
 import { SYNC_EVERY_MS, syncWardrobe } from "./wardrobe-sync";
+import { fetchLabels, isOrdersPage, pageLabelEnv } from "./labels";
+import { isLabelUrl } from "../shared/messages";
 
 /**
  * Outils Selio sur les pages Vinted (extension 0.3.0) — EXPÉRIMENTAL : construits sur des pages synthétiques, la
@@ -204,24 +206,56 @@ export function renderFavorites(body: HTMLElement, ctx: ToolsContext): void {
 // ---------------------------------------------------------------- bordereaux
 
 export function renderLabels(body: HTMLElement): void {
-  const links = findShippingLabelLinks(doc(), location.href);
-  if (links.length === 0) return;
-  let i = 0;
-  const out = msg(`${links.length} bordereau(x) trouvé(s) sur cette page.`);
-  const next = button(`Ouvrir le bordereau suivant (1/${links.length})`, "btn primary");
-  next.addEventListener("click", () => {
-    const link = links[i];
-    if (!link) return;
-    // Un onglet par clic (aucune ouverture en rafale, aucune impression lancée à votre place).
-    window.open(link.url, "_blank", "noopener");
-    i++;
-    if (i >= links.length) {
-      next.disabled = true;
-      next.textContent = "Tous les bordereaux sont ouverts";
-    } else next.textContent = `Ouvrir le bordereau suivant (${i + 1}/${links.length})`;
-    setMsg(out, `Bordereau ${i}/${links.length} ouvert : imprimez-le depuis son onglet (Ctrl + P).`, "ok");
+  if (!isOrdersPage(location.href)) {
+    // Ancienne page de commande avec ses liens de bordereau dans la page : un clic, un onglet.
+    const links = findShippingLabelLinks(doc(), location.href);
+    if (links.length === 0) return;
+    const out = msg(`${links.length} bordereau(x) sur cette page.`);
+    const all = button(`Ouvrir les ${links.length} bordereau(x)`, "btn primary");
+    all.addEventListener("click", async () => {
+      all.disabled = true;
+      const r = await send({ type: "openLabels", urls: links.map((l) => l.url).filter(isLabelUrl).slice(0, 30) });
+      setMsg(out, r.ok ? "Bordereaux ouverts dans de nouveaux onglets : imprimez-les depuis chaque onglet (Ctrl + P)." : r.message, r.ok ? "ok" : "err");
+    });
+    body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Bordereaux" }), el("div", { className: "actions" }, [all]), out]));
+    return;
+  }
+  const sec = el("section", { className: "sec" }, [el("p", { className: "title", text: "Bordereaux à imprimer" })]);
+  const out = msg("Recherche de vos ventes à expédier…");
+  sec.append(out);
+  body.append(sec);
+  void fetchLabels(location.origin, pageLabelEnv()).then((orders) => {
+    if (!sec.isConnected) return;
+    if (!orders) return setMsg(out, "Vinted n'a pas répondu : actualisez la page dans un instant.", "warn");
+    if (orders.length === 0) return setMsg(out, "Aucune vente à expédier pour le moment.", "ok");
+    const ready = orders.filter((o) => o.labelUrl);
+    const waiting = orders.length - ready.length;
+    setMsg(out, `${orders.length} vente(s) à expédier : ${ready.length} bordereau(x) prêt(s)${waiting ? `, ${waiting} à commander sur Vinted (choix du point de dépôt)` : ""}.`, "ok");
+    const picked = new Set(ready.map((o) => o.transactionId));
+    const rows = el("div", { className: "rows" });
+    for (const o of orders) {
+      const box = el("input") as HTMLInputElement;
+      box.type = "checkbox";
+      box.checked = Boolean(o.labelUrl);
+      box.disabled = !o.labelUrl;
+      box.setAttribute("aria-label", o.title);
+      box.addEventListener("change", () => { if (box.checked) picked.add(o.transactionId); else picked.delete(o.transactionId); go.textContent = label(); go.disabled = picked.size === 0; });
+      const line = el("label", { className: "row" }, [box, el("span", { text: o.title }), el("span", { className: "num", text: o.labelUrl ? "prêt" : "à commander" })]);
+      rows.append(line);
+    }
+    const label = () => `Ouvrir ${picked.size} bordereau${picked.size > 1 ? "x" : ""}`;
+    const go = button(label(), "btn primary");
+    go.disabled = picked.size === 0;
+    go.addEventListener("click", async () => {
+      const urls = orders.filter((o) => picked.has(o.transactionId) && o.labelUrl).map((o) => o.labelUrl!).filter(isLabelUrl).slice(0, 30);
+      if (urls.length === 0) return;
+      go.disabled = true;
+      const r = await send({ type: "openLabels", urls });
+      setMsg(out, r.ok ? `${urls.length} bordereau(x) ouvert(s) en arrière-plan : imprimez-les depuis chaque onglet (Ctrl + P).` : r.message, r.ok ? "ok" : "err");
+      go.disabled = false;
+    });
+    sec.append(rows, el("div", { className: "actions" }, [go]));
   });
-  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Générer les bordereaux" }), el("div", { className: "actions" }, [next]), out]));
 }
 
 // ---------------------------------------------------------------- transfert vers un autre compte

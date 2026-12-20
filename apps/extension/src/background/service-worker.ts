@@ -201,6 +201,8 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   linkVintedAccount: ["vinted"],
   favoritesRelance: ["vinted"],
   transferCreate: ["vinted"],
+  openLabels: ["vinted"],
+  orgPrefs: ["vinted"],
   transfersPending: ["vinted"],
   transferClose: ["vinted"],
   dressingInfo: ["vinted"],
@@ -319,6 +321,14 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       }
       case "favoritesRelance":
         return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
+      case "openLabels": {
+        for (const url of m.urls) await chrome.tabs.create({ url, active: false });
+        return { ok: true, data: { opened: m.urls.length } };
+      }
+      case "orgPrefs": {
+        const d = (await api("GET", "/api/ext/ping")) as { autoLabels?: unknown } | null;
+        return { ok: true, data: { autoLabels: d?.autoLabels !== false } };
+      }
       case "transferCreate":
         return { ok: true, data: await api("POST", "/api/ext/transfers", m.transfer) };
       case "transfersPending":

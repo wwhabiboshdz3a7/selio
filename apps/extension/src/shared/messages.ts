@@ -71,6 +71,16 @@ export const listingFields = z.object({
 });
 export type ListingFields = z.infer<typeof listingFields>;
 
+/** Lien de bordereau ouvrable : https, chez Vinted ou sur le stockage Amazon S3 qu'il utilise pour ses PDF. */
+export function isLabelUrl(u: string): boolean {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && (/(^|\.)vinted\.(fr|be|com|net)$/.test(url.hostname) || /\.amazonaws\.com$/.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status") }),
   z.object({ type: z.literal("capture"), item: capturedItem, adapterVersion: z.string().max(40), purchasePriceCents: z.number().int().min(0).nullable() }),
@@ -100,6 +110,9 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("linkVintedAccount"), memberId: memberId.nullable(), handle: handle, host: z.enum(["www.vinted.fr", "www.vinted.be", "www.vinted.com"]) }),
   z.object({ type: z.literal("favoritesRelance"), connectionId: z.string().min(1).max(64), buyerHandle: handle, buyerMemberId: memberId.nullable(), itemExternalRef: ref.nullable(), itemTitle: z.string().max(200).nullable() }),
   z.object({ type: z.literal("transferCreate"), transfer: transferItem }),
+  // Bordereaux : un onglet par lien, en arrière-plan (adresses https de Vinted ou de son stockage de bordereaux seulement).
+  z.object({ type: z.literal("openLabels"), urls: z.array(z.string().max(2000).refine((u) => isLabelUrl(u), "Lien de bordereau refusé")).min(1).max(30) }),
+  z.object({ type: z.literal("orgPrefs") }),
   z.object({ type: z.literal("transfersPending") }),
   z.object({ type: z.literal("transferClose"), id: z.string().min(1).max(64), outcome: z.enum(["done", "cancelled"]), targetMemberId: memberId.nullable() }),
   z.object({ type: z.literal("dressingInfo"), externalRefs: z.array(ref).min(1).max(60) }),

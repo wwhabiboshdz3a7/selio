@@ -130,18 +130,28 @@ describe("outils de la page", () => {
     expect(t.text()).toContain("Bonjour acheteuse !");
   });
 
-  it("bordereaux : un onglet par clic, seulement les liens Vinted", async () => {
+  it("bordereaux : ventes à expédier lues sur Vinted, bordereaux prêts ouverts d'un clic (pas ceux à commander)", async () => {
     if (!script) return;
     const t = boot("https://www.vinted.fr/my_orders/sold", fixture("orders-sold.v1.html"), linked);
+    const asked: string[] = [];
+    const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+    (t.win as unknown as { fetch: (u: string) => Promise<unknown> }).fetch = async (u: string) => {
+      asked.push(u);
+      if (u.includes("/my_orders")) return json({ my_orders: [{ transaction_id: 5001, title: "Veste en jean" }, { transaction_id: 5002, title: "Pull" }], pagination: { total_pages: 1 } });
+      if (u.endsWith("/transactions/5001")) return json({ transaction: { shipment: { id: 901 } } });
+      if (u.endsWith("/transactions/5002")) return json({ transaction: { shipment: null } });
+      if (u.endsWith("/shipments/901/label_url")) return json({ label_url: "https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/l/901.pdf" });
+      return { ok: false, status: 404, json: async () => null };
+    };
     t.openPanel();
+    await tick(4000);
+    expect(asked[0]).toBe("https://www.vinted.fr/api/v2/my_orders?type=sold&status=in_progress&per_page=20&page=1");
+    expect(t.text()).toContain("2 vente(s) à expédier : 1 bordereau(x) prêt(s), 1 à commander sur Vinted");
+    expect(t.sent.filter((m) => m.type === "openLabels")).toHaveLength(0);
+    t.byText("Ouvrir 1 bordereau")!.click();
     await tick();
-    expect(t.opened).toEqual([]);
-    t.byText("Ouvrir le bordereau suivant (1/2)")!.click();
-    expect(t.opened).toEqual(["https://www.vinted.fr/transactions/5001/shipping_label"]);
-    t.byText("Ouvrir le bordereau suivant (2/2)")!.click();
-    expect(t.opened).toHaveLength(2);
-    expect(t.opened.join(" ")).not.toContain("transporteur.example.invalid");
-  });
+    expect(t.sent.find((m) => m.type === "openLabels")).toEqual({ type: "openLabels", urls: ["https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/l/901.pdf"] });
+  }, 10000);
 
   it("page « Vendre » : article à transférer proposé, formulaire pré-rempli au clic, aucun bouton de Vinted cliqué", async () => {
     if (!script) return;

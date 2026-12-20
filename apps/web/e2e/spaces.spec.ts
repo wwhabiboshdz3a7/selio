@@ -245,14 +245,14 @@ test.describe("Selio et ses filiales", () => {
     await expect(page.getByRole("heading", { name: "État des automatisations" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Arrêter toutes les automatisations" })).toBeVisible();
     for (const name of ["Messages aux favoris", "Réponse automatique", "Négociation par IA", "Message après-vente", "Relances"]) await expect(page.getByRole("link", { name: new RegExp(name) }).filter({ visible: true }).first()).toBeVisible();
-    // Après-vente : seul le message après la vente est automatique ; les bordereaux sont « Bientôt disponible » (grisé).
+    // Après-vente : bordereaux disponibles, en automatique (par défaut) ou en manuel (le vendeur gère sur Vinted).
     await gotoApp(page, "/app/automatisation/apres-vente");
     await expect(page.getByRole("heading", { name: "Après-vente et bordereaux" })).toBeVisible();
-    const soon = page.getByTestId("after-sale-soon");
-    await expect(soon.getByText("Bientôt disponible", { exact: true })).toBeVisible();
-    await expect(soon.getByRole("switch", { name: /Générer les bordereaux automatiquement/ })).toBeDisabled();
+    const labels = page.getByTestId("after-sale-labels");
+    await expect(labels.getByText("Bientôt disponible", { exact: true })).toHaveCount(0);
+    await expect(labels.getByRole("radio", { name: /Automatique/ })).toHaveAttribute("aria-checked", "true");
+    await expect(labels.getByRole("radio", { name: /Manuel/ })).toHaveAttribute("aria-checked", "false");
     await expect(page.getByText(/n'ont pas d'interrupteur/)).toHaveCount(0);
-    await expect(soon.getByRole("link", { name: "Commandes" })).toHaveAttribute("href", "/app/orders");
     await expect(page.getByText("Impression automatique des bordereaux")).toHaveCount(0);
     await expect(page.getByLabel("Imprimante")).toHaveCount(0);
     const soldMessage = page.getByRole("switch", { name: "Envoyer un message après la vente" });

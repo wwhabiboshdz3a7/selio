@@ -9,6 +9,7 @@ import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
 import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
+import { isOrdersPage } from "./labels";
 import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
 /**
@@ -305,6 +306,12 @@ setInterval(() => {
 // Le panneau s'ouvre seul seulement quand la personne l'a demandé (icône « Enregistrer » ou « Transposer » d'une
 // carte du dressing) ou qu'un article attend d'être transféré sur la page « Vendre ».
 if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
+// Bordereaux en automatique (réglage Selio › Après-vente) : sur la page des commandes, le panneau s'ouvre seul.
+if (isOrdersPage(location.href)) {
+  void send({ type: "orgPrefs" }).then((r) => {
+    if (r.ok && (r.data as { autoLabels?: boolean }).autoLabels !== false && !open) { open = true; void render(); }
+  });
+}
 if (isSellPage(location.href)) {
   void send({ type: "transfersPending" }).then((r) => {
     if (r.ok && Array.isArray(r.data) && r.data.length > 0 && !open) { open = true; void render(); }
