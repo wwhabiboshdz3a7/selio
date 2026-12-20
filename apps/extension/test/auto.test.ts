@@ -18,6 +18,8 @@ const conversationFixture = readFileSync(new URL("../../../packages/connectors/s
 function page(url: string, html: string): { win: Window; env: AutoEnv } {
   const win = new Window({ url });
   win.document.write(html);
+  // Pas de réseau en test : l'API Vinted « ne répond pas », la lecture retombe sur la page.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   let t = 0;
   const env: AutoEnv = { doc: win.document as unknown as Document, url: () => win.location.href, wait: async (ms) => { t += ms; await new Promise((r) => setTimeout(r, 0)); }, now: () => t };
   return { win, env };
@@ -67,6 +69,28 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     const r = await readInbox(env, 5);
     expect(r).toMatchObject({ ok: true, listSource: "none", chosen: [] });
     expect(JSON.stringify(r)).not.toContain("Texte privé");
+  });
+
+  it("API Vinted d'abord : liste des conversations et conversation lues en JSON, sans dépendre de la page", async () => {
+    const { win, env } = page("https://www.vinted.fr/inbox/555", "<html><body><p>chargement</p></body></html>");
+    const calls: string[] = [];
+    const json = (body: unknown) => ({ ok: true, headers: { get: () => "application/json" }, text: async () => JSON.stringify(body) });
+    (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { credentials?: string }) => {
+      calls.push(`${url} ${init.credentials}`);
+      if (url.includes("/api/v2/inbox")) return json({ conversations: [{ id: 555, is_unread_by_current_user: true, opposite_users: [{ type: "user", data: { id: 77, login: "lea_m" } }] }, { id: 556, unread: false }] });
+      return json({ conversation: { id: 555, opposite_user: { id: 77, login: "lea_m" }, transaction: { item_id: 4242 }, messages: [
+        { entity_type: "message", entity: { body: "Bonjour, dispo ?", user_id: 77 }, created_at_ts: "2026-12-20T10:00:00Z" },
+        { entity_type: "offer_request_message", entity: { user_id: 77, price: { amount: "12.0", currency_code: "EUR" } }, created_at_ts: "2026-12-20T10:01:00Z" },
+        { entity_type: "message", entity: { body: "Oui !", user_id: 5 }, created_at_ts: "2026-12-20T10:02:00Z" },
+      ] } });
+    };
+    // La liste n'a pas besoin du membre affiché pour l'API ; la lecture vérifie toujours la page (CAPTCHA…).
+    const list = await readInbox(env, 5);
+    expect(list).toMatchObject({ ok: true, listSource: "api", listed: 2, chosen: ["555"] });
+    const r = await readConversation(env, "555");
+    expect(r).toMatchObject({ ok: true, conversation: { ref: "555", buyerHandle: "lea_m", itemExternalRef: "4242" } });
+    if (r.ok) expect(r.conversation.messages.map((m) => [m.direction, m.body, m.offerCents])).toEqual([["inbound", "Bonjour, dispo ?", null], ["inbound", "Offre : 12,00 €", 1200], ["outbound", "Oui !", null]]);
+    expect(calls.every((c) => c.startsWith("https://www.vinted.fr/") && c.endsWith(" include"))).toBe(true);
   });
 
   it("conversation : lue par l'adaptateur v1 ; une autre conversation que celle demandée est refusée", async () => {

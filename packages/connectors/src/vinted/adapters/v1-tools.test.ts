@@ -80,3 +80,16 @@ describe("formulaire « Vendre » et dressing", () => {
     for (const doc of both("item-page.v1.html")) expect(itemSellerMemberId(doc)).toBe("12345");
   });
 });
+
+describe("favoris lus par l'API des notifications", () => {
+  it("garde les favoris (entry_type 20), lit pseudo, membre et annonce ; écarte le reste et les doublons", async () => {
+    const { parseFavoriteNotificationsApi } = await import("./v1-tools");
+    const json = JSON.stringify({ notifications: [
+      { entry_type: 20, body: "**lea_m** a ajouté ton article à ses favoris", link: "https://www.vinted.fr/inbox/want_it/new?user_id=77&item_id=4242", subject_id: 4242, updated_at: "2026-12-20T10:00:00Z" },
+      { entry_type: 20, body: "**lea_m** a ajouté ton article à ses favoris", link: "x?user_id=77", subject_id: 4242, updated_at: "2026-12-20T10:00:00Z" },
+      { entry_type: 3, body: "Nouvelle évaluation", link: "", subject_id: 1 },
+    ] });
+    expect(parseFavoriteNotificationsApi(json)).toEqual([{ buyerHandle: "lea_m", buyerMemberId: "77", itemExternalRef: "4242", itemTitle: null, at: "2026-12-20T10:00:00.000Z" }]);
+    expect(parseFavoriteNotificationsApi("<html>")).toBeNull();
+  });
+});

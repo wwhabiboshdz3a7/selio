@@ -55,7 +55,21 @@ Réponse du dressing :
 | Liste des conversations | GET | `/api/v2/inbox` |
 | Une conversation | GET | `/api/v2/conversations/{id}` |
 | Notifications (dont « a ajouté à ses favoris ») | GET | `/inbox-notifications/v1/notifications?page={n}&per_page=100&mark_as_read=false` |
+| Favoris d'un membre (page « Articles favoris ») | GET | `/api/v2/users/{memberId}/items/favourites` |
+
+Formats :
+- liste : `conversations[]` avec `id`, `unread` ou `is_unread_by_current_user`, `opposite_user.login` ou
+  `opposite_users[].data.login`, `updated_at` ; pagination `next_cursor` / `has_next` ;
+- conversation : `conversation.messages[]` avec `entity_type` (`message`, `offer_request_message`, `offer_message`…),
+  `entity.body`, `entity.user_id`, `entity.price`, `created_at_ts` ; `opposite_user`, `transaction.item_id` ;
+- notification de favori : `entry_type` 20, `link` (contient `user_id=`), `subject_id` (l'annonce), `body` (commence
+  par le pseudo), `updated_at`.
 
 ## Utilisé aujourd'hui par Selio
 
 - Dressing complet et sauvegarde automatique : `apps/extension/src/content/wardrobe-sync.ts`.
+- Bordereaux : `apps/extension/src/content/labels.ts`.
+- Messagerie et conversations (automatisation complète) : `vintedJson` dans `apps/extension/src/content/auto.ts`,
+  lecteurs `parseInboxApiPayload` / `parseConversationApiPayload` ; repli sur la page affichée.
+- Favoris : `parseFavoriteNotificationsApi` (`packages/connectors`), panneau Selio sur l'accueil, les notifications
+  et la messagerie ; repli sur les notifications affichées.

@@ -239,6 +239,44 @@ export function parseFavoriteNotifications(doc: MinimalDocument): FavoriteNotifi
   return out;
 }
 
+/**
+ * Notifications au format JSON (`/inbox-notifications/v1/notifications`) : `notifications[]` avec `entry_type`
+ * 20 (« a ajouté à ses favoris »), `link` (contient `user_id=` ou `/member/<id>`), `subject_id` (l'annonce),
+ * `body` (texte qui commence par le pseudo) et `updated_at`. Ce qui ne ressemble pas à un favori est écarté.
+ */
+export function parseFavoriteNotificationsApi(json: string): FavoriteNotification[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const list = data && typeof data === "object" && Array.isArray((data as { notifications?: unknown }).notifications) ? ((data as { notifications: unknown[] }).notifications) : null;
+  if (!list) return null;
+  const out: FavoriteNotification[] = [];
+  const seen = new Set<string>();
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object") continue;
+    const n = raw as Record<string, unknown>;
+    const link = typeof n.link === "string" ? n.link : "";
+    const body = typeof n.body === "string" ? n.body.replace(/<[^>]*>/g, " ").replace(/\*\*/g, " ") : "";
+    const isFavorite = n.entry_type === 20 || n.entry_type === "20" || /favou?rite|favori/i.test(body);
+    if (!isFavorite) continue;
+    const memberId = /[?&]user_id=(\d{1,20})/.exec(link)?.[1] ?? /\/member\/(\d{1,20})/.exec(link)?.[1] ?? null;
+    const handle = cleanHandle(sanitizeUntrustedText(body, 300).trim().split(/\s+/)[0] ?? "");
+    if (!handle) continue;
+    const ref = typeof n.subject_id === "number" || (typeof n.subject_id === "string" && /^\d{1,20}$/.test(n.subject_id)) ? String(n.subject_id) : null;
+    const key = `${handle.toLowerCase()}:${ref ?? "-"}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const at = typeof n.updated_at === "string" && !Number.isNaN(Date.parse(n.updated_at)) ? new Date(n.updated_at).toISOString() : null;
+    const title = typeof n.subject_title === "string" ? sanitizeUntrustedText(n.subject_title, 200) || null : null;
+    out.push({ buyerHandle: handle, buyerMemberId: memberId, itemExternalRef: ref, itemTitle: title, at });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- bordereaux d'envoi
 
 export interface ShippingLabelLink {

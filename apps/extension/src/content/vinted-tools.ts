@@ -1,6 +1,6 @@
 import {
-  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
-  TOOLS_ADAPTER_VERSION, type CurrentMember, type MinimalDocument,
+  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
+  TOOLS_ADAPTER_VERSION, type CurrentMember, type FavoriteNotification, type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { PANEL_CSS } from "./panel-css";
 import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
@@ -171,9 +171,35 @@ function renderManualLink(box: HTMLElement, member: CurrentMember): ToolsContext
 
 // ---------------------------------------------------------------- messages aux favoris
 
+/** Favoris lus par l'API des notifications (gardés 3 minutes : pas un appel à chaque ouverture du panneau). */
+let favoritesCache: { at: number; list: FavoriteNotification[] } | null = null;
+
+async function favoritesFromApi(): Promise<FavoriteNotification[]> {
+  if (favoritesCache && Date.now() - favoritesCache.at < 180_000) return favoritesCache.list;
+  const W = window;
+  if (typeof W.fetch !== "function") return [];
+  try {
+    const r = await W.fetch(`${location.origin}/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false`, { credentials: "include", headers: { accept: "application/json" } });
+    if (!r.ok || !/json/i.test(r.headers?.get?.("content-type") ?? "")) return [];
+    const list = parseFavoriteNotificationsApi(await r.text()) ?? [];
+    favoritesCache = { at: Date.now(), list };
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+/** Messages aux favoris : notifications affichées sur la page, sinon (compte relié) celles de l'API Vinted. */
 export function renderFavorites(body: HTMLElement, ctx: ToolsContext): void {
-  const list = parseFavoriteNotifications(doc());
-  if (list.length === 0) return;
+  const shown = parseFavoriteNotifications(doc());
+  if (shown.length > 0) return favoritesBox(body, ctx, shown);
+  if (!ctx.account || !/^\/(?:notifications|inbox)?\/?$/.test(location.pathname)) return;
+  void favoritesFromApi().then((list) => {
+    if (list.length > 0 && body.isConnected) favoritesBox(body, ctx, list);
+  });
+}
+
+function favoritesBox(body: HTMLElement, ctx: ToolsContext, list: FavoriteNotification[]): void {
   const box = el("section", { className: "sec" }, [el("p", { className: "title", text: `Messages aux favoris (${list.length})` })]);
   if (!ctx.account) box.append(msg("Reliez d'abord ce compte Vinted à Selio pour relancer.", "warn"));
   for (const n of list) {

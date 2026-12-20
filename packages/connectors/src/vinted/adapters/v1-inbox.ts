@@ -153,8 +153,10 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
     seen.add(ref);
     const count = [r.unread_count, r.unread_messages_count].find((v): v is number => typeof v === "number" && Number.isFinite(v));
     const readFlag = bool(r.read) ?? bool(r.is_read);
-    const unread = bool(r.unread) ?? bool(r.is_unread) ?? (count !== undefined ? count > 0 : readFlag !== null ? !readFlag : null);
-    const opposite = obj(r.opposite_user ?? r.other_user);
+    const unread = bool(r.unread) ?? bool(r.is_unread) ?? bool(r.is_unread_by_current_user) ?? (count !== undefined ? count > 0 : readFlag !== null ? !readFlag : null);
+    // Nouveau format : `opposite_users: [{ type, data: { id, login } }]`.
+    const others = Array.isArray(r.opposite_users) ? r.opposite_users : [];
+    const opposite = obj(r.opposite_user ?? r.other_user ?? obj(obj(others[0]).data));
     const last = obj(r.last_message);
     entries.push({
       ref,

@@ -6,6 +6,8 @@ import {
   inboxPageDiagnostic,
   parseConversationPage,
   parseCurrentMember,
+  parseConversationApiPayload,
+  parseInboxApiPayload,
   parseInboxDocumentLoose,
   selectConversationsToOpen,
   type MinimalDocument,
@@ -117,7 +119,25 @@ export async function waitForAny(env: AutoEnv, selectors: readonly string[], tim
   }
 }
 
-export type InboxRead = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
+/**
+ * API web de Vinted (docs/VINTED-API.md) : la même adresse que le site appelle, depuis cet onglet, avec la session
+ * déjà ouverte (jamais lue ni copiée). Réponse JSON attendue ; tout autre cas (refus, page de vérification,
+ * format inconnu) rend null et l'appelant retombe sur la lecture de la page.
+ */
+export async function vintedJson(env: AutoEnv, path: string): Promise<string | null> {
+  const W = env.doc.defaultView as (Window & typeof globalThis) | null;
+  const f = W?.fetch;
+  if (typeof f !== "function") return null;
+  try {
+    const r = await f.call(W, new URL(path, env.url()).toString(), { credentials: "include", headers: { accept: "application/json" } });
+    if (!r.ok || !/json/i.test(r.headers?.get?.("content-type") ?? "")) return null;
+    return (await r.text()).slice(0, 3_000_000);
+  } catch {
+    return null;
+  }
+}
+
+export type InboxRead = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
 
 /** Membre Vinted connecté (identifiant, pseudo), pour que Selio retienne le compte relié ; null s'il n'est pas lisible. */
 export function seenMemberOf(env: AutoEnv, shown?: ReturnType<typeof parseCurrentMember>): ExtensionExpectedMember | null {
@@ -140,6 +160,12 @@ export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionE
   if (who) return who;
   const seen = seenMemberOf(env, shown);
   const seenMember = seen ? { seenMember: seen } : {};
+  // D'abord l'API (liste complète, « non lu » fiable), sinon la page affichée.
+  const json = await vintedJson(env, "/api/v2/inbox?page=1&per_page=20");
+  const fromApi = json ? parseInboxApiPayload(json) : null;
+  if (fromApi && fromApi.entries.length > 0) {
+    return { ok: true, listSource: "api", listed: fromApi.entries.length, chosen: selectConversationsToOpen(fromApi.entries, max).map((e) => e.ref), ...seenMember };
+  }
   const list = parseInboxDocumentLoose(minimal(env.doc), env.url());
   if (!list || list.entries.length === 0) {
     return { ok: true, listSource: "none", listed: 0, chosen: [], diagnostic: inboxPageDiagnostic(env.doc.documentElement?.outerHTML ?? "", 0), ...seenMember };
@@ -148,7 +174,7 @@ export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionE
 }
 
 export type ConversationRead =
-  | { ok: true; conversation: { ref: string; buyerHandle: string | null; itemExternalRef: null; messages: { direction: "inbound" | "outbound"; body: string; at: string | null; offerCents: null }[] } }
+  | { ok: true; conversation: { ref: string; buyerHandle: string | null; itemExternalRef: string | null; messages: { direction: "inbound" | "outbound"; body: string; at: string | null; offerCents: number | null }[] } }
   | AutoFailure;
 
 /** Conversation affichée (adaptateur v1) ; la page doit bien être celle de la conversation demandée. */
@@ -162,6 +188,14 @@ export async function readConversation(env: AutoEnv, ref: string, expected?: Ext
   const who = memberCheck(env, expected, shown);
   if (who) return who;
   if (!new RegExp(`/inbox/${ref}(?:[/?#]|$)`).test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  // D'abord l'API (messages, offres et article de la conversation), sinon la page affichée.
+  if (/^\d{1,20}$/.test(ref)) {
+    const json = await vintedJson(env, `/api/v2/conversations/${ref}`);
+    const api = json ? parseConversationApiPayload(json, ref) : null;
+    if (api && api.messages.length > 0) {
+      return { ok: true, conversation: { ref, buyerHandle: api.buyerHandle, itemExternalRef: api.itemExternalRef, messages: api.messages.slice(-AUTO_MAX_MESSAGES) } };
+    }
+  }
   const parsed = parseConversationPage(minimal(env.doc), env.url());
   if (!parsed.ok || !parsed.data) return { ok: false, code: "selector_missing", sideEffects: "none" };
   return {

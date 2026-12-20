@@ -38,7 +38,7 @@ export interface AutoDeps {
 export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "edit_price" | "publish" | "delete_listing"; code: CloudRunCode } | { kind: "error"; message: string };
 
 type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
-type InboxAnswer = { ok: true; listSource: "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
+type InboxAnswer = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
 type SendAnswer = { ok: true; code: "ok" } | Failure;
 type PublishAnswer = { ok: true; code: "ok"; publishedRef: string | null } | (Failure & { handOver?: boolean });
