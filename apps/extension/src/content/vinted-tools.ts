@@ -5,6 +5,7 @@ import {
 import { PANEL_CSS } from "./panel-css";
 import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
+import { SYNC_EVERY_MS, syncWardrobe } from "./wardrobe-sync";
 
 /**
  * Outils Selio sur les pages Vinted (extension 0.3.0) — EXPÉRIMENTAL : construits sur des pages synthétiques, la
@@ -481,13 +482,18 @@ export function renderWardrobe(body: HTMLElement, ctx: ToolsContext): void {
   const wardrobe = wardrobeMemberId(location.href);
   if (!wardrobe || ctx.member.state !== "logged_in" || ctx.member.memberId !== wardrobe) return;
   const out = msg("Chargement de vos annonces…");
-  const again = button("Actualiser", "btn");
+  // Sauvegarde manuelle : tout le dressing, tout de suite (la sauvegarde automatique passe toutes les 10 minutes).
+  const again = button("Sauvegarder tout le dressing", "btn");
   again.addEventListener("click", async () => {
     again.disabled = true;
-    setMsg(out, await overlayWardrobe(ctx), "ok");
+    const res = await syncWardrobe({ memberId: wardrobe, connectionId: ctx.account?.connectionId ?? null, force: true, onProgress: (n, total) => setMsg(out, `Lecture du dressing : ${n}${total ? ` sur ${total}` : ""} annonces…`) });
+    if (!res) setMsg(out, "Vinted n'a pas répondu : réessayez dans un instant.", "warn");
+    else if (!res.enabled) setMsg(out, "La sauvegarde est désactivée dans Selio (Stock › Dressing intelligent).", "warn");
+    else setMsg(out, `${res.loaded} annonces lues, ${res.created} nouvelle(s) dans Selio${res.photosAdded ? `, photos ajoutées à ${res.photosAdded}` : ""}.`, "ok");
     again.disabled = false;
+    void overlayWardrobe(ctx);
   });
-  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Cliquez sur « Sélectionner » dans la barre en bas de la page, cochez vos annonces, puis choisissez l'action."), out, el("div", { className: "actions" }, [again])]));
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Vos annonces sont sauvegardées seules toutes les 10 minutes. Pour agir sur plusieurs annonces : « Sélectionner » dans la barre en bas, cochez, puis choisissez l'action."), out, el("div", { className: "actions" }, [again])]));
   void overlayWardrobe(ctx).then((text) => setMsg(out, text, "ok"));
 }
 
@@ -522,7 +528,7 @@ function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> 
       if (!ref || map.has(ref)) continue;
       const card = (a.closest('[data-testid*="grid-item"], [data-testid*="item-box"], li, article') as HTMLElement | null) ?? (a.parentElement as HTMLElement | null) ?? a;
       map.set(ref, { anchor: a, card });
-      if (map.size >= 60) break;
+      if (map.size >= 500) break;
     }
     if (map.size > 0) break;
   }
@@ -530,6 +536,31 @@ function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> 
 }
 
 const BAR_ATTR = "data-selio-bar";
+const wardrobeSelected = new Set<string>();
+let dockSelecting = false;
+/** Ligne d'état du dock (« 214 annonces · sauvegardées il y a 3 min »), mise à jour par la sauvegarde automatique. */
+let dockStatusText = "";
+let dockStatusEl: HTMLElement | null = null;
+function setDockStatus(text: string): void {
+  dockStatusText = text;
+  if (dockStatusEl) dockStatusEl.textContent = text;
+}
+
+/** Infos Selio pour beaucoup d'annonces (lots de 60). */
+async function dressingInfoAll(refs: string[]): Promise<{ ok: true; data: unknown[] } | { ok: false; message: string }> {
+  const out: unknown[] = [];
+  for (let i = 0; i < refs.length; i += 60) {
+    const r = await send({ type: "dressingInfo", externalRefs: refs.slice(i, i + 60) });
+    if (!r.ok) return { ok: false, message: r.message };
+    out.push(...listOf<unknown>(r.data));
+  }
+  return { ok: true, data: out };
+}
+
+/** Photos visibles d'une carte du dressing (https seulement). */
+function cardPhotos(card: HTMLElement): string[] {
+  return [...card.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "").filter((u) => /^https:\/\/[^\s"'<>]+$/.test(u) && u.length <= 500).slice(0, 12);
+}
 
 /** Liste renvoyée par Selio, ou liste vide si la réponse est inattendue (jamais d'erreur dans la page Vinted). */
 function listOf<T>(data: unknown): T[] {
@@ -547,27 +578,30 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
     return "Aucune annonce reconnue sur cette page.";
   }
   const refs = [...found.keys()];
-  let r = await send({ type: "dressingInfo", externalRefs: refs });
+  let r = await dressingInfoAll(refs);
   if (!r.ok) return r.message;
   let known = new Set(listOf<{ externalRef: string }>(r.data).map((e) => e.externalRef));
   // Sauvegarde automatique des annonces inconnues (le serveur respecte le réglage du Dressing intelligent).
-  const unknown = refs.filter((ref) => !known.has(ref)).map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
+  const unknown = refs.filter((ref) => !known.has(ref)).map((ref) => { const c = found.get(ref)!; const l = cardListing(c.anchor, c.card, ref); return l ? { ...l, photoUrls: cardPhotos(c.card) } : null; }).filter((x): x is NonNullable<typeof x> => x !== null);
   let saved = 0;
   let autoOff = false;
   if (unknown.length) {
-    const s = await send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: unknown.slice(0, 60) });
-    if (s.ok) {
+    for (let i = 0; i < unknown.length && !autoOff; i += 60) {
+      const s = await send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: unknown.slice(i, i + 60) });
+      if (!s.ok) break;
       const d = (s.data ?? {}) as { enabled?: boolean; created?: number };
-      saved = typeof d.created === "number" ? d.created : 0;
+      saved += typeof d.created === "number" ? d.created : 0;
       autoOff = d.enabled === false;
-      if (saved > 0) {
-        r = await send({ type: "dressingInfo", externalRefs: refs });
-        if (r.ok) known = new Set(listOf<{ externalRef: string }>(r.data).map((e) => e.externalRef));
-      }
+    }
+    if (saved > 0) {
+      r = await dressingInfoAll(refs);
+      if (r.ok) known = new Set(listOf<{ externalRef: string }>(r.data).map((e) => e.externalRef));
     }
   }
   const info = new Map(listOf<DressingInfo>(r.ok ? r.data : []).map((e) => [e.externalRef, e]));
-  const selected = new Set<string>();
+  // Sélection gardée quand Vinted charge d'autres annonces en bas de page (le dock est alors reconstruit).
+  const selected = wardrobeSelected;
+  for (const ref of [...selected]) if (!found.has(ref)) selected.delete(ref);
   const dock = selectionDock(selected, found, info, ctx ?? null);
   // Sur chaque carte : seulement une petite case ronde posée sur la photo (aucune fenêtre sous l'annonce).
   for (const [ref, { card }] of found) {
@@ -612,6 +646,7 @@ const DOCK_CSS = `
 .dock .brand .mark img{height:14px}
 .mark{display:inline-flex}.mark.auto .mark-white{display:none}@media (prefers-color-scheme: dark){.mark.auto .mark-white{display:block}.mark.auto .mark-ink{display:none}}
 .dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.dock .brand .st{font-size:10px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
 .dock .mode{appearance:none;height:54px;padding:0 14px;border-radius:14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,transform .15s}
 .dock .mode:hover{background:var(--accent-hover);transform:translateY(-2px)}
@@ -651,7 +686,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
   const selectAll = el("button", { className: "all", text: "Tout sélectionner" }) as HTMLButtonElement;
   selectAll.type = "button";
   // Mode sélection (retour d'Ibrahim) : les cases n'apparaissent sur les photos qu'après « Sélectionner ».
-  let selecting = false;
+  let selecting = dockSelecting;
   const mode = el("button", { className: "mode", text: "Sélectionner" }) as HTMLButtonElement;
   mode.type = "button";
   mode.setAttribute("aria-pressed", "false");
@@ -764,6 +799,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
   });
   const setMode = (on: boolean) => {
     selecting = on;
+    dockSelecting = on;
     mode.textContent = on ? "Terminer" : "Sélectionner";
     mode.classList.toggle("done", on);
     mode.setAttribute("aria-pressed", String(on));
@@ -781,11 +817,71 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     for (const b of squares) b.disabled = n === 0;
     if (n === 0) close();
   };
-  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", {}, [brandMark("auto"), "Selio"]), count, selectAll]), mode, ...squares]);
+  dockStatusEl = el("span", { className: "st", text: dockStatusText });
+  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", {}, [brandMark("auto"), "Selio"]), count, selectAll, dockStatusEl]), mode, ...squares]);
   dockEl.setAttribute("role", "toolbar");
   dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
   shadow.append(pop, dockEl);
   document.body.append(host);
-  setMode(false);
+  if (dockSelecting) setMode(true); else setMode(false);
   return { refresh, boxes, selecting: () => selecting };
+}
+
+// ---------------------------------------------------------------- dressing intelligent automatique
+
+/** Compte Vinted connecté sur la page ET relié à Selio, sans rien afficher ; null sinon. */
+async function silentContext(): Promise<(ToolsContext & { account: VintedAccount }) | null> {
+  const member = parseCurrentMember(doc());
+  if (member.state !== "logged_in" || !member.memberId) return null;
+  const r = await send({ type: "linkState" });
+  if (!r.ok) return null;
+  const d = r.data as { paired?: boolean; accounts?: unknown } | null;
+  if (!d?.paired) return null;
+  const account = matchAccount(listOf<VintedAccount>(d.accounts), member);
+  return account && account.status !== "disconnected" ? { member, account } : null;
+}
+
+const ago = (ms: number) => (ms < 90_000 ? "à l'instant" : `il y a ${Math.round(ms / 60_000)} min`);
+let autoUrl = "";
+let watcher: MutationObserver | null = null;
+let syncTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Sans clic (retour d'Ibrahim) : sur son propre dressing, les outils apparaissent seuls (cases, dock, infos) et
+ * suivent les annonces que Vinted charge en faisant défiler ; sur toute page Vinted, le dressing complet est
+ * sauvegardé dans Selio au plus toutes les 10 minutes. Rien ne se passe si le compte n'est pas relié à Selio.
+ */
+export async function autoTools(): Promise<void> {
+  const url = location.href;
+  if (autoUrl === url) return;
+  autoUrl = url;
+  const ctx = await silentContext();
+  if (!ctx || location.href !== url) return;
+  const memberId = ctx.member.state === "logged_in" ? ctx.member.memberId : null;
+  if (!memberId) return;
+  const runSync = async (force = false) => {
+    const res = await syncWardrobe({ memberId, connectionId: ctx.account.connectionId, force, onProgress: (n, total) => setDockStatus(`Lecture du dressing : ${n}${total ? `/${total}` : ""}`) });
+    if (!res) return;
+    setDockStatus(res.enabled ? `${res.loaded} annonces · sauvegardées ${ago(0)}` : "Sauvegarde auto désactivée dans Selio");
+    const stamp = Date.now();
+    if (res.enabled) setTimeout(() => setDockStatus(`${res.loaded} annonces · sauvegardées ${ago(Date.now() - stamp)}`), 5 * 60_000);
+  };
+  void runSync();
+  if (!syncTimer) syncTimer = setInterval(() => void runSync(), SYNC_EVERY_MS);
+  if (wardrobeMemberId(url) !== memberId) { watcher?.disconnect(); watcher = null; document.querySelector(`[${BAR_ATTR}]`)?.remove(); return; }
+  await overlayWardrobe(ctx);
+  // Vinted charge les annonces suivantes en bas de page : on les ajoute sans rien demander.
+  watcher?.disconnect();
+  let seen = cards().size;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  watcher = new MutationObserver(() => {
+    if (pending) return;
+    pending = setTimeout(() => {
+      pending = null;
+      if (location.href !== url) { watcher?.disconnect(); return; }
+      const now = cards().size;
+      if (now !== seen) { seen = now; void overlayWardrobe(ctx); }
+    }, 1500);
+  });
+  watcher.observe(document.body, { childList: true, subtree: true });
 }

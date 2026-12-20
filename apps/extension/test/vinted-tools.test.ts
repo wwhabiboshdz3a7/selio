@@ -163,6 +163,22 @@ describe("outils de la page", () => {
     expect(t.sent.find((m) => m.type === "transferClose")).toEqual({ type: "transferClose", id: "t1", outcome: "done", targetMemberId: "777" });
   });
 
+  it("dressing intelligent sans clic : compte relié, les cases et le dock apparaissent seuls sur son dressing", async () => {
+    if (!script) return;
+    const accounts = [{ connectionId: "c1", label: "ma_boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }];
+    const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts } }) });
+    await tick();
+    await tick();
+    expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
+    expect(t.win.document.querySelectorAll("[data-selio-card]")).toHaveLength(2);
+    expect(types(t.sent)).toContain("dressingInfo");
+    // Compte non relié : rien n'apparaît, rien n'est lu.
+    const off = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), { linkState: () => ({ ok: true, data: { paired: true, accounts: [] } }) });
+    await tick();
+    expect(off.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(0);
+    expect(types(off.sent)).not.toContain("dressingInfo");
+  });
+
   it("dressing intelligent : tout seul à l'ouverture, sauvegarde automatique des inconnues, cases à cocher et barre d'actions en bas", async () => {
     if (!script) return;
     let saved = false;
@@ -177,7 +193,7 @@ describe("outils de la page", () => {
     await tick();
     // Sans clic : les infos Selio s'affichent, l'annonce inconnue (999) est enregistrée automatiquement.
     expect(t.sent.find((m) => m.type === "dressingInfo")).toEqual({ type: "dressingInfo", externalRefs: ["4242", "999"] });
-    expect(t.sent.find((m) => m.type === "autoSaveListings")).toEqual({ type: "autoSaveListings", connectionId: "c1", listings: [{ externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste", priceCents: null }] });
+    expect(t.sent.find((m) => m.type === "autoSaveListings")).toMatchObject({ type: "autoSaveListings", connectionId: "c1", listings: [{ externalRef: "999", url: "https://www.vinted.fr/items/999-veste", title: "Veste", priceCents: null }] });
     expect(t.win.document.querySelectorAll("[data-selio-card]")).toHaveLength(2);
     expect(t.text()).toContain("1 enregistrée(s) automatiquement");
     // Plus d'icônes sous chaque annonce : une case à cocher, et la barre d'actions en bas de la page.

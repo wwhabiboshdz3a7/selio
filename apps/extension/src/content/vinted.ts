@@ -9,7 +9,7 @@ import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
 import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
-import { accountLinked, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
+import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
 /**
  * Content script Selio (monde isolé). Lit la page visible via les adaptateurs
@@ -65,6 +65,8 @@ function clear(shadow: ShadowRoot) {
 }
 
 async function render() {
+  // Outils du dressing et sauvegarde automatique : sans clic, dès que la page change (retour d'Ibrahim).
+  void autoTools();
   const shadow = mount();
   clear(shadow);
   const url = location.href;
