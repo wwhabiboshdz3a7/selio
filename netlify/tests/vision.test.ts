@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import vision, { geminiKeys } from "./vision.mts";
+import vision, { geminiKeys } from "../functions/vision.mts";
 
 const ENV_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEYS", "URL"];
 const K1 = "AIzaSyA_premiere_cle_000000000000000";
