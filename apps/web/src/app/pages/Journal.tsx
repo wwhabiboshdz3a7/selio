@@ -70,7 +70,7 @@ export default function Journal() {
     <>
       <PageHeader
         title="Journal d'activité"
-        description="Tout ce que Selio Manager et ses automatisations, Studio, Selio Bot et votre équipe ont fait, en phrases simples : articles ajoutés, annonces rédigées, photos, prix, réponses, offres négociées, commandes et achats."
+        description="Tout ce qui a été fait : par vous, votre équipe et Selio. Le plus récent en haut."
       />
       <JournalsExplainer current="activity" />
       <div className="mb-4 flex flex-col gap-3">

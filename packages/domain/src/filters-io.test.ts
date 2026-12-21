@@ -30,7 +30,7 @@ describe("Import de filtres : CSV d'un tableur ou d'un autre outil", () => {
     expect(p.warnings[0]).toMatch(/Colonne inconnue/);
     expect(p.rows).toHaveLength(4);
     expect(p.rows[0]).toMatchObject({ line: 2, target: "bot", name: "Levi's 501", enabled: true, criteria: { keywords: ["jean 501"], brands: ["Levi's"], sizes: ["W32", "W33"], categories: ["men"], conditions: ["very_good"], maxPriceCents: 2550 }, errors: [] });
-    expect(p.rows[1]).toMatchObject({ name: "Carhartt", enabled: false, criteria: { categories: ["men"], conditions: ["new_with_tags"], maxPriceCents: 4000 } });
+    expect(p.rows[1]).toMatchObject({ name: "Carhartt · Homme · ≤ 40 €", enabled: false, criteria: { categories: ["men"], conditions: ["new_with_tags"], maxPriceCents: 4000 } });
     expect(p.rows[2]!.errors[0]).toMatch(/Aucun critère/);
     const odd = p.rows[3]!;
     expect(odd.errors).toEqual([]);
@@ -158,5 +158,13 @@ describe("collage en masse depuis V-Tools", () => {
   it("plusieurs liens sur une même ligne sont tous repris", () => {
     const p = parseFiltersFile("https://www.vinted.fr/catalog?search_text=a https://www.vinted.be/catalog?search_text=b, https://www.vinted.fr/catalog?search_text=c", { parseUrl: keptParseUrl });
     expect(p.rows.length).toBe(3);
+  });
+});
+
+describe("noms automatiques des filtres importés", () => {
+  it("lisibles d'un coup d'œil, jamais « Filtre importé N » quand il y a un critère", async () => {
+    const { autoFilterName } = await import("./filters-io");
+    expect(autoFilterName({ brands: ["Nike"], keywords: ["tn"], sizes: ["42"], categories: ["men"], maxPriceCents: 4000 })).toBe("Nike tn · Homme · T. 42 · ≤ 40 €");
+    expect(autoFilterName({ brands: [], keywords: [], sizes: [], categories: [], maxPriceCents: 2500, vintedParams: "brand_ids%5B%5D=53&size_ids%5B%5D=207&brand_ids%5B%5D=14" })).toBe("Recherche Vinted (marques, tailles) · ≤ 25 €");
   });
 });

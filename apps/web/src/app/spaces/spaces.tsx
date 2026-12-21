@@ -187,8 +187,8 @@ export const MANAGER_GROUPS: NavGroup[] = [
     { to: "/app/accounts", label: "Comptes", icon: <CircleUser />, hint: "Vos comptes par plateforme : Vinted, Leboncoin, Etsy…" },
     { to: "/app/analytics", label: "Analyses", icon: <ClipboardList /> },
     { to: "/app/comptabilite", label: "Comptabilité", icon: <BookOpen />, hint: "Livre des recettes, registre des achats, chiffre d'affaires à déclarer" },
-    { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Tâches, validations et règles" },
-    { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce que Selio, Studio, Selio Bot et l'équipe ont fait" },
+    { to: "/app/automations", label: "Journal des tâches", icon: <ListChecks />, badgeKey: "awaiting", hint: "Ce qui est à faire" },
+    { to: "/app/journal", label: "Journal d'activité", icon: <History />, hint: "Ce qui a été fait" },
   ] },
   { title: "Équipe et Cloud", items: [
     { to: cloudFeature.home, label: cloudFeature.name, icon: cloudFeature.icon, hint: cloudFeature.tagline, children: cloudFeature.nav },

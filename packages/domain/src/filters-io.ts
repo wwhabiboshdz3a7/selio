@@ -304,7 +304,9 @@ function buildRow(raw: RawFilter, line: number, opts: ParseFiltersOptions): Filt
     name = name.slice(0, 120).trim();
     warnings.push("Nom raccourci à 120 caractères.");
   }
-  if (!name) name = [brands[0], keywords[0], sizes[0] ? `T. ${sizes[0]}` : null].filter(Boolean).join(" · ").slice(0, 120) || `Filtre importé ${line}`;
+  // Sans nom (liens V-Tools, fichiers sans colonne « nom ») : un nom lisible tiré des critères, jamais « Filtre 1234 »
+  // (retour d'Elias : des milliers de filtres importés doivent rester reconnaissables d'un coup d'œil).
+  if (!name) name = autoFilterName({ brands, keywords, sizes, categories, maxPriceCents, vintedParams }) || `Filtre importé ${line}`;
 
   const enabled = parseEnabled(raw.enabled, warnings);
   if (keywords.length === 0 && brands.length === 0 && sizes.length === 0 && categories.length === 0 && conditions.length === 0 && !vintedParams) {
@@ -598,4 +600,20 @@ export function rowsToImportPayload(rows: readonly FilterRowDraft[]): string {
     ...(r.bot.targetMarginCents !== undefined ? { marge_cible_eur: r.bot.targetMarginCents / 100 } : {}),
     ...(r.origin ? { origine: r.origin } : {}),
   })));
+}
+
+const AUTO_CATEGORY_WORDS: Record<string, string> = { women: "Femme", men: "Homme", kids: "Enfant", shoes: "Chaussures", bags: "Sacs", accessories: "Accessoires", home: "Maison", electronics: "High-tech", other: "" };
+const VINTED_PARAM_WORDS: Record<string, string> = { "brand_ids[]": "marques", "size_ids[]": "tailles", "status_ids[]": "états", "catalog[]": "catégories", "color_ids[]": "couleurs", "material_ids[]": "matières" };
+
+/** Nom automatique d'un filtre importé : « Nike TN · Homme · T. 42 · ≤ 40 € » ; filtres Vinted seuls : « Recherche Vinted (marques, tailles) · ≤ 40 € ». */
+export function autoFilterName(c: { brands: string[]; keywords: string[]; sizes: string[]; categories: string[]; maxPriceCents: number | null; vintedParams?: string }): string {
+  const what = [...c.brands.slice(0, 2), c.keywords.slice(0, 3).join(" ")].filter((x) => x && x.trim()).join(" ");
+  const kinds = [...new Set([...new URLSearchParams(c.vintedParams ?? "").keys()].map((k) => VINTED_PARAM_WORDS[k]).filter(Boolean))];
+  const parts = [
+    what || (kinds.length ? `Recherche Vinted (${kinds.join(", ")})` : ""),
+    c.categories[0] ? AUTO_CATEGORY_WORDS[c.categories[0]] ?? "" : "",
+    c.sizes[0] ? `T. ${c.sizes.slice(0, 2).join("/")}` : "",
+    c.maxPriceCents && c.maxPriceCents > 0 ? `≤ ${Math.round(c.maxPriceCents / 100)} €` : "",
+  ].filter(Boolean);
+  return parts.join(" · ").slice(0, 120);
 }
