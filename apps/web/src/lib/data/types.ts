@@ -1,5 +1,5 @@
 import type { AccountingBook, StockAutopilotOverview, StockAutopilotUpdate, StockEvent, StockEventQuery, StockRunSummary } from "@selio/contracts";
-import type { AccountHealthView } from "@selio/contracts";
+import type { AccountHealthView, StockArticleType } from "@selio/contracts";
 import type { AdminAddToMyOrgInput, BetaStatus, CheckoutPreview, InviteOutcome, ServerCapabilities, SignupCodeCheck } from "@selio/contracts";
 import type {
   AiRequest, AiStatus, AuditLog, ListingDraft, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
@@ -1006,6 +1006,8 @@ export interface DataClient {
   deleteStudioPhoto(key: string): Promise<{ deleted: true; key: string }>;
   // Dépôt de photos (téléphone → PC) : lots de photos d'un article, effacés 7 jours après le dépôt
   listStudioDrops(): Promise<StudioDrop[]>;
+  /** « Apprendre de mon dressing » : règles de couverture proposées d'après les annonces du vendeur. */
+  learnStudioRules(): Promise<LearnedStudioRules>;
   /** Envoie les photos (déjà réduites) au stockage de l'organisation puis crée le lot ; rien ne reste en cas d'échec. */
   createStudioDrop(input: { title: string; note?: string | null; photos: GeneratorPhoto[] }): Promise<StudioDrop>;
   /** Note le lot comme ouvert dans Studio. */
@@ -1267,4 +1269,11 @@ export class DataError extends Error {
     super(message);
     this.name = "DataError";
   }
+}
+
+/** Règles de couverture apprises du dressing du vendeur (rien n'est enregistré tant qu'il ne valide pas). */
+export interface LearnedStudioRules {
+  rules: { type: StockArticleType; coverRole: "front" | "back" | "detail"; coverStyle: "any" | "folded" | "flat" | "worn" | "hanger"; label: string; examples: string[]; agreeing: number }[];
+  analyzed: number;
+  skipped: number;
 }

@@ -23,7 +23,7 @@ import { demoAddListing, demoDeleteListing, demoItemChannels, demoListingCounts,
 import { DEAL_ENTRIES, LocalDemoStorage, buildMarketObservations, type DemoState, type DemoStorage } from "@selio/demo-data";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { DataError, type AdminOrgUsage, type AdminOverview, type AdminUsageReport, type AnalyticsData, type AnalyticsFilters, type AutoBuyRunResult, type AutomationState, type CheckoutOutcome, type DressingData, type DressingQuery, type MarketData, type MarketQuery, type ConversationDetail, type CustomerTimeline, type DataClient, type OverviewData, type ServiceStatus, type Session, type SuggestionResult, type UsageSummary } from "../data/types";
-import type { AiHealthData, MarkSoldOnResult, OrgPlan, StudioDraftInput } from "../data/types";
+import type { AiHealthData, LearnedStudioRules, MarkSoldOnResult, OrgPlan, StudioDraftInput } from "../data/types";
 import { effectiveAiQuota, summarizeAiRequests } from "@selio/domain";
 import { PLANS, PLAN_LABELS, TRIAL_DAYS, buildUsageCounter, quotasForPlan, type PaidPlan, type PlanQuotas, type TrialDays, type UsageCounter } from "@selio/contracts";
 import { CARD_VERIFICATION_AMOUNT_CENTS, DATA_RETENTION_DAYS_AFTER_END, DEFAULT_VAT_RATE, PAID_PLANS, invoiceAmounts, type BillingCycle, type Invoice, type InvoiceView } from "@selio/contracts";
@@ -2311,6 +2311,18 @@ export class DemoClient implements DataClient {
   }
   /** Démonstration : lots gardés dans cet onglet seulement (aucun stockage), photos en mémoire. */
   private studioDrops: StudioDrop[] = [];
+  async learnStudioRules(): Promise<LearnedStudioRules> {
+    // Démonstration : ce que donnerait un dressing de jeans pliés et de robes portées.
+    return {
+      rules: [
+        { type: "jean", coverRole: "front", coverStyle: "folded", label: "Jean", examples: [], agreeing: 3 },
+        { type: "robe", coverRole: "front", coverStyle: "worn", label: "Robe", examples: [], agreeing: 2 },
+      ],
+      analyzed: 5,
+      skipped: 0,
+    };
+  }
+
   async listStudioDrops(): Promise<StudioDrop[]> {
     const now = this.now();
     this.studioDrops = this.studioDrops.filter((d) => d.expiresAt > now);

@@ -4,7 +4,7 @@ import { STUDIO_ACCURACY_TARGETS, STUDIO_ACCURACY_TO_MEASURE_LABEL, STUDIO_LABEL
 import { checkImageDimensions } from "@selio/domain";
 import { repos } from "@selio/db";
 import { readTask, startTask, wantsBackground } from "../lib/background-tasks";
-import { AppError, dressing, items, market, requireAction, studio, studioDrops, studioVisionOf, withOrg, wornPhotos, type OrgContext, type Services } from "@selio/core";
+import { AppError, dressing, items, market, requireAction, studio, studioDrops, studioLearn, studioVisionOf, withOrg, wornPhotos, type OrgContext, type Services } from "@selio/core";
 
 /**
  * Selio Studio : préparation des annonces façon Kavis (§5.11), générateur d'annonces, photos portées,
@@ -282,6 +282,8 @@ export default async function studioRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------- dressing et marché
 
   // Dépôt de photos (téléphone → PC) : lots de photos d'un article, effacés 7 jours après le dépôt.
+  // « Apprendre de mon dressing » : règles de couverture proposées d'après les annonces du vendeur (rien n'est enregistré).
+  app.post("/api/studio/rules/learn", { config: perUser("studio-learn", 3, "1 minute") }, async (req) => studioLearn.learnPhotoRules(app.requireCtx(req)));
   app.get("/api/studio/drops", async (req) => studioDrops.listDrops(app.requireCtx(req)));
   app.post("/api/studio/drops", { config: { ...perUser("studio-drops", 30, "1 minute"), doubleSubmit: true } }, async (req, reply) => {
     const drop = await studioDrops.createDrop(app.requireCtx(req), req.body);

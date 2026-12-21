@@ -3,7 +3,7 @@ import { LEGACY_SERVER_CAPABILITIES, type AdminAddToMyOrgInput, type CheckoutPre
 import { cloudWsBaseUrl } from "../env";
 import type { AccountHealthView } from "@selio/contracts";
 import type { ConnectionListingCount, ItemChannelsMap, ItemListing, ItemListingCreate, ItemListingUpdate, MarkSoldOnInput, StockSyncOverview } from "@selio/contracts";
-import type { MarkSoldOnResult } from "../data/types";
+import type { LearnedStudioRules, MarkSoldOnResult } from "../data/types";
 import type { StudioDrop } from "@selio/contracts";
 import type {
   AiRequest, AiStatus, AuditLog, ListingGenerationInput, AutomationRule, AutomationRuleCreate, BulkItemAction, ConnectionCreate, ConnectionTestResult, ConnectionUpdate, Conversation, ConversationQuery, Customer, CustomerCreate, CustomerQuery, CustomerUpdate, ExtensionToken, InventoryEvent, InventoryItem, InventoryItemCreate, InventoryItemUpdate, InventoryQuery, Job, JobQuery, MarketplaceConnection, Membership, Message, Opportunity, Order, OrderCreate, OrderQuery, OrderStatus, Organization, OrgSettings, Page, Plan, PurchaseRequest, RadarSearch, RadarSearchCreate, Role, Shipment, Subscription, UsageEvent, User,
@@ -414,6 +414,7 @@ export class ApiClient implements DataClient {
   }
   deleteStudioPhoto(key: string) { return this.del<{ deleted: true; key: string }>(`/api/uploads/object?key=${encodeURIComponent(key)}`); }
   listStudioDrops() { return this.get<StudioDrop[]>("/api/studio/drops"); }
+  learnStudioRules() { return this.post<LearnedStudioRules>("/api/studio/rules/learn"); }
   async createStudioDrop(input: { title: string; note?: string | null; photos: GeneratorPhoto[] }): Promise<StudioDrop> {
     const keys: string[] = [];
     try {

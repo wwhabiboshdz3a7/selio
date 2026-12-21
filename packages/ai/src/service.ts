@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { LABEL_FIELDS, STUDIO_LABEL_MAX_PHOTOS, STUDIO_MAX_PHOTOS, STUDIO_MODEL_MAX_PHOTOS, STUDIO_TAPE_MAX_PHOTOS, STUDIO_TRUSTED_CONFIDENCE } from "@selio/contracts";
 import type { AiStatus, GarmentKind, HelpAnswerOutput, LabelReadOutput, ListingGenerationOutput, MeasurementsOutput, PhotoSortOutput, ReplySuggestion, SellerQuestion } from "@selio/contracts";
 import { EXPECTED_MEASUREMENTS, checkModelImage, mergeSortBatches, planPhotoBatches, sanitizeUntrustedText, scanForInjection } from "@selio/domain";
@@ -379,6 +380,30 @@ export class AIService {
    * autre) et article auquel elle appartient. Au plus 6 photos réduites par appel : au-delà (12 au plus),
    * le tri se fait en lots équilibrés, réunis ensuite (le vendeur est prévenu de vérifier le regroupement).
    */
+  /**
+   * Couverture d'une annonce du vendeur (« Apprendre de mon dressing ») : quelle vue (face, dos, détail) et quel style
+   * (pliée, à plat, portée, sur cintre). Une photo par appel, réponse courte et contrôlée ; rien d'autre n'est lu.
+   */
+  async classifyCover(orgId: string, image: string, opts: { signal?: AbortSignal } = {}): Promise<{ role: "front" | "back" | "detail"; style: "folded" | "flat" | "worn" | "hanger" | "any" }> {
+    this.requireVision("la lecture des photos de couverture");
+    const [img] = this.studioImages([image], 1, "la couverture");
+    const schema = z.object({ role: z.enum(["front", "back", "detail"]).catch("front"), style: z.enum(["folded", "flat", "worn", "hanger", "any"]).catch("any") });
+    const req = {
+      system: "Tu décris la photo de couverture d'une annonce de vêtement d'occasion. Réponds seulement en JSON.",
+      prompt: 'Photo jointe. Réponds {"role": "front" | "back" | "detail", "style": "folded" | "flat" | "worn" | "hanger" | "any"}. role : face de l\'article, dos, ou gros plan d\'un détail (logo, motif, étiquette). style : pliée, posée à plat, portée par une personne, sur un cintre, sinon any.',
+      images: [img!],
+      maxOutputTokens: 60,
+      temperature: 0,
+      kind: "cover_read",
+      schema,
+      schemaName: "CoverRead",
+      example: { role: "front", style: "folded" },
+    };
+    const res = await this.run(orgId, "cover_read", (o) => this.opts.provider.generateStructured(req, o), opts.signal);
+    const parsed = schema.safeParse(res.data);
+    return parsed.success ? parsed.data : { role: "front", style: "any" };
+  }
+
   async sortPhotos(orgId: string, input: StudioImagesInput, opts: StudioCallOptions = {}): Promise<PhotoSortResult> {
     this.requireVision("le tri des photos");
     const list = this.studioImages(imagesOf(input), STUDIO_MAX_PHOTOS, "le tri");
