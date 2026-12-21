@@ -4,7 +4,7 @@ import { ResponseAnalysis } from "./ResponseAnalysis";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { KeywordSituation, MarginRules, NegotiationAutomation } from "@selio/contracts";
-import { can, roundOffer, stepPrices } from "@selio/domain";
+import { bandFor, bandLabels, can, roundOffer, stepPrices } from "@selio/domain";
 import { PageHeader, Segmented, Toggle, buttonClass, formatCents } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../../lib/data/provider";
 import { useAppMutation } from "../../components/hooks";
@@ -47,7 +47,8 @@ export default function Negotiation() {
 
   const price = example;
   // Illustration : remise décidée par l'IA pour l'article d'exemple (15 %), ou 0 % si la remise IA est désactivée.
-  const aiRate = n.aiDiscount ? AI_EXAMPLE_RATE : 0;
+  const manual = n.discountMode !== "ai";
+  const aiRate = !n.aiDiscount ? 0 : manual ? bandFor(price, n.bands).marginRate : AI_EXAMPLE_RATE;
   const steps = stepPrices(price, { bands: [{ upToCents: null, marginRate: aiRate }], steps: n.steps });
   const floor = roundOffer(price * (1 - aiRate));
   const low = roundOffer(price * 0.6);
@@ -80,7 +81,7 @@ export default function Negotiation() {
         <JourneyStep
           n={1}
           level="Essentiel"
-          title="La remise décidée par l'IA"
+          title={manual ? "Vos paliers de remise" : "La remise décidée par l'IA"}
           done
           intro={<>Pas de barème : pour <strong className="text-text">chaque article</strong>, l'IA analyse le prix du marché, l'ancienneté de l'annonce, les vues, les favoris et votre marge, puis décide la <strong className="text-text">remise maximale</strong> à accepter. Selio descend petit à petit, contre-offre après contre-offre, jamais plus bas.</>}
           illustration={<ChatMock priceCents={price} caption={n.aiDiscount ? <>Exemple : pour cet article à {eur(price)}, l'IA a décidé {pct(aiRate)} de remise au plus → jamais sous <strong className="text-text">{eur(floor)}</strong>.</> : <>Remise IA désactivée : Selio propose toujours le prix affiché ({eur(price)}).</>} lines={[
@@ -90,9 +91,16 @@ export default function Negotiation() {
             { from: "seller", text: sample(n.messages.counter, n.aiDiscount ? first.priceCents : price, price), time: "14:07", auto: true },
           ]} />}
         >
+          <Segmented
+            ariaLabel="Qui fixe les paliers"
+            value={manual ? "manual" : "ai"}
+            onChange={(v) => set("discountMode", v as NegotiationAutomation["discountMode"])}
+            items={[{ value: "manual", label: "Mes paliers" }, { value: "ai", label: "L'IA décide" }]}
+          />
+          {manual ? <ManualTiers n={n} setN={setN} editable={editable} /> : null}
           <Toggle
-            label="L'IA décide la remise de chaque article"
-            description={n.aiDiscount
+            label={manual ? "Accepter de négocier" : "L'IA décide la remise de chaque article"}
+            description={manual ? (n.aiDiscount ? "Activé : Selio négocie selon vos paliers ; l'IA rédige seulement les messages." : "Désactivé : Selio ne baisse jamais ; à une offre plus basse, il propose le prix affiché.") : n.aiDiscount
               ? "Activé : chaque article a sa propre remise maximale, décidée par l'IA (0 à 40 %, la limite de Vinted). Elle est réanalysée tous les 3 jours, ou dès que le prix change. Si l'IA est indisponible, l'offre vous est confiée : aucune remise n'est inventée."
               : "Désactivé : Selio ne baisse jamais ; à une offre plus basse, il propose le prix affiché."}
             checked={n.aiDiscount}
@@ -243,5 +251,47 @@ export default function Negotiation() {
       <SaveBar dirty={dirty} editable={editable} pending={save.isPending} blocked={blocked} onSave={() => save.mutate(undefined)} onReset={() => { setN(savedNego); setMargin(savedMargin); setSituations(savedSituations); }} savedText="Négociation enregistrée : elle s'applique à toutes les offres de vos comptes Vente." />
       <HonestNote />
     </>
+  );
+}
+
+/**
+ * Paliers réglés par le vendeur (retour d'Elias du 21 décembre 2026 : « des paliers pas définis par l'IA, un peu
+ * d'humain ») : remise maximale par tranche de prix, et progression des contre-offres. L'IA ne fait que rédiger.
+ */
+function ManualTiers({ n, setN, editable }: { n: NegotiationAutomation; setN: (f: (x: NegotiationAutomation) => NegotiationAutomation) => void; editable: boolean }) {
+  const sorted = [...n.bands].sort((a, b) => (a.upToCents ?? Infinity) - (b.upToCents ?? Infinity));
+  const labels = bandLabels(sorted, (c) => formatCents(c));
+  const steps = [...n.steps].sort((a, b) => a - b);
+  const setBand = (i: number, rate: number) => setN((x) => ({ ...x, bands: sorted.map((b, j) => (j === i ? { ...b, marginRate: rate } : b)) }));
+  const setStep = (i: number, share: number) => setN((x) => ({ ...x, steps: steps.map((v, j) => (j === i ? share : v)).sort((a, b) => a - b) }));
+  return (
+    <div className="flex flex-col gap-3" data-testid="manual-tiers">
+      <div>
+        <p className="text-sm font-semibold text-text">Remise maximale selon le prix de l'article</p>
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {sorted.map((b, i) => (
+            <li key={i} className="flex items-center justify-between gap-3 text-sm text-text">
+              <span>{labels[i]}</span>
+              <PercentInput label={`Remise maximale ${labels[i]}`} value={b.marginRate} min={0} max={40} disabled={!editable} onChange={(v) => setBand(i, v)} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-text">Vos contre-offres, une après l'autre</p>
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {steps.map((share, i) => {
+            const last = i === steps.length - 1;
+            return (
+              <li key={i} className="flex items-center justify-between gap-3 text-sm text-text">
+                <span>{last ? "Dernière offre : toute la remise" : `${i + 1}re contre-offre : part de la remise`}</span>
+                {last ? <span className="text-text-muted">100 %</span> : <PercentInput label={`Contre-offre ${i + 1}`} value={share} min={5} max={99} disabled={!editable} onChange={(v) => setStep(i, v)} />}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-1 text-xs text-text-muted">Exemple : article à 50 €, remise maximale 20 % (10 €). Avec 60 % puis 75 %, Selio propose 44 €, puis 42,50 €, puis 40 € en dernière offre.</p>
+      </div>
+    </div>
   );
 }

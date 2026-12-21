@@ -8,7 +8,11 @@ export type NegotiationDecision = "accept" | "counter" | "decline" | "escalate" 
 export interface NegotiationContext {
   item: ItemPricing;
   offerCents: Cents;
-  rules: MarginRules;
+  /**
+   * Règles de marge ; `counterSteps` (paliers réglés par le vendeur) : part de la remise maximale accordée à chaque
+   * contre-proposition (0,6 puis 0,75 puis 1 = prix le plus bas). Absent : pas fixe (`counterStepRate`).
+   */
+  rules: MarginRules & { counterSteps?: readonly number[] };
   /** Contre-propositions déjà envoyées à cet acheteur pour cet article. */
   roundsSoFar: number;
   /** Nombre d'actions automatiques déjà faites vers cet acheteur aujourd'hui. */
@@ -110,8 +114,11 @@ export function evaluateOffer(ctx: NegotiationContext): NegotiationResult {
 
   // Contre-proposition : on descend d'un pas depuis le prix affiché, sans
   // passer sous le plancher ni sous la remise max autorisée.
-  const step = applyRate(listed, rules.counterStepRate) * (ctx.roundsSoFar + 1);
-  const counter = Math.max(floorCents, Math.max(maxDiscountCents, listed - step));
+  const shares = rules.counterSteps?.length ? [...rules.counterSteps].sort((a, b) => a - b) : null;
+  const step = shares
+    ? Math.round((listed - maxDiscountCents) * shares[Math.min(ctx.roundsSoFar, shares.length - 1)]!)
+    : applyRate(listed, rules.counterStepRate) * (ctx.roundsSoFar + 1);
+  const counter = Math.max(floorCents, Math.max(maxDiscountCents, roundOfferCents(listed - step)));
   if (counter <= offerCents) {
     reasons.push("La contre-proposition calculée ne dépasse pas l'offre : acceptation au prix minimal.");
     const acceptCents = Math.max(offerCents, floorCents);
@@ -162,4 +169,9 @@ export function reasonsWithoutFinances(reasons: readonly string[]): string[] {
     out.push(r);
   }
   return out;
+}
+
+/** Prix de contre-proposition arrondi aux 10 centimes inférieurs (« 13,47 € » → « 13,40 € »), comme un humain. */
+function roundOfferCents(cents: number): number {
+  return Math.floor(cents / 10) * 10;
 }

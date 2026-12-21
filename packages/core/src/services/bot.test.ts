@@ -232,7 +232,11 @@ describe("Remise de négociation décidée par l'IA (D88, PostgreSQL)", () => {
     if (!available) return;
     const { negotiationRulesTx } = await import("./price-advice");
     const item = await db.withOrg(ctx.orgId, (tx) => repos.items.create(tx, { title: "Veste Carhartt", category: "men", condition: "good", status: "listed", listedPriceCents: 4000, floorPriceCents: 2000, listedAt: new Date(Date.now() - 60 * 86_400_000).toISOString() } as never));
-    const on = await db.withOrg(ctx.orgId, async (tx) => negotiationRulesTx(ctx, tx, await repos.orgs.byId(tx, ctx.orgId), item));
+    const aiMode = (o: Awaited<ReturnType<typeof repos.orgs.byId>>) => ({ ...o, settings: { ...o.settings, automation: { ...o.settings.automation, negotiation: { ...o.settings.automation.negotiation, discountMode: "ai" as const } } } });
+    // Paliers réglés par le vendeur (par défaut) : remise de la tranche de prix (40 € → tranche « 20 à 49,99 € » : 20 %).
+    const manual = await db.withOrg(ctx.orgId, async (tx) => negotiationRulesTx(ctx, tx, await repos.orgs.byId(tx, ctx.orgId), item));
+    expect(manual).toMatchObject({ advice: null, unavailable: false, rules: { maxDiscountRate: 0.2, counterSteps: [0.6, 0.75, 1] } });
+    const on = await db.withOrg(ctx.orgId, async (tx) => negotiationRulesTx(ctx, tx, aiMode(await repos.orgs.byId(tx, ctx.orgId)), item));
     expect(on.unavailable).toBe(false);
     expect(on.advice?.negotiationMaxPercent).toBeGreaterThan(0);
     expect(on.rules.maxDiscountRate).toBeCloseTo(on.advice!.negotiationMaxPercent / 100);

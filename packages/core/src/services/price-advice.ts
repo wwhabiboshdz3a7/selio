@@ -55,8 +55,15 @@ export async function priceAdviceTx(ctx: OrgContext, tx: Tx, item: InventoryItem
  * - IA indisponible : `unavailable`, l'offre est transmise au vendeur (aucune remise inventée).
  * Les garde-fous restent : prix plancher, marge minimale, 40 % au plus (règle de Vinted).
  */
-export async function negotiationRulesTx(ctx: OrgContext, tx: Tx, org: Organization, item: InventoryItem): Promise<{ rules: MarginRules; advice: StoredPriceAdvice | null; unavailable: boolean }> {
-  if (!org.settings.automation.negotiation.aiDiscount) return { rules: { ...org.settings.margin, maxDiscountRate: 0 }, advice: null, unavailable: false };
+export async function negotiationRulesTx(ctx: OrgContext, tx: Tx, org: Organization, item: InventoryItem): Promise<{ rules: MarginRules & { counterSteps?: readonly number[] }; advice: StoredPriceAdvice | null; unavailable: boolean }> {
+  const nego = org.settings.automation.negotiation;
+  if (!nego.aiDiscount) return { rules: { ...org.settings.margin, maxDiscountRate: 0 }, advice: null, unavailable: false };
+  // Paliers réglés par le vendeur : remise maximale de la tranche de prix de l'article, contre-offres par paliers.
+  if (nego.discountMode !== "ai") {
+    const listed = item.listedPriceCents ?? 0;
+    const band = [...nego.bands].sort((a, b) => (a.upToCents ?? Infinity) - (b.upToCents ?? Infinity)).find((b) => b.upToCents === null || listed <= b.upToCents) ?? nego.bands[nego.bands.length - 1]!;
+    return { rules: { ...org.settings.margin, maxDiscountRate: band.marginRate, counterSteps: nego.steps }, advice: null, unavailable: false };
+  }
   const advice = await priceAdviceTx(ctx, tx, item);
   if (!advice) return { rules: org.settings.margin, advice: null, unavailable: true };
   return { rules: { ...org.settings.margin, maxDiscountRate: advice.negotiationMaxPercent / 100 }, advice, unavailable: false };

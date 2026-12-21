@@ -114,6 +114,14 @@ describe("API Selio (mode connecté, base réelle)", () => {
 
   it("parcours : article → conversation → suggestion validée → envoi simulé → commande sans doublon → analyses", async () => {
     if (!available) return;
+    // Ce parcours vérifie le mode « L'IA décide » de la négociation (les paliers du vendeur sont le mode par défaut).
+    {
+      const { repos } = await import("@selio/db");
+      await built.services.db.withOrg(a_org(), async (tx) => {
+        const org = await repos.orgs.byId(tx, a_org());
+        await repos.orgs.update(tx, a_org(), { settings: { ...org.settings, automation: { ...org.settings.automation, negotiation: { ...org.settings.automation.negotiation, discountMode: "ai" } } } });
+      });
+    }
     const conn = await call("POST", "/api/connections", { provider: "demo", label: "Simulateur" });
     expect(conn.status).toBe(201);
     const item = await call("POST", "/api/items", { title: "Veste en jean Levi's", brand: "Levi's", purchasePriceCents: 1500, purchaseFeesCents: 0, listedPriceCents: 4000, floorPriceCents: 3000, status: "listed", connectionId: conn.json.id });

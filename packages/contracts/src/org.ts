@@ -209,6 +209,13 @@ export const negotiationAutomation = z.object({
    * Les tranches et paliers ci-dessous ne sont plus réglés à la main ; ils restent pour les anciens comptes.
    */
   aiDiscount: z.boolean().default(true),
+  /**
+   * Qui fixe les paliers (retour d'Elias du 21 décembre 2026 : « des paliers pas définis par l'IA, un peu d'humain ») :
+   * « manual » (par défaut) = remise maximale par tranche de prix (`bands`) et paliers de contre-offre (`steps`)
+   * réglés par le vendeur ; « ai » = remise décidée par l'IA article par article (D88). L'IA rédige les messages
+   * dans les deux cas. `aiDiscount` faux : aucune remise, quel que soit le mode.
+   */
+  discountMode: z.enum(["manual", "ai"]).default("manual"),
   bands: z.array(priceBand).min(1).max(8).default([
     { upToCents: 999, marginRate: 0.1 },
     { upToCents: 1999, marginRate: 0.15 },
