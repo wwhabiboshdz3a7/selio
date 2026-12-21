@@ -129,7 +129,7 @@ describe("vitrine › pages de la gamme", () => {
       const { unmount } = renderAt(`/produits/${slug}`, "/produits/:slug", <Product />);
       const box = screen.getByTestId("product-motion");
       expect(box.querySelector("source")?.getAttribute("src"), slug).toBe(`/motion/${id}.mp4`);
-      expect(box.textContent, slug).toMatch(/animation de 20 s, données fictives/);
+      expect(box.textContent, slug).toMatch(/animation de 35 s, données fictives/);
       unmount();
     }
     for (const slug of ["track", "compte"]) {

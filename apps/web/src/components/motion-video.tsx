@@ -8,11 +8,11 @@ import { Dialog, cn } from "@selio/ui";
  */
 export const MOTION_VIDEOS = {
   "selio-en-30-secondes": { title: "Selio en 30 secondes", seconds: 30 },
-  "negociation-ia": { title: "La négociation par l'IA", seconds: 20 },
-  comptabilite: { title: "La comptabilité, tenue toute seule", seconds: 19 },
-  studio: { title: "Selio Studio : des photos à l'annonce", seconds: 20 },
-  "gestion-stock": { title: "La gestion de stock intelligente", seconds: 20 },
-  "selio-bot": { title: "Selio Bot : les bonnes affaires", seconds: 20 },
+  "negociation-ia": { title: "La négociation par l'IA", seconds: 35 },
+  comptabilite: { title: "La comptabilité, tenue toute seule", seconds: 35 },
+  studio: { title: "Selio Studio : des photos à l'annonce", seconds: 35 },
+  "gestion-stock": { title: "La gestion de stock intelligente", seconds: 35 },
+  "selio-bot": { title: "Selio Bot : les bonnes affaires", seconds: 35 },
 } as const;
 export type MotionVideoId = keyof typeof MOTION_VIDEOS;
 
