@@ -10,6 +10,17 @@ import { useClient, useData, useRequiredSession } from "../../lib/data/provider"
 import { ConnectorStatusBadge, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
 import { ExtensionInstallGuide } from "../components/extension-setup";
+import { CardPrefsMenu, CardPrefsProvider, useCardPrefs, useShown, type CardField } from "../components/card-prefs";
+
+/** Informations des cartes de comptes : l'essentiel par défaut, le reste à cocher. */
+const ACCOUNT_FIELDS: CardField[] = [
+  { key: "numbers", label: "Chiffres (en ligne, ventes, conversations)", defaultOn: true },
+  { key: "listings", label: "Annonces liées", defaultOn: true },
+  { key: "health", label: "Santé du compte", defaultOn: false },
+  { key: "status", label: "Explication de l'état", defaultOn: false },
+  { key: "capabilities", label: "Ce que Selio fait avec le compte", defaultOn: false },
+  { key: "sync", label: "Dernière synchro et dernier test", defaultOn: false },
+];
 
 type Filter = ConnectionUsage | "all";
 type PlatformFilter = SalesChannel | "all";
@@ -42,6 +53,7 @@ const INV = ["connections", "connection-stats", "overview", "usage"];
 const handleOf = (c: MarketplaceConnection): string | null => (typeof c.config.displayHandle === "string" && c.config.displayHandle ? c.config.displayHandle : null);
 
 export default function Accounts() {
+  const cardPrefs = useCardPrefs("selio.accounts.cardFields", ACCOUNT_FIELDS);
   const client = useClient();
   const { mode } = useData();
   const session = useRequiredSession();
@@ -93,11 +105,11 @@ export default function Accounts() {
   const quota = usage.data ? { used: usage.data.connectionsCount, max: usage.data.quotas.connections } : null;
 
   return (
-    <>
+    <CardPrefsProvider value={cardPrefs}>
       <PageHeader
         title="Comptes"
         description="Vos comptes Vinted : dites à quoi sert chacun (vendre, acheter ou usage perso), et suivez leur état d'un coup d'œil."
-        actions={manage ? <Button icon={<Plus />} onClick={() => setAdding(filter === "all" ? "sale" : filter)}>Ajouter un compte</Button> : null}
+        actions={<div className="flex flex-wrap gap-2"><CardPrefsMenu prefs={cardPrefs} />{manage ? <Button icon={<Plus />} onClick={() => setAdding(filter === "all" ? "sale" : filter)}>Ajouter un compte</Button> : null}</div>}
       />
       <p className="-mt-2 mb-5 flex items-start gap-2 text-sm text-text-muted">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -163,7 +175,7 @@ export default function Accounts() {
 
 
       {adding ? <AddAccountDialog initialUsage={adding} initialPlatform={platform === "all" ? "vinted" : platform} quota={quota} onClose={() => setAdding(null)} /> : null}
-    </>
+    </CardPrefsProvider>
   );
 }
 
@@ -197,6 +209,7 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
   const remove = useAppMutation(() => client.deleteConnection(c.id), { invalidate: [...INV, "items"], success: "Compte supprimé", onSuccess: () => setRemoving(false) });
   const usable = c.status === "connected" || c.status === "degraded";
   const vinted = platformOf(c) === "vinted";
+  const shown = useShown();
   const etsyLink = useAppMutation(() => client.etsyAuthorize(c.id), { onSuccess: (r) => { window.location.assign(r.url); } });
   const onSync = () => {
     // Un compte relié par l'extension se synchronise depuis le navigateur, pas depuis le serveur.
@@ -223,18 +236,17 @@ function AccountCard({ account: c, stats, health, listings, manage, usedByAutoBu
         {usedByAutoBuy ? <Tag accent>Utilisé par l'achat auto</Tag> : null}
       </div>
 
-      <p className="text-xs text-text-muted" data-testid="status-explained">{STATUS_EXPLAINED[c.status]}</p>
-      {vinted && health && c.usage !== "personal" ? <AccountHealthNote health={health} /> : null}
-      {vinted ? <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} /> : null}
-      <p className="num text-xs text-text-muted" data-testid="listing-count">
+      {shown("status") || c.status !== "connected" ? <p className="text-xs text-text-muted" data-testid="status-explained">{STATUS_EXPLAINED[c.status]}</p> : null}
+      {shown("health") && vinted && health && c.usage !== "personal" ? <AccountHealthNote health={health} /> : null}
+      {shown("numbers") && vinted ? <AccountNumbers account={c} stats={stats} usedByAutoBuy={usedByAutoBuy} /> : null}
+      {shown("listings") ? <p className="num text-xs text-text-muted" data-testid="listing-count">
         Annonces liées : <span className="font-medium text-text">{listings ? listings.total : 0}</span>
         {listings && listings.active ? ` · ${listings.active} en ligne` : ""}
-        
-      </p>
-      {vinted ? <CapabilitySummary account={c} /> : <p className="text-xs leading-relaxed text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platformOf(c)]}</p>}
+      </p> : null}
+      {shown("capabilities") ? (vinted ? <CapabilitySummary account={c} /> : <p className="text-xs leading-relaxed text-text-muted">{SALES_CHANNEL_SYNC_NOTES[platformOf(c)]}</p>) : null}
 
       <div className="flex flex-col gap-1 text-xs text-text-muted">
-        <p className="num">Dernière synchro : {c.lastSyncAt ? formatRelative(c.lastSyncAt) : "jamais"} · dernier test : {c.lastTestAt ? formatRelative(c.lastTestAt) : "jamais"}</p>
+        {shown("sync") ? <p className="num">Dernière synchro : {c.lastSyncAt ? formatRelative(c.lastSyncAt) : "jamais"} · dernier test : {c.lastTestAt ? formatRelative(c.lastTestAt) : "jamais"}</p> : null}
         {c.status === "ready" && vinted ? <p>En attente de l'extension : ouvrez Vinted dans le navigateur où l'extension Selio est reliée (voir « Installer l'extension Selio, pas à pas » plus haut).</p> : null}
         {c.status === "disconnected" ? <p>Accès révoqué : supprimez ce compte ou ajoutez-le à nouveau pour le reconnecter.</p> : null}
         {c.lastError ? <p className="text-danger">{c.lastError}</p> : null}

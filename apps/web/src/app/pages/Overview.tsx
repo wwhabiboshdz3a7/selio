@@ -71,7 +71,8 @@ const WIDGETS: WidgetDef[] = [
     render: (d) => d.staleItems.length === 0 ? <Empty text="Aucun article dormant." /> : <ul className="divide-y divide-border">{d.staleItems.map((it) => <li key={it.id}><Link to={`/app/items/${it.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-accent">{it.photos[0] ? <img src={it.photos[0].url} alt="" className="size-9 rounded-md object-cover" /> : null}<span className="min-w-0 flex-1 truncate">{it.title}</span><span className="num shrink-0 text-text-muted">{it.listedPriceCents === null ? "—" : formatCents(it.listedPriceCents)}</span></Link></li>)}</ul> },
 ];
 
-const DEFAULT_WIDGETS: WidgetId[] = ["sales", "goal", "cumulative", "categoryMix", "weekday", "dressing", "stockAging", "brandMargin"];
+// Peu de graphiques par défaut (retour d'Elias : « trop d'infos ») ; les autres s'ajoutent avec « Personnaliser ».
+const DEFAULT_WIDGETS: WidgetId[] = ["sales", "goal", "dressing", "stockAging"];
 
 const ALERT_ORDER = { danger: 0, warning: 1, info: 2 } as const;
 function sortAlerts(list: OverviewData["alerts"]): OverviewData["alerts"] {
