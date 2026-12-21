@@ -7,7 +7,7 @@ import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, c
 import { renderComparables } from "./comparables-panel";
 import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
-import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, messagingRequest, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { isOrdersPage } from "./labels";
 import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
@@ -197,14 +197,20 @@ async function conversationFromApi(url: string): Promise<CapturedConversation | 
   const ref = /\/inbox\/(\d{1,20})(?:[/?#]|$)/.exec(new URL(url).pathname)?.[1];
   if (!ref || typeof window.fetch !== "function") return null;
   try {
-    const r = await window.fetch(`${location.origin}/api/v2/conversations/${ref}`, { credentials: "include", headers: { accept: "application/json" } });
-    if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
-    const text = await r.text();
+    // Messagerie « main » (api.vinted.fr/messaging/main), sinon l'ancienne adresse du site.
+    const env: AutoEnv = { doc: document, url: () => location.href, wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() };
+    const main = await messagingRequest(env, `/conversations/${ref}`);
+    let text = main && main.status < 300 ? main.text : "";
+    if (!text) {
+      const r = await window.fetch(`${location.origin}/api/v2/conversations/${ref}`, { credentials: "include", headers: { accept: "application/json" } });
+      if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
+      text = await r.text();
+    }
     const api = parseConversationApiPayload(text, ref);
     if (!api || api.messages.length === 0) return null;
-    const raw = JSON.parse(text) as { conversation?: { transaction?: { item_title?: unknown; item?: { title?: unknown; price?: unknown } }; item?: { title?: unknown } } };
+    const raw = JSON.parse(text) as { conversation?: { transaction?: { item_title?: unknown; item?: { title?: unknown; price?: unknown } }; item?: { title?: unknown } }; data?: { items?: { title?: unknown }[] } };
     const tr = raw.conversation?.transaction;
-    const title = [tr?.item_title, tr?.item?.title, raw.conversation?.item?.title].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
+    const title = [tr?.item_title, tr?.item?.title, raw.conversation?.item?.title, raw.data?.items?.[0]?.title].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
     const price = eurAmountCents(tr?.item?.price ?? null);
     const composerFound = COMPOSER_SELECTORS.some((sel) => document.querySelector(sel) !== null);
     return {

@@ -145,7 +145,8 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
   for (const raw of list) {
     if (entries.length >= MAX_ENTRIES) break;
     const r = obj(raw);
-    const ref = refOf(r.id);
+    // Messagerie « main » (api.vinted.fr/messaging/main) : `id` est un uuid, le numéro est `core_id_deprecated`.
+    const ref = refOf(r.core_id_deprecated) ?? refOf(r.id);
     if (!ref || seen.has(ref)) {
       skipped++;
       continue;
@@ -158,11 +159,12 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
     const others = Array.isArray(r.opposite_users) ? r.opposite_users : [];
     const opposite = obj(r.opposite_user ?? r.other_user ?? obj(obj(others[0]).data));
     const last = obj(r.last_message);
+    const inventory = Array.isArray(obj(r.data).inventory_items) ? (obj(r.data).inventory_items as unknown[]) : [];
     entries.push({
       ref,
       unread,
-      buyerHandle: handleOf(opposite.login ?? r.opposite_user_login),
-      itemExternalRef: refOf(r.item_id ?? obj(r.item).id ?? obj(r.transaction).item_id),
+      buyerHandle: handleOf(opposite.login ?? opposite.login_name ?? r.opposite_user_login),
+      itemExternalRef: refOf(r.item_id ?? obj(r.item).id ?? obj(r.transaction).item_id ?? obj(inventory[0]).id),
       lastMessageAt: parseVintedTime(r.updated_at ?? r.last_message_at ?? last.created_at ?? r.updated_at_ts),
     });
   }
@@ -177,10 +179,12 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
 export function parseConversationApiPayload(json: string, expectedRef?: string): InboxConversationData | null {
   const data = parseJson(json);
   const c = isObj(data) && isObj(data.conversation) ? data.conversation : obj(data);
-  const ref = refOf(c.id);
+  // Messagerie « main » : `id` uuid, numéro dans `core_id_deprecated`, interlocuteur dans `opposite_users[].data`.
+  const ref = refOf(c.core_id_deprecated) ?? refOf(c.id);
   const list = Array.isArray(c.messages) ? c.messages : null;
   if (!ref || !list || (expectedRef && ref !== expectedRef)) return null;
-  const opposite = obj(c.opposite_user ?? c.other_user);
+  const others = Array.isArray(c.opposite_users) ? c.opposite_users : [];
+  const opposite = obj(c.opposite_user ?? c.other_user ?? obj(obj(others[0]).data));
   const oppositeId = refOf(opposite.id);
   const currentId = refOf(c.current_user_id ?? obj(c.current_user).id ?? (isObj(data) ? data.current_user_id : undefined));
   const transaction = obj(c.transaction);
@@ -189,31 +193,33 @@ export function parseConversationApiPayload(json: string, expectedRef?: string):
   for (const raw of list) {
     if (messages.length >= MAX_MESSAGES) break;
     const m = obj(raw);
-    const e = isObj(m.entity) ? m.entity : m;
+    const md = obj(m.data);
+    const e = isObj(m.entity) ? m.entity : isObj(md.entity) ? md.entity : isObj(m.data) ? md : m;
     const flag = bool(m.is_own) ?? bool(e.is_own) ?? bool(m.own) ?? bool(m.is_current_user) ?? bool(e.is_current_user) ?? bool(e.is_sender_current_user);
-    const author = refOf(e.user_id ?? m.user_id ?? e.sender_id ?? obj(m.sender).id ?? obj(e.user).id);
+    const author = refOf(e.user_id ?? m.user_id ?? e.sender_id ?? m.sender_id ?? obj(m.sender).id ?? obj(e.user).id);
     let direction: InboxMessage["direction"] | null = null;
     if (flag !== null) direction = flag ? "outbound" : "inbound";
     else if (author && oppositeId) direction = author === oppositeId ? "inbound" : "outbound";
     else if (author && currentId) direction = author === currentId ? "outbound" : "inbound";
-    const type = typeof m.entity_type === "string" ? m.entity_type : typeof m.type === "string" ? m.type : "";
+    const type = typeof m.entity_type === "string" ? m.entity_type : typeof md.entity_type === "string" ? md.entity_type : typeof m.message_type === "string" ? m.message_type : typeof m.type === "string" ? m.type : "";
     const offerRaw = e.price ?? e.offer_price ?? (/offer/i.test(type) ? e.amount : undefined);
     const offerCents = offerRaw !== undefined ? eurAmountCents(offerRaw, e.currency ?? e.currency_code) : null;
-    let body = typeof e.body === "string" ? sanitizeUntrustedText(e.body, 2000) : typeof e.text === "string" ? sanitizeUntrustedText(e.text, 2000) : "";
+    const rawBody = [e.body, e.text, e.content, md.content].find((v): v is string => typeof v === "string");
+    let body = rawBody !== undefined ? sanitizeUntrustedText(rawBody, 2000) : "";
     // Offre sans texte : décrite par son montant (donnée lue, pas inventée), en euros seulement.
     if (!body && offerCents !== null) body = `Offre : ${(offerCents / 100).toFixed(2).replace(".", ",")} €`;
     if (!direction || !body) {
       skipped++;
       continue;
     }
-    messages.push({ direction, body, at: parseVintedTime(m.created_at_ts ?? m.created_at ?? e.created_at ?? e.created_at_ts), offerCents });
+    messages.push({ direction, body, at: parseVintedTime(md.created_at_ts ?? m.created_at_ts ?? m.created_at ?? e.created_at ?? e.created_at_ts), offerCents });
   }
   // Ordre chronologique quand toutes les dates sont connues (tri stable) ; sinon l'ordre de la page.
   if (messages.length > 1 && messages.every((m) => m.at)) messages.sort((a, b) => a.at!.localeCompare(b.at!));
   return {
     ref,
-    buyerHandle: handleOf(opposite.login),
-    itemExternalRef: refOf(transaction.item_id ?? obj(transaction.item).id ?? c.item_id ?? obj(c.item).id),
+    buyerHandle: handleOf(opposite.login ?? opposite.login_name),
+    itemExternalRef: refOf(transaction.item_id ?? obj(transaction.item).id ?? c.item_id ?? obj(c.item).id ?? obj((Array.isArray(obj(c.data).items) ? (obj(c.data).items as unknown[]) : [])[0]).inventory_item_id),
     messages,
     skipped,
   };
@@ -355,4 +361,21 @@ export function inboxPageDiagnostic(html: string, payloadCount = 0): Record<stri
   out.nextData = /id=["']__NEXT_DATA__["']/.test(html) ? 1 : 0;
   out.rscChunks = (html.match(/self\.__next_f\.push/g) ?? []).length;
   return out;
+}
+
+/** Identifiant uuid d'une conversation de la messagerie « main » (pour répondre), ou null. */
+export function messagingConversationUuid(json: string): string | null {
+  const data = parseJson(json);
+  const c = isObj(data) && isObj(data.conversation) ? data.conversation : obj(data);
+  return typeof c.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id) ? c.id : null;
+}
+
+/** Hôte de l'API de Vinted pour un domaine du site : www.vinted.fr → api.vinted.fr. */
+export function vintedApiOrigin(pageUrl: string): string {
+  try {
+    const host = new URL(pageUrl).hostname.replace(/^www\./, "");
+    return /^vinted\.[a-z.]{2,10}$/.test(host) ? `https://api.${host}` : "https://api.vinted.fr";
+  } catch {
+    return "https://api.vinted.fr";
+  }
 }

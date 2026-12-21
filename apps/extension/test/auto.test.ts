@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.0.2");
-    expect(pkg.version).toBe("3.0.2");
+    expect(manifest.version).toBe("3.0.3");
+    expect(pkg.version).toBe("3.0.3");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -71,11 +71,31 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     expect(JSON.stringify(r)).not.toContain("Texte privé");
   });
 
+  it("messagerie « main » (api.vinted.fr) : lecture puis réponse sur l'uuid, avec { content } et les en-têtes du site", async () => {
+    const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const { win, env } = page("https://www.vinted.fr/inbox/12345", '<html lang="fr-FR"><head><meta name="csrf-token" content="jeton-csrf"></head><body></body></html>');
+    const calls: { url: string; method: string; body?: string; headers: Record<string, string> }[] = [];
+    const conv = { id: UUID, core_id_deprecated: 12345, opposite_users: [{ type: "user", data: { id: 77, login_name: "lea_m" } }], messages: [{ sender_id: 77, created_at: "2026-12-20T10:00:00Z", data: { entity_type: "message", entity: { body: "Dispo ?", user_id: 77 } } }] };
+    (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+      calls.push({ url, method: init.method, body: init.body, headers: init.headers });
+      return { ok: true, status: 200, text: async () => JSON.stringify(conv) };
+    };
+    const read = await readConversation(env, "12345");
+    expect(read).toMatchObject({ ok: true, conversation: { buyerHandle: "lea_m", messages: [{ direction: "inbound", body: "Dispo ?" }] } });
+    expect(calls[0]!.url).toBe("https://api.vinted.fr/messaging/main/conversations/12345");
+    expect(calls[0]!.headers).toMatchObject({ "x-csrf-token": "jeton-csrf", platform: "web", locale: "fr-FR" });
+    calls.length = 0;
+    expect(await sendReplyApi(env, "12345", "Oui !")).toBe("sent");
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["GET https://api.vinted.fr/messaging/main/conversations/12345", `POST https://api.vinted.fr/messaging/main/conversations/${UUID}/replies`]);
+    expect(JSON.parse(calls[1]!.body!)).toEqual({ content: "Oui !", is_personal_data_sharing_check_skipped: false, photo_temp_uuids: null });
+  });
+
   it("envoi par l'API : POST /replies avec le jeton CSRF de la page ; refus net → la page ; erreur 5xx → inconnu, rien de renvoyé", async () => {
     const { win, env } = page("https://www.vinted.fr/inbox/555", '<html><head><meta name="csrf-token" content="jeton-csrf"></head><body></body></html>');
     const calls: { url: string; body: string; csrf: string }[] = [];
     let status = 200;
     (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { body: string; headers: Record<string, string> }) => {
+      if (url.includes("/messaging/")) return { ok: false, status: 404, text: async () => "" };
       calls.push({ url, body: init.body, csrf: init.headers["x-csrf-token"]! });
       return { ok: status < 300, status };
     };
@@ -95,6 +115,7 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     const calls: string[] = [];
     const json = (body: unknown) => ({ ok: true, headers: { get: () => "application/json" }, text: async () => JSON.stringify(body) });
     (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { credentials?: string }) => {
+      if (url.includes("/messaging/")) return { ok: false, status: 404, headers: { get: () => "application/json" }, text: async () => "" };
       calls.push(`${url} ${init.credentials}`);
       if (url.includes("/api/v2/inbox")) return json({ conversations: [{ id: 555, is_unread_by_current_user: true, opposite_users: [{ type: "user", data: { id: 77, login: "lea_m" } }] }, { id: 556, unread: false }] });
       return json({ conversation: { id: 555, opposite_user: { id: 77, login: "lea_m" }, transaction: { item_id: 4242 }, messages: [

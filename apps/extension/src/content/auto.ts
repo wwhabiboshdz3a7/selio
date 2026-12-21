@@ -6,7 +6,9 @@ import {
   inboxPageDiagnostic,
   parseConversationPage,
   parseCurrentMember,
+  messagingConversationUuid,
   parseConversationApiPayload,
+  vintedApiOrigin,
   parseInboxApiPayload,
   parseInboxDocumentLoose,
   selectConversationsToOpen,
@@ -137,6 +139,35 @@ export async function vintedJson(env: AutoEnv, path: string): Promise<string | n
   }
 }
 
+/**
+ * Messagerie « main » de Vinted (`https://api.vinted.fr/messaging/main`, celle du site depuis fin 2026) : mêmes en-têtes
+ * que le site (jeton CSRF de la page, langue, identifiant anonyme du navigateur, `platform: web`), session déjà ouverte.
+ * Ces valeurs ne vont qu'à Vinted, jamais à Selio. Réponse JSON ou null.
+ */
+export function messagingHeaders(doc: Document): Record<string, string> {
+  const csrf = doc.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
+  const anon = /(?:^|;\s*)anon_id=([^;]+)/.exec(doc.cookie ?? "")?.[1] ?? "";
+  const locale = doc.documentElement?.lang || "";
+  const h: Record<string, string> = { accept: "application/json", platform: "web" };
+  if (csrf) h["x-csrf-token"] = csrf;
+  if (anon) h["x-anon-id"] = decodeURIComponent(anon);
+  if (locale) h.locale = locale;
+  return h;
+}
+
+export async function messagingRequest(env: AutoEnv, path: string, init: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<{ status: number; text: string } | null> {
+  const W = env.doc.defaultView as (Window & typeof globalThis) | null;
+  if (!W || typeof W.fetch !== "function") return null;
+  try {
+    const headers = messagingHeaders(env.doc);
+    if (init.body !== undefined) headers["content-type"] = "application/json";
+    const r = await W.fetch.call(W, `${vintedApiOrigin(env.url())}/messaging/main${path}`, { method: init.method ?? "GET", credentials: "include", headers, ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}) });
+    return { status: r.status, text: r.ok ? (await r.text()).slice(0, 3_000_000) : "" };
+  } catch {
+    return null;
+  }
+}
+
 export type InboxRead = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
 
 /** Membre Vinted connecté (identifiant, pseudo), pour que Selio retienne le compte relié ; null s'il n'est pas lisible. */
@@ -161,7 +192,8 @@ export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionE
   const seen = seenMemberOf(env, shown);
   const seenMember = seen ? { seenMember: seen } : {};
   // D'abord l'API (liste complète, « non lu » fiable), sinon la page affichée.
-  const json = await vintedJson(env, "/api/v2/inbox?page=1&per_page=20");
+  const main = await messagingRequest(env, "/inbox");
+  const json = main && main.status < 300 && main.text ? main.text : await vintedJson(env, "/api/v2/inbox?page=1&per_page=20");
   const fromApi = json ? parseInboxApiPayload(json) : null;
   if (fromApi && fromApi.entries.length > 0) {
     return { ok: true, listSource: "api", listed: fromApi.entries.length, chosen: selectConversationsToOpen(fromApi.entries, max).map((e) => e.ref), ...seenMember };
@@ -190,8 +222,10 @@ export async function readConversation(env: AutoEnv, ref: string, expected?: Ext
   if (!new RegExp(`/inbox/${ref}(?:[/?#]|$)`).test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   // D'abord l'API (messages, offres et article de la conversation), sinon la page affichée.
   if (/^\d{1,20}$/.test(ref)) {
-    const json = await vintedJson(env, `/api/v2/conversations/${ref}`);
-    const api = json ? parseConversationApiPayload(json, ref) : null;
+    const main = await messagingRequest(env, `/conversations/${ref}`);
+    const mainApi = main && main.status < 300 && main.text ? parseConversationApiPayload(main.text, ref) : null;
+    const json = mainApi ? null : await vintedJson(env, `/api/v2/conversations/${ref}`);
+    const api = mainApi ?? (json ? parseConversationApiPayload(json, ref) : null);
     if (api && api.messages.length > 0) {
       return { ok: true, conversation: { ref, buyerHandle: api.buyerHandle, itemExternalRef: api.itemExternalRef, messages: api.messages.slice(-AUTO_MAX_MESSAGES) } };
     }
@@ -241,6 +275,17 @@ export type SendResult = { ok: true; code: "ok" } | AutoFailure;
  * - « unknown » : erreur du serveur de Vinted (5xx) : le message a peut-être été envoyé, on ne renvoie rien.
  */
 export async function sendReplyApi(env: AutoEnv, conversationRef: string, text: string): Promise<"sent" | "refused" | "unknown"> {
+  // Messagerie « main » : le numéro donne l'uuid de la conversation, la réponse part sur `…/conversations/<uuid>/replies`.
+  if (text.trim()) {
+    const conv = await messagingRequest(env, `/conversations/${conversationRef}`);
+    const uuid = conv && conv.status < 300 && conv.text ? messagingConversationUuid(conv.text) : null;
+    if (uuid) {
+      const r = await messagingRequest(env, `/conversations/${uuid}/replies`, { method: "POST", body: { content: text, is_personal_data_sharing_check_skipped: false, photo_temp_uuids: null } });
+      if (r === null) return "refused";
+      if (r.status < 300) return "sent";
+      if (r.status >= 500) return "unknown";
+    }
+  }
   const W = env.doc.defaultView as (Window & typeof globalThis) | null;
   const csrf = env.doc.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
   if (!W || typeof W.fetch !== "function" || !csrf || !text.trim()) return "refused";

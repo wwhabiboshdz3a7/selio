@@ -164,3 +164,25 @@ describe("messagerie Vinted v1 : lecture souple du HTML (synthétique)", () => {
     expect(flat).not.toMatch(/12345|67890|06 00/);
   });
 });
+
+describe("messagerie « main » de Vinted (api.vinted.fr/messaging/main)", () => {
+  const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  it("liste : numéro dans core_id_deprecated, non lu, pseudo et article", async () => {
+    const { parseInboxApiPayload } = await import("./v1-inbox");
+    const json = JSON.stringify({ conversations: [{ id: UUID, core_id_deprecated: 12345, is_unread_by_current_user: true, opposite_users: [{ type: "user", data: { id: 77, login_name: "lea_m" } }], last_message: { created_at: "2026-12-20T10:00:00Z", data: { content: "Dispo ?" } }, data: { inventory_items: [{ id: 4242, title: "Jean" }] } }], pagination: { has_next: false } });
+    expect(parseInboxApiPayload(json)?.entries).toEqual([{ ref: "12345", unread: true, buyerHandle: "lea_m", itemExternalRef: "4242", lastMessageAt: "2026-12-20T10:00:00.000Z" }]);
+  });
+  it("conversation : messages sous data.entity, auteur par sender_id, uuid pour répondre", async () => {
+    const { parseConversationApiPayload, messagingConversationUuid, vintedApiOrigin } = await import("./v1-inbox");
+    const json = JSON.stringify({ id: UUID, core_id_deprecated: 12345, opposite_users: [{ type: "user", data: { id: 77, login_name: "lea_m" } }], data: { items: [{ inventory_item_id: 4242, title: "Jean" }] }, messages: [
+      { id: "m1", sender_id: 77, created_at: "2026-12-20T10:00:00Z", data: { entity_type: "message", entity: { body: "Bonjour, dispo ?", user_id: 77 } } },
+      { id: "m2", sender_id: 5, message_type: "message", created_at: "2026-12-20T10:05:00Z", data: { content: "Oui !" } },
+    ] });
+    const c = parseConversationApiPayload(json, "12345");
+    expect(c).toMatchObject({ ref: "12345", buyerHandle: "lea_m", itemExternalRef: "4242" });
+    expect(c!.messages.map((m) => [m.direction, m.body])).toEqual([["inbound", "Bonjour, dispo ?"], ["outbound", "Oui !"]]);
+    expect(messagingConversationUuid(json)).toBe(UUID);
+    expect(vintedApiOrigin("https://www.vinted.fr/inbox/1")).toBe("https://api.vinted.fr");
+    expect(vintedApiOrigin("https://www.vinted.be/inbox/1")).toBe("https://api.vinted.be");
+  });
+});
