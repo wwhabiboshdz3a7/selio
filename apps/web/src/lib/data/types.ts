@@ -1259,6 +1259,8 @@ export interface DataClient {
   adminSetAdvisorHandled(id: string, handled: boolean): Promise<AdvisorRequest>;
   /** Selio Admin › Tests réels (opérateur technique, serveur de production seulement). */
   adminRealTestsOverview(): Promise<RealTestsOverview>;
+  /** Comptes Vinted des clients (recherche par nom), pour tester sur le compte d'un client qui a donné son accord. */
+  adminRealTestsClientAccounts(q: string): Promise<RealTestsOverview["accounts"]>;
   adminRealTestRun(id: string): Promise<RealTestRunView>;
   adminLaunchRealTests(input: RealTestsLaunchInput): Promise<RealTestRunView>;
   adminCancelRealTests(id: string): Promise<RealTestRunView>;

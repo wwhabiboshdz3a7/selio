@@ -3279,6 +3279,11 @@ export class DemoClient implements DataClient {
   }
 
   // ---------- Selio Admin › Tests réels : serveur de production seulement ----------
+  async adminRealTestsClientAccounts(q: string): Promise<RealTestsOverview["accounts"]> {
+    const all = [{ connectionId: "demo-client-1", label: "Laura (client)", orgId: "demo-client-org", orgName: "Boutique de Laura", usage: "sale" as const, ownOrg: false, client: true, cloud: null, extension: null }];
+    return all.filter((a) => !q || a.orgName.toLowerCase().includes(q.toLowerCase()) || a.label.toLowerCase().includes(q.toLowerCase()));
+  }
+
   async adminRealTestsOverview(): Promise<RealTestsOverview> {
     return { accounts: [], config: { heavyActions: false, trackLive: false, cloudEnabled: false, designatedOrgs: 0, maxMinutes: REAL_TESTS_MAX_MINUTES }, active: null, runs: [] };
   }

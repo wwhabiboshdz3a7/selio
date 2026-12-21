@@ -20,6 +20,11 @@ export default async function adminRealTestsRoutes(app: FastifyInstance, opts: {
     reply.header("cache-control", "no-store");
     return realTests.overview(app.requireCtx(req), opts.flags);
   });
+  // Comptes Vinted des clients (accord du client confirmé au lancement) : recherche par nom.
+  app.get("/api/admin/real-tests/client-accounts", async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    return realTests.listClientAccounts(app.requireCtx(req), String((req.query as { q?: unknown }).q ?? ""));
+  });
   app.get<WithId>("/api/admin/real-tests/:id", async (req, reply) => {
     reply.header("cache-control", "no-store");
     return realTests.getRun(app.requireCtx(req), req.params.id);

@@ -56,9 +56,11 @@ export function operatorHasLevel(role: OperatorRole | null | undefined, level: O
  * « tech », OPERATOR_BUSINESS_EMAILS → « business » ; l'ancien drapeau `users.is_operator` vaut « tech »
  * (comptes créés avant les deux rôles). Une adresse présente dans les deux listes est « tech ».
  */
-export function resolveOperatorRole(config: { tech?: readonly string[]; business?: readonly string[] } | undefined, user: { email: string; isOperator?: boolean }): OperatorRole | null {
+export function resolveOperatorRole(config: { tech?: readonly string[]; business?: readonly string[]; techHashes?: readonly string[]; hash?: (mail: string) => string } | undefined, user: { email: string; isOperator?: boolean }): OperatorRole | null {
   const mail = user.email.trim().toLowerCase();
   if (config?.tech?.includes(mail)) return "tech";
+  // Opérateur technique désigné par l'empreinte SHA-256 de son email (fichier versionné, jamais l'email en clair).
+  if (config?.techHashes?.length && config.hash && config.techHashes.includes(config.hash(mail))) return "tech";
   if (user.isOperator) return "tech";
   if (config?.business?.includes(mail)) return "business";
   return null;

@@ -48,3 +48,13 @@ describe("Selio Admin : matrice des droits des opérateurs", () => {
     expect(resolveOperatorRole(undefined, { email: "elias@selio.fr" })).toBeNull();
   });
 });
+
+describe("opérateur technique par empreinte d'email", () => {
+  it("l'empreinte SHA-256 de l'email donne le rôle « tech », sans l'email en clair", async () => {
+    const { createHash } = await import("node:crypto");
+    const hash = (m: string) => createHash("sha256").update(m).digest("hex");
+    const cfg = { tech: [], business: ["chef@exemple.fr"], techHashes: [hash("chef@exemple.fr")], hash };
+    expect(resolveOperatorRole(cfg, { email: "Chef@Exemple.fr " })).toBe("tech");
+    expect(resolveOperatorRole(cfg, { email: "autre@exemple.fr" })).toBeNull();
+  });
+});

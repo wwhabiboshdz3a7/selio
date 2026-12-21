@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { aiConfigSchema } from "@selio/ai";
 import { loadStorageConfig, storageConfigSchema } from "@selio/storage";
@@ -91,6 +92,11 @@ export const apiEnvSchema = z
     SECRETS_ENCRYPTION_KEY: z.string().min(40, "SECRETS_ENCRYPTION_KEY : clé base64 de 32 octets requise"),
     /** Opérateurs Selio « tech » (Selio Admin : tout, santé, IA, modèle de prix, interrupteurs), séparés par des virgules. */
     OPERATOR_EMAILS: z.string().default(""),
+    /**
+     * Opérateurs techniques par empreinte : SHA-256 (hexadécimal) de l'email en minuscules, séparées par des virgules.
+     * Réglable sans accès au PC dans le fichier versionné deploy/ai-models.env ; l'email n'apparaît jamais en clair.
+     */
+    OPERATOR_EMAILS_SHA256: z.string().default(""),
     /**
      * Opérateurs Selio « business » (Selio Admin : croissance, comptes, offres commerciales, usage de Track), séparés
      * par des virgules. Relu à chaque requête : un compte déjà créé devient opérateur sans réinscription.
@@ -348,7 +354,7 @@ export function startupNotices(cfg: ApiEnv): StartupNotice[] {
   out.push(...paymentStartupNotices(payment, cfg.NODE_ENV, resolvePaymentMode(cfg, payment), { explicitSimulated: isExplicitSimulated(cfg) }));
   out.push({ level: "info", message: cfg.CLOUD_ENABLED ? `Selio Cloud activé : fenêtres de connexion relayées par Redis, ${cfg.CLOUD_MAX_BROWSERS} navigateurs au plus (hypothèse à mesurer), actions lourdes ${cfg.CLOUD_HEAVY_ACTIONS ? "ouvertes" : "fermées"}.` : "Selio Cloud désactivé (CLOUD_ENABLED=false) : réglages consultables, aucune fenêtre de connexion ouverte." });
   const operators = operatorsConfig(cfg);
-  out.push({ level: operators.tech.length === 0 && prod ? "warn" : "info", message: `Selio Admin : ${operators.tech.length} opérateur(s) technique(s) (OPERATOR_EMAILS), ${operators.business.length} opérateur(s) business (OPERATOR_BUSINESS_EMAILS).` });
+  out.push({ level: operators.tech.length + operators.techHashes.length === 0 && prod ? "warn" : "info", message: `Selio Admin : ${operators.tech.length + operators.techHashes.length} opérateur(s) technique(s) (OPERATOR_EMAILS, OPERATOR_EMAILS_SHA256), ${operators.business.length} opérateur(s) business (OPERATOR_BUSINESS_EMAILS).` });
   if (cfg.FRANCHISE_TVA) out.push({ level: "info", message: "FRANCHISE_TVA=true : factures sans TVA (« TVA non applicable, art. 293 B du CGI »)." });
   out.push({ level: !loadVapidConfig(cfg) && prod ? "warn" : "info", message: loadVapidConfig(cfg) ? "Notifications Web Push activées (clés VAPID)." : "Notifications Web Push désactivées (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY absentes) : les alertes Radar restent en file." });
   if (cfg.RADAR_AUTO_ENABLED) {
@@ -371,8 +377,9 @@ export function startupNotices(cfg: ApiEnv): StartupNotice[] {
 }
 
 /** Opérateurs Selio (Selio Admin) : emails en minuscules, rôle « tech » puis « business ». */
-export function operatorsConfig(cfg: Pick<ApiEnv, "OPERATOR_EMAILS" | "OPERATOR_BUSINESS_EMAILS">): { tech: string[]; business: string[] } {
-  return { tech: parseEmailList(cfg.OPERATOR_EMAILS), business: parseEmailList(cfg.OPERATOR_BUSINESS_EMAILS) };
+export function operatorsConfig(cfg: Pick<ApiEnv, "OPERATOR_EMAILS" | "OPERATOR_BUSINESS_EMAILS"> & { OPERATOR_EMAILS_SHA256?: string }): { tech: string[]; business: string[]; techHashes: string[]; hash: (mail: string) => string } {
+  const techHashes = [...new Set((cfg.OPERATOR_EMAILS_SHA256 ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[0-9a-f]{64}$/.test(h)))];
+  return { tech: parseEmailList(cfg.OPERATOR_EMAILS), business: parseEmailList(cfg.OPERATOR_BUSINESS_EMAILS), techHashes, hash: (mail) => createHash("sha256").update(mail.trim().toLowerCase()).digest("hex") };
 }
 
 /** « Parler à un conseiller » : SUPPORT_EMAILS, sinon les opérateurs « tech » (OPERATOR_EMAILS). */

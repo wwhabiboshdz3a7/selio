@@ -658,6 +658,7 @@ export class ApiClient implements DataClient {
   adminListAdvisorRequests(opts: { open?: boolean } = {}) { return this.get<AdvisorRequest[]>(`/api/admin/advisor-requests${opts.open ? "?open=1" : ""}`); }
   adminSetAdvisorHandled(id: string, handled: boolean) { return this.patch<AdvisorRequest>(`/api/admin/advisor-requests/${encodeURIComponent(id)}`, { handled }); }
   adminRealTestsOverview() { return this.get<RealTestsOverview>("/api/admin/real-tests"); }
+  adminRealTestsClientAccounts(q: string) { return this.get<RealTestsOverview["accounts"]>(`/api/admin/real-tests/client-accounts?q=${encodeURIComponent(q)}`); }
   adminRealTestRun(id: string) { return this.get<RealTestRunView>(`/api/admin/real-tests/${encodeURIComponent(id)}`); }
   adminLaunchRealTests(input: RealTestsLaunchInput) { return this.post<RealTestRunView>("/api/admin/real-tests", input); }
   adminCancelRealTests(id: string) { return this.post<RealTestRunView>(`/api/admin/real-tests/${encodeURIComponent(id)}/cancel`, {}); }

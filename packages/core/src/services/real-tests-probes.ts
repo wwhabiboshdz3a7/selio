@@ -246,7 +246,7 @@ export async function automationDryRun(services: Services, orgId: string): Promi
 }
 
 async function connectionInfo(services: Services, run: RealTestRunView): Promise<VintedAccountInfo> {
-  const teams = [...new Set([...(run.orgId ? [run.orgId] : []), ...(services.config?.realTestsOrgIds ?? [])])];
+  const teams = [...new Set([...(run.orgId ? [run.orgId] : []), ...(run.options.clientOrgId ? [run.options.clientOrgId] : []), ...(services.config?.realTestsOrgIds ?? [])])];
   for (const orgId of teams) {
     const c = await services.db.withOrg(orgId, (tx) => repos.connections.byId(tx, run.connectionId!).catch(() => null));
     if (c && c.provider === "vinted") {

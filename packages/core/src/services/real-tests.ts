@@ -920,6 +920,7 @@ export function launchFromStored(raw: Record<string, unknown>): RealTestsLaunch 
   const listRef = ref(raw.listingRef);
   return {
     connectionId: null,
+    clientOrgId: typeof raw.clientOrgId === "string" ? raw.clientOrgId : null,
     searchText,
     sendMessage: raw.sendMessage === true && raw.sendMessageAuthorized === true && msgRef ? { conversationRef: msgRef, authorized: true } : null,
     republish: raw.republish === true && raw.republishAuthorized === true && listRef ? { listingRef: listRef, authorized: true } : null,
@@ -935,9 +936,9 @@ function requireRealTests(ctx: OrgContext): void {
 }
 
 /** Comptes Vinted proposés : organisation de l'opérateur, puis organisations de test désignées. */
-export async function listTeamAccounts(ctx: OrgContext): Promise<RealTestAccountView[]> {
+export async function listTeamAccounts(ctx: OrgContext, orgIds: readonly string[] = teamOrgIds(ctx.services, ctx.orgId), client = false): Promise<RealTestAccountView[]> {
   const out: RealTestAccountView[] = [];
-  for (const orgId of teamOrgIds(ctx.services, ctx.orgId)) {
+  for (const orgId of orgIds) {
     const org = await ctx.services.db.withGlobal((tx) => tx.maybeOne<{ id: string; name: string }>("select id, name from organizations where id = $1", [orgId]));
     if (!org) continue;
     const rows = await ctx.services.db.withOrg(orgId, async (tx) => {
@@ -949,7 +950,7 @@ export async function listTeamAccounts(ctx: OrgContext): Promise<RealTestAccount
         const e = autos.get(c.id);
         const seen = (c.config as Record<string, unknown>).extensionLastSeenAt;
         return {
-          connectionId: c.id, label: c.label, orgId, orgName: org.name, usage: c.usage, ownOrg: orgId === ctx.orgId,
+          connectionId: c.id, label: c.label, orgId, orgName: org.name, usage: c.usage, ownOrg: orgId === ctx.orgId, ...(client ? { client: true } : {}),
           cloud: a ? { status: a.status, hasSession: a.hasSession } : null,
           extension: { lastSeenAt: typeof seen === "string" ? seen : null, fullAuto: e?.enabled ?? false, deviceBound: !!e?.enabled && !!e.deviceId },
         };
@@ -958,6 +959,20 @@ export async function listTeamAccounts(ctx: OrgContext): Promise<RealTestAccount
     out.push(...rows);
   }
   return out;
+}
+
+/**
+ * Comptes Vinted des CLIENTS (organisations hors équipe), pour tester sur le compte d'un client qui a donné son accord :
+ * recherche sur le nom de l'organisation ou du compte, 30 comptes au plus. Réservé aux opérateurs techniques.
+ */
+export async function listClientAccounts(ctx: OrgContext, query: string): Promise<RealTestAccountView[]> {
+  requireRealTests(ctx);
+  const team = new Set(teamOrgIds(ctx.services, ctx.orgId));
+  const q = query.trim().toLowerCase().slice(0, 60);
+  const orgs = await ctx.services.db.withGlobal((tx) => tx.query<{ id: string; name: string }>("select id, name from organizations order by created_at desc limit 500"));
+  const clientOrgs = orgs.filter((o) => !team.has(o.id));
+  const accounts = await listTeamAccounts(ctx, clientOrgs.map((o) => o.id), true);
+  return accounts.filter((a) => !q || a.orgName.toLowerCase().includes(q) || a.label.toLowerCase().includes(q)).slice(0, 30);
 }
 
 /** Ferme les batteries abandonnées (worker arrêté pendant la batterie). */
@@ -1007,7 +1022,15 @@ export async function launch(ctx: OrgContext, raw: unknown, deps: LaunchDeps): P
   if (!parsed.success) throw validationError("Lancement refusé", parsed.error);
   const input = parsed.data;
   let found: RealTestAccountView | null = null;
-  if (input.connectionId) {
+  if (input.connectionId && input.clientOrgId) {
+    // Compte d'un client : accord confirmé obligatoire, organisation hors équipe.
+    if (input.clientConsent !== true) throw new AppError("validation", "Cochez l'accord du client pour tester sur son compte.", 400);
+    if (teamOrgIds(ctx.services, ctx.orgId).includes(input.clientOrgId)) throw new AppError("validation", "Ce compte est un compte de l'équipe : choisissez-le dans la liste des comptes de test.", 400);
+    const accounts = await listTeamAccounts(ctx, [input.clientOrgId], true);
+    found = accounts.find((a) => a.connectionId === input.connectionId) ?? null;
+    if (!found) throw new AppError("not_found", "Compte du client introuvable.", 404);
+    if ((input.scenario || input.sendMessage || input.republish) && found.usage === "personal") throw new AppError("validation", "Compte « Perso » : jamais utilisé pour une action réelle.", 400);
+  } else if (input.connectionId) {
     const accounts = await listTeamAccounts(ctx);
     found = accounts.find((a) => a.connectionId === input.connectionId) ?? null;
     if (!found) throw new AppError("forbidden", "Ce compte Vinted n'appartient pas à l'équipe (organisation de l'opérateur ou organisation de test désignée) : aucun test n'est lancé dessus.", 403);
@@ -1025,6 +1048,7 @@ export async function launch(ctx: OrgContext, raw: unknown, deps: LaunchDeps): P
     ...(input.sendMessage ? { conversationRef: input.sendMessage.conversationRef, sendMessageAuthorized: true } : {}),
     ...(input.republish ? { listingRef: input.republish.listingRef, republishAuthorized: true } : {}),
     ...(input.scenario ? { scenario: true, editDelayMinutes: input.scenario.editDelayMinutes, cleanup: input.scenario.cleanup } : {}),
+    ...(input.clientOrgId && found ? { clientOrgId: input.clientOrgId } : {}),
   };
   // Scénario complet : l'article de test est créé tout de suite dans l'organisation du compte de test, avec les
   // photos de l'opérateur (mêmes contrôles que toute photo d'article) ; la batterie ne garde que son identifiant.
@@ -1045,7 +1069,7 @@ export async function launch(ctx: OrgContext, raw: unknown, deps: LaunchDeps): P
     if ((err as { code?: string }).code === "conflict") throw new AppError("real_tests_running", "Une batterie est déjà en cours : attendez sa fin avant d'en lancer une autre.", 409);
     throw err;
   }
-  await ctx.services.db.withOrg(ctx.orgId, (tx) => repos.audit.add(tx, { actorUserId: ctx.userId, action: "admin.real_tests.started", targetType: "real_test_run", targetId: run.id, meta: { account: input.connectionId !== null, sendMessage: input.sendMessage !== null, republish: input.republish !== null, scenario: input.scenario !== null }, ip: ctx.ip }));
+  await ctx.services.db.withOrg(ctx.orgId, (tx) => repos.audit.add(tx, { actorUserId: ctx.userId, action: "admin.real_tests.started", targetType: "real_test_run", targetId: run.id, meta: { account: input.connectionId !== null, clientAccount: input.clientOrgId !== null, clientConsent: input.clientConsent === true, sendMessage: input.sendMessage !== null, republish: input.republish !== null, scenario: input.scenario !== null }, ip: ctx.ip }));
   try {
     await deps.enqueue(run.id);
   } catch (err) {

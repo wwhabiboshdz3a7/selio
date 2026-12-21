@@ -73,6 +73,12 @@ const explicitConsent = z.literal(true, { errorMap: () => ({ message: "Cochez «
 export const realTestsLaunchInput = z
   .object({
     connectionId: z.string().trim().min(1).max(64).nullable().default(null),
+    /**
+     * Compte Vinted d'un CLIENT (organisation hors équipe) : organisation du compte, et accord du client confirmé par
+     * l'opérateur (case obligatoire). Les actions réelles se font alors sur le vrai compte du client.
+     */
+    clientOrgId: z.string().trim().min(1).max(64).nullable().default(null),
+    clientConsent: z.literal(true, { errorMap: () => ({ message: "Cochez l'accord du client pour tester sur son compte." }) }).optional(),
     /** Recherche de test du catalogue (Track / Bot), quelques mots. */
     searchText: z.string().trim().min(2, "Recherche de test : 2 caractères au moins.").max(60, "Recherche de test : 60 caractères au plus.").default("jean levis 501"),
     sendMessage: z.object({ conversationRef: vintedRef, authorized: explicitConsent }).strict().nullable().default(null),
@@ -135,6 +141,8 @@ export interface RealTestRunOptions {
   scenario?: boolean;
   editDelayMinutes?: number;
   cleanup?: boolean;
+  /** Compte d'un client (accord confirmé) : son organisation, pour retrouver le compte pendant la batterie. */
+  clientOrgId?: string;
 }
 
 export interface RealTestRunView {
@@ -167,6 +175,8 @@ export interface RealTestAccountView {
   usage: "sale" | "purchase" | "personal";
   /** Vrai pour l'organisation de l'opérateur, faux pour une organisation de test désignée (REAL_TESTS_ORG_IDS). */
   ownOrg: boolean;
+  /** Compte d'un client (hors équipe), proposé seulement dans la recherche « Compte d'un client ». */
+  client?: boolean;
   cloud: { status: string; hasSession: boolean } | null;
   extension: { lastSeenAt: string | null; fullAuto: boolean; deviceBound: boolean } | null;
 }

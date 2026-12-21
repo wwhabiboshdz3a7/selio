@@ -80,7 +80,14 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
   const [sc, setSc] = useState({ on: false, delay: 60, reply: "", cleanup: true, ok: false });
   const [photos, setPhotos] = useState<{ name: string; url: string }[]>([]);
   const [reducing, setReducing] = useState(false);
-  const account = o.accounts.find((a) => a.connectionId === connectionId) ?? null;
+  // Compte d'un client (il a donné son accord) : recherché par nom, accord coché obligatoire.
+  const [clientMode, setClientMode] = useState(false);
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [clientConsent, setClientConsent] = useState(false);
+  const clientAccounts = useQuery({ queryKey: ["admin-real-tests-clients", clientQuery], queryFn: () => client.adminRealTestsClientAccounts(clientQuery), enabled: clientMode });
+  const clientAccount = clientMode ? (clientAccounts.data ?? []).find((a) => a.connectionId === clientId) ?? null : null;
+  const account = clientMode ? clientAccount : o.accounts.find((a) => a.connectionId === connectionId) ?? null;
 
   const problems: string[] = [];
   if (msg.on && !vintedRefFrom(msg.ref)) problems.push("Message de test : indiquez le numéro ou le lien de la conversation.");
@@ -90,11 +97,14 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
   if (sc.on && (photos.length < 3 || photos.length > 8)) problems.push("Scénario complet : ajoutez 3 à 8 photos.");
   if (sc.on && !sc.ok) problems.push("Scénario complet : cochez l'autorisation.");
   if ((msg.on || rep.on || sc.on) && !account) problems.push("Choisissez le compte Vinted de test.");
+  if (clientMode && !clientAccount) problems.push("Compte d'un client : choisissez le compte.");
+  if (clientMode && clientAccount && !clientConsent) problems.push("Compte d'un client : cochez l'accord du client.");
 
   const launch = useAppMutation((input: RealTestsLaunchInput) => client.adminLaunchRealTests(input), { invalidate: ["admin-real-tests"], success: "Batterie lancée", onSuccess: (r) => onLaunched(r) });
   const submit = () => {
     const input: RealTestsLaunchInput = {
       connectionId: account ? account.connectionId : null,
+      ...(clientMode && clientAccount ? { clientOrgId: clientAccount.orgId, clientConsent: true as const } : {}),
       searchText: searchText.trim() || "jean levis 501",
       sendMessage: msg.on ? { conversationRef: vintedRefFrom(msg.ref)!, authorized: true } : null,
       republish: rep.on ? { listingRef: vintedRefFrom(rep.ref)!, authorized: true } : null,
@@ -126,14 +136,33 @@ function LaunchCard({ o, onLaunched }: { o: RealTestsOverview; onLaunched: (r: R
       <h2 className="mb-1 text-md font-semibold">Lancer la batterie</h2>
       <p className="mb-4 text-sm text-text-muted">Une seule batterie à la fois, {o.config.maxMinutes} minutes au plus. Les étapes sans réglage sont « ignorées » avec la raison, jamais réussies par défaut.</p>
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Compte Vinted de test" hint={o.accounts.length === 0 ? "Aucun compte Vinted dans votre organisation ni dans une organisation de test désignée (REAL_TESTS_ORG_IDS)." : "Comptes de l'équipe seulement."}>
+        <div className="md:col-span-2 flex flex-col gap-2 rounded-md border border-border p-3" data-testid="client-account">
+          <Checkbox label="Tester sur le compte d'un client (il a donné son accord)" checked={clientMode} onChange={(e) => { setClientMode(e.target.checked); setClientId(""); setClientConsent(false); }} />
+          {clientMode ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Rechercher le client" hint="Nom de sa boutique ou de son compte Vinted.">
+                {(f) => <Input id={f.id} aria-describedby={f.describedBy} value={clientQuery} onChange={(e) => setClientQuery(e.target.value)} placeholder="ex. Boutique de Laura" />}
+              </Field>
+              <Field label="Compte du client">
+                {(f) => <Select id={f.id} value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Compte du client">
+                  <option value="">{clientAccounts.isLoading ? "Recherche…" : (clientAccounts.data ?? []).length ? "Choisissez le compte" : "Aucun compte trouvé"}</option>
+                  {(clientAccounts.data ?? []).map((a) => <option key={a.connectionId} value={a.connectionId}>{a.label} · {a.orgName}{a.usage === "personal" ? " (Perso)" : ""}</option>)}
+                </Select>}
+              </Field>
+              <div className="md:col-span-2">
+                <Checkbox label="Le client a donné son accord : les actions réelles cochées plus bas (message, republication, scénario) se feront sur son vrai compte Vinted." checked={clientConsent} onChange={(e) => setClientConsent(e.target.checked)} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+        {clientMode ? null : <Field label="Compte Vinted de test" hint={o.accounts.length === 0 ? "Aucun compte Vinted dans votre organisation ni dans une organisation de test désignée (REAL_TESTS_ORG_IDS)." : "Comptes de l'équipe seulement."}>
           {(f) => <Select id={f.id} aria-describedby={f.describedBy} value={connectionId} onChange={(e) => setConnectionId(e.target.value)} aria-label="Compte Vinted de test">
             <option value="">Aucun (étapes Vinted ignorées)</option>
             {o.accounts.map((a) => (
               <option key={a.connectionId} value={a.connectionId}>{a.label} · {a.orgName}{a.usage === "personal" ? " (Perso)" : ""}{a.cloud?.hasSession ? " · Cloud connecté" : ""}</option>
             ))}
           </Select>}
-        </Field>
+        </Field>}
         <Field label="Recherche de test (Track / Bot)" hint="Quelques mots, lus une fois sur le catalogue public.">
           {(f) => <Input id={f.id} aria-describedby={f.describedBy} value={searchText} onChange={(e) => setSearchText(e.target.value)} maxLength={60} />}
         </Field>
