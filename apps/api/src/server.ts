@@ -62,6 +62,7 @@ import { StoragePhotoStore } from "./studio-photos";
 import { MAINTENANCE_QUEUE, RADAR_QUEUE, createQueues, type QueueHandle } from "./queue";
 import { PRICE_MODEL_REFRESH_MS, createApiPricingServices, refreshPriceModel, schedulePriceModelRefresh } from "./pricing";
 import { WebPushSender, loadVapidConfig } from "./push";
+import { aiRelayRoutes, aiRelayTickets } from "./ai-relay";
 import { CLOUD_LOGIN_QUEUE, createRedisCloudRelay, maskSecretsInUrl, type CloudRelay } from "./cloud-relay";
 
 export const API_VERSION = "0.1.0";
@@ -82,7 +83,8 @@ function etsyApiFromEnv(env: Record<string, string | undefined>): EtsyClient | n
 
 export function buildServices(env: ApiEnv, overrides: Partial<Services> = {}, logger?: EmailLogger): Services {
   const db = overrides.db ?? new Db(createPool(env.DATABASE_URL));
-  const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger });
+  const relayTickets = aiRelayTickets(env.REDIS_URL);
+  const ai = overrides.ai ?? createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger, ...(relayTickets ? { issueRelayTicket: relayTickets.issue } : {}) });
   // Emails : « noop » (journalisé, adresse masquée) tant qu'aucun SMTP n'est configuré ; les tests injectent le leur.
   const email = overrides.email ?? createEmailProvider(loadEmailConfig(env), { logger });
   // Paiement Stripe : null sans STRIPE_SECRET_KEY (aucune commande créée) ; les tests injectent un client à HTTP simulé.
@@ -213,6 +215,8 @@ export async function buildServer(env: ApiEnv, overrides: Partial<Services> = {}
   await app.register(aiRoutes, { healthToken: env.AI_HEALTH_TOKEN });
   await app.register(billingRoutes);
   await app.register(miscRoutes, { queues: queues.stats, redisPing: queues.ping, version: API_VERSION });
+  // Relais des photos par Netlify : vérification des tickets à usage unique (sans session).
+  aiRelayRoutes(app, aiRelayTickets(env.REDIS_URL)?.consume ?? null);
   await app.register(extRoutes);
   await app.register(extToolsRoutes);
   await app.register(studioRoutes);

@@ -80,3 +80,14 @@ blocage de tous les comptes). Pour plus de volume : un compte de paiement Google
 À savoir : dans l'offre gratuite, Google peut utiliser les photos envoyées pour améliorer ses services (mentionné dans la
 politique de confidentialité) ; quotas gratuits limités par minute et par jour (au-delà : erreur, jamais de facturation
 sans compte de paiement).
+
+## 7. Clés Gemini sur Netlify (sans accès au PC) — mode en service
+
+`deploy/ai-models.env` contient `AI_VISION_PROVIDER=relay` : les requêtes avec photos partent à la fonction Netlify
+`/fn/vision` (`netlify/functions/vision.mts`), qui appelle Gemini avec les clés réglées sur Netlify :
+`GEMINI_API_KEY`, puis `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`… (ou `GEMINI_API_KEYS` séparées par des virgules),
+portée « Functions », sans préfixe `VITE_`. Clés essayées dans l'ordre (refusée, quota, panne → suivante).
+
+Sécurité : chaque requête de la machine porte un ticket à usage unique (Redis, 2 min) que la fonction fait vérifier
+par l'API (`POST /api/ai-relay/verify`) ; seuls les modèles `gemini-…` passent ; la fonction ne renvoie jamais une clé
+(GET : nombre de clés seulement). Sans clé sur Netlify : 503, la machine passe au modèle local.

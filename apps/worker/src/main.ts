@@ -1,6 +1,20 @@
 import { access, constants } from "node:fs/promises";
 import { Queue, Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
+import { randomBytes } from "node:crypto";
+
+/**
+ * Ticket du relais des photos par Netlify (AI_VISION_PROVIDER=relay) : même format que l'API (apps/api/src/ai-relay.ts),
+ * rangé dans Redis 2 minutes, consommé par la vérification de la fonction Netlify.
+ */
+function relayTicket(redisUrl: string): () => Promise<string> {
+  let redis: IORedis | null = null;
+  return async () => {
+    const ticket = randomBytes(32).toString("base64url");
+    await (redis ??= new IORedis(redisUrl, { maxRetriesPerRequest: 2 })).set(`selio:ai-relay:${ticket}`, "1", "EX", 120);
+    return ticket;
+  };
+}
 import pino from "pino";
 import { BrowserSlots, PlaywrightRunner, PurchaseRunner, RadarReader, probeChromium, sweepStaleProfiles, type CloudLogger } from "@selio/cloud";
 import { createAIService } from "@selio/ai";
@@ -38,7 +52,7 @@ async function main() {
   const etsyConfig = etsyConfigFromEnv(process.env);
   const services: Services = {
     db: new Db(createPool(env.DATABASE_URL, { max: 5 })),
-    ai: createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger: log }),
+    ai: createAIService({ config: env, allowFallback: env.ALLOW_AI_FALLBACK, logger: log, issueRelayTicket: relayTicket(env.REDIS_URL) }),
     secrets: new SecretBox(env.SECRETS_ENCRYPTION_KEY),
     now: () => new Date(),
     allowAiFallback: env.ALLOW_AI_FALLBACK,

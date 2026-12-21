@@ -5,9 +5,23 @@ import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { AIService, type AILogger, type QuotaGuard } from "./service";
 import { AIError, type AIProvider, type GenerateOptions, type GenerateRequest, type GenerateResult, type HealthResult, type StructuredRequest, type StructuredResult } from "./types";
 
-export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> } = {}): AIProvider {
+export interface ProviderDeps {
+  fetchImpl?: typeof fetch;
+  headers?: Record<string, string>;
+  /** Ticket à usage unique pour la fonction de relais Netlify (AI_VISION_PROVIDER=relay), rangé dans Redis par l'appelant. */
+  issueRelayTicket?: () => Promise<string>;
+}
+
+export function createProvider(config: AIConfig, deps: ProviderDeps = {}): AIProvider {
   const base = baseProvider(config, deps);
-  if (config.AI_VISION_PROVIDER !== "openai" || config.AI_PROVIDER === "openai" || config.AI_PROVIDER === "mock") return base;
+  if (config.AI_VISION_PROVIDER === "same" || config.AI_PROVIDER === "openai" || config.AI_PROVIDER === "mock") return base;
+  const main = config.OPENAI_VISION_MODEL ?? (config.AI_VISION_PROVIDER === "relay" ? "gemini-2.5-flash" : config.OPENAI_MODEL);
+  const second = config.OPENAI_VISION_FALLBACK_MODEL && config.OPENAI_VISION_FALLBACK_MODEL !== main ? config.OPENAI_VISION_FALLBACK_MODEL : null;
+  if (config.AI_VISION_PROVIDER === "relay") {
+    if (!deps.issueRelayTicket) return base;
+    const relay = (model: string) => new RelayVisionProvider({ url: config.AI_VISION_RELAY_URL, model, issueTicket: deps.issueRelayTicket!, timeoutMs: Math.min(config.AI_TIMEOUT_MS, 30_000), maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS, fetchImpl: deps.fetchImpl });
+    return new VisionSplitProvider(base, [relay(main), ...(second ? [relay(second)] : [])], Date.now, { testRelay: config.AI_VISION_TEST_RELAY });
+  }
   if (!config.OPENAI_API_KEY) return base;
   const online = (model: string) => new OpenAICompatibleProvider({
     baseUrl: config.OPENAI_BASE_URL,
@@ -18,9 +32,7 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
     maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
     fetchImpl: deps.fetchImpl,
   });
-  const main = config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL;
-  const fallback = config.OPENAI_VISION_FALLBACK_MODEL && config.OPENAI_VISION_FALLBACK_MODEL !== main ? [online(config.OPENAI_VISION_FALLBACK_MODEL)] : [];
-  return new VisionSplitProvider(base, [online(main), ...fallback], Date.now, { testRelay: config.AI_VISION_TEST_RELAY });
+  return new VisionSplitProvider(base, [online(main), ...(second ? [online(second)] : [])], Date.now, { testRelay: config.AI_VISION_TEST_RELAY });
 }
 
 /**
@@ -77,7 +89,50 @@ export class VisionSplitProvider implements AIProvider {
   }
 }
 
-function baseProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> }): AIProvider {
+/**
+ * Photos envoyées à la fonction Netlify `/fn/vision` (format OpenAI) : un ticket à usage unique par requête tient
+ * lieu de clé ; la fonction le fait vérifier par l'API Selio, puis appelle Gemini avec les clés gardées sur Netlify.
+ * Santé : simple lecture de la fonction (aucune requête à Gemini, aucun quota consommé).
+ */
+export class RelayVisionProvider implements AIProvider {
+  readonly name = "gemini-netlify";
+  readonly model: string;
+  readonly canSeeImages = true;
+  private readonly fetchImpl: typeof fetch;
+  constructor(private readonly o: { url: string; model: string; issueTicket: () => Promise<string>; timeoutMs: number; maxOutputTokens: number; fetchImpl?: typeof fetch }) {
+    this.model = o.model;
+    this.fetchImpl = o.fetchImpl ?? globalThis.fetch;
+  }
+  private async online(): Promise<OpenAICompatibleProvider> {
+    let ticket: string;
+    try {
+      ticket = await this.o.issueTicket();
+    } catch (err) {
+      throw new AIError("unavailable", "Relais des photos : ticket impossible à créer (Redis)", true, err);
+    }
+    return new OpenAICompatibleProvider({ baseUrl: this.o.url, apiKey: ticket, model: this.o.model, visionModel: this.o.model, label: this.name, timeoutMs: this.o.timeoutMs, maxOutputTokens: this.o.maxOutputTokens, fetchImpl: this.fetchImpl });
+  }
+  async generate(req: GenerateRequest, opts?: GenerateOptions): Promise<GenerateResult> {
+    return (await this.online()).generate(req, opts);
+  }
+  async generateStructured<T>(req: StructuredRequest<T>, opts?: GenerateOptions): Promise<StructuredResult<T>> {
+    return (await this.online()).generateStructured(req, opts);
+  }
+  async health(): Promise<HealthResult> {
+    const started = Date.now();
+    const done = (ok: boolean, message: string): HealthResult => ({ ok, status: ok ? "healthy" : "unavailable", message, latencyMs: Date.now() - started, model: this.model, provider: this.name });
+    try {
+      const res = await this.fetchImpl(this.o.url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+      const body = (await res.json().catch(() => null)) as { configured?: boolean; keys?: number } | null;
+      if (!res.ok || !body) return done(false, `Relais des photos (Netlify) injoignable (${res.status})`);
+      return body.configured ? done(true, `Relais des photos (Netlify) prêt : ${body.keys ?? 1} clé(s)`) : done(false, "Relais des photos (Netlify) : aucune clé Gemini réglée sur Netlify");
+    } catch {
+      return done(false, "Relais des photos (Netlify) injoignable");
+    }
+  }
+}
+
+function baseProvider(config: AIConfig, deps: ProviderDeps): AIProvider {
   switch (config.AI_PROVIDER) {
     case "ollama":
       return new OllamaProvider({
@@ -113,9 +168,9 @@ function baseProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; header
   }
 }
 
-export function createAIService(opts: { env?: Record<string, string | undefined>; config?: AIConfig; quota?: QuotaGuard; allowFallback: boolean; fetchImpl?: typeof fetch; logger?: AILogger }): AIService {
+export function createAIService(opts: { env?: Record<string, string | undefined>; config?: AIConfig; quota?: QuotaGuard; allowFallback: boolean; fetchImpl?: typeof fetch; logger?: AILogger; issueRelayTicket?: () => Promise<string> }): AIService {
   const config = opts.config ?? loadAIConfig(opts.env);
-  const provider = createProvider(config, { fetchImpl: opts.fetchImpl });
+  const provider = createProvider(config, { fetchImpl: opts.fetchImpl, issueRelayTicket: opts.issueRelayTicket });
   return new AIService({
     provider,
     concurrency: config.AI_MAX_CONCURRENCY,

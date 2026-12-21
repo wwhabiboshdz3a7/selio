@@ -7,7 +7,12 @@ export const aiConfigSchema = z.object({
    * AI_PROVIDER. « openai » : les photos partent à l'IA en ligne (OPENAI_*, Gemini par défaut, offre gratuite),
    * le texte, les embeddings et l'OCR restent sur AI_PROVIDER (Ollama). Pour une machine sans carte graphique.
    */
-  AI_VISION_PROVIDER: z.enum(["same", "openai"]).default("same"),
+  AI_VISION_PROVIDER: z.enum(["same", "openai", "relay"]).default("same"),
+  /**
+   * « relay » : les photos passent par la fonction Netlify du site (clés Gemini gardées sur Netlify, jamais sur la
+   * machine), avec un ticket à usage unique vérifié par l'API. Adresse de la fonction (compatible OpenAI).
+   */
+  AI_VISION_RELAY_URL: z.string().url().default("https://seliovprod.netlify.app/fn/vision"),
   /**
    * Essai du relais (à remettre à false après l'essai) : le premier modèle de vision en ligne répond « quota atteint »
    * sans être appelé, pour vérifier en vrai que le modèle de secours puis le modèle local prennent le relais.
@@ -22,7 +27,7 @@ export const aiConfigSchema = z.object({
   OPENAI_MODEL: z.string().default("gemini-2.5-flash").transform((v) => v.trim() || "gemini-2.5-flash"),
   OPENAI_VISION_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   /**
-   * Avec AI_VISION_PROVIDER=openai : modèle de secours quand le premier a atteint son quota (quota gratuit distinct
+   * Avec AI_VISION_PROVIDER=openai ou relay : modèle de secours quand le premier a atteint son quota (quota gratuit distinct
    * par modèle chez Gemini). Vide : pas de second modèle. En dernier recours, les photos vont au modèle local.
    */
   OPENAI_VISION_FALLBACK_MODEL: z.string().default("gemini-2.5-flash-lite").transform((v) => (v.trim() ? v.trim() : undefined)),

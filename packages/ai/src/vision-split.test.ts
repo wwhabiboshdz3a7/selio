@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createProvider, VisionSplitProvider } from "./factory";
+import { createProvider, RelayVisionProvider, VisionSplitProvider } from "./factory";
 import { loadAIConfig } from "./config";
 
 describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", () => {
@@ -60,5 +60,35 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
   it("sans clé, ou sans le réglage, rien ne change : tout reste sur Ollama", () => {
     expect(createProvider(loadAIConfig({ ...env, OPENAI_API_KEY: "" }))).not.toBeInstanceOf(VisionSplitProvider);
     expect(createProvider(loadAIConfig({ ...env, AI_VISION_PROVIDER: "same" }))).not.toBeInstanceOf(VisionSplitProvider);
+  });
+
+  it("relais par Netlify : un ticket neuf par photo, envoyé comme clé ; le texte reste local ; sans ticket possible → local", async () => {
+    const seen: string[] = [];
+    const fetchImpl = (async (url: string, init: { headers?: Record<string, string> }) => {
+      if (url.includes("o:11434")) {
+        seen.push("local");
+        return new Response(JSON.stringify({ response: "local", message: { content: "local" }, done: true, prompt_eval_count: 1, eval_count: 1 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      seen.push(`${url} ${init.headers?.authorization}`);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "relais" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    let n = 0;
+    const cfg = loadAIConfig({ AI_PROVIDER: "ollama", OLLAMA_BASE_URL: "http://o:11434", AI_VISION_PROVIDER: "relay" });
+    const p = createProvider(cfg, { fetchImpl, issueRelayTicket: async () => `ticket-${++n}-xxxxxxxxxxxxxxxxxxxx` });
+    expect(p).toBeInstanceOf(VisionSplitProvider);
+    const photo = { system: "s", prompt: "p", images: ["aGVsbG8="] };
+    expect((await p.generate(photo)).text).toBe("relais");
+    expect((await p.generate(photo)).text).toBe("relais");
+    expect((await p.generate({ system: "s", prompt: "texte" })).text).toBe("local");
+    expect(seen).toEqual([
+      "https://seliovprod.netlify.app/fn/vision/chat/completions Bearer ticket-1-xxxxxxxxxxxxxxxxxxxx",
+      "https://seliovprod.netlify.app/fn/vision/chat/completions Bearer ticket-2-xxxxxxxxxxxxxxxxxxxx",
+      "local",
+    ]);
+    const broken = createProvider(cfg, { fetchImpl, issueRelayTicket: async () => { throw new Error("redis"); } });
+    expect((await broken.generate(photo)).text).toBe("local");
+    // Sans moyen de créer des tickets (aucun Redis), rien ne change : tout reste local.
+    expect(createProvider(cfg, { fetchImpl })).not.toBeInstanceOf(VisionSplitProvider);
+    expect(new RelayVisionProvider({ url: "https://x/fn/vision", model: "gemini-2.5-flash", issueTicket: async () => "t", timeoutMs: 1000, maxOutputTokens: 10 }).canSeeImages).toBe(true);
   });
 });
