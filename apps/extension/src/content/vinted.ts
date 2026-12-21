@@ -1,13 +1,13 @@
 import { fire } from "./events";
 import { runtimeErrorMessage } from "../shared/runtime";
-import { COMPOSER_SELECTORS, detectPage, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
+import { COMPOSER_SELECTORS, detectPage, eurAmountCents, parseConversationApiPayload, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
 import { toContent, type BackgroundResponse, type CapturedConversation, type CapturedItem, type ToBackground } from "../shared/messages";
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
 import { renderComparables } from "./comparables-panel";
 import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
-import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { isOrdersPage } from "./labels";
 import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
@@ -128,7 +128,7 @@ async function render() {
   if (kind === "item") {
     renderItem(body, url);
     renderOwnItemTools(body, ctx);
-  } else if (kind === "conversation") renderConversation(body, url);
+  } else if (kind === "conversation") void renderConversation(body, url);
   else if (kind === "wardrobe") renderWardrobe(body, ctx);
   renderFavorites(body, ctx);
   renderLabels(body);
@@ -189,14 +189,52 @@ async function loadComparables(box: HTMLElement, item: Pick<CapturedItem, "title
   show(comparablesView(res));
 }
 
-function renderConversation(body: HTMLElement, url: string) {
-  const result = parseConversationPage(document as unknown as MinimalDocument, url);
+/**
+ * Conversation par l'API de Vinted (`GET /api/v2/conversations/<id>`, session déjà ouverte) : messages, offres,
+ * acheteur, article. Null si l'API ne répond pas comme prévu (la page prend alors le relais).
+ */
+async function conversationFromApi(url: string): Promise<CapturedConversation | null> {
+  const ref = /\/inbox\/(\d{1,20})(?:[/?#]|$)/.exec(new URL(url).pathname)?.[1];
+  if (!ref || typeof window.fetch !== "function") return null;
+  try {
+    const r = await window.fetch(`${location.origin}/api/v2/conversations/${ref}`, { credentials: "include", headers: { accept: "application/json" } });
+    if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
+    const text = await r.text();
+    const api = parseConversationApiPayload(text, ref);
+    if (!api || api.messages.length === 0) return null;
+    const raw = JSON.parse(text) as { conversation?: { transaction?: { item_title?: unknown; item?: { title?: unknown; price?: unknown } }; item?: { title?: unknown } } };
+    const tr = raw.conversation?.transaction;
+    const title = [tr?.item_title, tr?.item?.title, raw.conversation?.item?.title].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? null;
+    const price = eurAmountCents(tr?.item?.price ?? null);
+    const composerFound = COMPOSER_SELECTORS.some((sel) => document.querySelector(sel) !== null);
+    return {
+      externalRef: ref,
+      url,
+      buyerHandle: api.buyerHandle,
+      itemTitle: title ? title.slice(0, 200) : null,
+      itemPriceCents: price,
+      messages: api.messages.slice(-30).map((m) => ({ direction: m.direction, body: m.body.slice(0, 2000), at: m.at })),
+      composerFound,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function renderConversation(body: HTMLElement, url: string) {
+  const loading = el("p", { className: "msg", text: "Lecture de la conversation…" });
+  body.append(loading);
+  const fromApi = await conversationFromApi(url);
+  const page = parseConversationPage(document as unknown as MinimalDocument, url);
+  loading.remove();
+  const result = fromApi ? { ok: true, data: fromApi, adapterVersion: "vinted-api-v2", missing: [] as string[], warnings: [] as string[] } : page;
   void send({ type: "diagnostic", report: { url, pageKind: "conversation", adapterVersion: result.adapterVersion, ok: result.ok, missing: result.missing, warnings: result.warnings, at: new Date().toISOString() } });
   if (!result.ok || !result.data) {
     body.append(el("p", { className: "msg err", text: `Conversation non reconnue (champs manquants : ${result.missing.join(", ")}).` }));
     return;
   }
-  const d = result.data;
+  // Titre et prix de l'article : l'API ne les donne pas toujours, la page les complète.
+  const d = { ...result.data, itemTitle: result.data.itemTitle ?? page.data?.itemTitle ?? null, itemPriceCents: result.data.itemPriceCents ?? page.data?.itemPriceCents ?? null };
   body.append(el("div", { className: "row" }, [el("span", { text: "Acheteur" }), el("span", { text: d.buyerHandle ?? "—" })]));
   body.append(el("div", { className: "row" }, [el("span", { text: "Article" }), el("span", { text: d.itemTitle ?? "—" })]));
   body.append(el("div", { className: "row" }, [el("span", { text: "Prix affiché" }), el("span", { className: "num", text: eur(d.itemPriceCents) })]));
@@ -247,9 +285,22 @@ function renderConversation(body: HTMLElement, url: string) {
       msg.className = "msg ok";
       msg.textContent = "Texte inséré. Vérifiez puis cliquez vous-même sur Envoyer dans la page.";
     });
+    // Envoi par l'API de Vinted, au clic de la personne seulement (rien ne part tout seul).
+    const sendNow = el("button", { className: "btn", text: "Envoyer sur Vinted" });
+    sendNow.addEventListener("click", async () => {
+      const ref = d.externalRef;
+      if (!ref) return;
+      sendNow.disabled = true;
+      const env: AutoEnv = { doc: document, url: () => location.href, wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() };
+      const sent = await sendReplyApi(env, ref, r.body);
+      if (sent === "sent") { msg.className = "msg ok"; msg.textContent = "Message envoyé sur Vinted. Rechargez la page pour le voir dans la conversation."; return; }
+      sendNow.disabled = sent === "unknown";
+      msg.className = "msg err";
+      msg.textContent = sent === "unknown" ? "Vinted n'a pas confirmé l'envoi : vérifiez la conversation avant de renvoyer." : "Vinted a refusé l'envoi par l'API : utilisez « Insérer dans le champ de réponse », puis Envoyer dans la page.";
+    });
     const copy = el("button", { className: "btn", text: "Copier" });
     copy.addEventListener("click", () => void navigator.clipboard?.writeText(r.body));
-    draftBox.append(el("div", { className: "actions" }, [insert, copy]));
+    draftBox.append(el("div", { className: "actions" }, [insert, sendNow, copy]));
   });
   actions.append(rulesBtn, draftBtn);
   body.append(rulesBox, actions, msg, draftBox);

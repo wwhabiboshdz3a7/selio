@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { AUTO_ALARM, autoTargetAllowed, autoTick, chromeAutoDeps, type AutoDeps, type ChromeLike } from "../src/background/auto";
-import { memberCheck, readConversation, readInbox, sendMessage, type AutoEnv } from "../src/content/auto";
+import { memberCheck, readConversation, readInbox, sendMessage, sendReplyApi, type AutoEnv } from "../src/content/auto";
 import type { ToContent } from "../src/shared/messages";
 import manifest from "../manifest.json";
 import pkg from "../package.json";
@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.0.1");
-    expect(pkg.version).toBe("3.0.1");
+    expect(manifest.version).toBe("3.0.2");
+    expect(pkg.version).toBe("3.0.2");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -69,6 +69,25 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     const r = await readInbox(env, 5);
     expect(r).toMatchObject({ ok: true, listSource: "none", chosen: [] });
     expect(JSON.stringify(r)).not.toContain("Texte privé");
+  });
+
+  it("envoi par l'API : POST /replies avec le jeton CSRF de la page ; refus net → la page ; erreur 5xx → inconnu, rien de renvoyé", async () => {
+    const { win, env } = page("https://www.vinted.fr/inbox/555", '<html><head><meta name="csrf-token" content="jeton-csrf"></head><body></body></html>');
+    const calls: { url: string; body: string; csrf: string }[] = [];
+    let status = 200;
+    (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { body: string; headers: Record<string, string> }) => {
+      calls.push({ url, body: init.body, csrf: init.headers["x-csrf-token"]! });
+      return { ok: status < 300, status };
+    };
+    expect(await sendReplyApi(env, "555", "Bonjour !")).toBe("sent");
+    expect(calls[0]).toEqual({ url: "https://www.vinted.fr/api/v2/conversations/555/replies", body: JSON.stringify({ reply: { body: "Bonjour !", photo_temp_uuids: null, is_personal_data_sharing_check_skipped: false } }), csrf: "jeton-csrf" });
+    status = 422;
+    expect(await sendReplyApi(env, "555", "Bonjour !")).toBe("refused");
+    status = 502;
+    expect(await sendReplyApi(env, "555", "Bonjour !")).toBe("unknown");
+    // Sans jeton CSRF sur la page : rien n'est tenté par l'API.
+    const bare = page("https://www.vinted.fr/inbox/555", "<html><body></body></html>");
+    expect(await sendReplyApi(bare.env, "555", "Bonjour !")).toBe("refused");
   });
 
   it("API Vinted d'abord : liste des conversations et conversation lues en JSON, sans dépendre de la page", async () => {

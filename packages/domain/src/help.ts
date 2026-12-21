@@ -354,7 +354,7 @@ function buildHelpEntries(): HelpEntry[] {
     ].join("\n\n"),
     keywords: ["tutoriel", "négociation", "négocier", "ia", "paliers", "plancher", "contre-offre", "offre finale", "régler la négociation"],
     link: { label: "Négociation automatique", href: "/app/automatisation/negociation" },
-    animation: { src: "/motion/negociation-ia.mp4", poster: "/motion/negociation-ia.jpg", seconds: 20, title: "La négociation par l'IA" },
+    animation: { src: "/motion/negociation-ia.mp4", poster: "/motion/negociation-ia.jpg", seconds: 35, title: "La négociation par l'IA" },
   },
   {
     id: "tuto-relances-republication",
@@ -590,7 +590,7 @@ function buildHelpEntries(): HelpEntry[] {
     question: "Comment fonctionne le générateur d'annonces ?",
     answer: "Ajoutez jusqu'à 12 photos (face, dos, étiquette, défauts), ou jusqu'à 400 d'un coup en mode rapide : Studio les range par article. Elles sont compressées dans votre navigateur avant l'envoi. L'IA identifie la pièce et rédige le titre, la description, la marque, la catégorie, la taille, l'état et les couleurs ; vous pouvez ajouter des indications (marque, taille, notes, prix d'achat). Vous relisez et modifiez tout, puis vous enregistrez en brouillon ou mettez en vente sur le compte choisi.",
     keywords: ["générateur", "créer une annonce", "photos", "rédiger", "titre", "description", "studio"],
-    animation: { src: "/motion/studio.mp4", poster: "/motion/studio.jpg", seconds: 20, title: "Selio Studio : des photos à l'annonce" },
+    animation: { src: "/motion/studio.mp4", poster: "/motion/studio.jpg", seconds: 35, title: "Selio Studio : des photos à l'annonce" },
     link: { label: "Générer une annonce", href: "/app/studio" },
   },
   {
@@ -677,7 +677,7 @@ function buildHelpEntries(): HelpEntry[] {
     question: "Comment republier une annonce avec Selio ?",
     answer: "Ouvrez « Republier » sur l'annonce, copiez la variante conseillée et remettez l'annonce en ligne sur Vinted, puis cliquez « J'ai republié » : la variante est marquée utilisée et son rendement (vues et favoris 48 h après) est suivi. Depuis l'annonce, c'est un geste manuel. Pour que Selio republie seul, au bon moment, réglez la Gestion de stock intelligente (une règle par catégorie) : elle passe par l'extension en automatisation complète ou par Selio Cloud.",
     keywords: ["republier", "j'ai republié", "remettre en ligne", "rendement", "48 h", "suivi"],
-    animation: { src: "/motion/gestion-stock.mp4", poster: "/motion/gestion-stock.jpg", seconds: 20, title: "La gestion de stock intelligente" },
+    animation: { src: "/motion/gestion-stock.mp4", poster: "/motion/gestion-stock.jpg", seconds: 35, title: "La gestion de stock intelligente" },
   },
   {
     id: "statistiques-annonces",
@@ -694,7 +694,7 @@ function buildHelpEntries(): HelpEntry[] {
     question: "Comment Selio Bot note-t-il une bonne affaire ?",
     answer: "Sur 100 : marge estimée face à votre marge cible, port et protection acheteurs inclus (40 points), taux de marge (15), état et photos (15), marque et demande prouvée par des ventes comparables (15), fiabilité du vendeur (10), port et fraîcheur de l'annonce (5). Hors budget, la note est plafonnée à 59 ; avec une marge nulle ou négative, à 10. Le détail de chaque critère est affiché.",
     keywords: ["note", "score", "radar", "bot", "bonne affaire", "calcul", "sur 100", "critères", "score d'intérêt"],
-    animation: { src: "/motion/selio-bot.mp4", poster: "/motion/selio-bot.jpg", seconds: 20, title: "Selio Bot : les bonnes affaires" },
+    animation: { src: "/motion/selio-bot.mp4", poster: "/motion/selio-bot.jpg", seconds: 35, title: "Selio Bot : les bonnes affaires" },
     link: { label: "Bonnes affaires", href: "/app/radar" },
   },
   {
@@ -878,7 +878,7 @@ function buildHelpEntries(): HelpEntry[] {
     answer: "Selio les tient pour vous dans Piloter › Comptabilité. Le livre des recettes liste vos ventes encaissées dans l'ordre des dates : date, référence de la commande, client, nature, montant et mode de règlement. Une vente est encaissée quand la commande est terminée ; un remboursement après encaissement est une ligne négative. Le registre des achats liste vos achats de marchandises (prix d'achat et frais), d'après votre stock.\n\nL'onglet « À déclarer » donne le chiffre d'affaires encaissé par mois et par trimestre, à reporter dans votre déclaration URSSAF de micro-entreprise (vente de marchandises). Les ventes de vos comptes Perso ne sont jamais comptées. Les deux documents se téléchargent en CSV, à ouvrir dans un tableur.\n\nSelio prépare ces chiffres mais n'envoie rien à l'URSSAF ni aux impôts : vérifiez-les avant de déclarer, et renseignez la date d'achat de vos articles pour un registre exact.",
     keywords: ["comptabilité", "livre des recettes", "registre des achats", "urssaf", "déclaration", "micro-entreprise", "chiffre d'affaires", "impôts", "auto-entrepreneur"],
     link: { label: "Comptabilité", href: "/app/comptabilite" },
-    animation: { src: "/motion/comptabilite.mp4", poster: "/motion/comptabilite.jpg", seconds: 19, title: "La comptabilité, tenue toute seule" },
+    animation: { src: "/motion/comptabilite.mp4", poster: "/motion/comptabilite.jpg", seconds: 35, title: "La comptabilité, tenue toute seule" },
   },
   {
     id: "gestion-stock-regles",

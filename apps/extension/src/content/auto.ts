@@ -233,6 +233,31 @@ function fill(composer: HTMLTextAreaElement, text: string): void {
 export type SendResult = { ok: true; code: "ok" } | AutoFailure;
 
 /** Envoie le texte préparé par le serveur dans la conversation affichée, puis vérifie qu'il apparaît. */
+/**
+ * Réponse par l'API de Vinted : `POST /api/v2/conversations/<id>/replies`, `{ reply: { body } }`, avec le jeton CSRF
+ * que la page expose (`meta[name="csrf-token"]`, jamais envoyé à Selio) et la session déjà ouverte.
+ * - « sent » : Vinted a accepté (2xx) ;
+ * - « refused » : refus net avant envoi (4xx, pas de jeton, pas de réseau) : la page peut prendre le relais ;
+ * - « unknown » : erreur du serveur de Vinted (5xx) : le message a peut-être été envoyé, on ne renvoie rien.
+ */
+export async function sendReplyApi(env: AutoEnv, conversationRef: string, text: string): Promise<"sent" | "refused" | "unknown"> {
+  const W = env.doc.defaultView as (Window & typeof globalThis) | null;
+  const csrf = env.doc.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
+  if (!W || typeof W.fetch !== "function" || !csrf || !text.trim()) return "refused";
+  try {
+    const r = await W.fetch.call(W, new URL(`/api/v2/conversations/${conversationRef}/replies`, env.url()).toString(), {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json", accept: "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify({ reply: { body: text, photo_temp_uuids: null, is_personal_data_sharing_check_skipped: false } }),
+    });
+    if (r.ok) return "sent";
+    return r.status >= 500 ? "unknown" : "refused";
+  } catch {
+    return "refused";
+  }
+}
+
 export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember): Promise<SendResult> {
   const first = pageSignal(env);
   if (first) return first;
@@ -241,6 +266,13 @@ export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_C
   const shown = await revealMember(env);
   const who = memberCheck(env, expected, shown);
   if (who) return who;
+  // D'abord l'API de Vinted (même requête que le bouton « Envoyer » du site) ; la page seulement si Vinted refuse net.
+  const ref = /\/inbox\/(\d{1,20})(?:[/?#]|$)/.exec(env.url())?.[1];
+  if (ref) {
+    const api = await sendReplyApi(env, ref, text);
+    if (api === "sent") return { ok: true, code: "ok" };
+    if (api === "unknown") return { ok: false, code: "timeout", sideEffects: "unknown" };
+  }
   const composer = composerOf(env.doc);
   if (!composer) return pageSignal(env) ?? { ok: false, code: "selector_missing", sideEffects: "none" };
   // Aucun clic à l'aveugle : la conversation doit être reconnue avant d'écrire.
