@@ -959,7 +959,7 @@ describe("worker : Selio Radar (FakeRunner, horloge simulée)", () => {
     const ticket = await cloud.startLogin(ctx, account.id);
     await cloud.completeLogin(svc, ticket.loginSessionId, vintedState());
     const created: RadarSearch[] = [];
-    for (const s of searches) created.push(await radar.createSearch(ctx, { name: s.name, source: "cloud", connectionId, priority: s.priority === true, criteria: { maxPriceCents: 10_000 }, budgetCents: 20_000 }));
+    for (const s of searches) created.push(await radar.createSearch(ctx, { name: s.name, source: "cloud", connectionId, priority: s.priority === true, criteria: { maxPriceCents: 10_000 }, budgetCents: 20_000, autoBuy: true }));
     return { ctx, accountId: account.id, connectionId, searches: created };
   }
 
