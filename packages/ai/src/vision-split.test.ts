@@ -45,6 +45,18 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     expect(models).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "local"]);
   });
 
+  it("essai du relais : le premier modèle est sauté sans être appelé, le modèle de secours répond", async () => {
+    const models: string[] = [];
+    const fetchImpl = (async (_url: string, init: { body?: string }) => {
+      const model = JSON.parse(init.body ?? "{}").model as string;
+      models.push(model);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const r = await createProvider(loadAIConfig({ ...env, AI_VISION_TEST_RELAY: "true" }), { fetchImpl }).generate({ system: "s", prompt: "p", images: ["aGVsbG8="] });
+    expect(r.model).toBe("gemini-2.5-flash-lite");
+    expect(models).toEqual(["gemini-2.5-flash-lite"]);
+  });
+
   it("sans clé, ou sans le réglage, rien ne change : tout reste sur Ollama", () => {
     expect(createProvider(loadAIConfig({ ...env, OPENAI_API_KEY: "" }))).not.toBeInstanceOf(VisionSplitProvider);
     expect(createProvider(loadAIConfig({ ...env, AI_VISION_PROVIDER: "same" }))).not.toBeInstanceOf(VisionSplitProvider);

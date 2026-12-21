@@ -9,6 +9,11 @@ export const aiConfigSchema = z.object({
    */
   AI_VISION_PROVIDER: z.enum(["same", "openai"]).default("same"),
   /**
+   * Essai du relais (à remettre à false après l'essai) : le premier modèle de vision en ligne répond « quota atteint »
+   * sans être appelé, pour vérifier en vrai que le modèle de secours puis le modèle local prennent le relais.
+   */
+  AI_VISION_TEST_RELAY: z.enum(["true", "false", "1", "0", ""]).default("false").transform((v) => v === "true" || v === "1"),
+  /**
    * IA en ligne au format OpenAI (AI_PROVIDER=openai) : Google Gemini par défaut (point d'accès compatible), ou Groq,
    * OpenRouter, Mistral… La clé reste dans deploy/.env.
    */

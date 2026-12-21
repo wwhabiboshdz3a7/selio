@@ -20,7 +20,7 @@ export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetc
   });
   const main = config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL;
   const fallback = config.OPENAI_VISION_FALLBACK_MODEL && config.OPENAI_VISION_FALLBACK_MODEL !== main ? [online(config.OPENAI_VISION_FALLBACK_MODEL)] : [];
-  return new VisionSplitProvider(base, [online(main), ...fallback]);
+  return new VisionSplitProvider(base, [online(main), ...fallback], Date.now, { testRelay: config.AI_VISION_TEST_RELAY });
 }
 
 /**
@@ -39,7 +39,7 @@ export class VisionSplitProvider implements AIProvider {
   readonly embed?: AIProvider["embed"];
   readonly ocr?: AIProvider["ocr"];
   private readonly resting = new Map<AIProvider, number>();
-  constructor(private readonly base: AIProvider, private readonly visions: AIProvider[], private readonly now: () => number = Date.now) {
+  constructor(private readonly base: AIProvider, private readonly visions: AIProvider[], private readonly now: () => number = Date.now, private readonly opts: { testRelay?: boolean } = {}) {
     this.name = `${base.name}+${visions[0]?.name ?? "vision"}`;
     this.model = base.model;
     this.ocrModel = base.ocrModel ?? null;
@@ -49,9 +49,10 @@ export class VisionSplitProvider implements AIProvider {
   }
   private async route<R>(req: { images?: string[] }, call: (p: AIProvider) => Promise<R>): Promise<R> {
     if (!req.images?.some((i) => i.length > 0)) return call(this.base);
-    for (const p of this.visions) {
+    for (const [i, p] of this.visions.entries()) {
       if ((this.resting.get(p) ?? 0) > this.now()) continue;
       try {
+        if (i === 0 && this.opts.testRelay) throw new AIError("rate_limited", "Essai du relais : quota simulé sur le premier modèle", true);
         return await call(p);
       } catch (err) {
         const code = err instanceof AIError ? err.code : null;
