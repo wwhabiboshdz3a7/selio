@@ -11,6 +11,7 @@ import { ActivationState } from "../components/activation";
 import type { AutoBuyStatus, RadarRunResult } from "../../lib/data/types";
 import { canAddPriority, priorityCount, type LiveReadiness } from "../../lib/radar";
 import { MoneyInput, QueryBoundary } from "../components/common";
+import { BrandPicker, CategoryPicker } from "../components/search-pickers";
 import { useAppMutation } from "../components/hooks";
 import { OpportunityCard, SCORE_CRITERIA, ScoreLegend } from "../components/deals";
 import { LiveReadinessNote, RADAR_KEYS, RadarMetricsPanel, SearchRhythm, SourceTag, useAutoBuyStatus, useLiveReadiness } from "../components/radar";
@@ -252,14 +253,12 @@ export function SearchDialog({ search, all, prefill, auto, readiness, onClose }:
             />
           </div>
         ) : null}
-        <Field label="Marques" hint="Séparées par des virgules.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={form.brandsText} onChange={(e) => setForm({ ...form, brandsText: e.target.value })} />}</Field>
+        <Field label="Marques" hint="Tapez les premières lettres, puis choisissez.">{(p) => <BrandPicker id={p.id} describedBy={p.describedBy} value={split(form.brandsText)} onChange={(b) => setForm({ ...form, brandsText: b.join(", ") })} />}</Field>
         <Field label="Tailles">{(p) => <Input id={p.id} value={form.sizesText} onChange={(e) => setForm({ ...form, sizesText: e.target.value })} />}</Field>
         <Field label="Mots-clés" required hint="Le moins de mots possible : ceux qui figurent dans presque toutes les annonces.">{(p) => <Input id={p.id} aria-describedby={p.describedBy} value={form.keywordsText} placeholder="ex. Pultomine Finger" onChange={(e) => setForm({ ...form, keywordsText: e.target.value })} data-testid="search-keywords" />}</Field>
-        <Field label="Catégories">{(p) => <select id={p.id} multiple className="min-h-24 w-full rounded-md border border-border-strong bg-surface px-2 py-1 text-sm" value={crit.categories} onChange={(e) => setForm({ ...form, criteria: { ...crit, categories: Array.from(e.target.selectedOptions).map((o) => o.value as (typeof ITEM_CATEGORIES)[number]) } })}>{ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{ITEM_CATEGORY_LABELS[c]}</option>)}</select>}</Field>
+        <div className="sm:col-span-2 lg:col-span-3"><Field label="Catégorie" hint="Choisissez une catégorie, puis, si vous voulez, une sous-catégorie.">{() => <CategoryPicker categories={crit.categories ?? []} subcategory={crit.subcategory} onChange={(n) => setForm({ ...form, criteria: { ...crit, categories: n.categories, subcategory: n.subcategory } })} />}</Field></div>
         <Field label="Prix d'achat maximal">{(p) => <MoneyInput id={p.id} value={crit.maxPriceCents ?? 0} onChange={(v) => setForm({ ...form, criteria: { ...crit, maxPriceCents: v ?? 0 } })} allowEmpty={false} />}</Field>
         <Field label="Budget de la recherche">{(p) => <MoneyInput id={p.id} value={form.budgetCents ?? 0} onChange={(v) => setForm({ ...form, budgetCents: v ?? 0 })} allowEmpty={false} />}</Field>
-        <Field label="Marge cible (%)">{(p) => <Input id={p.id} type="number" min={0} max={100} value={Math.round((form.targetMarginRate ?? 0) * 100)} onChange={(e) => setForm({ ...form, targetMarginRate: Number(e.target.value) / 100 })} />}</Field>
-        <Field label="Marge cible (€)">{(p) => <MoneyInput id={p.id} value={form.targetMarginCents ?? 0} onChange={(v) => setForm({ ...form, targetMarginCents: v ?? 0 })} allowEmpty={false} />}</Field>
         <KeywordTips words={keywordWords} className="sm:col-span-2 lg:col-span-3" />
         <div className="sm:col-span-2 lg:col-span-3"><Toggle label="Recherche active" description={form.enabled ? "Relue au rythme indiqué." : "En pause : plus aucune lecture."} checked={form.enabled !== false} onChange={(v) => setForm({ ...form, enabled: v })} /></div>
       </div>

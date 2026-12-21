@@ -132,6 +132,8 @@ export const radarCriteria = z.object({
    * états, catégories, couleurs et matières par leurs identifiants Vinted (`brand_ids[]=53&size_ids[]=207…`).
    * Renvoyés à Vinted à chaque recherche : la recherche importée est exactement la même. Vide : aucun.
    */
+  /** Sous-catégorie choisie comme sur Vinted (« Homme › Joggings ») : son mot est ajouté à la recherche Vinted. */
+  subcategory: z.string().trim().max(60).optional(),
   vintedParams: z.string().max(2000).regex(/^[A-Za-z0-9_[\]=&%.-]*$/).optional(),
 });
 export type RadarCriteria = z.infer<typeof radarCriteria>;

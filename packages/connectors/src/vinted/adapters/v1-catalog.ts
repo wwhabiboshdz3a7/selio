@@ -407,6 +407,8 @@ export interface CatalogSearchCriteria {
   minPriceCents?: number;
   /** « search » (défaut) : mots-clés seulement envoyés à Vinted ; « title » / « word » : vérifiés dans le titre. */
   keywordMatch?: "search" | "title" | "word";
+  /** Mot de la sous-catégorie (« jogging ») ajouté aux mots cherchés. */
+  subcategory?: string;
   /** Identifiants Vinted gardés d'un lien importé (`brand_ids[]=53&…`), renvoyés tels quels (voir `KEPT_SEARCH_PARAMS`). */
   vintedParams?: string;
   /** Mots interdits dans le titre (mot entier). */
@@ -441,6 +443,7 @@ export function buildSearchUrl(criteria: CatalogSearchCriteria, options: BuildSe
   const words = [...(criteria.keywords ?? [])];
   const brands = (criteria.brands ?? []).filter((b) => b.trim());
   if (brands.length === 1) words.push(brands[0]!);
+  if (criteria.subcategory?.trim() && !words.some((w) => w.toLowerCase().includes(criteria.subcategory!.trim().toLowerCase()))) words.push(criteria.subcategory.trim());
   const searchText = words
     .map((w) => w.replace(/\s+/g, " ").trim())
     .filter(Boolean)
