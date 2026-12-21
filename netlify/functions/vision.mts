@@ -29,8 +29,9 @@ export function geminiKeys(env: Record<string, string | undefined>): string[] {
 export function geminiKeyEntries(env: Record<string, string | undefined>): { name: string; key: string }[] {
   const out: { name: string; key: string }[] = [];
   const add = (name: string, v: string | undefined) => {
-    const k = v?.trim().replace(/^["']|["']$/g, "");
-    if (k && /^[A-Za-z0-9_-]{20,100}$/.test(k) && !out.some((e) => e.key === k)) out.push({ name, key: k });
+    // Tout texte sans espace de 20 à 200 caractères visibles (les clés récentes de Google contiennent des points).
+    const k = v?.replace(/\s+/g, "").replace(/^["']|["']$/g, "");
+    if (k && /^[\x21-\x7e]{20,200}$/.test(k) && !out.some((e) => e.key === k)) out.push({ name, key: k });
   };
   add("GEMINI_API_KEY", env.GEMINI_API_KEY);
   const names = Object.keys(env).filter((n) => /GEMINI/i.test(n) && n !== "GEMINI_API_KEY" && n !== "GEMINI_API_KEYS").sort((a, b) => a.localeCompare(b, "en", { numeric: true }));

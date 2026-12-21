@@ -17,6 +17,8 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
   it("lit 1, 2 ou plusieurs clés, sans doublon ni valeur invalide", () => {
     expect(geminiKeys({ GEMINI_API_KEY: K1, GEMINI_API_KEY_2: K2, GEMINI_API_KEYS: `${K3}, ${K1}, pas une clé !` })).toEqual([K1, K2, K3]);
     expect(geminiKeys({})).toEqual([]);
+    // Clé au format récent (avec des points) et espaces collés par erreur.
+    expect(geminiKeys({ GEMINI_API_KEY: " AQ.Ab8RN6Lz-exemple.de.cle_recente_0000 \n" })).toEqual(["AQ.Ab8RN6Lz-exemple.de.cle_recente_0000"]);
     // Autres noms acceptés, dans l'ordre naturel des numéros ; guillemets collés par erreur retirés.
     expect(geminiKeys({ GEMINI_KEY_10: K3, GEMINI_KEY_2: K2, GEMINI_KEY_1: `"${K1}"`, AUTRE: K3 })).toEqual([K1, K2, K3]);
   });
