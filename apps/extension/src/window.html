@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Selio · fenêtre réservée</title>
+  </head>
+  <body>
+    <main id="root">
+      <h1>Cette fenêtre est réservée à Selio</h1>
+      <p class="lead">Merci de ne pas la fermer : Selio y travaille pour vous (messages, prix, publications). Vous pouvez la réduire, elle continue toute seule.</p>
+      <section class="card" aria-live="polite">
+        <p id="label">Rien en cours pour l'instant.</p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar"><span id="fill"></span></div>
+        <p id="eta" class="muted"></p>
+      </section>
+      <p class="muted small">Selio travaille au rythme d'un humain, avec des pauses, pour protéger votre compte Vinted.</p>
+    </main>
+    <script type="module" src="./window/main.ts"></script>
+  </body>
+</html>

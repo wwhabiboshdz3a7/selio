@@ -105,7 +105,7 @@ async function onAutoAlarm(): Promise<void> {
   if (!c.auto.enabled || !c.token || !c.apiBaseUrl || ticking) return;
   ticking = true;
   try {
-    const deps = { ...chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId() }), fetchPhoto };
+    const deps = { ...chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId(), windowHomeUrl: chrome.runtime.getURL("window.html") }), fetchPhoto };
     const outcome = await autoTick(deps);
     // Autre compte Vinted connecté dans ce navigateur : message clair, rien n'a été lu ni envoyé (pas de pause).
     const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${({ send: "envoi", sync_inbox: "lecture", edit_price: "prix", publish: "publication", delete_listing: "suppression" } as const)[outcome.kind]} : ${outcome.code}`;

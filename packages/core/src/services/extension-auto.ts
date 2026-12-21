@@ -224,13 +224,15 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const sentToday = await repos.cloudActions.countSince(tx, dayStart, undefined, { excludeKinds: NOT_IN_DAILY_QUOTA });
     const dailyLimited = !fast && sentToday >= quotas.automationActionsPerDay;
     if (!dailyLimited) {
-      for (const job of await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso)) {
+      const dueJobs = await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso);
+      const remaining = Math.max(0, dueJobs.length - 1);
+      for (const job of dueJobs) {
         // Changement de prix d'une annonce (dressing intelligent) : fait par l'extension sur la page de modification.
         // Publication (ou republication) d'une annonce : page « Vendre » ouverte par l'extension.
         if (job.payload.cloudKind === "publish_listing") {
           const pub = await preparePublishTx(tx, job, auto.connectionId, host, now);
           if (pub === "skip") continue;
-          return { action: "publish", jobId: job.id, sellUrl: `https://${host}/items/new`, listing: pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+          return { action: "publish", remaining, jobId: job.id, sellUrl: `https://${host}/items/new`, listing: pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         // Suppression de l'ancienne annonce (seconde moitié d'une republication).
         if (job.payload.cloudKind === "delete_listing") {
@@ -238,7 +240,7 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
           if (!ref || !(await repos.jobs.claimBrowserAuto(tx, job.id, nowIso))) continue;
           const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: auto.connectionId, kind: "hide_listing", level: "heavy", status: "running", jobId: job.id, detail: { ruleName: "Republication : ancienne annonce" }, startedAt: nowIso, createdAt: nowIso });
           await repos.jobs.update(tx, job.id, { result: { ...(job.result ?? {}), extAuto: true, cloudActionId: action.id } });
-          return { action: "delete_listing", jobId: job.id, itemUrl: `https://${host}/items/${ref}`, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+          return { action: "delete_listing", remaining, jobId: job.id, itemUrl: `https://${host}/items/${ref}`, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         if (job.payload.cloudKind === "edit_price") {
           // Changements de prix sur Vinted : ouverts (D97). Si la constante est refermée (comme D87), une tâche déjà en
@@ -250,11 +252,11 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
           }
           const edit = await prepareEditPriceTx(tx, job, auto.connectionId, host, now);
           if (edit === "skip") continue;
-          return { action: "edit_price", jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+          return { action: "edit_price", remaining, jobId: job.id, editUrl: edit.url, priceCents: edit.priceCents, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now, fast);
         if (prepared === "skip") continue;
-        return { action: "send", jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+        return { action: "send", remaining, jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
       }
     }
     if (dailyLimited) return wait("daily_limit", 60);

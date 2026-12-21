@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.0.3");
-    expect(pkg.version).toBe("3.0.3");
+    expect(manifest.version).toBe("3.0.4");
+    expect(pkg.version).toBe("3.0.4");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -269,7 +269,7 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
     const deps = chromeAutoDeps(chromeMock, async () => ({}) as never, { sleep: async () => {} });
     const tab = await deps.openTab("https://www.vinted.fr/inbox/1");
     expect(tab).toBe(42);
-    expect(created).toEqual([{ url: "https://www.vinted.fr/inbox/1", active: false }]);
+    expect(created).toEqual([{ url: "https://www.vinted.fr/inbox/1#selio-fenetre", active: false }]);
     // 1er essai non remis → nouvel essai ; 2e remis sans réponse → null, jamais un 3e envoi.
     expect(await deps.ask(42, { type: "autoSend", text: "Bonjour", member: MEMBER })).toBeNull();
     expect(sent).toHaveLength(2);

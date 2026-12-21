@@ -7,6 +7,7 @@ import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, c
 import { renderComparables } from "./comparables-panel";
 import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
+import { AUTO_PROGRESS_KEY, progressView, type AutoProgress } from "../shared/progress";
 import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, messagingRequest, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { isOrdersPage } from "./labels";
@@ -363,6 +364,37 @@ setInterval(() => {
 // Le panneau s'ouvre seul seulement quand la personne l'a demandé (icône « Enregistrer » ou « Transposer » d'une
 // carte du dressing) ou qu'un article attend d'être transféré sur la page « Vendre ».
 if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
+// Onglet de la fenêtre réservée à Selio (ouvert par l'automatisation) : bandeau « ne pas fermer » et progression.
+try {
+  if (location.hash === "#selio-fenetre") sessionStorage.setItem("selio.window", "1");
+  if (sessionStorage.getItem("selio.window") === "1") selioWindowBanner();
+} catch {
+  // stockage de la page refusé : pas de bandeau, l'automatisation continue.
+}
+
+function selioWindowBanner() {
+  const host = document.createElement("div");
+  host.id = "selio-window-banner";
+  document.documentElement.appendChild(host);
+  const shadow = host.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = PANEL_CSS;
+  const label = el("span", { text: "Fenêtre réservée à Selio : merci de ne pas la fermer." });
+  const fill = el("span");
+  const eta = el("span");
+  shadow.append(style, el("div", { className: "sbanner" }, [brandMark("light"), label, el("div", { className: "bar" }, [fill]), eta]));
+  const show = (p: AutoProgress | null) => {
+    const v = progressView(p, Date.now());
+    label.textContent = p ? `Fenêtre réservée à Selio · ${v.label}` : "Fenêtre réservée à Selio : merci de ne pas la fermer.";
+    fill.style.width = `${v.percent}%`;
+    eta.textContent = v.eta;
+  };
+  void chrome.storage?.local.get(AUTO_PROGRESS_KEY).then((r) => show((r[AUTO_PROGRESS_KEY] as AutoProgress | undefined) ?? null), () => {});
+  chrome.storage?.onChanged.addListener((changes, area) => {
+    if (area === "local" && AUTO_PROGRESS_KEY in changes) show((changes[AUTO_PROGRESS_KEY]!.newValue as AutoProgress | undefined) ?? null);
+  });
+}
+
 // « Modifier le prix » (icône crayon) : sur la page de modification de l'annonce, le champ du prix est mis en
 // évidence et sélectionné ; la personne tape le nouveau prix et enregistre elle-même sur Vinted.
 if (location.hash === "#selio-prix") {

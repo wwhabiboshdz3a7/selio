@@ -19,7 +19,7 @@ export function scopeTokens(css: string): string {
 export const PANEL_RULES = `
 :host { all: initial; }
 * { box-sizing: border-box; font-family: var(--font-sans); }
-.wrap { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; width: 360px; max-width: calc(100vw - 32px); color: var(--text); animation: rise .22s ease-out; }
+.wrap { position: fixed; right: 18px; top: 20px; bottom: 20px; margin: auto 0; height: fit-content; max-height: calc(100vh - 40px); overflow: auto; z-index: 2147483000; width: 360px; max-width: calc(100vw - 32px); color: var(--text); animation: rise .22s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); overflow: hidden; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
@@ -52,12 +52,13 @@ export const PANEL_RULES = `
 .msg.ok { color: var(--success); }
 .msg.warn { color: var(--warning); }
 .draft { margin-top: 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: 8px; white-space: pre-wrap; }
-.toggle { position: fixed; right: 18px; bottom: 18px; z-index: 2147483000; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); border: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .15s, box-shadow .15s; }
-.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 14px; }
+.toggle { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 2147483000; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); border: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .15s, box-shadow .15s; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; border-radius: 999px 0 0 999px; }
+/* Pastille sur le côté droit, à mi-hauteur (retour d'Elias : « comme Bleam, mais pas en bas ») ; le panneau s'ouvre à côté. */
 .toggle .mark img { height: 20px; }
 .toggle .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--danger); box-shadow: 0 0 0 2px var(--accent); flex: none; transition: background .2s; }
 .toggle .dot.on { background: var(--success); }
-.toggle:hover { transform: translateY(-2px); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
+.toggle:hover { transform: translateY(-50%) translateX(-2px); box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 40%, transparent); }
 input { height: 34px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 8px; font-size: var(--text-sm); width: 110px; background: var(--surface); color: var(--text); }
 label { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-muted); font-size: var(--text-xs); }
 ul { margin: 6px 0 0; padding-left: 16px; color: var(--text-muted); font-size: var(--text-xs); }
@@ -98,4 +99,8 @@ input[type="datetime-local"] { width: auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 `;
 
-export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_RULES}`;
+export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_RULES}/* Bannière des onglets de la fenêtre réservée à Selio. */
+.sbanner { position: fixed; left: 0; right: 0; top: 0; z-index: 2147483001; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); pointer-events: none; }
+.sbanner .bar { flex: 0 0 160px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--on-accent) 30%, transparent); overflow: hidden; }
+.sbanner .bar span { display: block; height: 100%; width: 0; background: var(--on-accent); transition: width .6s ease; }
+`;

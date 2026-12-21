@@ -14,6 +14,12 @@ import { isSupportedUrl, type ToContent } from "../shared/messages";
 
 export const AUTO_ALARM = "selio-auto";
 
+import { AUTO_PROGRESS_KEY, type AutoProgress } from "../shared/progress";
+export { AUTO_PROGRESS_KEY, type AutoProgress };
+const ACTION_LABELS: Record<string, string> = { sync_inbox: "Lecture de la messagerie", send: "Envoi d'une réponse", edit_price: "Changement de prix", publish: "Publication d'une annonce", delete_listing: "Retrait d'une annonce" };
+/** Série en cours : nombre d'actions faites et durée moyenne (mesurée). */
+const series = { done: 0, avgMs: 45_000 };
+
 export interface AutoDeps {
   /** Identifiant de ce navigateur : le serveur ne remet les actions qu'au navigateur qui a activé l'interrupteur. */
   deviceId: string;
@@ -30,6 +36,8 @@ export interface AutoDeps {
   handOver?(tabId: number): Promise<void>;
   /** Photo de l'article en data URL (data URL rendue telle quelle ; sinon téléchargée sur l'API Selio avec le jeton). */
   fetchPhoto?(url: string): Promise<string | null>;
+  /** Progression affichée dans la fenêtre Selio (barre et temps estimé) ; null : plus rien en cours. */
+  progress?(p: AutoProgress | null): Promise<void>;
   /** Prochain réveil, en minutes. */
   schedule(minutes: number): void;
   now(): number;
@@ -184,16 +192,22 @@ export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
     return { kind: "error", message: e instanceof Error ? e.message : "Serveur injoignable." };
   }
   if (next.action === "wait") {
+    series.done = 0;
+    await deps.progress?.(null).catch(() => {});
     deps.schedule(next.retryInMinutes);
     return { kind: "wait", reason: next.reason };
   }
   const started = deps.now();
+  series.done += 1;
+  await deps.progress?.({ label: ACTION_LABELS[next.action] ?? "Action Selio", done: series.done, remaining: typeof next.remaining === "number" ? next.remaining : null, avgMs: series.avgMs, at: started }).catch(() => {});
   try {
     const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : next.action === "publish" ? await publishAction(deps, next, started) : next.action === "delete_listing" ? await deleteAction(deps, next, started) : await send(deps, next, started);
     return { kind: next.action, code };
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : "Erreur" };
   } finally {
+    // Moyenne glissante de la durée d'une action, délai jusqu'à la suivante compris.
+    series.avgMs = Math.round(series.avgMs * 0.7 + (deps.now() - started + next.retryInMinutes * 60_000) * 0.3);
     deps.schedule(next.retryInMinutes);
   }
 }
@@ -209,9 +223,15 @@ export interface ChromeLike {
     onUpdated: { addListener(cb: (tabId: number, info: { status?: string }) => void): void; removeListener(cb: (tabId: number, info: { status?: string }) => void): void };
   };
   alarms: { create(name: string, info: { delayInMinutes: number }): void };
+  /** Fenêtre réservée à Selio (facultatif : sans elle, onglets en arrière-plan dans la fenêtre courante). */
+  windows?: {
+    create(props: { url: string; focused: boolean; type?: "normal"; width?: number; height?: number }): Promise<{ id?: number; tabs?: { id?: number }[] }>;
+    get(windowId: number): Promise<unknown>;
+  };
+  storage?: { local: { set(items: Record<string, unknown>): Promise<void>; remove(key: string): Promise<void> } };
 }
 
-export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { deviceId?: string; loadTimeoutMs?: number; askTries?: number; sleep?: (ms: number) => Promise<void> } = {}): AutoDeps {
+export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { windowHomeUrl?: string; deviceId?: string; loadTimeoutMs?: number; askTries?: number; sleep?: (ms: number) => Promise<void> } = {}): AutoDeps {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const owned = new Set<number>();
@@ -233,14 +253,35 @@ export function chromeAutoDeps(c: ChromeLike, api: AutoDeps["api"], opts: { devi
       // Déjà chargé avant l'écoute.
       void c.tabs.get(tabId).then((t) => { if (t.status === "complete") finish(true); }, () => finish(false));
     });
+  let selioWindowId: number | null = null;
   return {
     deviceId: opts.deviceId ?? "",
     api,
-    async openTab(url) {
+    async progress(p) {
+      if (!c.storage) return;
+      if (p) await c.storage.local.set({ [AUTO_PROGRESS_KEY]: p });
+      else await c.storage.local.remove(AUTO_PROGRESS_KEY);
+    },
+    async openTab(rawUrl) {
+      // Repère de la fenêtre Selio : la page affiche « Cette fenêtre est réservée à Selio » et la progression.
+      const url = rawUrl.includes("#") ? rawUrl : `${rawUrl}#selio-fenetre`;
       let tab: { id?: number };
       try {
-        // Onglet en arrière-plan : jamais au premier plan, jamais à la place de celui du vendeur.
-        tab = await c.tabs.create({ url, active: false });
+        if (c.windows) {
+          // Fenêtre réservée à Selio, sans prendre le focus : le vendeur garde la sienne, rien ne s'ouvre au milieu.
+          const alive = selioWindowId !== null && (await c.windows.get(selioWindowId).then(() => true, () => false));
+          if (alive) tab = await c.tabs.create({ url, active: true, windowId: selioWindowId! } as { url: string; active: boolean });
+          else {
+            // Premier onglet permanent : « Cette fenêtre est réservée à Selio » et la progression ; la fenêtre ne se
+            // ferme donc pas entre deux actions (plus d'ouverture et de fermeture à répétition).
+            const w = await c.windows.create({ url: opts.windowHomeUrl ?? url, focused: false, type: "normal", width: 900, height: 700 });
+            selioWindowId = w.id ?? null;
+            tab = opts.windowHomeUrl && selioWindowId !== null ? await c.tabs.create({ url, active: true, windowId: selioWindowId } as { url: string; active: boolean }) : w.tabs?.[0] ?? {};
+          }
+        } else {
+          // Onglet en arrière-plan : jamais au premier plan, jamais à la place de celui du vendeur.
+          tab = await c.tabs.create({ url, active: false });
+        }
       } catch {
         return null;
       }
