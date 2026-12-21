@@ -290,7 +290,10 @@ function readCard(card: MinimalElement, base: string, now: Date, warnings: strin
   const size = sanitizeUntrustedText(sizeText, 40) || null;
 
   const shippingCents = parsePriceCents(text(first(card, CARD.shipping)));
-  const photoUrl = httpsUrl(attr(img, "src") ?? attr(img, "data-src"));
+  // Chargement différé de Vinted : `src` peut être une image d'attente (data:) ; la vraie adresse est alors dans
+  // `data-src` ou dans le premier élément de `srcset`.
+  const firstOfSrcset = (v: string | null) => v?.split(",")[0]?.trim().split(/\s+/)[0] ?? null;
+  const photoUrl = httpsUrl(attr(img, "src")) ?? httpsUrl(attr(img, "data-src")) ?? httpsUrl(firstOfSrcset(attr(img, "srcset"))) ?? httpsUrl(firstOfSrcset(attr(img, "data-srcset")));
   const countEl = first(card, CARD.photoCount);
   const countRaw = attr(card, "data-photo-count") ?? attr(countEl, "data-count") ?? text(countEl);
   const count = countRaw ? Number.parseInt(/\d+/.exec(countRaw)?.[0] ?? "", 10) : Number.NaN;
