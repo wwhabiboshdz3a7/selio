@@ -3,9 +3,62 @@ import { MockAIProvider } from "./providers/mock";
 import { OllamaProvider } from "./providers/ollama";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { AIService, type AILogger, type QuotaGuard } from "./service";
-import type { AIProvider } from "./types";
+import type { AIProvider, GenerateOptions, GenerateRequest, GenerateResult, HealthResult, StructuredRequest, StructuredResult } from "./types";
 
 export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> } = {}): AIProvider {
+  const base = baseProvider(config, deps);
+  if (config.AI_VISION_PROVIDER !== "openai" || config.AI_PROVIDER === "openai" || config.AI_PROVIDER === "mock") return base;
+  if (!config.OPENAI_API_KEY) return base;
+  const vision = new OpenAICompatibleProvider({
+    baseUrl: config.OPENAI_BASE_URL,
+    apiKey: config.OPENAI_API_KEY,
+    model: config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL,
+    visionModel: config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL,
+    timeoutMs: config.AI_TIMEOUT_MS,
+    maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
+    fetchImpl: deps.fetchImpl,
+  });
+  return new VisionSplitProvider(base, vision);
+}
+
+/**
+ * Photos en ligne, reste sur la machine : une requête avec images va au fournisseur de vision, toutes les
+ * autres (texte, flux, embeddings, OCR) au fournisseur de base. La santé est celle de la base, complétée par
+ * celle de la vision (vision en panne : « degraded », jamais « unavailable » pour le texte).
+ */
+export class VisionSplitProvider implements AIProvider {
+  readonly name: string;
+  readonly model: string;
+  readonly canSeeImages = true;
+  readonly ocrModel: string | null;
+  readonly stream?: AIProvider["stream"];
+  readonly embed?: AIProvider["embed"];
+  readonly ocr?: AIProvider["ocr"];
+  constructor(private readonly base: AIProvider, private readonly vision: AIProvider) {
+    this.name = `${base.name}+${vision.name}`;
+    this.model = base.model;
+    this.ocrModel = base.ocrModel ?? null;
+    if (base.stream) this.stream = base.stream.bind(base);
+    if (base.embed) this.embed = base.embed.bind(base);
+    if (base.ocr) this.ocr = base.ocr.bind(base);
+  }
+  private pick(req: { images?: string[] }): AIProvider {
+    return req.images?.some((i) => i.length > 0) ? this.vision : this.base;
+  }
+  generate(req: GenerateRequest, opts?: GenerateOptions): Promise<GenerateResult> {
+    return this.pick(req).generate(req, opts);
+  }
+  generateStructured<T>(req: StructuredRequest<T>, opts?: GenerateOptions): Promise<StructuredResult<T>> {
+    return this.pick(req).generateStructured(req, opts);
+  }
+  async health(opts?: GenerateOptions): Promise<HealthResult> {
+    const [b, v] = await Promise.all([this.base.health(opts), this.vision.health(opts).catch(() => null)]);
+    if (!b.ok || v?.ok) return b;
+    return { ...b, status: b.status === "healthy" ? "degraded" : b.status, message: `${b.message} Photos (IA en ligne) : ${v?.message ?? "injoignable"}` };
+  }
+}
+
+function baseProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> }): AIProvider {
   switch (config.AI_PROVIDER) {
     case "ollama":
       return new OllamaProvider({

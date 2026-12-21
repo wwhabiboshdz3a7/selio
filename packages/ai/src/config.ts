@@ -3,6 +3,12 @@ import { z } from "zod";
 export const aiConfigSchema = z.object({
   AI_PROVIDER: z.enum(["mock", "ollama", "openai"]).default("mock"),
   /**
+   * Fournisseur des requêtes AVEC photos (Studio, lecture des étiquettes). « same » (défaut) : le même que
+   * AI_PROVIDER. « openai » : les photos partent à l'IA en ligne (OPENAI_*, Gemini par défaut, offre gratuite),
+   * le texte, les embeddings et l'OCR restent sur AI_PROVIDER (Ollama). Pour une machine sans carte graphique.
+   */
+  AI_VISION_PROVIDER: z.enum(["same", "openai"]).default("same"),
+  /**
    * IA en ligne au format OpenAI (AI_PROVIDER=openai) : Google Gemini par défaut (point d'accès compatible), ou Groq,
    * OpenRouter, Mistral… La clé reste dans deploy/.env.
    */

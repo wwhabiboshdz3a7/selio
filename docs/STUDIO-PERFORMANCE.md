@@ -58,3 +58,17 @@ Sans ouvrir le PC : le fichier versionné `deploy/ai-models.env` est lu par l'AP
 2. Pull Request, validation, merge sur `main`.
 3. Dans les 5 minutes, `deploy/auto-update.sh` télécharge le modèle dans Ollama (`POST /api/pull`, adresse `SELIO_OLLAMA_HOST_URL`, `http://127.0.0.1:11434` par défaut) **avant** de redémarrer ; si le téléchargement échoue, rien ne change.
 4. Retour en arrière : remettre la ligne en commentaire et merger.
+
+## 6. Machine sans carte graphique : photos par Gemini (gratuit)
+
+Mesure du 20 décembre 2026 sur le PC de production : **97 s pour une photo de 640 px**, modèle déjà chargé (calcul sur le
+processeur). Trop lent pour Studio. Solution gratuite : `AI_VISION_PROVIDER=openai` envoie **seulement les requêtes avec
+photos** à Gemini (offre gratuite de Google AI Studio, `gemini-2.5-flash`) ; le texte, les embeddings et l'OCR restent sur
+Ollama (`VisionSplitProvider`, `packages/ai/src/factory.ts`).
+
+Mise en service, sur la machine : `bash deploy/set-gemini-key.sh` (clé demandée sans affichage, testée auprès de Google,
+écrite dans `deploy/.env`, API et worker relancés). Retour en arrière : `bash deploy/set-gemini-key.sh --off`.
+
+À savoir : dans l'offre gratuite, Google peut utiliser les photos envoyées pour améliorer ses services (mentionné dans la
+politique de confidentialité) ; quotas gratuits limités par minute et par jour (au-delà : erreur, jamais de facturation
+sans compte de paiement).
