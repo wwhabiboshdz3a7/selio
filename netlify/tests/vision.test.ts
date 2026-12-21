@@ -17,6 +17,8 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
   it("lit 1, 2 ou plusieurs clés, sans doublon ni valeur invalide", () => {
     expect(geminiKeys({ GEMINI_API_KEY: K1, GEMINI_API_KEY_2: K2, GEMINI_API_KEYS: `${K3}, ${K1}, pas une clé !` })).toEqual([K1, K2, K3]);
     expect(geminiKeys({})).toEqual([]);
+    // Autres noms acceptés, dans l'ordre naturel des numéros ; guillemets collés par erreur retirés.
+    expect(geminiKeys({ GEMINI_KEY_10: K3, GEMINI_KEY_2: K2, GEMINI_KEY_1: `"${K1}"`, AUTRE: K3 })).toEqual([K1, K2, K3]);
   });
 
   it("GET : dit si c'est prêt et combien de clés, jamais leur valeur", async () => {
@@ -24,7 +26,7 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     process.env.GEMINI_API_KEY_2 = K2;
     const res = await vision(new Request("https://x/fn/vision"));
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ configured: true, keys: 2 });
+    expect(JSON.parse(text)).toMatchObject({ configured: true, keys: 2, names: ["GEMINI_API_KEY", "GEMINI_API_KEY_2"] });
     expect(text).not.toContain("AIza");
   });
 

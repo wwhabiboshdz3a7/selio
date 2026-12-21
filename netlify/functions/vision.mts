@@ -3,11 +3,11 @@
  *
  * Clés : Netlify › Site configuration › Environment variables, SANS préfixe VITE_ (une variable VITE_ serait copiée
  * dans le site envoyé aux navigateurs). Au choix :
- *   GEMINI_API_KEY, puis GEMINI_API_KEY_2, GEMINI_API_KEY_3… (autant que voulu),
- *   ou GEMINI_API_KEYS = clés séparées par des virgules.
+ *   GEMINI_API_KEY, puis toute variable dont le nom contient GEMINI (GEMINI_API_KEY_2, GEMINI_KEY_3…),
+ *   ou GEMINI_API_KEYS = clés séparées par des virgules. Portée « Functions » obligatoire sur Netlify.
  * Les clés sont essayées dans l'ordre : clé refusée (401/403), quota atteint (429) ou panne (5xx) → clé suivante.
  *
- * - GET : { configured, keys } (nombre de clés, jamais leur valeur) — santé vue depuis /admin.
+ * - GET : { configured, keys, names, ignored } (nombre et NOMS des variables, jamais leur valeur).
  * - POST /fn/vision/chat/completions (format OpenAI) : « Authorization: Bearer <ticket> ». Le ticket, à usage
  *   unique et valable 2 minutes, est créé par la machine Selio et vérifié ici auprès de l'API Selio
  *   (/api/ai-relay/verify) : personne d'autre ne peut se servir de ces clés. Seuls les modèles « gemini-… » passent.
@@ -18,20 +18,35 @@ const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/com
 const MAX_BODY = 5_500_000;
 
 export function geminiKeys(env: Record<string, string | undefined>): string[] {
-  const out: string[] = [];
-  const add = (v: string | undefined) => {
-    const k = v?.trim();
-    if (k && /^[A-Za-z0-9_-]{20,100}$/.test(k) && !out.includes(k)) out.push(k);
+  return geminiKeyEntries(env).map((e) => e.key);
+}
+
+/**
+ * Clés trouvées : GEMINI_API_KEY d'abord, puis toute variable dont le nom contient « GEMINI » (GEMINI_API_KEY_2,
+ * GEMINI_KEY_1, CLE_GEMINI_3…) dans l'ordre des noms, puis GEMINI_API_KEYS (liste séparée par des virgules).
+ * Une valeur qui n'a pas la forme d'une clé Google est ignorée. Le nom sert au diagnostic, jamais la valeur.
+ */
+export function geminiKeyEntries(env: Record<string, string | undefined>): { name: string; key: string }[] {
+  const out: { name: string; key: string }[] = [];
+  const add = (name: string, v: string | undefined) => {
+    const k = v?.trim().replace(/^["']|["']$/g, "");
+    if (k && /^[A-Za-z0-9_-]{20,100}$/.test(k) && !out.some((e) => e.key === k)) out.push({ name, key: k });
   };
-  add(env.GEMINI_API_KEY);
-  for (let i = 2; i <= 20; i++) add(env[`GEMINI_API_KEY_${i}`]);
-  for (const k of (env.GEMINI_API_KEYS ?? "").split(",")) add(k);
+  add("GEMINI_API_KEY", env.GEMINI_API_KEY);
+  const names = Object.keys(env).filter((n) => /GEMINI/i.test(n) && n !== "GEMINI_API_KEY" && n !== "GEMINI_API_KEYS").sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  for (const n of names) add(n, env[n]);
+  for (const k of (env.GEMINI_API_KEYS ?? "").split(",")) add("GEMINI_API_KEYS", k);
   return out;
 }
 
 export default async (req: Request): Promise<Response> => {
-  const keys = geminiKeys(process.env);
-  if (req.method === "GET") return json(200, { configured: keys.length > 0, keys: keys.length });
+  const entries = geminiKeyEntries(process.env);
+  const keys = entries.map((e) => e.key);
+  if (req.method === "GET") {
+    // Diagnostic : noms des variables lues (jamais les valeurs) et noms qui contiennent GEMINI sans valeur valable.
+    const ignored = Object.keys(process.env).filter((n) => /GEMINI/i.test(n) && !entries.some((e) => e.name === n));
+    return json(200, { configured: keys.length > 0, keys: keys.length, names: [...new Set(entries.map((e) => e.name))], ignored });
+  }
   if (req.method !== "POST") return error(405, "Méthode non autorisée.");
   if (keys.length === 0) return error(503, "Aucune clé Gemini réglée sur Netlify.");
 
