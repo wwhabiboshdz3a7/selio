@@ -122,7 +122,7 @@ async function liveSetup(ctx: OrgContext, searchInput: Record<string, unknown> =
   const enabled = await cloud.enableAccount(ctx, connectionId);
   const ticket = await cloud.startLogin(ctx, enabled.id);
   const account = await cloud.completeLogin(services, ticket.loginSessionId, vintedState());
-  const search = await radar.createSearch(ctx, { name: "Pulls Ralph Lauren", source: "cloud", connectionId, criteria: { brands: ["Ralph Lauren"], maxPriceCents: 3000 }, budgetCents: 4000, targetMarginCents: 1000, ...searchInput });
+  const search = await radar.createSearch(ctx, { name: "Pulls Ralph Lauren", source: "cloud", connectionId, criteria: { brands: ["Ralph Lauren"], maxPriceCents: 3000 }, budgetCents: 4000, targetMarginCents: 1000, autoBuy: true, ...searchInput });
   return { connectionId, account, search };
 }
 
@@ -835,7 +835,7 @@ describe("Radar Auto : sûreté de l'argent réel (correctifs)", () => {
     const ctx = await setupOrg();
     const { search } = await liveSetup(ctx);
     await radar.updateRadarSettings(ctx, { autoBuy: { enabled: true } });
-    const demoSearch = await radar.createSearch(ctx, { name: "Démo", budgetCents: 5000 });
+    const demoSearch = await radar.createSearch(ctx, { name: "Démo", budgetCents: 5000, autoBuy: true });
     const sim = await services.db.withOrg(ctx.orgId, (tx) => repos.opportunities.create(tx, {
       searchId: demoSearch.id, title: "Affaire simulée",
       observed: { priceCents: 2000, shippingCents: 450, brand: "Nike", size: "M", condition: "very_good", category: "men", sellerHandle: null, sellerRating: null, sellerReviews: null, photoUrl: null, photoCount: null, url: null, seenAt: clock.toISOString(), source: "demo_simulator" },

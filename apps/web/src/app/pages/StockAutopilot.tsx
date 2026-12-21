@@ -6,7 +6,7 @@ import {
   STOCK_ARTICLE_TYPES, VINTED_PRICE_CHANGES_OPEN, inventoryItem, stockRuleLabel,
   type InventoryItem, type RepublishRecipeView, type StockArticleType, type StockAudience, type StockAutopilotOverview, type StockAutopilotSettings, type StockEventStatus, type StockTypeRow, type StockTypeRule,
 } from "@selio/contracts";
-import { SUGGESTED_REPUBLISH_DAYS, can, daysOnline, recipeById, recipePrice, republicationPlan } from "@selio/domain";
+import { AI_PRICE_MIN_DAYS_BETWEEN, AI_PRICE_RULES, SUGGESTED_REPUBLISH_DAYS, can, daysOnline, recipeById, recipePrice, republicationPlan } from "@selio/domain";
 import { Alert, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Segmented, Select, StatCard, Switch, Tabs, Tag, Toggle, cn, formatCents, formatDateTime } from "@selio/ui";
 import { useClient, useData, useRequiredSession } from "../../lib/data/provider";
 import { MotionVideoButton } from "../../components/motion-video";
@@ -24,9 +24,9 @@ import { AccountScopeCard } from "../components/account-select";
  *   règles par catégorie disent quand republier, l'algorithme dit à quel moment de la journée.
  */
 
-type SettingsTab = "republish" | "raise";
+type SettingsTab = "republish" | "price";
 type ActivityTab = "done" | "planned" | "waiting";
-type ActivityKind = "republish" | "price_raise";
+type ActivityKind = "republish" | "price_raise" | "price_drop";
 const pct = (r: number) => `${Math.round(r * 100)} %`;
 const ruleKey = (type: StockArticleType, audience: StockAudience | null | undefined) => `${type}:${audience ?? ""}`;
 
@@ -98,11 +98,11 @@ function Editor({ overview }: { overview: StockAutopilotOverview }) {
         <h2 className="mb-3 text-lg font-bold text-text">Réglages généraux</h2>
         <Tabs<SettingsTab> value={tab} onChange={setTab} ariaLabel="Réglages généraux de la gestion de stock" items={[
           { value: "republish", label: "Republication" },
-          ...(VINTED_PRICE_CHANGES_OPEN ? [{ value: "raise" as const, label: "Hausse de prix · offre Agence" }] : []),
+          ...(VINTED_PRICE_CHANGES_OPEN ? [{ value: "price" as const, label: "Prix gérés par l'IA" }] : []),
         ]} />
         <div className="mt-4">
           {tab === "republish" ? <RepublishTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
-          {tab === "raise" ? <RaiseTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
+          {tab === "price" ? <AiPriceTab s={s} setS={setS} overview={overview} canEdit={canEdit} /> : null}
         </div>
       </section>
 
@@ -127,7 +127,7 @@ function Activity({ counts }: { counts: StockAutopilotOverview["counts"] }) {
   const [kind, setKind] = useState<ActivityKind>("republish");
   const status: Record<ActivityTab, StockEventStatus> = { done: "done", planned: "planned", waiting: "waiting" };
   const q = useQuery({ queryKey: ["stock-journal", "activity", tab, kind], queryFn: () => client.stockJournal({ status: status[tab], kind, page: 1, pageSize: 10 }) });
-  const what = kind === "republish" ? "republication" : "hausse de prix";
+  const what = kind === "republish" ? "republication" : kind === "price_raise" ? "hausse de prix" : "baisse de prix";
   const empty: Record<ActivityTab, string> = {
     done: kind === "republish" ? "Aucune annonce republiée pour l'instant." : "Aucun prix monté pour l'instant.",
     planned: `Aucune ${what} prévue : Selio en prévoit à chaque passage, selon vos règles.`,
@@ -141,7 +141,7 @@ function Activity({ counts }: { counts: StockAutopilotOverview["counts"] }) {
           { value: "planned", label: "Prévu", count: counts.planned },
           { value: "waiting", label: "En attente", count: counts.waiting },
         ]} />
-        {VINTED_PRICE_CHANGES_OPEN ? <Segmented<ActivityKind> value={kind} onChange={setKind} ariaLabel="Type d'action" items={[{ value: "republish", label: "Republications" }, { value: "price_raise", label: "Hausses de prix" }]} /> : null}
+        {VINTED_PRICE_CHANGES_OPEN ? <Segmented<ActivityKind> value={kind} onChange={setKind} ariaLabel="Type d'action" items={[{ value: "republish", label: "Republications" }, { value: "price_raise", label: "Hausses de prix" }, { value: "price_drop", label: "Baisses de prix" }]} /> : null}
       </div>
       <p className="mt-2 text-sm text-text-muted">
         {tab === "done" ? "Fait : l'action a eu lieu sur Vinted." : tab === "planned" ? "Prévu : Selio a fixé l'heure, l'action aura lieu à ce moment-là." : "En attente : Selio a décidé l'action, elle partira dès qu'un compte pourra l'exécuter (extension ouverte ou Selio Cloud)."}
@@ -163,14 +163,6 @@ function Activity({ counts }: { counts: StockAutopilotOverview["counts"] }) {
 }
 
 interface TabProps { s: StockAutopilotSettings; setS: (s: StockAutopilotSettings) => void; overview: StockAutopilotOverview; canEdit: boolean }
-
-function NumberField({ label, hint, value, onChange, min, max, suffix, disabled }: { label: string; hint?: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix?: string; disabled?: boolean }) {
-  return (
-    <Field label={label} hint={hint}>
-      {(p) => <Input id={p.id} aria-describedby={p.describedBy} type="number" min={min} max={max} value={value} suffix={suffix} onChange={(e) => onChange(Math.max(min, Math.min(max, Math.round(Number(e.target.value) || min))))} disabled={disabled} />}
-    </Field>
-  );
-}
 
 /** Republication : les règles par catégorie disent QUAND (après combien de jours), les moments de la journée disent À QUELLE HEURE. */
 function RepublishTab({ s, setS, overview, canEdit }: TabProps) {
@@ -268,23 +260,27 @@ function MomentsCard({ recipe, item }: { recipe: RepublishRecipeView; item: Inve
   );
 }
 
-function RaiseTab({ s, setS, overview, canEdit }: TabProps) {
-  const r = s.priceRaise;
-  const set = (patch: Partial<typeof r>) => setS({ ...s, priceRaise: { ...r, ...patch } });
+/**
+ * Prix gérés par l'IA (retour d'Elias du 11 décembre 2026) : plus de règles de hausse ni de baisse à régler. Selio
+ * décide seul, au plus une fois tous les 3 à 5 jours par annonce ; le prix à la main se change depuis Vinted
+ * (bouton « Modifier » de l'extension).
+ */
+function AiPriceTab({ s, setS, overview, canEdit }: TabProps) {
+  const r = AI_PRICE_RULES;
   return (
     <Card>
-      <Alert tone="info" className="mb-4" title="Réservé à l'offre Agence (ouvert à tous pendant la bêta)">
-        Pour les vendeurs qui veulent aller plus loin. Comment ça marche : quand une annonce plaît beaucoup (par exemple 8 favoris ou plus) sans recevoir d'offre, c'est souvent que le prix est trop bas. Selio monte alors le prix d'un petit pas (par exemple +5 %), puis attend quelques jours avant de recommencer, sans jamais dépasser la hausse totale choisie. Réglez les seuils ci-dessous : chaque case dit quand Selio monte et de combien.
-      </Alert>
-      <Toggle label={<span className="inline-flex items-center gap-1.5"><ArrowUpRight className="size-4 text-text-muted" aria-hidden />Monter le prix d'une annonce très demandée</span>} description="Beaucoup de favoris ou de vues et aucune offre : le prix monte d'un pas, plafonné par la hausse totale choisie et par le haut de la fourchette du marché. Aucune hausse sans référence de marché." checked={r.enabled} onChange={(v) => set({ enabled: v })} disabled={!canEdit} />
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <NumberField label="Favoris à partir de" value={r.minFavorites} min={1} max={500} onChange={(v) => set({ minFavorites: v })} disabled={!canEdit} />
-        <NumberField label="Ou vues à partir de" value={r.minViews} min={10} max={100000} onChange={(v) => set({ minViews: v })} disabled={!canEdit} />
-        <NumberField label="En ligne depuis au moins" value={r.minDaysOnline} min={1} max={60} suffix="jours" onChange={(v) => set({ minDaysOnline: v })} disabled={!canEdit} />
-        <NumberField label="Pas de hausse" value={Math.round(r.rate * 100)} min={1} max={20} suffix="%" onChange={(v) => set({ rate: v / 100 })} disabled={!canEdit} />
-        <NumberField label="Hausse totale au plus" value={Math.round(r.maxTotalRate * 100)} min={1} max={50} suffix="%" onChange={(v) => set({ maxTotalRate: v / 100 })} disabled={!canEdit} />
-        <NumberField label="Entre deux hausses" value={r.everyDays} min={1} max={60} suffix="jours" onChange={(v) => set({ everyDays: v })} disabled={!canEdit} />
-      </div>
+      <Toggle
+        label={<span className="inline-flex items-center gap-1.5"><ArrowUpRight className="size-4 text-text-muted" aria-hidden />Laisser l'IA ajuster mes prix</span>}
+        description={s.priceAi !== false ? "Activé : Selio monte ou baisse un prix quand c'est utile, jamais plus d'une fois tous les 3 à 5 jours." : "Coupé : aucun prix n'est changé automatiquement. Changez vos prix à la main depuis Vinted (bouton « Modifier » de l'extension)."}
+        checked={s.priceAi !== false}
+        onChange={(v) => setS({ ...s, priceAi: v })}
+        disabled={!canEdit}
+      />
+      <ul className="mt-4 flex flex-col gap-2 text-sm text-text">
+        <li><strong>Jamais trop souvent.</strong> Un prix ne bouge pas toutes les 10 minutes : au plus une fois tous les {AI_PRICE_MIN_DAYS_BETWEEN} à {r.priceRaise.everyDays + 1} jours, et jamais pendant les {r.priceRaise.minDaysOnline} premiers jours d'une annonce (Vinted la met en avant comme nouveauté).</li>
+        <li><strong>Hausse quand ça plaît.</strong> {r.priceRaise.minFavorites} favoris ou {r.priceRaise.minViews} vues sans aucune offre : +{Math.round(r.priceRaise.rate * 100)} %, +{Math.round(r.priceRaise.maxTotalRate * 100)} % au total au plus, jamais au-dessus du haut du marché.</li>
+        <li><strong>Baisse quand rien ne bouge.</strong> {r.priceDrop.afterDays} jours sans offre et {r.priceDrop.maxFavorites} favoris au plus : −{Math.round(r.priceDrop.rate * 100)} %, jamais sous votre prix plancher ni sous le bas du marché. Vinted prévient alors les personnes qui ont mis l'annonce en favori.</li>
+      </ul>
       <Alert tone="info" className="mt-4" title="Sur quelles données ?">{overview.priceNotice}</Alert>
     </Card>
   );
@@ -326,7 +322,6 @@ function RulesCard({ s, base, overview, canEdit, saving, onSave }: { s: StockAut
                 <div className="min-w-0">
                   <p className="text-md font-bold text-text">{stockRuleLabel(r.type, r.audience)}</p>
                   <p className="mt-0.5 text-base text-text">Republier après <span className="num font-bold">{r.republishAfterDays ?? base} jours</span></p>
-                  {VINTED_PRICE_CHANGES_OPEN ? <p className="text-sm text-text-muted">{r.raise == null ? "Hausse : réglage général" : r.raise ? "Hausse si très demandé" : "Jamais de hausse"}</p> : null}
                   {row ? <p className="num mt-1 text-sm text-text-muted">{row.listed} en ligne · <span className="font-semibold text-text">{row.due} à republier</span></p> : <p className="mt-1 text-sm text-text-muted">Plus aucune annonce de cette catégorie en ligne.</p>}
                 </div>
                 {canEdit ? (
@@ -385,12 +380,11 @@ function otherRows(overview: StockAutopilotOverview, base: number, taken: (t: St
 }
 
 /** Créer ou modifier une règle : catégorie du dressing, délai de republication et hausse de prix (pas de baisse automatique). */
-function RuleDialog({ rows: detected, others, existing, base, s, saving, onClose, onSave }: { rows: StockTypeRow[]; others: StockTypeRow[]; existing: StockTypeRule | null; base: number; s: StockAutopilotSettings; saving: boolean; onClose: () => void; onSave: (r: StockTypeRule) => void }) {
+function RuleDialog({ rows: detected, others, existing, base, saving, onClose, onSave }: { rows: StockTypeRow[]; others: StockTypeRow[]; existing: StockTypeRule | null; base: number; s: StockAutopilotSettings; saving: boolean; onClose: () => void; onSave: (r: StockTypeRule) => void }) {
   const rows = [...detected, ...others];
   const [key, setKey] = useState(rows[0] ? ruleKey(rows[0].type, rows[0].audience) : "");
   const row = rows.find((r) => ruleKey(r.type, r.audience) === key) ?? null;
   const [days, setDays] = useState<number>(existing?.republishAfterDays ?? (row ? SUGGESTED_REPUBLISH_DAYS[row.type] : base));
-  const [raise, setRaise] = useState<"" | "on" | "off">(existing?.raise == null ? "" : existing.raise ? "on" : "off");
   const clamp = (v: string, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number(v)) || min));
   return (
     <Dialog
@@ -400,7 +394,7 @@ function RuleDialog({ rows: detected, others, existing, base, s, saving, onClose
       description="Choisissez une catégorie de votre dressing et quand la republier."
       footer={<>
         <Button variant="secondary" onClick={onClose}>Annuler</Button>
-        <Button variant="accent" loading={saving} disabled={!row} onClick={() => row && onSave({ type: row.type, audience: row.audience, republishAfterDays: days, dropAfterDays: null, dropRate: null, raise: raise === "" ? null : raise === "on" })}>Enregistrer la règle</Button>
+        <Button variant="accent" loading={saving} disabled={!row} onClick={() => row && onSave({ type: row.type, audience: row.audience, republishAfterDays: days, dropAfterDays: null, dropRate: null, raise: null })}>Enregistrer la règle</Button>
       </>}
     >
       <div className="flex flex-col gap-4">
@@ -415,9 +409,6 @@ function RuleDialog({ rows: detected, others, existing, base, s, saving, onClose
         <Field label="Republier après (nombre de jours, au choix)" hint={row ? `Entre 1 et 90 jours. Suggestion pour ${row.label.toLowerCase()} : ${SUGGESTED_REPUBLISH_DAYS[row.type]} jours.` : undefined}>
           {(p) => <Input id={p.id} aria-describedby={p.describedBy} type="number" min={1} max={90} suffix="jours" value={days} onChange={(e) => setDays(clamp(e.target.value, 1, 90))} data-testid="stock-rule-days" />}
         </Field>
-        {VINTED_PRICE_CHANGES_OPEN ? <Field label="Hausse de prix si très demandé (facultatif)">
-          {(p) => <Select id={p.id} value={raise} onChange={(e) => setRaise(e.target.value as "" | "on" | "off")}><option value="">Réglage général ({s.priceRaise.enabled ? "oui" : "non"})</option><option value="on">Oui</option><option value="off">Non</option></Select>}
-        </Field> : null}
       </div>
     </Dialog>
   );

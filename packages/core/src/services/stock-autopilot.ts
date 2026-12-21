@@ -72,7 +72,7 @@ export function getOverview(ctx: OrgContext): Promise<StockAutopilotOverview> {
     const listed = items.filter((i) => i.status === "listed" && inAccountScope(scope, i.connectionId));
     const connections = await repos.connections.list(tx);
     const heavy = cloudSettings(ctx.services).heavyActions;
-    const market = settings.priceRaise.enabled || settings.byType.some((t) => t.raise) ? await marketRefsTx(ctx, tx, listed) : new Map();
+    const market = settings.priceAi !== false || settings.priceRaise.enabled || settings.byType.some((t) => t.raise) ? await marketRefsTx(ctx, tx, listed) : new Map();
     const rows = new Map<string, StockTypeRow>();
     // Une ligne par type et par public (Jean · Homme, Jean · Femme) : seulement ce qui est dans le dressing ou réglé.
     const rowFor = (type: (typeof STOCK_ARTICLE_TYPES)[number], audience: StockAudience | null): StockTypeRow => {
@@ -141,7 +141,7 @@ export async function updateSettings(ctx: OrgContext, raw: unknown): Promise<Sto
 function settingsSummary(s: StockAutopilotSettings, base?: number): string {
   const parts = [
     `Republication ${s.republish.enabled ? (s.republish.mode === "recipe" ? `recette « ${resolveRecipe(s.republish.recipeId, { timezone: "UTC" }).recipe.name} »` : "calendrier manuel") : "coupée"}`,
-    `hausse ${s.priceRaise.enabled ? `de ${Math.round(s.priceRaise.rate * 100)} % (+${Math.round(s.priceRaise.maxTotalRate * 100)} % au plus)` : "coupée"}`,
+    s.priceAi === false ? "prix : aucun changement automatique" : "prix gérés par l'IA (tous les 3 à 5 jours au plus)",
   ];
   if (base) parts.unshift(`republier après ${base} j`);
   if (s.byType.length) parts.push(`${s.byType.length} réglage(s) par type d'article`);

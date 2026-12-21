@@ -419,6 +419,30 @@ export function stockDedupeKey(kind: StockDecisionKind, itemId: string, dayKey: 
   return `stock:${kind}:${itemId}:${dayKey}`;
 }
 
+/** Jamais deux changements de prix d'une même annonce à moins de 3 jours (l'algorithme de Vinted n'aime pas les prix qui bougent). */
+export const AI_PRICE_MIN_DAYS_BETWEEN = 3;
+
+/**
+ * Réglages fixes des prix gérés par l'IA (retour d'Elias du 11 décembre 2026 : pas de règles de hausse ni de baisse à
+ * régler, un prix ne change pas toutes les 10 minutes mais tous les 3 à 5 jours). Expertise Vinted :
+ * - une annonce récente (moins de 3 jours) n'est jamais touchée : elle profite de sa mise en avant de nouveauté ;
+ * - baisse de 5 % après 4 jours sans offre et avec au plus 2 favoris, jamais sous le plancher ni sous le bas du marché ;
+ *   à chaque baisse, Vinted prévient les personnes qui ont mis l'annonce en favori (relance gratuite) ;
+ * - hausse de 5 % si beaucoup de favoris (8) ou de vues (150) sans aucune offre, au plus une fois tous les 4 jours,
+ *   +15 % au total et jamais au-dessus du haut de la fourchette du marché.
+ */
+export const AI_PRICE_RULES = {
+  priceDrop: { enabled: true, afterDays: 4, rate: 0.05, maxFavorites: 2 },
+  priceRaise: { enabled: true, minFavorites: 8, minViews: 150, minDaysOnline: 3, rate: 0.05, maxTotalRate: 0.15, everyDays: 4 },
+} as const;
+
+/** Réglages effectifs : prix gérés par l'IA (réglages fixes, règles de prix par catégorie ignorées), ou aucun changement de prix. */
+export function withAiPricing(settings: StockAutopilotSettings): StockAutopilotSettings {
+  const byType = settings.byType.map((t) => ({ ...t, dropAfterDays: null, dropRate: null, raise: null }));
+  if (settings.priceAi === false) return { ...settings, byType, priceDrop: { ...settings.priceDrop, enabled: false }, priceRaise: { ...settings.priceRaise, enabled: false } };
+  return { ...settings, byType, priceDrop: { ...AI_PRICE_RULES.priceDrop }, priceRaise: { ...AI_PRICE_RULES.priceRaise } };
+}
+
 /**
  * Décisions du jour pour les annonces en vente (« listed » ; une annonce réservée n'est jamais touchée).
  * - Republication : en ligne depuis au moins « Republier après » (du type d'article, sinon général).
@@ -430,8 +454,9 @@ export function stockDedupeKey(kind: StockDecisionKind, itemId: string, dayKey: 
  *   prix d'avant la première hausse) et par le haut de la fourchette du marché (P75) ; aucune hausse sans
  *   référence de marché.
  */
-export function evaluateStockItems(inputs: readonly StockItemInput[], settings: StockAutopilotSettings, opts: { now: Date; timezone: string; baseRepublishAfterDays: number }): StockDecision[] {
-  if (!settings.enabled) return [];
+export function evaluateStockItems(inputs: readonly StockItemInput[], rawSettings: StockAutopilotSettings, opts: { now: Date; timezone: string; baseRepublishAfterDays: number }): StockDecision[] {
+  if (!rawSettings.enabled) return [];
+  const settings = withAiPricing(rawSettings);
   const dayKey = localDayKey(opts.now, opts.timezone);
   const out: StockDecision[] = [];
   for (const { item, market, history } of inputs) {
@@ -467,7 +492,7 @@ export function evaluateStockItems(inputs: readonly StockItemInput[], settings: 
     }
 
     const r = settings.priceRaise;
-    if (rules.raise && offers === 0 && days >= r.minDaysOnline && (favorites >= r.minFavorites || views >= r.minViews) && daysSince(history.lastRaiseAt, opts.now) >= r.everyDays) {
+    if (rules.raise && offers === 0 && days >= r.minDaysOnline && (favorites >= r.minFavorites || views >= r.minViews) && daysSince(history.lastRaiseAt, opts.now) >= r.everyDays && daysSince(history.lastDropAt ?? null, opts.now) >= AI_PRICE_MIN_DAYS_BETWEEN) {
       const key = stockDedupeKey("price_raise", item.id, dayKey);
       const why = `${favorites} favori(s) et ${views} vue(s) sans aucune offre.`;
       if (market?.p75 == null) {
@@ -509,7 +534,7 @@ export interface StockSettingsCheckInput {
  * alertes par e-mail (une par sujet et par 7 jours au plus).
  */
 export function checkStockSettings(input: StockSettingsCheckInput): StockMissingSetting[] {
-  const s = input.settings;
+  const s = withAiPricing(input.settings);
   if (!s.enabled) return [];
   const out: StockMissingSetting[] = [];
   if (!s.republish.enabled && !s.priceDrop.enabled && !s.priceRaise.enabled && !s.byType.some((t) => t.raise)) {

@@ -77,8 +77,9 @@ describe("décisions du jour", () => {
     const [low] = evaluate([input({ listedAt: daysAgo(20), listedPriceCents: 5000, listingStats: quiet }, { market: { p25: 5200, p50: 6000, p75: 7000 } })]).filter((x) => x.kind === "price_drop");
     expect(low?.status).toBe("skip");
     expect(evaluate([input({ listedAt: daysAgo(20), listingStats: { views: 20, favorites: 0, offers: 1, updatedAt: null } })]).filter((x) => x.kind === "price_drop")).toEqual([]);
-    // Dernière baisse il y a 5 jours : pas de nouvelle baisse (14 jours par défaut).
-    expect(evaluate([input({ listedAt: daysAgo(40), listingStats: quiet }, { history: { ...noHistory, lastDropAt: daysAgo(5) } })]).filter((x) => x.kind === "price_drop")).toEqual([]);
+    // Prix gérés par l'IA : dernière baisse il y a 2 jours, pas de nouvelle baisse (4 jours au moins) ; 5 jours, si.
+    expect(evaluate([input({ listedAt: daysAgo(40), listingStats: quiet }, { history: { ...noHistory, lastDropAt: daysAgo(2) } })]).filter((x) => x.kind === "price_drop")).toEqual([]);
+    expect(evaluate([input({ listedAt: daysAgo(40), listingStats: quiet }, { history: { ...noHistory, lastDropAt: daysAgo(5) } })]).filter((x) => x.kind === "price_drop" && x.status === "act")).toHaveLength(1);
   });
 
   it("hausse plafonnée (pas, total, haut du marché) et jamais sans référence de marché", () => {
@@ -93,7 +94,9 @@ describe("décisions du jour", () => {
     const [capped] = evaluate([input({ listedAt: daysAgo(5), listedPriceCents: 6900, listingStats: hot }, { market: { p25: 5000, p50: 6500, p75: 9000 }, history: { ...noHistory, raiseBaseCents: 6000, lastRaiseAt: daysAgo(8) } })], s).filter((x) => x.kind === "price_raise");
     expect(capped?.status).toBe("skip");
     expect(capped?.reason).toContain("plafond");
-    expect(evaluate([input({ listedAt: daysAgo(5), listingStats: hot }, { market: { p25: 1, p50: 2, p75: 9000 } })]).filter((x) => x.kind === "price_raise")).toEqual([]);
+    // Prix gérés par l'IA coupés : aucune hausse. Baisse il y a 2 jours : pas de hausse (3 jours entre deux changements).
+    expect(evaluate([input({ listedAt: daysAgo(5), listingStats: hot }, { market: { p25: 1, p50: 2, p75: 9000 } })], on({ priceAi: false })).filter((x) => x.kind === "price_raise")).toEqual([]);
+    expect(evaluate([input({ listedAt: daysAgo(5), listingStats: hot }, { market: { p25: 1, p50: 2, p75: 9000 }, history: { ...noHistory, lastDropAt: daysAgo(2) } })]).filter((x) => x.kind === "price_raise")).toEqual([]);
   });
 
   it("clé d'idempotence : une décision par sorte, par annonce et par jour local", () => {
@@ -201,7 +204,7 @@ describe("réglages manquants", () => {
     expect(exec).toEqual(["no_executor"]);
     const floors = checkStockSettings({ ...base, settings: on(), listed })[0];
     expect(floors).toMatchObject({ key: "floor_prices", count: 3 });
-    expect(checkStockSettings({ ...base, settings: on({ republish: { ...on().republish, enabled: false }, priceDrop: { ...on().priceDrop, enabled: false } }), listed: [] }).map((m) => m.key)).toEqual(["nothing_enabled"]);
+    expect(checkStockSettings({ ...base, settings: on({ priceAi: false, republish: { ...on().republish, enabled: false }, priceDrop: { ...on().priceDrop, enabled: false } }), listed: [] }).map((m) => m.key)).toEqual(["nothing_enabled"]);
   });
 });
 

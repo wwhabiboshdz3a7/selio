@@ -105,6 +105,12 @@ export const MANUAL_FREQUENCIES = ["every_n_days", "weekly"] as const;
 export const stockAutopilotSettings = z.object({
   /** Interrupteur général : désactivé par défaut. */
   enabled: z.boolean().default(false),
+  /**
+   * Prix gérés par l'IA (décision du 11 décembre 2026) : hausses et baisses décidées par Selio avec des réglages
+   * fixes (`AI_PRICE_RULES`), au plus une fois tous les 3 à 5 jours par annonce. Vrai par défaut ; faux = aucun
+   * changement de prix automatique (le vendeur change ses prix à la main, depuis Vinted).
+   */
+  priceAi: z.boolean().default(true),
   republish: z.object({
     enabled: z.boolean().default(true),
     mode: z.enum(REPUBLISH_MODES).default("recipe"),

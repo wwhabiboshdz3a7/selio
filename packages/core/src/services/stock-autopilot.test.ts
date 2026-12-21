@@ -110,8 +110,11 @@ describe("gestion de stock intelligente (PostgreSQL)", () => {
     expect(ids).toEqual([jogging.id, pull.id].sort());
     expect(page.items.every((e) => e.status === "waiting" && e.jobId && e.scheduledFor)).toBe(true);
     expect(page.items[0]!.reason).toContain("action lourde");
-    // Baisse de prix automatique retirée (4 décembre 2026) : aucune baisse, même avec l'ancien réglage par défaut.
-    expect((await events(ctx, { kind: "price_drop" })).total).toBe(0);
+    // Prix gérés par l'IA (décision du 11 décembre 2026, qui remplace celle du 4) : baisses décidées par Selio, en
+    // attente d'un exécuteur comme les republications.
+    const drops = await events(ctx, { kind: "price_drop" });
+    expect(drops.total).toBeGreaterThan(0);
+    expect(drops.items.every((e) => e.status === "waiting" || e.status === "skipped")).toBe(true);
     expect(overview.settings.priceDrop.enabled).toBe(false);
     // Tâche de même forme que les actions manuelles de l'extension : en attente d'un exécuteur, jamais prise par le worker.
     const job = await services.db.withOrg(ctx.orgId, (tx) => repos.jobs.byId(tx, page.items[0]!.jobId!));
@@ -136,7 +139,10 @@ describe("gestion de stock intelligente (PostgreSQL)", () => {
     await addItem(ctx, { title: "Jogging Adidas", listedAt: daysAgo(20), listedPriceCents: 4000, floorPriceCents: 3000 });
     const b = await addItem(ctx, { title: "Jean Levi's", listedAt: daysAgo(20), listedPriceCents: 4000, floorPriceCents: 3000 });
     await stock.updateSettings(ctx, { settings: settings({ priceDrop: { ...settings().priceDrop, enabled: true }, byType: [{ type: "jean", audience: null, republishAfterDays: 7, dropAfterDays: 3, dropRate: 0.1, raise: null }] }) });
-    expect((await events(ctx, { kind: "price_drop" })).total).toBe(0);
+    // Prix gérés par l'IA : réglages fixes (−5 %), la règle « jean : −10 % après 3 jours » est ignorée.
+    const dropEvents = (await events(ctx, { kind: "price_drop" })).items;
+    expect(dropEvents.length).toBe(2);
+    expect(dropEvents.every((e) => e.toCents === 3800)).toBe(true);
     const reps = (await events(ctx, { kind: "republish" })).items;
     expect(reps.length).toBe(2);
     expect(reps.every((e) => e.status === "planned")).toBe(true);
@@ -212,7 +218,7 @@ describe("e-mails de suivi (PostgreSQL)", () => {
     await addItem(ctx, { title: "Pull", floorPriceCents: null, listedAt: daysAgo(1) });
     // Gestion activée mais rien de choisi (republication et hausse coupées) : une alerte. Plus d'alerte « prix
     // planchers » : elle ne servait qu'à la baisse de prix automatique, retirée.
-    await stock.updateSettings(ctx, { settings: settings({ republish: { ...settings().republish, enabled: false }, priceRaise: { ...settings().priceRaise, enabled: false } }) });
+    await stock.updateSettings(ctx, { settings: settings({ priceAi: false, republish: { ...settings().republish, enabled: false }, priceRaise: { ...settings().priceRaise, enabled: false } }) });
     clock = new Date("2026-11-27T10:30:00.000Z"); // 11 h 30 à Paris
     expect((await followUp.followUpTick(services, ctx.orgId)).alerts).toBe(1);
     expect(sent.map((m) => m.subject)).toEqual(["Selio — Attention, vous n'avez pas réglé les actions de la gestion de stock"]);
