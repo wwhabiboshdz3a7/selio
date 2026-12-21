@@ -69,6 +69,14 @@ Ollama (`VisionSplitProvider`, `packages/ai/src/factory.ts`).
 Mise en service, sur la machine : `bash deploy/set-gemini-key.sh` (clé demandée sans affichage, testée auprès de Google,
 écrite dans `deploy/.env`, API et worker relancés). Retour en arrière : `bash deploy/set-gemini-key.sh --off`.
 
+Continuité (`VisionSplitProvider`) : quota atteint (429), panne (5xx) ou délai dépassé sur `gemini-2.5-flash` → le modèle
+est mis de côté une minute et `gemini-2.5-flash-lite` prend le relais (quota gratuit distinct, même clé,
+`OPENAI_VISION_FALLBACK_MODEL`) ; les deux indisponibles → modèle local (lent, mais Studio ne s'arrête pas).
+Ordres de grandeur des quotas gratuits (mi-2025, à vérifier dans AI Studio › quotas, Google les change) : Flash ≈ 10
+requêtes/min et 250/jour, Flash-Lite ≈ 15/min et 1 000/jour. Une annonce Studio fait 3 à 5 requêtes avec photos.
+Plusieurs comptes gratuits pour additionner les quotas : non (interdit par les conditions de l'API Gemini, risque de
+blocage de tous les comptes). Pour plus de volume : un compte de paiement Google (avec accord) ou une carte graphique.
+
 À savoir : dans l'offre gratuite, Google peut utiliser les photos envoyées pour améliorer ses services (mentionné dans la
 politique de confidentialité) ; quotas gratuits limités par minute et par jour (au-delà : erreur, jamais de facturation
 sans compte de paiement).

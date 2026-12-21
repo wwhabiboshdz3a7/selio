@@ -21,6 +21,30 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     expect(hosts).toEqual(["generativelanguage.googleapis.com", "o:11434"]);
   });
 
+  it("continuité : quota atteint sur le 1er modèle → 2e modèle Gemini ; les deux épuisés → modèle local", async () => {
+    const models: string[] = [];
+    let exhausted = new Set<string>(["gemini-2.5-flash"]);
+    const fetchImpl = (async (url: string, init: { body?: string }) => {
+      if (url.includes("o:11434")) {
+        models.push("local");
+        return new Response(JSON.stringify({ response: "local", message: { content: "local" }, done: true, prompt_eval_count: 1, eval_count: 1 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const model = JSON.parse(init.body ?? "{}").model as string;
+      models.push(model);
+      if (exhausted.has(model)) return new Response("quota", { status: 429 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: model } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const p = createProvider(loadAIConfig(env), { fetchImpl });
+    const photo = { system: "s", prompt: "décris", images: ["aGVsbG8="] };
+    expect((await p.generate(photo)).text).toBe("gemini-2.5-flash-lite");
+    // Le 1er modèle est mis de côté une minute : pas de nouvel appel refusé à chaque photo.
+    expect((await p.generate(photo)).text).toBe("gemini-2.5-flash-lite");
+    exhausted = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    const p2 = createProvider(loadAIConfig(env), { fetchImpl });
+    expect((await p2.generate(photo)).text).toBe("local");
+    expect(models).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "local"]);
+  });
+
   it("sans clé, ou sans le réglage, rien ne change : tout reste sur Ollama", () => {
     expect(createProvider(loadAIConfig({ ...env, OPENAI_API_KEY: "" }))).not.toBeInstanceOf(VisionSplitProvider);
     expect(createProvider(loadAIConfig({ ...env, AI_VISION_PROVIDER: "same" }))).not.toBeInstanceOf(VisionSplitProvider);

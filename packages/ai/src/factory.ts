@@ -3,28 +3,32 @@ import { MockAIProvider } from "./providers/mock";
 import { OllamaProvider } from "./providers/ollama";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { AIService, type AILogger, type QuotaGuard } from "./service";
-import type { AIProvider, GenerateOptions, GenerateRequest, GenerateResult, HealthResult, StructuredRequest, StructuredResult } from "./types";
+import { AIError, type AIProvider, type GenerateOptions, type GenerateRequest, type GenerateResult, type HealthResult, type StructuredRequest, type StructuredResult } from "./types";
 
 export function createProvider(config: AIConfig, deps: { fetchImpl?: typeof fetch; headers?: Record<string, string> } = {}): AIProvider {
   const base = baseProvider(config, deps);
   if (config.AI_VISION_PROVIDER !== "openai" || config.AI_PROVIDER === "openai" || config.AI_PROVIDER === "mock") return base;
   if (!config.OPENAI_API_KEY) return base;
-  const vision = new OpenAICompatibleProvider({
+  const online = (model: string) => new OpenAICompatibleProvider({
     baseUrl: config.OPENAI_BASE_URL,
-    apiKey: config.OPENAI_API_KEY,
-    model: config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL,
-    visionModel: config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL,
+    apiKey: config.OPENAI_API_KEY!,
+    model,
+    visionModel: model,
     timeoutMs: config.AI_TIMEOUT_MS,
     maxOutputTokens: config.AI_MAX_OUTPUT_TOKENS,
     fetchImpl: deps.fetchImpl,
   });
-  return new VisionSplitProvider(base, vision);
+  const main = config.OPENAI_VISION_MODEL ?? config.OPENAI_MODEL;
+  const fallback = config.OPENAI_VISION_FALLBACK_MODEL && config.OPENAI_VISION_FALLBACK_MODEL !== main ? [online(config.OPENAI_VISION_FALLBACK_MODEL)] : [];
+  return new VisionSplitProvider(base, [online(main), ...fallback]);
 }
 
 /**
- * Photos en ligne, reste sur la machine : une requête avec images va au fournisseur de vision, toutes les
- * autres (texte, flux, embeddings, OCR) au fournisseur de base. La santé est celle de la base, complétée par
- * celle de la vision (vision en panne : « degraded », jamais « unavailable » pour le texte).
+ * Photos en ligne, reste sur la machine : une requête avec images va aux fournisseurs de vision, dans l'ordre ;
+ * toutes les autres (texte, flux, embeddings, OCR) au fournisseur de base. Continuité : un fournisseur en ligne
+ * qui a atteint son quota (429), en panne (5xx) ou trop lent est mis de côté une minute et le suivant prend le
+ * relais ; en dernier recours, la photo va au modèle local (plus lent, mais Studio ne s'arrête pas).
+ * La santé est celle de la base, complétée par celle de la vision (« degraded », jamais « unavailable »).
  */
 export class VisionSplitProvider implements AIProvider {
   readonly name: string;
@@ -34,25 +38,39 @@ export class VisionSplitProvider implements AIProvider {
   readonly stream?: AIProvider["stream"];
   readonly embed?: AIProvider["embed"];
   readonly ocr?: AIProvider["ocr"];
-  constructor(private readonly base: AIProvider, private readonly vision: AIProvider) {
-    this.name = `${base.name}+${vision.name}`;
+  private readonly resting = new Map<AIProvider, number>();
+  constructor(private readonly base: AIProvider, private readonly visions: AIProvider[], private readonly now: () => number = Date.now) {
+    this.name = `${base.name}+${visions[0]?.name ?? "vision"}`;
     this.model = base.model;
     this.ocrModel = base.ocrModel ?? null;
     if (base.stream) this.stream = base.stream.bind(base);
     if (base.embed) this.embed = base.embed.bind(base);
     if (base.ocr) this.ocr = base.ocr.bind(base);
   }
-  private pick(req: { images?: string[] }): AIProvider {
-    return req.images?.some((i) => i.length > 0) ? this.vision : this.base;
+  private async route<R>(req: { images?: string[] }, call: (p: AIProvider) => Promise<R>): Promise<R> {
+    if (!req.images?.some((i) => i.length > 0)) return call(this.base);
+    for (const p of this.visions) {
+      if ((this.resting.get(p) ?? 0) > this.now()) continue;
+      try {
+        return await call(p);
+      } catch (err) {
+        const code = err instanceof AIError ? err.code : null;
+        const passOn = code === "rate_limited" || code === "timeout" || code === "unavailable" || (code === "http" && (err as AIError).retryable);
+        if (!passOn) throw err;
+        this.resting.set(p, this.now() + 60_000);
+      }
+    }
+    return call(this.base);
   }
   generate(req: GenerateRequest, opts?: GenerateOptions): Promise<GenerateResult> {
-    return this.pick(req).generate(req, opts);
+    return this.route(req, (p) => p.generate(req, opts));
   }
   generateStructured<T>(req: StructuredRequest<T>, opts?: GenerateOptions): Promise<StructuredResult<T>> {
-    return this.pick(req).generateStructured(req, opts);
+    return this.route(req, (p) => p.generateStructured(req, opts));
   }
   async health(opts?: GenerateOptions): Promise<HealthResult> {
-    const [b, v] = await Promise.all([this.base.health(opts), this.vision.health(opts).catch(() => null)]);
+    const vision = this.visions[0];
+    const [b, v] = await Promise.all([this.base.health(opts), vision ? vision.health(opts).catch(() => null) : Promise.resolve(null)]);
     if (!b.ok || v?.ok) return b;
     return { ...b, status: b.status === "healthy" ? "degraded" : b.status, message: `${b.message} Photos (IA en ligne) : ${v?.message ?? "injoignable"}` };
   }

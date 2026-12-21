@@ -16,6 +16,11 @@ export const aiConfigSchema = z.object({
   OPENAI_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   OPENAI_MODEL: z.string().default("gemini-2.5-flash").transform((v) => v.trim() || "gemini-2.5-flash"),
   OPENAI_VISION_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  /**
+   * Avec AI_VISION_PROVIDER=openai : modèle de secours quand le premier a atteint son quota (quota gratuit distinct
+   * par modèle chez Gemini). Vide : pas de second modèle. En dernier recours, les photos vont au modèle local.
+   */
+  OPENAI_VISION_FALLBACK_MODEL: z.string().default("gemini-2.5-flash-lite").transform((v) => (v.trim() ? v.trim() : undefined)),
   OPENAI_EMBED_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   /**
