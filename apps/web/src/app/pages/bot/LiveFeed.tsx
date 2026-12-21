@@ -84,7 +84,7 @@ export function LiveFeed({ hideSimulated }: { hideSimulated: boolean }) {
                     ) : instant && canBuy ? (
                       <Button className="min-w-0 flex-1" variant="accent" icon={<Zap />} disabled={tooExpensive} onClick={() => setConfirm(o)} data-testid="instant-buy">{tooExpensive ? "Hors limite" : "Acheter maintenant"}</Button>
                     ) : o.observed.url ? (
-                      <a href={o.observed.url} target="_blank" rel="noopener noreferrer" className={cn(buttonClass({ variant: "secondary" }), "flex-1")}><ExternalLink aria-hidden />Ouvrir sur Vinted</a>
+                      <a href={vintedCheckoutUrl(o.observed.url)} target="_blank" rel="noopener noreferrer" className={cn(buttonClass({ variant: "accent" }), "flex-1")} data-testid="buy-on-vinted"><ExternalLink aria-hidden />Acheter</a>
                     ) : null}
                     <Link to={`/app/radar/affaires/${o.id}`} className={buttonClass({ variant: "ghost" })}>Détail</Link>
                   </div>
@@ -119,4 +119,20 @@ function Figure({ label, value, tone }: { label: string; value: string; tone?: s
       <dd className={cn("figure text-base text-text", tone)}>{value}</dd>
     </div>
   );
+}
+
+/**
+ * « Acheter » (retour d'Elias : « au lieu de “aller sur Vinted”, mettre directement “acheter” ») : la page de paiement
+ * de Vinted pour cette annonce, avec la carte, l'adresse et le mode de livraison enregistrés sur le compte. Adresse
+ * d'annonce non reconnue : la page de l'annonce.
+ */
+export function vintedCheckoutUrl(itemUrl: string): string {
+  try {
+    const u = new URL(itemUrl);
+    const id = /\/items\/(\d{1,20})/.exec(u.pathname)?.[1];
+    if (!id || !/(^|\.)vinted\.[a-z.]+$/.test(u.hostname)) return itemUrl;
+    return `${u.origin}/transaction/buy/new?source_screen=item&transaction%5Bitem_id%5D=${id}`;
+  } catch {
+    return itemUrl;
+  }
 }
