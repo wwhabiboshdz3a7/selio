@@ -117,7 +117,7 @@ describe("Radar Auto : verrous", () => {
     expect(screen.getByText("Achat automatique verrouillé")).toBeTruthy();
     expect(screen.getByTestId("auto-readonly").textContent).toMatch(/le verrou du serveur est fermé/);
     expect((screen.getByRole("switch") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Seuil de note") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Prix max par article") as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Lancer maintenant" }) as HTMLButtonElement).disabled).toBe(true);
     // Seuls les frais d'achat (communs au « 1 clic ») restent modifiables : un seul « Enregistrer ».
     expect(screen.getAllByRole("button", { name: "Enregistrer" })).toHaveLength(1);

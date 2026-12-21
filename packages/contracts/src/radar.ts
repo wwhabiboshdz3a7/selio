@@ -156,6 +156,12 @@ export const radarSearch = z.object({
   provider: z.enum(["demo", "vinted"]).default("demo"),
   /** Simulateur ou lecture en direct depuis le compte Achat (Selio Cloud). */
   source: radarSource.default("demo"),
+  /**
+   * Achat automatique de cette recherche : une annonce qui y tombe est achetée seule (budget du jour, prix maximum
+   * par article et délai d'annulation de l'organisation). Coupé par défaut ; sans effet tant que l'achat
+   * automatique de l'organisation n'est pas activé.
+   */
+  autoBuy: z.boolean().default(false),
   /** Recherche prioritaire de Radar Auto (relue toutes les 30 s) : 3 au plus par organisation. */
   priority: z.boolean().default(false),
   /** Compte Vinted « Achat » lu (null : celui de l'achat automatique, sinon le premier compte Achat actif). */

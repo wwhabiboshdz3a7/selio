@@ -30,6 +30,10 @@ describe("achats", () => {
     expect(autoBuyDecision({ opportunity: opp, settings, spentTodayCents: 0, alreadyPurchased: false, fees: { fixedCents: 70, rate: 0.05 } })).toMatchObject({ buy: true, totalCents: 2620 });
     expect(autoBuyDecision({ opportunity: { ...opp, score: 80 }, settings, spentTodayCents: 0, alreadyPurchased: false }).buy).toBe(false);
     expect(autoBuyDecision({ opportunity: opp, settings: { ...settings, enabled: false }, spentTodayCents: 0, alreadyPurchased: false }).buy).toBe(false);
+    // Interrupteur « Achat auto » de la recherche : achetée sans note minimale ; recherche coupée : jamais seule.
+    expect(autoBuyDecision({ opportunity: { ...opp, score: 60 }, settings, spentTodayCents: 0, alreadyPurchased: false, searchAutoBuy: true })).toMatchObject({ buy: true, reason: expect.stringMatching(/recherche avec achat automatique/) });
+    expect(autoBuyDecision({ opportunity: opp, settings, spentTodayCents: 0, alreadyPurchased: false, searchAutoBuy: false })).toMatchObject({ buy: false, reason: "Recherche sans achat automatique" });
+    expect(autoBuyDecision({ opportunity: { ...opp, score: 60 }, settings: { ...settings, maxItemCents: 100 }, spentTodayCents: 0, alreadyPurchased: false, searchAutoBuy: true }).buy).toBe(false);
     expect(autoBuyDecision({ opportunity: opp, settings, spentTodayCents: 9_000, alreadyPurchased: false })).toMatchObject({ buy: false, reason: "Plafond de dépense du jour atteint" });
     expect(autoBuyDecision({ opportunity: opp, settings, spentTodayCents: 0, alreadyPurchased: true }).buy).toBe(false);
     expect(autoBuyDecision({ opportunity: { ...opp, observed: { priceCents: 7000, shippingCents: 450 } as never }, settings, spentTodayCents: 0, alreadyPurchased: false }).buy).toBe(false);

@@ -3,13 +3,13 @@ import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bot, Check, CheckCircle2, Clock, Lock, LockOpen, Play, ShieldCheck, Smartphone, X } from "lucide-react";
 import { RADAR_3DS_TIMEOUT_MINUTES, type AutoBuySettings, type BuyerFees, type MarketplaceConnection } from "@selio/contracts";
-import { can, isActiveAccount, purchaseCost, scoreBand } from "@selio/domain";
+import { can, isActiveAccount, purchaseCost } from "@selio/domain";
 import { Alert, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Select, StatusBadge, Toggle, cn, formatCents, formatDateTime } from "@selio/ui";
 import { useClient, useRequiredSession } from "../../lib/data/provider";
 import type { AutoBuyRunResult, AutoBuyStatus, RadarAutoLock } from "../../lib/data/types";
 import { MoneyInput, QueryBoundary } from "../components/common";
 import { useAppMutation } from "../components/hooks";
-import { BandBadge, ScoreLegend } from "../components/deals";
+import { ScoreLegend } from "../components/deals";
 import { PurchaseStatusBadge, RADAR_KEYS, useAutoBuyStatus } from "../components/radar";
 import { ScoreRing } from "../../components/charts";
 
@@ -41,7 +41,7 @@ export default function AutoBuy() {
       <PageHeader
         eyebrow="Selio Bot"
         title="Achat automatique"
-        description="Au-dessus d'un seuil de note, dans la limite d'un prix maximum par article et d'un plafond par jour, Selio Bot achète seul avec le porte-monnaie Vinted de votre compte Achat. Vous pouvez annuler pendant un court délai."
+        description="Pour chaque recherche où « Achat auto » est activé, dans la limite d'un prix maximum par article et d'un plafond par jour, Selio Bot achète seul avec le porte-monnaie Vinted de votre compte Achat. Vous pouvez annuler pendant un court délai."
       />
       <QueryBoundary query={status} skeleton="spinner">{(s) => <AutoBuyBody status={s} />}</QueryBoundary>
     </>
@@ -96,7 +96,6 @@ export function AutoBuyBody({ status }: { status: AutoBuyStatus }) {
 
   const today = now.toISOString().slice(0, 10);
   const spentToday = (purchases.data ?? []).filter((p) => (p.status === "simulated" || p.status === "executed") && (p.executedAt ?? "").slice(0, 10) === today).reduce((s, p) => s + (p.totalCents ?? p.maxPriceCents), 0);
-  const band = scoreBand(settings.threshold);
   const example = purchaseCost({ priceCents: 2000, shippingCents: 450 }, fees);
   const autoList = (purchases.data ?? []).filter((p) => p.mode === "auto");
   const waiting3ds = autoList.filter((p) => p.status === "awaiting_3ds").length;
@@ -130,15 +129,10 @@ export function AutoBuyBody({ status }: { status: AutoBuyStatus }) {
                 {status.serverEnabled ? "Lecture seule : seul le propriétaire du compte modifie l'achat automatique." : "Lecture seule : le verrou du serveur est fermé. L'achat automatique reste réservé aux comptes de l'équipe Selio, pour les tests."}
               </p>
             ) : null}
-            <Toggle className="mt-3" label="Activer l'achat automatique" description={settings.enabled ? "Activé : chaque lecture de Selio Bot peut déclencher un achat, si tous les verrous sont levés." : "Désactivé : les affaires restent à acheter vous-même en un clic."} checked={settings.enabled} onChange={(v) => setSettings({ ...settings, enabled: v })} disabled={!editable} />
-            <div className="mt-5">
-              <div className="flex items-end justify-between gap-3">
-                <label htmlFor="threshold" className="text-sm font-medium text-text">Seuil de note</label>
-                <span className="flex items-center gap-2"><ScoreRing score={settings.threshold} size={44} stroke={5} /><BandBadge score={settings.threshold} /></span>
-              </div>
-              <input id="threshold" type="range" min={50} max={100} step={1} value={settings.threshold} onChange={(e) => setSettings({ ...settings, threshold: Number(e.target.value) })} disabled={!editable} className="mt-3 w-full accent-[var(--accent)] disabled:opacity-60" />
-              <p className="mt-1 text-xs text-text-muted">{band.label} — {band.advice}. Conseil : 85 ou plus.</p>
-            </div>
+            <Toggle className="mt-3" label="Activer l'achat automatique" description={settings.enabled ? "Activé : les recherches avec « Achat auto » achètent seules, si tous les verrous sont levés." : "Désactivé : rien n'est acheté seul ; les affaires restent à acheter vous-même en un clic."} checked={settings.enabled} onChange={(v) => setSettings({ ...settings, enabled: v })} disabled={!editable} />
+            <p className="mt-4 text-sm text-text-muted">
+              Quelles annonces ? Celles des recherches où vous avez activé « Achat auto » (<Link to="/bot/recherches" className="font-medium text-accent underline">Recherches</Link>) : la recherche est le filtre, chaque annonce qui y tombe est achetée, dans les limites ci-dessous.
+            </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <Field label="Prix max par article" hint="Total payé (port et frais inclus).">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={settings.maxItemCents} onChange={(v) => setSettings({ ...settings, maxItemCents: v ?? 0 })} allowEmpty={false} disabled={!editable} />}</Field>
               <Field label="Plafond par jour" hint="Tous achats auto du jour.">{(p) => <MoneyInput id={p.id} aria-describedby={p.describedBy} value={settings.dailyCapCents} onChange={(v) => setSettings({ ...settings, dailyCapCents: v ?? 0 })} allowEmpty={false} disabled={!editable} />}</Field>

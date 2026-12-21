@@ -18,6 +18,7 @@ const CHIPS: ListChip<RadarSearch>[] = [
   { value: "all", label: "Toutes", test: () => true },
   { value: "on", label: "Actives", test: (s) => s.enabled },
   { value: "off", label: "En pause", test: (s) => !s.enabled },
+  { value: "auto", label: "Achat auto", test: (s) => s.autoBuy },
   { value: "stopped", label: "Arrêtées par Selio", test: (s) => s.suspendedReason !== null },
 ];
 const SORTS: ListSort<RadarSearch>[] = [
@@ -56,6 +57,7 @@ export default function BotSearches() {
       <QueryBoundary query={searches} empty={(d) => (d.length === 0 ? <EmptyState icon={<SearchIcon />} title="Aucune recherche" description="Créez une recherche (marques, tailles, prix maximal, marge cible) ou importez-les depuis des fichiers ou un dossier, de tout type." action={canWrite ? <Button icon={<Plus />} onClick={() => setEditing("new")}>Nouvelle recherche</Button> : undefined} /> : null)}>
         {(all) => (
           <div className="flex flex-col gap-3">
+            <AutoBuyHint searches={all} active={auto.data?.active ?? false} />
             <ListToolbar list={list} chips={CHIPS} sorts={SORTS} label="recherches" total={all.length} />
             {canWrite ? <BulkBar list={list} actions={["enable", "disable", "duplicate", "delete"]} pending={bulk.isPending} onAction={(action, ids) => (action === "delete" ? setConfirmDelete(ids) : bulk.mutate({ action, ids }))} /> : null}
             {list.filtered.length === 0 ? <EmptyState title="Aucune recherche ne correspond" description="Changez la recherche ou le filtre." action={<Button variant="ghost" onClick={() => { list.setQuery(""); list.setChip("all"); }}>Tout afficher</Button>} /> : (
@@ -75,6 +77,9 @@ export default function BotSearches() {
                       <div className="flex items-center gap-2">
                         <InlineMoney key={s.criteria.maxPriceCents} cents={s.criteria.maxPriceCents} label={`Prix maximal de ${s.name}`} disabled={!canWrite} onSave={(v) => update.mutate({ id: s.id, patch: { criteria: { ...s.criteria, maxPriceCents: v } } })} />
                         <Toggle label={s.enabled ? "Active" : "En pause"} checked={s.enabled} disabled={!canWrite} onChange={(v) => update.mutate({ id: s.id, patch: { enabled: v } })} />
+                        <span title={s.autoBuy ? "Chaque annonce qui tombe dans cette recherche est achetée seule (budget du jour et prix maximum de l'achat automatique)." : "Les annonces de cette recherche vous sont proposées ; vous achetez en 1 clic."}>
+                          <Toggle label="Achat auto" checked={s.autoBuy} disabled={!canWrite} onChange={(v) => update.mutate({ id: s.id, patch: { autoBuy: v } })} />
+                        </span>
                         {canWrite ? <IconButton label={`Modifier ${s.name}`} variant="ghost" onClick={() => setEditing(s)}><Pencil /></IconButton> : null}
                       </div>
                     </li>
@@ -97,4 +102,13 @@ export default function BotSearches() {
 
 function ConfirmBulkDelete({ count, loading, onClose, onConfirm }: { count: number; loading: boolean; onClose: () => void; onConfirm: () => void }) {
   return <ConfirmDialog open onClose={onClose} onConfirm={onConfirm} loading={loading} danger title={`Supprimer ${count} recherche(s) ?`} description="Les affaires associées seront supprimées. Exportez d'abord vos recherches si vous voulez les garder." confirmLabel="Supprimer" />;
+}
+
+/** Rappel au-dessus de la liste : combien de recherches achètent seules, et si l'achat automatique est ouvert. */
+function AutoBuyHint({ searches, active }: { searches: RadarSearch[]; active: boolean }) {
+  const n = searches.filter((s) => s.autoBuy).length;
+  if (n === 0) return <p className="text-sm text-text-muted">Activez « Achat auto » sur une recherche : chaque annonce qui y tombe sera achetée seule, dans votre budget du jour.</p>;
+  return active
+    ? <p className="text-sm text-text">{n} recherche(s) en achat automatique. Achats, budget et réglages : <Link to="/bot/achat-auto" className="font-medium text-accent underline">Achat automatique</Link>.</p>
+    : <p className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm text-text">{n} recherche(s) en achat automatique, mais l'achat automatique n'est pas encore ouvert sur votre compte : rien n'est acheté seul pour l'instant. <Link to="/bot/achat-auto" className="font-medium text-accent underline">Voir ce qui manque</Link>.</p>;
 }

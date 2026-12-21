@@ -79,6 +79,11 @@ export interface AutoBuyContext {
   spentTodayCents: Cents;
   /** Un achat existe déjà pour cette opportunité. */
   alreadyPurchased: boolean;
+  /**
+   * Interrupteur « Achat auto » de la recherche d'origine : vrai = achetée dès qu'elle y tombe (sans note minimale),
+   * faux = jamais achetée seule. Absent (ancien comportement) : note minimale de l'organisation.
+   */
+  searchAutoBuy?: boolean;
 }
 
 export type AutoBuyDecision = { buy: true; totalCents: Cents; reason: string } | { buy: false; reason: string };
@@ -93,11 +98,14 @@ export function autoBuyDecision(ctx: AutoBuyContext): AutoBuyDecision {
   if (!settings.enabled) return { buy: false, reason: "Achat auto désactivé" };
   if (ctx.alreadyPurchased || o.status === "purchased") return { buy: false, reason: "Déjà acheté (doublon évité)" };
   if (o.status === "dismissed") return { buy: false, reason: "Affaire écartée" };
-  if (o.score < settings.threshold) return { buy: false, reason: `Score ${o.score} sous le seuil ${settings.threshold}` };
+  // Recherche avec « Achat auto » : la recherche elle-même est le filtre (pas de note minimale).
+  if (ctx.searchAutoBuy === false) return { buy: false, reason: "Recherche sans achat automatique" };
+  if (ctx.searchAutoBuy !== true && o.score < settings.threshold) return { buy: false, reason: `Score ${o.score} sous le seuil ${settings.threshold}` };
   const total = purchaseCost(o.observed, ctx.fees).totalCents;
   if (total > settings.maxItemCents) return { buy: false, reason: "Au-dessus du prix maximal par article" };
   if (ctx.spentTodayCents + total > settings.dailyCapCents) return { buy: false, reason: "Plafond de dépense du jour atteint" };
   if (o.estimate.marginCents <= 0) return { buy: false, reason: "Marge estimée nulle ou négative" };
+  if (ctx.searchAutoBuy === true) return { buy: true, totalCents: total, reason: "Tombée dans une recherche avec achat automatique, dans le plafond du jour" };
   return { buy: true, totalCents: total, reason: `Score ${o.score} ≥ seuil ${settings.threshold}, dans le plafond du jour` };
 }
 

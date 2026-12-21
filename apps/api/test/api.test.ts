@@ -1769,8 +1769,14 @@ describe("Selio Radar (API)", () => {
       const liveOpp = await opportunity(orgX, search.id, "Pull exceptionnel lu en direct", 95);
       const auto = await opportunity(orgX, search.id, "Pull exceptionnel Radar", 92, "demo_simulator");
       const low = await opportunity(orgX, search.id, "Pull moyen Radar", 60, "demo_simulator");
+      // Interrupteur « Achat auto » de la recherche coupé : rien n'est acheté seul.
+      const notToggled = await as("x", "POST", "/api/purchases/auto-run");
+      expect(notToggled.json).toMatchObject({ disabled: false, bought: 0 });
+      expect(notToggled.json.skipped).toContainEqual({ reason: "Recherche sans achat automatique", count: 2 });
+      expect((await as("x", "PATCH", `/api/radar/searches/${search.id}`, { autoBuy: true })).json.autoBuy).toBe(true);
       const run = await as("x", "POST", "/api/purchases/auto-run");
-      expect(run.json).toMatchObject({ disabled: false, bought: 1, realPurchase: false, account: { id: "radar-x-buy" } });
+      // « Achat auto » de la recherche : achetées dès qu'elles y tombent, note comprise (92 et 60), pas celle lue en direct.
+      expect(run.json).toMatchObject({ disabled: false, bought: 2, realPurchase: false, account: { id: "radar-x-buy" } });
       expect(run.json.skipped).toContainEqual({ reason: "Affaire lue en direct : achetée seulement par le navigateur du worker", count: 1 });
       const purchases = await as("x", "GET", "/api/purchases");
       expect(purchases.json.some((x: { opportunityId: string }) => x.opportunityId === liveOpp.id)).toBe(false);
@@ -1778,7 +1784,7 @@ describe("Selio Radar (API)", () => {
       const p = purchases.json.find((x: { opportunityId: string }) => x.opportunityId === auto.id);
       expect(p).toMatchObject({ mode: "auto", status: "simulated", realPurchaseEnabled: false, connectionId: "radar-x-buy" });
       expect(new Date(p.cancelableUntil).getTime()).toBeGreaterThan(Date.now());
-      expect(purchases.json.some((x: { opportunityId: string }) => x.opportunityId === low.id)).toBe(false);
+      expect(purchases.json.some((x: { opportunityId: string }) => x.opportunityId === low.id)).toBe(true);
       const cancelled = await as("x", "POST", `/api/purchases/${p.id}/cancel`);
       expect(cancelled.json.status).toBe("cancelled");
       expect((await as("x", "GET", `/api/radar/opportunities/${auto.id}`)).json.status).toBe("dismissed");

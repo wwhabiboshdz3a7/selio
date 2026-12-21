@@ -978,9 +978,9 @@ export async function runAutoBuy(ctx: OrgContext, opts: { now?: Date } = {}): Pr
     evaluated++;
     const planned = await withOrg(ctx, async (tx) => {
       const spentToday = await repos.purchases.spentSince(tx, dayStart);
-      const decision = autoBuyDecision({ opportunity: opp, settings, fees: org.settings.buyerFees, spentTodayCents: spentToday, alreadyPurchased: Boolean(await repos.purchases.activeForOpportunity(tx, opp.id)) });
-      if (!decision.buy) return { kind: "skip" as const, reason: /sous le seuil/.test(decision.reason) ? `Note sous le seuil de ${settings.threshold}` : decision.reason };
       const search = await repos.searches.byId(tx, opp.searchId);
+      const decision = autoBuyDecision({ opportunity: opp, settings, fees: org.settings.buyerFees, spentTodayCents: spentToday, alreadyPurchased: Boolean(await repos.purchases.activeForOpportunity(tx, opp.id)), searchAutoBuy: search.autoBuy });
+      if (!decision.buy) return { kind: "skip" as const, reason: /sous le seuil/.test(decision.reason) ? `Note sous le seuil de ${settings.threshold}` : decision.reason };
       const confirmedAt = now.toISOString();
       if (purchaser) {
         // Les pages d'un achat comptent dans le plafond de pages par minute de l'organisation.
