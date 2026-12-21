@@ -414,7 +414,7 @@ type ListingAction = "republish" | "price_up" | "price_down";
 const PRICE_ACTIONS_OPEN: boolean = true;
 const ACTION_LABELS: Record<ListingAction, string> = { republish: "Republier", price_up: "Hausse de prix", price_down: "Baisse de prix" };
 
-/** Barre d'icônes : Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */
+/** Barre d'icônes : Modifier, Republier, Hausse, Baisse, Enregistrer, Transposer, Planifier. Chaque action demande une confirmation. */
 export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) | null; onTransfer: ((target: PickableAccount) => Promise<string>) | null; itemUrl: string; ctx?: ToolsContext | null }): HTMLElement {
   const wrap = el("div", { className: "tools" });
   const bar = el("div", { className: "iconbar" });
@@ -448,6 +448,11 @@ export function actionBar(ref: string, opts: { onSave: (() => Promise<string>) |
     ok.addEventListener("click", () => void run(action, Math.min(50, Math.max(1, Math.round(Number(pct.value) || 10))), null));
     panel.append(...(action === "republish" ? [] : [el("label", {}, ["Variation (%) :", pct])]), el("div", { className: "actions" }, [ok]));
   };
+  // « Modifier » (retour d'Elias du 11 décembre) : changer le prix à la main, directement sur Vinted. Ouvre la page de
+  // modification de l'annonce ; l'extension y met le champ du prix en évidence.
+  iconBtn("edit", "Modifier le prix sur Vinted", () => {
+    window.location.assign(`${new URL(opts.itemUrl).origin}/items/${ref}/edit#selio-prix`);
+  });
   iconBtn("republish", "Republier", () => confirmAction("republish"));
   if (PRICE_ACTIONS_OPEN) {
     iconBtn("price_up", "Hausse de prix", () => confirmAction("price_up"));

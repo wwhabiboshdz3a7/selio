@@ -7,7 +7,7 @@ import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, c
 import { renderComparables } from "./comparables-panel";
 import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
-import { botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { isOrdersPage } from "./labels";
 import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
@@ -306,6 +306,21 @@ setInterval(() => {
 // Le panneau s'ouvre seul seulement quand la personne l'a demandé (icône « Enregistrer » ou « Transposer » d'une
 // carte du dressing) ou qu'un article attend d'être transféré sur la page « Vendre ».
 if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
+// « Modifier le prix » (icône crayon) : sur la page de modification de l'annonce, le champ du prix est mis en
+// évidence et sélectionné ; la personne tape le nouveau prix et enregistre elle-même sur Vinted.
+if (location.hash === "#selio-prix") {
+  let tries = 0;
+  const focusPrice = setInterval(() => {
+    const field = EDIT_PRICE_INPUT_SELECTORS.map((sel) => document.querySelector<HTMLInputElement>(sel)).find((f) => f && !f.disabled && f.type !== "hidden");
+    if (field || ++tries > 20) clearInterval(focusPrice);
+    if (!field) return;
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+    field.style.outline = "3px solid #7c5cff";
+    field.style.outlineOffset = "2px";
+    field.focus();
+    field.select();
+  }, 500);
+}
 // Bordereaux en automatique (réglage Selio › Après-vente) : sur la page des commandes, le panneau s'ouvre seul.
 if (isOrdersPage(location.href)) {
   void send({ type: "orgPrefs" }).then((r) => {
