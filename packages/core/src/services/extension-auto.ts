@@ -2,7 +2,7 @@ import { notifyTeam } from "./notifications";
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
   CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost, VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN,
-  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
+  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionSendOffer, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
 import { checkMessageDelay, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
@@ -257,7 +257,7 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
         }
         const prepared = await prepareSendTx(ctx, tx, job, auto.connectionId, host, now, fast);
         if (prepared === "skip") continue;
-        return { action: "send", remaining, jobId: job.id, conversationUrl: prepared.url, text: prepared.text, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+        return { action: "send", remaining, jobId: job.id, conversationUrl: prepared.url, text: prepared.text, ...(prepared.offer ? { offer: prepared.offer } : {}), member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
       }
     }
     if (dailyLimited) return wait("daily_limit", 60);
@@ -330,7 +330,7 @@ async function prepareEditPriceTx(tx: Tx, job: Job, connectionId: string, host: 
 }
 
 /** Revérifie et prend un envoi : « skip » s'il doit attendre ou a été écarté (journalisé). */
-async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: string, host: string, now: Date, fast = false): Promise<"skip" | { url: string; text: string }> {
+async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: string, host: string, now: Date, fast = false): Promise<"skip" | { url: string; text: string; offer: ExtensionSendOffer | null }> {
   const nowIso = now.toISOString();
   const skipJob = async (reason: string) => {
     await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), extAuto: true, reason }, finishedAt: nowIso });
@@ -372,7 +372,23 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   const detail: CloudActionDetail = { conversationRef: conv.externalRef, conversationId: conv.id, messageLength: text.length, ...(typeof job.payload.ruleName === "string" ? { ruleName: job.payload.ruleName.slice(0, 120) } : {}) };
   const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId, kind: "reply", level: "light", status: "running", jobId: job.id, detail, startedAt: nowIso, createdAt: nowIso });
   await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id, messageId: message.id, fromDraft: prepared !== null } });
-  return { url: `https://${host}/inbox/${conv.externalRef}`, text };
+  const offer = org.settings.automation.negotiation.timing.sendOffers ? vintedOfferFor(job.payload, text, customer?.displayName.split(" ")[0] ?? "") : null;
+  if (offer) await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id, messageId: message.id, fromDraft: prepared !== null, offerText: offer.text } });
+  return { url: `https://${host}/inbox/${conv.externalRef}`, text, offer };
+}
+
+/**
+ * Offre Vinted d'une réponse de négociation : seulement pour une décision de la politique (accepter, contre-offre) sur un
+ * article seul (un lot porte sur plusieurs articles), et si le vendeur n'a pas retouché le message (le prix a pu changer).
+ */
+export function vintedOfferFor(payload: Record<string, unknown>, text: string, firstName: string): ExtensionSendOffer | null {
+  const cents = payload.offerCents;
+  if (payload.bundle || typeof cents !== "number" || !Number.isInteger(cents) || cents < 100 || payload.body !== text) return null;
+  const hello = `Bonjour${firstName ? ` ${firstName}` : ""}, `;
+  const price = `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+  if (payload.decision === "accept") return { kind: "accept", cents, text: `${hello}c'est d'accord pour ${price} ! J'ai accepté votre offre, vous pouvez acheter l'article.` };
+  if (payload.decision === "counter") return { kind: "counter", cents, text: `${hello}merci pour votre proposition. Je vous envoie une offre à ${price} : si elle vous convient, vous pouvez acheter directement à ce prix.` };
+  return null;
 }
 
 // ---------------------------------------------------------------- compte rendu de l'extension
@@ -466,7 +482,9 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
         await repos.audit.add(tx, { actorUserId: null, action: oldRef ? "listing_action.republished" : "listing_action.published", targetType: "inventory_item", targetId: ref.job.payload.itemId, meta: { browser: true, ref: r.publishedRef ?? null, oldRef } });
       }
       if (messageId) {
-        const sent = await repos.messages.update(tx, messageId, { status: "sent", sentAt: nowIso, error: null });
+        // Offre passée sur Vinted : le texte envoyé est celui qui l'accompagne, Selio garde le même.
+        const offerText = r.offerDone === true && typeof ref.job.result?.offerText === "string" ? ref.job.result.offerText : null;
+        const sent = await repos.messages.update(tx, messageId, { status: "sent", sentAt: nowIso, error: null, ...(offerText ? { body: offerText } : {}) });
         const conv = await repos.conversations.byId(tx, sent.conversationId);
         await repos.conversations.update(tx, conv.id, { lastMessageAt: nowIso, lastMessagePreview: sent.body.slice(0, 120), negotiationRounds: sent.offerCents !== null ? conv.negotiationRounds + 1 : conv.negotiationRounds });
         await repos.customers.update(tx, conv.customerId, { lastContactAt: nowIso }).catch(() => null);

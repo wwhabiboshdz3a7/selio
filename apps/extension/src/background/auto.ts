@@ -48,7 +48,7 @@ export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_i
 type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
 type InboxAnswer = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
-type SendAnswer = { ok: true; code: "ok" } | Failure;
+type SendAnswer = { ok: true; code: "ok"; offerDone?: boolean } | Failure;
 type PublishAnswer = { ok: true; code: "ok"; publishedRef: string | null } | (Failure & { handOver?: boolean });
 
 /** Adresse d'une page Vinted que l'extension accepte d'ouvrir : https, domaine pris en charge, messagerie, conversation ou modification d'annonce. */
@@ -103,15 +103,15 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
 
 /** Envoi d'un message préparé et décidé par le serveur, dans l'onglet de la conversation. */
 async function send(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "send" }>, started: number): Promise<CloudRunCode> {
-  const done = (code: CloudRunCode, sideEffects: "none" | "unknown") => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)) }).then(() => code);
+  const done = (code: CloudRunCode, sideEffects: "none" | "unknown", offerDone = false) => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)), ...(offerDone ? { offerDone } : {}) }).then(() => code);
   if (!autoTargetAllowed(next.conversationUrl, "conversation")) return done("error", "none");
   const tabId = await deps.openTab(next.conversationUrl);
   if (tabId === null) return done("unavailable", "none");
   try {
-    const res = await deps.ask<SendAnswer>(tabId, { type: "autoSend", text: next.text, member: next.member });
+    const res = await deps.ask<SendAnswer>(tabId, { type: "autoSend", text: next.text, ...(next.offer ? { offer: next.offer } : {}), member: next.member });
     // Pas de réponse du script : on ne sait pas si le clic a eu lieu, jamais renvoyé.
     if (!res) return done("error", "unknown");
-    return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
+    return res.ok ? done("ok", "unknown", res.offerDone === true) : done(res.code, res.sideEffects ?? "unknown");
   } finally {
     await deps.closeTab(tabId).catch(() => {});
   }

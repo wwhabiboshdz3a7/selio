@@ -369,7 +369,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       autoSendUsed = true;
     }
     // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
-    const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
+    const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member, m.offer);
     // Publication rendue au vendeur : il voit tout de suite ce qu'il reste à remplir.
     if (m.type === "autoPublish") void run.then((r) => { const p = r as { handOver?: boolean; missing?: string[] }; if (p.handOver) handOverNotice(p.missing ?? []); }, () => {});
     run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoReadInbox" || m.type === "autoReadConversation" ? "none" : "unknown" }));

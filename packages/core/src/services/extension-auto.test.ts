@@ -198,6 +198,15 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "sync_inbox" });
   });
 
+  it("offre Vinted jointe à une réponse de négociation : décision de la politique, article seul, message non retouché", () => {
+    const p = { body: "Faites l'offre", offerCents: 2050, decision: "accept" };
+    expect(ext.vintedOfferFor(p, "Faites l'offre", "Léa")).toEqual({ kind: "accept", cents: 2050, text: "Bonjour Léa, c'est d'accord pour 20,50 € ! J'ai accepté votre offre, vous pouvez acheter l'article." });
+    expect(ext.vintedOfferFor({ ...p, decision: "counter" }, "Faites l'offre", "")).toMatchObject({ kind: "counter", cents: 2050 });
+    expect(ext.vintedOfferFor(p, "Finalement 25 €", "Léa")).toBeNull();
+    expect(ext.vintedOfferFor({ ...p, bundle: { itemIds: [] } }, "Faites l'offre", "Léa")).toBeNull();
+    expect(ext.vintedOfferFor({ ...p, decision: "refuse", offerCents: null }, "Faites l'offre", "Léa")).toBeNull();
+  });
+
   it("à fond (EXTENSION_AUTO_FULL_SPEED) : envoi tout de suite après la lecture, aucune heure active, l'extension revient toutes les 30 s", async () => {
     if (!available) return;
     services.config = { ...services.config, extensionAutoFullSpeed: true };

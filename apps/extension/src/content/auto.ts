@@ -18,9 +18,10 @@ import {
   type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { OPTION_BY_ID, SELL_PICKERS, choose, choosePackage, closeInfoModals, fillText, norm, photosUploaded, pickerTrigger } from "./sell-form";
-import { categoryTitle, deleteListingApi, newestListings, readListing } from "./listing-api";
+import { categoryTitle, deleteListingApi, editPriceApi, newestListings, publishApi, readListing } from "./listing-api";
+import { makeOffer } from "./offers-api";
 import { SEND_BUTTON_IN_FORM, SEND_BUTTON_NAME, countSentCopies, detectBlock } from "@selio/cloud/browser";
-import type { CloudRunCode, ExtensionExpectedMember } from "@selio/contracts";
+import type { CloudRunCode, ExtensionExpectedMember, ExtensionSendOffer } from "@selio/contracts";
 
 /**
  * Automatisation complète dans le navigateur du vendeur (D64) — partie « page » : ce que le content script
@@ -277,7 +278,7 @@ function fill(composer: HTMLTextAreaElement, text: string): void {
   fire(composer, "input");
 }
 
-export type SendResult = { ok: true; code: "ok" } | AutoFailure;
+export type SendResult = { ok: true; code: "ok"; offerDone?: true } | AutoFailure;
 
 /** Envoie le texte préparé par le serveur dans la conversation affichée, puis vérifie qu'il apparaît. */
 /**
@@ -316,7 +317,30 @@ export async function sendReplyApi(env: AutoEnv, conversationRef: string, text: 
   }
 }
 
-export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember): Promise<SendResult> {
+/** Offre jointe (si Vinted la prend), puis message : celui de l'offre quand elle est passée, sinon le message prévu. */
+export async function sendMessage(env: AutoEnv, text: string, confirmMs = AUTO_CONFIRM_MS, expected?: ExtensionExpectedMember, offer?: ExtensionSendOffer): Promise<SendResult> {
+  if (!offer) return sendText(env, text, confirmMs, expected);
+  const first = pageSignal(env);
+  if (first) return first;
+  await waitForAny(env, COMPOSER_SELECTORS, AUTO_WAIT_MS);
+  const who = memberCheck(env, expected, await revealMember(env));
+  if (who) return who;
+  const ref = conversationRefFromUrl(env.url());
+  if (!ref) return { ok: false, code: "selector_missing", sideEffects: "none" };
+  // La messagerie actuelle ne donne pas toujours la transaction : l'ancienne adresse la complète.
+  const main = await messagingRequest(env, `/conversations/${ref}`);
+  const legacy = await vintedJson(env, `/api/v2/conversations/${/"core_id_deprecated"\s*:\s*"?(\d{1,20})/.exec(main?.text ?? "")?.[1] ?? ref}`);
+  const made = await makeOffer(env, [main?.text ?? "", legacy ?? ""], offer);
+  if (made === "captcha" || made === "rate_limited") return { ok: false, code: made, sideEffects: "none" };
+  if (made === "unknown") return { ok: false, code: "timeout", sideEffects: "unknown" };
+  if (made === "skipped") return sendText(env, text, confirmMs, expected);
+  await env.wait(1_500);
+  const sent = await sendText(env, offer.text, confirmMs, expected);
+  // L'offre est passée : même sans le message, il s'est passé quelque chose sur Vinted.
+  return sent.ok ? { ...sent, offerDone: true } : { ...sent, sideEffects: "unknown" };
+}
+
+async function sendText(env: AutoEnv, text: string, confirmMs: number, expected?: ExtensionExpectedMember): Promise<SendResult> {
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, COMPOSER_SELECTORS, AUTO_WAIT_MS);
@@ -420,6 +444,11 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   input.blur();
 }
 
+/** Prix par l'API coupé dans ce navigateur si un appel a un jour modifié autre chose que le prix. */
+const PRICE_API_OFF = "selio.priceApiOff";
+const priceApiAllowed = (env: AutoEnv) => { try { return env.doc.defaultView?.localStorage.getItem(PRICE_API_OFF) !== "1"; } catch { return true; } };
+const blockPriceApi = (env: AutoEnv) => { try { env.doc.defaultView?.localStorage.setItem(PRICE_API_OFF, "1"); } catch { /* stockage refusé */ } };
+
 export type EditPriceResult = { ok: true; code: "ok" } | AutoFailure;
 
 /**
@@ -436,6 +465,17 @@ export async function editPrice(env: AutoEnv, priceCents: number, confirmMs = AU
   if (who) return who;
   if (!/\/items\/\d{1,20}\/edit(?:[/?#]|$)/.test(env.url())) return { ok: false, code: "selector_missing", sideEffects: "none" };
   const itemId = /\/items\/(\d{1,20})/.exec(env.url())![1]!;
+  // D'abord l'API ; le formulaire si Vinted refuse ou s'il manque une donnée.
+  if (priceApiAllowed(env)) {
+    const api = await editPriceApi(env, itemId, priceCents);
+    if (api.kind === "done") return { ok: true, code: "ok" };
+    if (api.kind === "stop") return { ok: false, code: api.code, sideEffects: "none" };
+    if (api.kind === "unknown") return { ok: false, code: "timeout", sideEffects: "unknown" };
+    if (api.kind === "damaged") {
+      blockPriceApi(env);
+      return { ok: false, code: "error", sideEffects: "unknown" };
+    }
+  }
   const input = priceInputOf(env.doc);
   if (!input) return pageSignal(env) ?? { ok: false, code: "selector_missing", sideEffects: "none" };
   const startUrl = env.url();
@@ -487,16 +527,22 @@ function fileFromDataUrl(dataUrl: string, name: string, W: typeof globalThis = g
   return new W.File([bytes], name, { type: m[1]! });
 }
 
+/** Photos de l'annonce (data URL) en fichiers de la page. */
+function photoFiles(doc: Document, photos: readonly string[]): File[] {
+  // Constructeurs de la fenêtre de la page (File) : ceux du navigateur, ou du document de test.
+  const W = (doc.defaultView ?? globalThis) as unknown as typeof globalThis;
+  return photos.flatMap((p, i) => {
+    const f = fileFromDataUrl(p, `photo-${i + 1}.${p.startsWith("data:image/png") ? "png" : p.startsWith("data:image/webp") ? "webp" : "jpg"}`, W);
+    return f ? [f] : [];
+  });
+}
+
 /** Met les photos dans le champ de fichiers de la page, comme un dépôt de fichiers par la personne. */
 function attachPhotos(doc: Document, photos: readonly string[]): number {
   const input = firstMatch<HTMLInputElement>(doc, SELL_PHOTO_INPUT_SELECTORS, (el) => el.tagName === "INPUT" && !(el as HTMLInputElement).disabled);
   if (!input) return 0;
-  // Constructeurs de la fenêtre de la page (DataTransfer, File) : ceux du navigateur, ou du document de test.
   const W = (doc.defaultView ?? globalThis) as unknown as typeof globalThis;
-  const files = photos.flatMap((p, i) => {
-    const f = fileFromDataUrl(p, `photo-${i + 1}.${p.startsWith("data:image/png") ? "png" : p.startsWith("data:image/webp") ? "webp" : "jpg"}`, W);
-    return f ? [f] : [];
-  });
+  const files = photoFiles(doc, photos);
   if (files.length === 0) return 0;
   const dt = new W.DataTransfer();
   for (const f of input.multiple ? files : files.slice(0, 1)) dt.items.add(f);
@@ -538,6 +584,27 @@ export async function publishListing(env: AutoEnv, listing: PublishListingInput,
   const facts = source?.facts ?? null;
   const memberId = seenMemberOf(env, shown)?.memberId ?? null;
   const before = memberId ? await newestListings(env, memberId) : null;
+  /** Annonce apparue dans le dressing depuis le début : la preuve que la publication a eu lieu. */
+  const created = async (): Promise<string | null> => {
+    if (!memberId || !before) return null;
+    const known = new Set(before.map((i) => i.id));
+    return (await newestListings(env, memberId))?.find((i) => !known.has(i.id) && i.id !== listing.sourceRef && norm(i.title) === norm(listing.title))?.id ?? null;
+  };
+  // D'abord l'API (republication : tous les numéros Vinted sont connus) ; le formulaire si Vinted refuse net.
+  if (facts) {
+    const api = await publishApi(env, facts, { title: listing.title, description: listing.description || listing.title, priceCents: listing.priceCents }, photoFiles(env.doc, listing.photos));
+    if (api.kind === "stop") return { ok: false, code: api.code, sideEffects: "none" };
+    if (api.kind === "done") return { ok: true, code: "ok", publishedRef: api.id };
+    if (api.kind === "unknown") {
+      // Réponse perdue : l'annonce est peut-être en ligne. On regarde, on ne republie jamais par-dessus.
+      for (let i = 0; i < 5; i++) {
+        await env.wait(2_000);
+        const id = await created();
+        if (id) return { ok: true, code: "ok", publishedRef: id };
+      }
+      return { ok: false, code: "timeout", sideEffects: "unknown" };
+    }
+  }
   const filled: string[] = [];
   const missing: string[] = [];
   const note = (done: boolean, label: string) => (done ? filled : missing).push(label);
@@ -595,12 +662,8 @@ export async function publishListing(env: AutoEnv, listing: PublishListingInput,
     const ref = /\/items\/(\d{1,20})(?:[-/?#]|$)/.exec(env.url())?.[1] ?? null;
     if (ref) return { ok: true, code: "ok", publishedRef: ref };
     // Vinted renvoie souvent vers le dressing : l'annonce doit y être apparue depuis « Ajouter ».
-    if (memberId && before) {
-      const known = new Set(before.map((i) => i.id));
-      const now = await newestListings(env, memberId);
-      const created = now?.find((i) => !known.has(i.id) && i.id !== listing.sourceRef && norm(i.title) === norm(listing.title));
-      if (created) return { ok: true, code: "ok", publishedRef: created.id };
-    }
+    const id = await created();
+    if (id) return { ok: true, code: "ok", publishedRef: id };
     await env.wait(1_500);
   }
   // Formulaire quitté sans preuve : on ne sait pas, rien n'est supprimé ni refait. Encore dessus : le vendeur termine.

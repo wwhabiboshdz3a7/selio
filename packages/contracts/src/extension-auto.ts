@@ -101,13 +101,21 @@ export const extensionPublishListing = z.object({
 });
 export type ExtensionPublishListing = z.infer<typeof extensionPublishListing>;
 
+/**
+ * Offre Vinted qui accompagne une réponse de négociation (réglage « Envoyer les contre-offres comme offres Vinted ») :
+ * accepter l'offre de l'acheteur, ou lui en envoyer une. `text` : message à envoyer quand l'offre est passée (celui de
+ * l'action, sinon : « faites l'offre »). Faite avant le message ; montant revérifié dans la conversation.
+ */
+export const extensionSendOffer = z.object({ kind: z.enum(["accept", "counter"]), cents: z.number().int().min(100).max(10_000_000), text: z.string().trim().min(1).max(2000) });
+export type ExtensionSendOffer = z.infer<typeof extensionSendOffer>;
+
 /** Réponse de `GET /api/ext/auto/next` : attendre, lire la messagerie, ou envoyer un message préparé. */
 /** Actions encore dues après celle-ci (barre de progression de la fenêtre Selio). */
 const remaining = z.number().int().min(0).max(100_000).optional();
 export const extensionAutoNext = z.discriminatedUnion("action", [
   z.object({ action: z.literal("wait"), reason: z.string().max(60), retryInMinutes: retry }),
   z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
-  z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
+  z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), offer: extensionSendOffer.optional(), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
   /** Changement de prix d'une annonce du vendeur (« Hausse de prix », « Baisse de prix ») : page de modification, prix, enregistrement. */
   z.object({ action: z.literal("edit_price"), jobId: id, editUrl: z.string().url().max(300), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
   /** Publication d'une annonce (et première moitié d'une republication) : page « Vendre », photos, champs, « Ajouter ». */
@@ -130,6 +138,8 @@ export const extensionAutoReport = z
     seenMember: extensionExpectedMember.optional(),
     /** Publication réussie : numéro de la nouvelle annonce Vinted (lu dans l'adresse de la page après « Ajouter »). */
     publishedRef: z.string().regex(/^\d{1,20}$/).optional(),
+    /** L'offre jointe à l'envoi (`offer`) est passée sur Vinted : le message envoyé est celui de l'offre. */
+    offerDone: z.boolean().optional(),
   })
   .strict();
 export type ExtensionAutoReport = z.infer<typeof extensionAutoReport>;
