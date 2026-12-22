@@ -93,3 +93,12 @@ describe("favoris lus par l'API des notifications", () => {
     expect(parseFavoriteNotificationsApi("<html>")).toBeNull();
   });
 });
+
+describe("membre connecté par l'API de Vinted (/api/v2/users/current)", () => {
+  it("pseudo et numéro lus ; 401 = déconnecté ; réponse illisible = null", async () => {
+    const { parseCurrentUserApi } = await import("./v1-tools");
+    expect(parseCurrentUserApi(200, JSON.stringify({ user: { id: 123, login: "bl21ds" } }))).toEqual({ state: "logged_in", memberId: "123", handle: "bl21ds", source: "json" });
+    expect(parseCurrentUserApi(401, "")).toEqual({ state: "logged_out" });
+    expect(parseCurrentUserApi(200, "<html>")).toBeNull();
+  });
+});

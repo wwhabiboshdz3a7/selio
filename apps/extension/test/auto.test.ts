@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.0.4");
-    expect(pkg.version).toBe("3.0.4");
+    expect(manifest.version).toBe("3.0.5");
+    expect(pkg.version).toBe("3.0.5");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -77,6 +77,7 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     const calls: { url: string; method: string; body?: string; headers: Record<string, string> }[] = [];
     const conv = { id: UUID, core_id_deprecated: 12345, opposite_users: [{ type: "user", data: { id: 77, login_name: "lea_m" } }], messages: [{ sender_id: 77, created_at: "2026-12-20T10:00:00Z", data: { entity_type: "message", entity: { body: "Dispo ?", user_id: 77 } } }] };
     (win as unknown as { fetch: unknown }).fetch = async (url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+      if (url.includes("/users/current")) return { ok: true, status: 200, text: async () => JSON.stringify({ user: { id: 5, login: "moi" } }) };
       calls.push({ url, method: init.method, body: init.body, headers: init.headers });
       return { ok: true, status: 200, text: async () => JSON.stringify(conv) };
     };

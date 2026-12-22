@@ -6,6 +6,7 @@ import {
   inboxPageDiagnostic,
   parseConversationPage,
   parseCurrentMember,
+  parseCurrentUserApi,
   messagingConversationUuid,
   parseConversationApiPayload,
   vintedApiOrigin,
@@ -87,6 +88,17 @@ export const USER_MENU_SELECTORS = ['button[data-testid="user-menu-button"]', "b
 export async function revealMember(env: AutoEnv): Promise<CurrentMemberRead | undefined> {
   const before = parseCurrentMember(minimal(env.doc));
   if (before.state !== "unknown") return before;
+  // L'API de Vinted d'abord (comme le site et Bleam) : aucun clic sur la page.
+  const W = env.doc.defaultView as (Window & typeof globalThis) | null;
+  if (W && typeof W.fetch === "function") {
+    try {
+      const r = await W.fetch.call(W, new URL("/api/v2/users/current", env.url()).toString(), { credentials: "include", headers: { accept: "application/json" } });
+      const api = parseCurrentUserApi(r.status, r.ok ? await r.text() : "");
+      if (api && api.state === "logged_in") return api;
+    } catch {
+      // réseau refusé : lecture du menu ci-dessous
+    }
+  }
   const button = USER_MENU_SELECTORS.map((sel) => env.doc.querySelector<HTMLButtonElement>(sel)).find((b) => b && !b.disabled) ?? null;
   if (!button) return undefined;
   button.click();

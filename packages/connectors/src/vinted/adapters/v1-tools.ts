@@ -58,6 +58,24 @@ export type CurrentMember =
   | { state: "logged_out" }
   | { state: "unknown"; diagnostic: Record<string, string | number> };
 
+/**
+ * Membre connecté selon l'API de Vinted (`GET /api/v2/users/current`, comme le site et Bleam) : `{ user: { id, login } }`.
+ * 401/403 : déconnecté ; réponse illisible : null (l'appelant lit alors la page).
+ */
+export function parseCurrentUserApi(status: number, json: string): CurrentMember | null {
+  if (status === 401) return { state: "logged_out" };
+  if (status < 200 || status >= 300) return null;
+  try {
+    const data = JSON.parse(json) as { user?: { id?: unknown; login?: unknown } };
+    const u = data.user ?? (data as { id?: unknown; login?: unknown });
+    const handle = typeof u.login === "string" ? cleanHandle(u.login) : null;
+    const id = typeof u.id === "number" || (typeof u.id === "string" && /^\d{1,20}$/.test(u.id)) ? String(u.id) : null;
+    return handle ? { state: "logged_in", memberId: id, handle, source: "json" } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Scripts JSON déjà présents dans la page (données de rendu) : lus, jamais exécutés. */
 export const MEMBER_JSON_SELECTORS = ['script#__NEXT_DATA__', 'script[type="application/json"]'];
 /** Menu du compte dans l'en-tête : jamais le lien du vendeur d'une annonce, qui est dans le corps de la page. */

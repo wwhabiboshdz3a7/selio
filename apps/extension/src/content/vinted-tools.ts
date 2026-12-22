@@ -1,5 +1,5 @@
 import {
-  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
+  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseCurrentUserApi, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
   TOOLS_ADAPTER_VERSION, type CurrentMember, type FavoriteNotification, type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { PANEL_CSS } from "./panel-css";
@@ -56,12 +56,36 @@ export function matchAccount(list: VintedAccount[], member: CurrentMember): Vint
 // ---------------------------------------------------------------- compte Vinted en un clic
 
 /**
+ * Compte Vinted connecté : d'abord l'API de Vinted (`/api/v2/users/current`, session déjà ouverte, rien n'est envoyé à
+ * Selio), sinon la page. Gardé 5 minutes par onglet : pas un appel à chaque rendu.
+ */
+let memberCache: { at: number; member: CurrentMember } | null = null;
+export async function currentMember(): Promise<CurrentMember> {
+  if (memberCache && Date.now() - memberCache.at < 300_000 && memberCache.member.state === "logged_in") return memberCache.member;
+  let member: CurrentMember | null = null;
+  try {
+    if (typeof window.fetch === "function") {
+      const r = await window.fetch(`${location.origin}/api/v2/users/current`, { credentials: "include", headers: { accept: "application/json" } });
+      member = parseCurrentUserApi(r.status, /json/i.test(r.headers?.get?.("content-type") ?? "") ? await r.text() : "");
+    }
+  } catch {
+    member = null;
+  }
+  if (!member || member.state !== "logged_in") {
+    const shown = parseCurrentMember(doc());
+    if (shown.state === "logged_in" || !member) member = shown;
+  }
+  memberCache = { at: Date.now(), member };
+  return member;
+}
+
+/**
  * Pastille du bouton Selio : le compte Vinted connecté sur la page est-il relié à Selio ? Réponse lue dans le
  * stockage local de l'extension (dernière liste des comptes reçue de Selio) : aucun appel réseau, rien de la page
  * ne sort. Liste encore jamais chargée : « non relié » jusqu'à la première ouverture du panneau.
  */
 export async function accountLinked(): Promise<boolean> {
-  const member = parseCurrentMember(doc());
+  const member = await currentMember();
   if (member.state !== "logged_in") return false;
   const r = await send({ type: "linkState" });
   if (!r.ok) return false;
@@ -75,7 +99,7 @@ export async function accountLinked(): Promise<boolean> {
 export async function renderAccount(body: HTMLElement): Promise<ToolsContext> {
   const box = el("section", { className: "sec" });
   body.append(box);
-  const member = parseCurrentMember(doc());
+  const member = await currentMember();
   if (member.state === "logged_out") {
     box.append(msg("Connectez-vous d'abord à Vinted : Selio relie le compte connecté dans ce navigateur.", "warn"));
     return { member, account: null };
@@ -927,7 +951,7 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
 
 /** Compte Vinted connecté sur la page ET relié à Selio, sans rien afficher ; null sinon. */
 async function silentContext(): Promise<(ToolsContext & { account: VintedAccount }) | null> {
-  const member = parseCurrentMember(doc());
+  const member = await currentMember();
   if (member.state !== "logged_in" || !member.memberId) return null;
   const r = await send({ type: "linkState" });
   if (!r.ok) return null;
