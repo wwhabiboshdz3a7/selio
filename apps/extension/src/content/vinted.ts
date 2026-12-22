@@ -79,7 +79,8 @@ async function render() {
     // Pastille d'état : verte si le compte Vinted de la page est relié à Selio, rouge sinon (clic : panneau pour le relier).
     const dot = el("span", { className: "dot" });
     dot.setAttribute("aria-hidden", "true");
-    btn.append(brandMark("light"), el("span", { text: "Selio" }), dot);
+    // Pastille ronde, blanche, logo seul, point d'état en haut à droite (comme Bleam).
+    btn.append(brandMark("auto"), dot);
     const setLinked = (linked: boolean) => {
       dot.classList.toggle("on", linked);
       btn.title = linked ? "Compte Vinted relié à Selio" : "Compte Vinted pas encore relié. Cliquez pour le relier.";
@@ -88,6 +89,14 @@ async function render() {
     setLinked(false);
     btn.addEventListener("click", () => { open = true; void render(); });
     shadow.appendChild(btn);
+    if (isOrdersPage(url)) {
+      const labels = el("button", { className: "fbtn" });
+      labels.append(icon("printer"), el("span", { text: "Bordereaux" }));
+      labels.addEventListener("click", () => { open = true; void render(); });
+      labels.hidden = true;
+      shadow.appendChild(labels);
+      void send({ type: "orgPrefs" }).then((r) => { labels.hidden = !(r.ok && (r.data as { autoLabels?: boolean } | null)?.autoLabels !== false); });
+    }
     void accountLinked().then((linked) => { if (btn.isConnected) setLinked(linked); });
     return;
   }
@@ -103,7 +112,14 @@ async function render() {
   const body = el("div", { className: "body" });
   card.appendChild(body);
   wrap.appendChild(card);
+  // Bulle centrée sur fond assombri : un clic à côté la ferme, comme Échap.
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) { open = false; void render(); } });
+  wrap.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") { open = false; void render(); } });
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-label", "Selio");
   shadow.appendChild(wrap);
+  close.focus();
 
   const status = await send({ type: "status" });
   const paired = status.ok && (status.data as { paired: boolean }).paired;
@@ -411,12 +427,8 @@ if (location.hash === "#selio-prix") {
     field.select();
   }, 500);
 }
-// Bordereaux en automatique (réglage Selio › Après-vente) : sur la page des commandes, le panneau s'ouvre seul.
-if (isOrdersPage(location.href)) {
-  void send({ type: "orgPrefs" }).then((r) => {
-    if (r.ok && (r.data as { autoLabels?: boolean } | null)?.autoLabels !== false && !open) { open = true; void render(); }
-  });
-}
+// Bordereaux (comme Bleam) : sur la page des commandes, un bouton « Bordereaux » en bas à droite ouvre la bulle Selio
+// sur la liste des bordereaux. Réglage Selio › Après-vente « manuel » : pas de bouton (la bulle reste accessible).
 if (isSellPage(location.href)) {
   void send({ type: "transfersPending" }).then((r) => {
     if (r.ok && Array.isArray(r.data) && r.data.length > 0 && !open) { open = true; void render(); }

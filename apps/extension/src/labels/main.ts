@@ -28,7 +28,10 @@ export function formatOf(b: Uint8Array): "pdf" | "png" | "jpg" | null {
   return null;
 }
 
-async function merge(urls: string[]): Promise<{ bytes: Uint8Array; failed: number }> {
+/** 100 × 150 mm en points PDF (format des imprimantes thermiques). */
+const THERMAL: [number, number] = [283.46, 425.2];
+
+async function merge(urls: string[], thermal: boolean): Promise<{ bytes: Uint8Array; failed: number }> {
   const out = await PDFDocument.create();
   let failed = 0;
   for (const u of urls) {
@@ -39,11 +42,18 @@ async function merge(urls: string[]): Promise<{ bytes: Uint8Array; failed: numbe
       if (!r.ok || !kind) { failed++; continue; }
       if (kind === "pdf") {
         const src = await PDFDocument.load(buf, { ignoreEncryption: true });
-        for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
+        if (thermal) {
+          // Chaque page du bordereau est réduite pour tenir sur une étiquette 100 × 150 mm, sans déformation.
+          for (const page of await out.embedPages(src.getPages())) {
+            const [w, h] = THERMAL;
+            const k = Math.min((w - 8) / page.width, (h - 8) / page.height);
+            out.addPage([w, h]).drawPage(page, { x: (w - page.width * k) / 2, y: (h - page.height * k) / 2, width: page.width * k, height: page.height * k });
+          }
+        } else for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
       } else {
         // Bordereau en image (certains transporteurs) : posé sur une page A5, sans déformation.
         const img = kind === "png" ? await out.embedPng(buf) : await out.embedJpg(buf);
-        const [w, h] = [419.53, 595.28];
+        const [w, h] = thermal ? THERMAL : [419.53, 595.28];
         const k = Math.min((w - 24) / img.width, (h - 24) / img.height);
         out.addPage([w, h]).drawImage(img, { x: (w - img.width * k) / 2, y: (h - img.height * k) / 2, width: img.width * k, height: img.height * k });
       }
@@ -61,6 +71,7 @@ async function start() {
   $("lead").textContent = `${urls.length} bordereau${urls.length > 1 ? "x" : ""} prêt${urls.length > 1 ? "s" : ""}. Un clic les réunit en un seul document et ouvre l'impression.`;
   go.textContent = `Imprimer les ${urls.length} bordereau${urls.length > 1 ? "x" : ""}`;
   go.hidden = false;
+  $("fmt").hidden = false;
   linkList(urls);
   go.addEventListener("click", async () => {
     go.disabled = true;
@@ -74,7 +85,8 @@ async function start() {
       return;
     }
     state.textContent = "Réunion des bordereaux…";
-    const { bytes, failed } = await merge(urls);
+    const thermal = (document.querySelector<HTMLInputElement>('input[name="fmt"]:checked')?.value ?? "A4") === "THERMAL";
+    const { bytes, failed } = await merge(urls, thermal);
     const ok = urls.length - failed;
     if (ok === 0) {
       state.textContent = "Vinted n'a renvoyé aucun PDF lisible : ouvrez les bordereaux un par un avec les liens ci-dessous.";

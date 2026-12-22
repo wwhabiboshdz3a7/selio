@@ -24,6 +24,7 @@ export const PANEL_PALETTE = `
   --p-bg: #ffffff; --p-fg: #09090b; --p-muted: #f4f4f5; --p-muted-fg: #71717a; --p-border: #e4e4e7; --p-hover: #f4f4f5;
   --p-danger: #dc2626; --p-success: #059669; --p-warning: #b45309;
   --p-shadow: 0 8px 32px rgba(0,0,0,.12); --p-shadow-sm: 0 1px 4px rgba(0,0,0,.08);
+  --p-scrim: rgba(0,0,0,.45); --p-pill: #ffffff; --p-pill-shadow: 0 2px 12px rgba(0,0,0,.18);
   --p-ring: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 @media (prefers-color-scheme: dark) { :host { --p-bg: #09090b; --p-fg: #fafafa; --p-muted: #18181b; --p-muted-fg: #a1a1aa; --p-border: #27272a; --p-hover: #18181b; --p-danger: #f87171; --p-success: #34d399; --p-warning: #fbbf24; --p-shadow: 0 8px 32px rgba(0,0,0,.5); } }
@@ -33,18 +34,19 @@ export const PANEL_PALETTE = `
 export const PANEL_RULES = `
 :host { all: initial; }
 * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-.wrap { position: fixed; right: 16px; top: 16px; bottom: 16px; margin: auto 0; height: fit-content; max-height: calc(100vh - 32px); overflow: auto; z-index: 2147483000; width: 340px; max-width: calc(100vw - 32px); color: var(--p-fg); font-size: 13px; line-height: 1.45; }
-.card { background: var(--p-bg); border: 1px solid var(--p-border); border-radius: 8px; box-shadow: var(--p-shadow); overflow: hidden; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--p-border); background: var(--p-bg); }
+.wrap { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px; background: var(--p-scrim); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); color: var(--p-fg); font-size: 14px; line-height: 1.45; }
+.card { width: min(776px, 100%); max-height: min(624px, calc(100vh - 32px)); display: flex; flex-direction: column; background: var(--p-bg); border: 1px solid var(--p-border); border-radius: 12px; box-shadow: var(--p-shadow); overflow: hidden; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 60px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--p-border); background: var(--p-bg); flex: none; }
 .brand { display: inline-flex; align-items: center; gap: 8px; }
-.title { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.title { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
 .mark { display: inline-flex; flex: none; }
-.mark img { height: 16px; width: auto; display: block; }
+.mark img { height: 22px; width: auto; display: block; }
 .mark.auto .mark-white { display: none; }
 @media (prefers-color-scheme: dark) { .mark.auto .mark-white { display: block; } .mark.auto .mark-ink { display: none; } }
 .badge { font-size: 11px; font-weight: 500; color: var(--p-muted-fg); background: var(--p-muted); border: 1px solid var(--p-border); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
 .badge.accent { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
-.body { padding: 12px; font-size: 13px; max-height: 64vh; overflow: auto; }
+.body { padding: 12px 16px 16px; font-size: 14px; overflow: auto; flex: 1; display: grid; gap: 10px; align-content: start; }
+.body > p.msg:first-child { margin: 0; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--p-border); font-size: 13px; }
 .row:last-child { border-bottom: 0; }
 .row span:first-child { color: var(--p-muted-fg); }
@@ -63,11 +65,18 @@ export const PANEL_RULES = `
 .msg.warn { color: var(--p-warning); }
 .draft { margin-top: 8px; border: 1px solid var(--p-border); background: var(--p-muted); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; font-size: 12.5px; }
 /* Pastille au bord droit, à mi-hauteur : petite languette plate, le point dit si le compte est relié. */
-.toggle { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 2147483000; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 10px; border-radius: 8px 0 0 8px; background: var(--p-bg); color: var(--p-fg); border: 1px solid var(--p-border); border-right: 0; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: var(--p-shadow-sm); }
+.toggle { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2147483000; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border-radius: 999px; background: var(--p-pill); color: var(--p-fg); border: 0; cursor: pointer; box-shadow: var(--p-pill-shadow); }
 .toggle:hover { background: var(--p-hover); }
-.toggle .mark img { height: 16px; }
-.toggle .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--p-danger); flex: none; }
+.toggle .mark img { height: 28px; }
+.toggle .mark .mark-white { display: none !important; }
+.toggle .mark .mark-ink { display: block !important; }
+.toggle .dot { position: absolute; top: 2px; right: 2px; width: 12px; height: 12px; border-radius: 999px; background: var(--p-danger); border: 2px solid var(--p-pill); }
 .toggle .dot.on { background: var(--p-success); }
+/* Bouton « Bordereaux » en bas à droite de la page des commandes (comme Bleam). */
+.fbtn { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 6px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; cursor: pointer; }
+.fbtn:hover { background: var(--accent-hover); }
+.fbtn svg { width: 18px; height: 18px; }
+.fbtn[hidden] { display: none; }
 input { height: 32px; border: 1px solid var(--p-border); border-radius: 6px; padding: 0 8px; font-size: 13px; width: 110px; background: var(--p-bg); color: var(--p-fg); }
 input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 label { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--p-fg); font-size: 13px; }
@@ -84,14 +93,14 @@ p { margin: 0 0 6px; }
 .strip .v { font-variant-numeric: tabular-nums; font-weight: 600; }
 .strip .mid .v { color: var(--accent); }
 .meta { margin-top: 6px; font-size: 12px; color: var(--p-muted-fg); }
-.sec { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--p-border); }
-.sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.sec .title { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--p-muted-fg); text-transform: uppercase; letter-spacing: .04em; }
+/* Chaque partie est une carte bordée, titre en tête (comme les blocs de la bulle Bleam). */
+.sec { margin: 0; padding: 14px 16px; border: 1px solid var(--p-border); border-radius: 12px; background: var(--p-bg); }
+.sec .title { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 600; color: var(--p-fg); }
 .iconbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ibtn { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--p-border); border-radius: 6px; background: var(--p-bg); color: var(--p-fg); cursor: pointer; transition: background .12s, color .12s; }
 .ibtn svg { width: 16px; height: 16px; stroke-width: 2; }
 .ibtn:hover { background: var(--p-hover); color: var(--accent); }
-.ibtn.sm { width: 28px; height: 28px; border-color: transparent; background: transparent; color: var(--p-muted-fg); }
+.ibtn.sm { width: 32px; height: 32px; border-color: transparent; background: transparent; color: var(--p-muted-fg); }
 .ibtn.sm:hover { background: var(--p-hover); color: var(--p-fg); }
 .card-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--p-muted-fg); }
 .tools { font-size: 12px; color: var(--p-fg); }

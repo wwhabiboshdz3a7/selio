@@ -4,11 +4,11 @@ import {
 } from "@selio/connectors/vinted-adapter";
 import { vintedHeaders } from "./vinted-headers";
 import { PANEL_CSS } from "./panel-css";
-import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
+import { el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
 import { SYNC_EVERY_MS, syncWardrobe } from "./wardrobe-sync";
 import { fetchLabels, isOrdersPage, lastLabelStatus, pageLabelEnv } from "./labels";
-import { isLabelUrl } from "../shared/messages";
+import { isLabelUrl, type APP_PATHS } from "../shared/messages";
 
 /**
  * Outils Selio sur les pages Vinted (extension 0.3.0) — EXPÉRIMENTAL : construits sur des pages synthétiques, la
@@ -627,7 +627,7 @@ function cards(): Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }> 
 
 const BAR_ATTR = "data-selio-bar";
 const wardrobeSelected = new Set<string>();
-let dockSelecting = false;
+let dockAction: "schedule" | "edit" | "republish" | "transfer" | null = null;
 /** Ligne d'état du dock (« 214 annonces · sauvegardées il y a 3 min »), mise à jour par la sauvegarde automatique. */
 let dockStatusText = "";
 let dockStatusEl: HTMLElement | null = null;
@@ -701,7 +701,7 @@ export async function overlayWardrobe(ctx?: ToolsContext): Promise<string> {
     if (!pos || pos === "static") card.style.position = "relative";
     const host = document.createElement("div");
     host.setAttribute(CARD_ATTR, ref);
-    host.style.cssText = "position:absolute;top:8px;left:8px;z-index:5;";
+    host.style.cssText = "position:absolute;top:8px;right:8px;z-index:6;";
     // Mode sélection (bouton « Sélectionner » du dock) : cases cachées tant qu'il n'est pas activé.
     host.style.display = dock.selecting() ? "" : "none";
     const shadow = host.attachShadow({ mode: "closed" });
@@ -739,7 +739,7 @@ const SCORE_CSS = `.score{display:flex;align-items:center;gap:4px;height:24px;pa
 function scoreBadge(ref: string, e: DressingInfo): HTMLElement {
   const host = document.createElement("div");
   host.setAttribute(SCORE_ATTR, ref);
-  host.style.cssText = "position:absolute;top:8px;right:8px;z-index:5;";
+  host.style.cssText = `position:absolute;top:8px;left:8px;z-index:5;${document.documentElement.hasAttribute("data-selio-noscores") ? "display:none;" : ""}`;
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = `${PANEL_CSS}\n${SCORE_CSS}`;
@@ -755,197 +755,322 @@ function scoreBadge(ref: string, e: DressingInfo): HTMLElement {
   return host;
 }
 
-const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:0;border-radius:999px;border:2px solid #fff;background:rgba(17,17,26,.35);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer;display:grid;place-content:center;transition:background .15s,transform .15s}
-.pick:hover{transform:scale(1.08)}.pick:checked{background:var(--accent);border-color:#fff}
+// Case de sélection : petit carré blanc en haut à droite de la photo, vert Selio une fois cochée (comme Bleam).
+const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:4px;border:1px solid #d4d4d8;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15);cursor:pointer;display:grid;place-content:center}
+.pick:checked{background:var(--accent);border-color:var(--accent)}
 .pick:checked::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
-.pick:focus-visible{outline:none;box-shadow:var(--focus-ring)}`;
+.pick:focus-visible{outline:none;box-shadow:0 0 0 3px var(--p-ring)}`;
 
+// Barre du dressing (comme Bleam) : boutons pleins de la couleur Selio, 38 px, icône à gauche ; raccourcis à gauche,
+// actions à droite, « Dressing amélioré » au-dessus. Fenêtres centrées sur fond assombri, titre et pied fixes.
 const DOCK_CSS = `
-.dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow-lg),0 2px 6px rgba(17,17,26,.08);font-size:var(--text-sm);max-width:calc(100vw - 24px)}
-.dock .brand{display:flex;flex-direction:column;line-height:1.15;min-width:92px}
-.dock .brand b{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);font-weight:600}
-.dock .brand .mark img{height:14px}
-.mark{display:inline-flex}.mark.auto .mark-white{display:none}@media (prefers-color-scheme: dark){.mark.auto .mark-white{display:block}.mark.auto .mark-ink{display:none}}
-.dock .brand span{font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
-.dock .brand .st{font-size:10px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dock .all{appearance:none;border:0;background:none;color:var(--accent);font-size:11px;font-weight:600;padding:0;cursor:pointer;text-align:left}
-.dock .mode{appearance:none;height:54px;padding:0 14px;border-radius:14px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,transform .15s}
-.dock .mode:hover{background:var(--accent-hover);transform:translateY(-2px)}
-.dock .mode.done{background:var(--surface-muted);color:var(--text);border-color:var(--border)}
-.dock .mode.done:hover{background:var(--surface);color:var(--accent);border-color:var(--accent)}
-.dock .mode:focus-visible,.dock .all:focus-visible{outline:none;box-shadow:var(--focus-ring)}
-.sq{appearance:none;width:54px;height:54px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-size:10px;font-weight:600;transition:background .15s,color .15s,transform .15s,border-color .15s}
-.sq svg{width:20px;height:20px}
-.sq:hover:not(:disabled){background:var(--accent-soft);color:var(--accent);border-color:var(--accent);transform:translateY(-2px)}
-.sq.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-.sq:disabled{opacity:.4;cursor:not-allowed}
-.sq:focus-visible{outline:none;box-shadow:var(--focus-ring)}
-.pop{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:min(380px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);padding:14px;font-size:var(--text-sm);color:var(--text)}
-.pop h4{margin:0 0 8px;font-size:var(--text-sm)}
-.pop .rows{max-height:40vh;overflow:auto}
-.pop .r{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px}
-.pop .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
-.pop .r span:last-child{color:var(--text-muted);text-align:right}
-.pop .note{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:12px;line-height:1.4}
-.pop .note b{color:var(--accent)}
-.pop input[type=datetime-local]{width:100%}
-@media (max-width:520px){.dock{gap:6px;padding:6px 8px}.dock .brand{display:none}.dock .mode{height:46px;padding:0 10px}.sq{width:46px;height:46px}.sq svg{width:18px;height:18px}}`;
+.bar{position:fixed;left:20px;right:20px;bottom:20px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none}
+.grp{display:flex;flex-wrap:wrap;gap:8px;pointer-events:auto}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:auto}
+.bb{appearance:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:6px;border:0;background:var(--accent);color:var(--on-accent);font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;white-space:nowrap}
+.bb svg{width:16px;height:16px}
+.bb:hover{background:var(--accent-hover)}
+.bb.gray{background:#71717a}.bb.gray:hover{background:#52525b}
+.bb:disabled{opacity:.55;cursor:not-allowed}
+.bb:focus-visible,.ghost:focus-visible{outline:none;box-shadow:0 0 0 3px var(--p-ring)}
+.ghost{appearance:none;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:6px;border:1px solid var(--p-border);background:var(--p-bg);color:var(--p-fg);font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;box-shadow:var(--p-shadow-sm)}
+.ghost svg{width:16px;height:16px}.ghost:hover{background:var(--p-hover)}.ghost.on{border-color:var(--accent);color:var(--accent)}
+.st{font:500 11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--p-muted-fg);background:var(--p-bg);border:1px solid var(--p-border);border-radius:6px;padding:4px 8px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st:empty{display:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px}
+.modal{width:min(702px,100%);max-height:min(665px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--p-bg);color:var(--p-fg);border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.2);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+.modal.sm{width:min(420px,100%)}
+.mh{padding:20px 22px;border-bottom:1px solid var(--p-border);font-size:18px;font-weight:600}
+.mb{padding:8px 22px 18px;overflow:auto;flex:1}
+.mf{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid var(--p-border)}
+.mf .bb{height:40px;padding:0 20px}
+.cancel{appearance:none;height:40px;padding:0 18px;border-radius:6px;border:1px solid var(--p-border);background:var(--p-bg);color:var(--p-fg);font:500 14px/1 inherit;font-family:inherit;cursor:pointer}
+.cancel:hover{background:var(--p-hover)}
+.mb h5{display:flex;align-items:center;gap:8px;margin:18px 0 6px;padding-bottom:10px;border-bottom:2px solid var(--accent);font-size:16px;font-weight:600}
+.mb h5 svg{width:18px;height:18px}
+.opt{display:flex;align-items:center;gap:10px;padding:10px 0}
+.opt>svg{width:18px;height:18px;color:var(--accent);flex:none}
+.opt .t{flex:1;font-weight:600}
+.opt .d{display:block;font-weight:400;font-size:12.5px;color:var(--p-muted-fg)}
+.sub{margin:0 0 6px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--p-muted-fg)}
+.sub input{width:72px;height:32px}
+.sub.flat{margin-left:0}
+input.sw{appearance:none;-webkit-appearance:none;position:relative;width:44px;height:24px;padding:0;border-radius:999px;background:#e4e4e7;border:0;cursor:pointer;flex:none;margin:0;transition:background .15s}
+input.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
+input.sw:checked{background:var(--accent)}input.sw:checked::after{transform:translateX(20px)}
+.seg{display:inline-flex;border:1px solid var(--p-border);border-radius:6px;overflow:hidden}
+.seg button{appearance:none;border:0;background:var(--p-bg);color:var(--p-fg);height:32px;padding:0 12px;font:500 13px inherit;font-family:inherit;cursor:pointer}
+.seg button+button{border-left:1px solid var(--p-border)}
+.seg button.on{background:var(--accent);color:var(--on-accent)}
+.box{margin:8px 0;padding:10px 12px;border-radius:8px;background:var(--p-muted);border:1px solid var(--p-border);font-size:13px;color:var(--p-muted-fg)}
+.box b{color:var(--p-fg)}
+.r{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--p-border);font-size:13px}
+.r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}
+.r span:last-child{color:var(--p-muted-fg);text-align:right}
+.modal input[type=datetime-local],.modal input[type=number]{height:34px;border:1px solid var(--p-border);border-radius:6px;padding:0 8px;font:14px inherit;font-family:inherit;background:var(--p-bg);color:var(--p-fg)}
+.center{text-align:center;padding:18px 22px 6px}.center h4{margin:0 0 6px;font-size:16px}.center p{margin:0;color:var(--p-muted-fg);font-size:13px}
+.mf.full .bb{flex:1;justify-content:center}
+@media (max-width:720px){.bar{left:10px;right:10px;bottom:10px;flex-direction:column;align-items:stretch}.right{align-items:stretch}.bb span{display:none}.bb{padding:0 12px}}`;
 
-/** Dock fixé en bas de la page : 5 carrés qui agissent sur les annonces cochées (jamais une barre par annonce). */
+type DockAction = "schedule" | "edit" | "republish" | "transfer";
+const DOCK_LABEL: Record<DockAction, string> = { schedule: "Planifier", edit: "Modification", republish: "Republier", transfer: "Transposer" };
+
+/**
+ * Barre du dressing, comme celle de Bleam : à gauche Sauvegardes, Planifications, Stock auto ; à droite Planifier,
+ * Modification, Republier, Transposer. Un clic sur une action passe en sélection (cases sur les photos, boutons
+ * « Annuler », « Tout sélectionner », « Confirmer (n) »), puis une fenêtre centrée règle l'action. Seules les options
+ * que Selio exécute vraiment sont proposées.
+ */
 function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement>; selecting: () => boolean } {
   document.querySelector(`[${BAR_ATTR}]`)?.remove();
   const all = [...found.keys()];
   const host = document.createElement("div");
   host.setAttribute(BAR_ATTR, "1");
-  host.style.cssText = "position:fixed;left:0;bottom:0;z-index:2147483646;";
+  host.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:2147483646;";
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = `${PANEL_CSS}\n${DOCK_CSS}`;
   shadow.append(style);
   const boxes = new Map<string, HTMLInputElement>();
-  const count = el("span", { text: "0 sélectionnée" });
-  const selectAll = el("button", { className: "all", text: "Tout sélectionner" }) as HTMLButtonElement;
-  selectAll.type = "button";
-  // Mode sélection (retour d'Ibrahim) : les cases n'apparaissent sur les photos qu'après « Sélectionner ».
-  let selecting = dockSelecting;
-  const mode = el("button", { className: "mode", text: "Sélectionner" }) as HTMLButtonElement;
-  mode.type = "button";
-  mode.setAttribute("aria-pressed", "false");
-  const pop = el("div", { className: "pop" });
-  pop.hidden = true;
-  const squares: HTMLButtonElement[] = [];
-  let openKey = "";
-  const close = () => { pop.hidden = true; pop.replaceChildren(); openKey = ""; for (const b of squares) b.classList.remove("on"); };
-  const show = (key: string, btn: HTMLButtonElement, children: Node[]) => {
-    if (openKey === key) return close();
-    close();
-    openKey = key;
-    btn.classList.add("on");
-    pop.append(...children);
-    pop.hidden = false;
-  };
-  const listOfSelected = () => [...selected];
-  const say = (text: string, tone: "" | "ok" | "err" | "warn" = "") => { const m = msg(text, tone); return m; };
+  let action: DockAction | null = dockAction;
 
-  const runListing = async (action: ListingAction, runAt: string | null, out: HTMLElement) => {
-    const list = listOfSelected();
-    setMsg(out, `Envoi de ${list.length} annonce(s) à Selio…`);
-    let ok = 0, waiting = 0, last = "";
-    for (const ref of list) {
-      const r = await send({ type: "listingAction", externalRef: ref, action, percent: 10, runAt });
-      if (r.ok) { ok++; if ((r.data as { state: string }).state === "waiting_activation") waiting++; } else last = r.message;
-    }
-    setMsg(out, `${ACTION_LABELS[action]} : ${ok}/${list.length} enregistrée(s)${waiting ? `, ${waiting} en attente d'activation` : ""}.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
-  };
-
-  const square = (name: Parameters<typeof icon>[0], label: string, onClick: (b: HTMLButtonElement) => void) => {
-    const b = el("button", { className: "sq", title: label }) as HTMLButtonElement;
+  const bb = (name: Parameters<typeof icon>[0] | null, label: string, cls = "bb") => {
+    const b = el("button", { className: cls }) as HTMLButtonElement;
     b.type = "button";
+    if (name) b.append(icon(name));
+    b.append(el("span", { text: label }));
     b.setAttribute("aria-label", label);
-    b.append(icon(name), el("span", { text: label }));
-    b.addEventListener("click", () => onClick(b));
-    squares.push(b);
     return b;
   };
+  const openApp = (path: (typeof APP_PATHS)[number]) => void send({ type: "openApp", path });
 
-  // Récapitulatif avant de republier : annonces concernées (titre, prix actuel) et ce que Selio fera. Aucune option
-  // de retouche photo : la republication côté serveur ne modifie pas les photos, rien n'est proposé qui ne serait pas fait.
-  square("republish", "Republier", (b) => {
-    const out = say("");
-    const rows = listOfSelected().map((ref) => {
-      const l = cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref);
-      return el("div", { className: "r" }, [el("span", { text: l?.title ?? `Annonce ${ref}` }), el("span", { text: typeof l?.priceCents === "number" ? eur(l.priceCents) : "prix non lu" })]);
-    });
-    const note = el("p", { className: "note" }, [el("b", { text: "Prix : " }), "fixé par Selio d'après les ventes comparables. ", el("b", { text: "Rythme : " }), "une annonce à la fois, avec une pause entre chaque. ", el("b", { text: "Conseil : " }), "moins de 30 republications par jour et par compte."]);
-    const go = button(`Confirmer (${selected.size})`, "btn primary");
-    go.addEventListener("click", () => { go.disabled = true; void runListing("republish", null, out); });
-    show("republish", b, [el("h4", { text: `Republier ${selected.size} annonce${selected.size > 1 ? "s" : ""}` }), el("div", { className: "rows" }, rows), note, el("div", { className: "actions" }, [go]), out]);
-  });
-  square("schedule", "Planifier", (b) => {
-    const out = say("");
-    const when = el("input") as HTMLInputElement;
-    when.type = "datetime-local";
-    when.setAttribute("aria-label", "Date de la republication");
-    const go = button("Planifier", "btn primary");
-    go.addEventListener("click", () => { const t = Date.parse(when.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez une date.", "err"); go.disabled = true; void runListing("republish", new Date(t).toISOString(), out); });
-    show("schedule", b, [el("h4", { text: "Planifier une republication" }), when, el("div", { className: "actions" }, [go]), out]);
-  });
-  square("save", "Enregistrer", (b) => {
-    const out = say("Enregistrement dans Selio…");
-    show("save", b, [el("h4", { text: "Enregistrer dans Selio" }), out]);
-    const listings = listOfSelected().map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null);
-    if (listings.length === 0) return setMsg(out, "Selio ne trouve pas ces annonces sur la page.", "err");
-    void send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: listings.slice(0, 60) }).then((r) => {
-      if (!r.ok) return setMsg(out, r.message, "err");
-      const d = (r.data ?? {}) as { enabled?: boolean; created?: number };
-      setMsg(out, d.enabled === false ? "L'enregistrement est désactivé dans Selio (Dressing intelligent)." : `${listings.length} annonce(s) à jour dans Selio${d.created ? `, dont ${d.created} nouvelle(s)` : ""}.`, d.enabled === false ? "warn" : "ok");
-    });
-  });
-  square("transfer", "Transposer", (b) => {
-    const out = say("");
-    let target: PickableAccount | null = null;
-    const go = button("Choisissez un compte", "btn primary");
-    go.disabled = true;
-    go.addEventListener("click", async () => {
-      if (!target) return;
-      go.disabled = true;
-      let ok = 0, last = "";
-      for (const ref of listOfSelected()) {
-        const { anchor, card } = found.get(ref)!;
-        const l = cardListing(anchor, card, ref);
-        if (!l) continue;
-        const photos = [...card.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "").filter((u) => u.startsWith("https://")).slice(0, 20);
-        const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, targetConnectionId: target.connectionId, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: photos } });
-        if (r.ok) ok++; else last = r.message;
+  // ---- fenêtres
+  const scrim = el("div", { className: "scrim" });
+  scrim.hidden = true;
+  const closeModal = () => { scrim.hidden = true; scrim.replaceChildren(); };
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) closeModal(); });
+  const modal = (title: string, body: Node[], confirmLabel: string, onConfirm: (out: HTMLElement, ok: HTMLButtonElement) => void, small = false) => {
+    const out = msg("");
+    const ok = bb("check", confirmLabel);
+    const cancel = el("button", { className: "cancel", text: "Annuler" }) as HTMLButtonElement;
+    cancel.type = "button";
+    cancel.addEventListener("click", closeModal);
+    ok.addEventListener("click", () => onConfirm(out, ok));
+    const m = el("div", { className: small ? "modal sm" : "modal" }, [el("div", { className: "mh", text: title }), el("div", { className: "mb" }, [...body, out]), el("div", { className: "mf" }, [cancel, ok])]);
+    m.setAttribute("role", "dialog");
+    m.setAttribute("aria-modal", "true");
+    m.setAttribute("aria-label", title);
+    scrim.replaceChildren(m);
+    scrim.hidden = false;
+    ok.focus();
+  };
+  const section = (name: Parameters<typeof icon>[0], title: string) => el("h5", {}, [icon(name), title]);
+  const toggle = (name: Parameters<typeof icon>[0], title: string, desc: string, sub?: HTMLElement) => {
+    const sw = el("input", { className: "sw" }) as HTMLInputElement;
+    sw.type = "checkbox";
+    sw.setAttribute("aria-label", title);
+    const row = el("label", { className: "opt" }, [icon(name), el("span", { className: "t" }, [title, el("span", { className: "d", text: desc })]), sw]);
+    if (sub) { sub.hidden = true; sw.addEventListener("change", () => { sub.hidden = !sw.checked; }); }
+    return { row, sw, nodes: sub ? [row, sub] : [row] };
+  };
+  const numberInput = (value: number, min: number, max: number, label: string) => {
+    const i = el("input") as HTMLInputElement;
+    i.type = "number"; i.min = String(min); i.max = String(max); i.value = String(value);
+    i.setAttribute("aria-label", label);
+    return i;
+  };
+  const pct = (i: HTMLInputElement) => Math.min(50, Math.max(1, Math.round(Number(i.value) || 10)));
+  const titleOf = (ref: string) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)?.title ?? `Annonce ${ref}`;
+  const list = () => [...selected];
+
+  const queue = async (steps: { action: ListingAction; percent: number; runAt: string | null }[], out: HTMLElement, ok: HTMLButtonElement, done: string) => {
+    ok.disabled = true;
+    const refs = list();
+    setMsg(out, `Envoi de ${refs.length} annonce(s) à Selio…`);
+    let n = 0, waiting = 0, last = "";
+    for (const ref of refs) {
+      let good = true;
+      for (const st of steps) {
+        const r = await send({ type: "listingAction", externalRef: ref, action: st.action, percent: st.percent, runAt: st.runAt });
+        if (!r.ok) { good = false; last = r.message; break; }
+        if ((r.data as { state?: string }).state === "waiting_activation") waiting++;
       }
-      setMsg(out, `${ok} article(s) prêt(s) pour ${accountName(target)}. Connectez-vous à ce compte sur Vinted et ouvrez « Vendre » : Selio remplit le formulaire.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
-    });
-    const picker = accountPicker(ctx, (a) => { target = a; go.disabled = false; go.textContent = `Transposer ${selected.size} article${selected.size > 1 ? "s" : ""} vers ${accountName(a)}`; });
-    show("transfer", b, [el("h4", { text: "Vers quel compte ?" }), picker, el("div", { className: "actions" }, [go]), out]);
-  });
-  square("info", "Infos", (b) => {
-    const rows = listOfSelected().map((ref) => {
-      const e = info.get(ref);
-      const t = cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)?.title ?? `Annonce ${ref}`;
-      const line = e ? [e.marginCents !== null ? `marge ${eur(e.marginCents)}` : null, `${e.daysInStock} j`, e.score !== null ? `${e.score}/100` : null, e.suggestedAction].filter(Boolean).join(" · ") : "pas encore dans Selio";
-      return el("div", { className: "r" }, [el("span", { text: t }), el("span", { text: line })]);
-    });
-    show("info", b, [el("h4", { text: "Infos Selio" }), el("div", { className: "rows" }, rows)]);
-  });
+      if (good) n++;
+    }
+    setMsg(out, `${done} : ${n}/${refs.length} annonce(s) confiée(s) à Selio${waiting ? `, ${waiting} en attente d'activation` : ""}. Suivi dans Selio › Journal.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
+    if (!last) setTimeout(() => { closeModal(); setAction(null); }, 1800);
+    else ok.disabled = false;
+  };
 
-  selectAll.addEventListener("click", () => {
-    const every = selected.size < all.length;
-    for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
-    refresh();
-  });
-  const setMode = (on: boolean) => {
-    selecting = on;
-    dockSelecting = on;
-    mode.textContent = on ? "Terminer" : "Sélectionner";
-    mode.classList.toggle("done", on);
-    mode.setAttribute("aria-pressed", String(on));
-    mode.title = on ? "Quitter la sélection" : "Cocher des annonces";
-    if (!on) { selected.clear(); for (const box of boxes.values()) box.checked = false; }
-    for (const h of document.querySelectorAll<HTMLElement>(`[${CARD_ATTR}]`)) h.style.display = on ? "" : "none";
-    refresh();
-  };
-  mode.addEventListener("click", () => setMode(!selecting));
-  const refresh = () => {
+  const openFor = (a: DockAction) => {
     const n = selected.size;
-    count.textContent = selecting ? `${n} sélectionnée${n > 1 ? "s" : ""}` : "Mode sélection";
-    selectAll.hidden = !selecting;
-    selectAll.textContent = n < all.length ? "Tout sélectionner" : "Tout désélectionner";
-    for (const b of squares) b.disabled = n === 0;
-    if (n === 0) close();
+    if (a === "republish") {
+      const price = el("div", { className: "sub" });
+      const p = numberInput(5, 1, 50, "Baisse en pourcentage");
+      price.append("Baisser le prix de", p, "% après la republication");
+      const priceT = toggle("euro", "Modification du prix", "Baisse appliquée juste après la remise en ligne", price);
+      const when = el("div", { className: "sub" });
+      const at = el("input") as HTMLInputElement;
+      at.type = "datetime-local";
+      at.setAttribute("aria-label", "Date de la republication");
+      when.append("Republier le", at);
+      const whenT = toggle("calendar", "Planifier", "Choisir le jour et l'heure au lieu de maintenant", when);
+      modal(`Republier (${n})`, [
+        section("republish", "1. Modifications de l'annonce"),
+        ...priceT.nodes,
+        el("div", { className: "box" }, [el("b", { text: "Photos et texte : " }), "repris tels quels depuis votre annonce. Le prix de départ est vérifié par Selio d'après les ventes comparables."]),
+        section("sliders", "2. Paramètres de republication"),
+        ...whenT.nodes,
+        el("div", { className: "box" }, [el("b", { text: "Délai entre republications : " }), "une annonce à la fois, avec une pause de 2 à 4 minutes, dans la fenêtre réservée à Selio. ", el("b", { text: `Durée estimée : environ ${Math.max(2, n * 3)} min.` }), " Conseil : moins de 30 republications par jour et par compte."]),
+      ], `Confirmer`, (out, ok) => {
+        let runAt: string | null = null;
+        if (whenT.sw.checked) { const t = Date.parse(at.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez la date de republication.", "err"); runAt = new Date(t).toISOString(); }
+        const steps: { action: ListingAction; percent: number; runAt: string | null }[] = [{ action: "republish", percent: 10, runAt }];
+        if (priceT.sw.checked) steps.push({ action: "price_down", percent: pct(p), runAt });
+        void queue(steps, out, ok, "Republication");
+      });
+    } else if (a === "edit") {
+      let kind: "price_down" | "price_up" = "price_down";
+      const seg = el("div", { className: "seg" });
+      const help = el("p", { className: "d", text: "Réduisez le prix de tous les articles sélectionnés." });
+      const amount = numberInput(5, 1, 50, "Pourcentage");
+      const unit = el("span", { text: "%" });
+      const label = el("span", { text: "Réduction de" });
+      for (const [k, t] of [["price_down", "Réduction"], ["price_up", "Augmentation"]] as const) {
+        const b = el("button", { text: t, className: k === kind ? "on" : "" }) as HTMLButtonElement;
+        b.type = "button";
+        b.addEventListener("click", () => { kind = k; for (const c of seg.children) c.classList.toggle("on", c === b); help.textContent = k === "price_down" ? "Réduisez le prix de tous les articles sélectionnés." : "Augmentez le prix de tous les articles sélectionnés."; label.textContent = k === "price_down" ? "Réduction de" : "Augmentation de"; });
+        seg.append(b);
+      }
+      const when = el("div", { className: "sub" });
+      const at = el("input") as HTMLInputElement;
+      at.type = "datetime-local";
+      at.setAttribute("aria-label", "Date de la modification");
+      when.append("Modifier le", at);
+      const whenT = toggle("calendar", "Planifier", "Choisir le jour et l'heure au lieu de maintenant", when);
+      modal(`Modifier ${n} article${n > 1 ? "s" : ""}`, [
+        section("euro", "Modification du prix"),
+        el("div", { className: "sub flat" }, [el("span", { text: "Type de modification :" }), seg]),
+        help,
+        el("div", { className: "sub flat" }, [label, amount, unit]),
+        el("div", { className: "box" }, [el("b", { text: "Réduction : " }), "diminue le prix actuel de chaque article. ", el("b", { text: "Augmentation : " }), "augmente le prix actuel de chaque article. Selio ne descend jamais sous votre prix plancher."]),
+        section("clock", "Délai entre les modifications"),
+        ...whenT.nodes,
+        el("div", { className: "box", text: "Une modification à la fois, avec une pause entre chaque article." }),
+      ], "Confirmer", (out, ok) => {
+        let runAt: string | null = null;
+        if (whenT.sw.checked) { const t = Date.parse(at.value); if (Number.isNaN(t)) return setMsg(out, "Choisissez la date.", "err"); runAt = new Date(t).toISOString(); }
+        void queue([{ action: kind, percent: pct(amount), runAt }], out, ok, "Modification du prix");
+      });
+    } else if (a === "schedule") {
+      const at = el("input") as HTMLInputElement;
+      at.type = "datetime-local";
+      at.setAttribute("aria-label", "Date de la republication");
+      modal(`Planifier (${n})`, [
+        section("calendar", "Date de la republication"),
+        el("div", { className: "sub flat" }, ["Republier le", at]),
+        el("div", { className: "rows" }, list().map((ref) => el("div", { className: "r" }, [el("span", { text: titleOf(ref) }), el("span", { text: "republication planifiée" })]))),
+        el("div", { className: "box", text: "Le jour venu, Selio republie une annonce à la fois dans la fenêtre réservée à Selio : Chrome doit être ouvert." }),
+      ], "Confirmer", (out, ok) => {
+        const t = Date.parse(at.value);
+        if (Number.isNaN(t)) return setMsg(out, "Choisissez une date.", "err");
+        void queue([{ action: "republish", percent: 10, runAt: new Date(t).toISOString() }], out, ok, "Planification");
+      });
+    } else {
+      let target: PickableAccount | null = null;
+      const picker = accountPicker(ctx, (acc) => { target = acc; });
+      modal(`Transposer (${n})`, [section("transfer", "Vers quel compte Vinted ?"), picker, el("div", { className: "box", text: "Ensuite, connectez-vous à ce compte sur Vinted et ouvrez « Vendre » : Selio remplit le formulaire avec les photos, le titre et le prix." })], "Confirmer", async (out, ok) => {
+        if (!target) return setMsg(out, "Choisissez le compte de destination.", "err");
+        ok.disabled = true;
+        let good = 0, last = "";
+        for (const ref of list()) {
+          const { anchor, card } = found.get(ref)!;
+          const l = cardListing(anchor, card, ref);
+          if (!l) continue;
+          const photos = [...card.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "").filter((u) => u.startsWith("https://")).slice(0, 20);
+          const r = await send({ type: "transferCreate", transfer: { sourceConnectionId: ctx?.account?.connectionId ?? null, sourceMemberId: ctx && ctx.member.state === "logged_in" ? ctx.member.memberId : null, targetConnectionId: target.connectionId, externalRef: ref, url: l.url, title: l.title, description: "", priceCents: l.priceCents, brand: null, size: null, condition: null, photoUrls: photos } });
+          if (r.ok) good++; else last = r.message;
+        }
+        setMsg(out, `${good} article(s) prêt(s) pour ${accountName(target)}.${last ? ` ${last}` : ""}`, last ? "warn" : "ok");
+        ok.disabled = false;
+      });
+    }
   };
-  dockStatusEl = el("span", { className: "st", text: dockStatusText });
-  const dockEl = el("div", { className: "dock" }, [el("div", { className: "brand" }, [el("b", {}, [brandMark("auto"), "Selio"]), count, selectAll, dockStatusEl]), mode, ...squares]);
-  dockEl.setAttribute("role", "toolbar");
-  dockEl.setAttribute("aria-label", "Actions Selio sur les annonces cochées");
-  shadow.append(pop, dockEl);
+
+  // ---- barre
+  const left = el("div", { className: "grp" });
+  const saves = bb("download", "Sauvegardes");
+  saves.title = "Enregistrer toutes les annonces de la page dans Selio";
+  saves.addEventListener("click", () => {
+    const listings = all.map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null).map((l) => ({ ...l, photoUrls: cardPhotos(found.get(l.externalRef)?.card ?? document.body) }));
+    setDockStatus("Sauvegarde en cours…");
+    void send({ type: "autoSaveListings", connectionId: ctx?.account?.connectionId ?? null, listings: listings.slice(0, 60) }).then((r) => {
+      if (!r.ok) return setDockStatus(r.message);
+      const d = (r.data ?? {}) as { enabled?: boolean; created?: number };
+      setDockStatus(d.enabled === false ? "Sauvegarde désactivée dans Selio (Dressing)" : `${listings.length} annonces sauvegardées${d.created ? `, dont ${d.created} nouvelles` : ""}`);
+    });
+  });
+  const plans = bb("calendar", "Planifications");
+  plans.title = "Voir les actions prévues dans Selio";
+  plans.addEventListener("click", () => openApp("/app/journal"));
+  const stock = bb("republish", "Stock auto");
+  stock.title = "Réglages du stock automatique dans Selio";
+  stock.addEventListener("click", () => openApp("/app/gestion-stock"));
+  left.append(saves, plans, stock);
+
+  const actions = el("div", { className: "grp" });
+  const enhanced = bb("sliders", "Dressing amélioré", "ghost");
+  enhanced.title = "Afficher ou masquer les scores Selio sur les photos";
+  const scoresShown = () => !document.documentElement.hasAttribute("data-selio-noscores");
+  enhanced.classList.toggle("on", scoresShown());
+  enhanced.addEventListener("click", () => {
+    const hide = scoresShown();
+    document.documentElement.toggleAttribute("data-selio-noscores", hide);
+    for (const h of document.querySelectorAll<HTMLElement>(`[${SCORE_ATTR}]`)) h.style.display = hide ? "none" : "";
+    enhanced.classList.toggle("on", !hide);
+  });
+  const status = el("div", { className: "st", text: dockStatusText });
+  dockStatusEl = status;
+  const right = el("div", { className: "right" }, [status, enhanced, actions]);
+
+  const setAction = (a: DockAction | null) => {
+    action = a;
+    dockAction = a;
+    if (!a) { selected.clear(); for (const box of boxes.values()) box.checked = false; }
+    for (const h of document.querySelectorAll<HTMLElement>(`[${CARD_ATTR}]`)) h.style.display = a ? "" : "none";
+    render();
+  };
+  const render = () => {
+    actions.replaceChildren();
+    if (!action) {
+      for (const [a, ic] of [["schedule", "clock"], ["edit", "edit"], ["republish", "republish"], ["transfer", "transfer"]] as const) {
+        const b = bb(ic, DOCK_LABEL[a]);
+        b.addEventListener("click", () => setAction(a));
+        actions.append(b);
+      }
+      return;
+    }
+    const cancel = bb(null, "Annuler", "bb gray");
+    cancel.addEventListener("click", () => setAction(null));
+    const every = selected.size < all.length;
+    const pickAll = bb("checks", every ? "Tout sélectionner" : "Tout désélectionner");
+    pickAll.addEventListener("click", () => {
+      for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
+      render();
+    });
+    const confirm = bb(null, `Confirmer (${selected.size})`);
+    confirm.disabled = selected.size === 0;
+    confirm.title = `${DOCK_LABEL[action]} les annonces cochées`;
+    confirm.addEventListener("click", () => { if (action) openFor(action); });
+    actions.append(cancel, pickAll, confirm);
+  };
+  const bar = el("div", { className: "bar" }, [left, right]);
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Selio : actions sur le dressing");
+  shadow.append(bar, scrim);
   document.body.append(host);
-  if (dockSelecting) setMode(true); else setMode(false);
-  return { refresh, boxes, selecting: () => selecting };
+  setAction(action);
+  return { refresh: render, boxes, selecting: () => action !== null };
 }
 
 // ---------------------------------------------------------------- dressing intelligent automatique

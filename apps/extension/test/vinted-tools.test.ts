@@ -214,46 +214,35 @@ describe("outils de la page", () => {
     expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
     const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
     expect(boxes).toHaveLength(2);
-    // Mode sélection : cases cachées et carrés inactifs tant que « Sélectionner » n'est pas cliqué.
+    // Barre comme Bleam : raccourcis à gauche, actions à droite ; cases cachées tant qu'aucune action n'est choisie.
     const hosts = Array.from(t.win.document.querySelectorAll("[data-selio-card]")) as unknown as HTMLElement[];
     expect(hosts.every((h) => h.style.display === "none")).toBe(true);
-    expect(t.byText("Tout sélectionner")!.hidden).toBe(true);
-    expect(t.byText("Republier")!.disabled).toBe(true);
-    t.byText("Sélectionner")!.click();
-    expect(hosts.every((h) => h.style.display === "")).toBe(true);
-    expect(t.byText("Republier")!.disabled).toBe(true);
-    t.byText("Tout sélectionner")!.click();
-    expect(t.text()).toContain("2 sélectionnées");
-    // Dock de 5 carrés en bas : Republier, Planifier, Enregistrer, Transposer, Infos.
-    for (const label of ["Republier", "Planifier", "Enregistrer", "Transposer", "Infos"]) expect(t.byText(label), label).toBeTruthy();
-    t.byText("Infos")!.click();
-    expect(t.text()).toContain("23 j");
-    t.byText("Infos")!.click();
-    // Le dock agit sur plusieurs annonces : pas de « Hausse » ni de « Baisse » ici (elles sont sur la page de l'annonce, D97).
-    expect(t.byText("Baisse de prix")).toBeUndefined();
-    expect(t.byText("Hausse de prix")).toBeUndefined();
-    // Récapitulatif avant republication : annonces (titre, prix lu), prix décidé par l'IA, rythme humain ; aucune option photo.
+    for (const label of ["Sauvegardes", "Planifications", "Stock auto", "Planifier", "Modification", "Republier", "Transposer", "Dressing amélioré"]) expect(t.byText(label), label).toBeTruthy();
+    expect(t.byText("Confirmer (0)")).toBeUndefined();
+    // « Republier » : mode sélection (Annuler, Tout sélectionner, Confirmer (n)).
     t.byText("Republier")!.click();
-    expect(t.text()).toContain("Republier 2 annonces");
-    expect(t.text()).toContain("Veste");
-    expect(t.text()).toContain("prix non lu");
+    expect(hosts.every((h) => h.style.display === "")).toBe(true);
+    expect(t.byText("Confirmer (0)")!.disabled).toBe(true);
+    t.byText("Tout sélectionner")!.click();
+    t.byText("Confirmer (2)")!.click();
+    // Fenêtre « Republier (2) » : seulement les options que Selio exécute (prix, date), rythme humain, aucune retouche photo.
+    expect(t.text()).toContain("Republier (2)");
     expect(t.text()).toContain("une annonce à la fois");
     expect(t.text()).not.toMatch(/recadr|retouche/i);
     expect(t.sent.filter((m) => m.type === "listingAction")).toHaveLength(0);
-    t.byText("Confirmer (2)")!.click();
+    t.byText("Confirmer")!.click();
     await tick();
     await tick();
-    const actions = t.sent.filter((m) => m.type === "listingAction");
-    expect(actions).toEqual([
+    expect(t.sent.filter((m) => m.type === "listingAction")).toEqual([
       { type: "listingAction", externalRef: "4242", action: "republish", percent: 10, runAt: null },
       { type: "listingAction", externalRef: "999", action: "republish", percent: 10, runAt: null },
     ]);
-    expect(t.text()).toContain("Republier : 2/2 enregistrée(s)");
-    // « Terminer » : sortie du mode sélection, sélection vidée, cases cachées.
-    t.byText("Terminer")!.click();
+    expect(t.text()).toContain("Republication : 2/2 annonce(s) confiée(s) à Selio");
+    // « Annuler » : sortie du mode sélection, sélection vidée, cases cachées.
+    t.byText("Annuler")!.click();
+    t.byText("Annuler")!.click();
     expect(hosts.every((h) => h.style.display === "none")).toBe(true);
     expect(boxes.every((x) => !x.checked)).toBe(true);
-    expect(t.byText("Republier")!.disabled).toBe(true);
   });
 
   it("pastille du bouton Selio : rouge sans compte relié, verte quand il l'est (liste locale, aucun appel « vintedAccounts »)", async () => {

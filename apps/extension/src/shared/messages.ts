@@ -85,6 +85,9 @@ export function isLabelUrl(u: string): boolean {
   }
 }
 
+/** Pages de Selio que l'extension peut ouvrir (liste fermée : jamais une adresse venue de la page). */
+export const APP_PATHS = ["/app/dressing", "/app/gestion-stock", "/app/journal", "/app/automatisation/favoris", "/app/automatisation/negociation", "/app/automatisation/reponse", "/app/accounts"] as const;
+
 export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("status") }),
   z.object({ type: z.literal("capture"), item: capturedItem, adapterVersion: z.string().max(40), purchasePriceCents: z.number().int().min(0).nullable() }),
@@ -115,6 +118,7 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("favoritesRelance"), connectionId: z.string().min(1).max(64), buyerHandle: handle, buyerMemberId: memberId.nullable(), itemExternalRef: ref.nullable(), itemTitle: z.string().max(200).nullable() }),
   z.object({ type: z.literal("transferCreate"), transfer: transferItem }),
   // Bordereaux : un onglet par lien, en arrière-plan (adresses https de Vinted ou de son stockage de bordereaux seulement).
+  z.object({ type: z.literal("openApp"), path: z.enum(APP_PATHS) }),
   z.object({ type: z.literal("openLabels"), urls: z.array(z.string().max(2000).refine((u) => isLabelUrl(u), "Lien de bordereau refusé")).min(1).max(30) }),
   z.object({ type: z.literal("orgPrefs") }),
   z.object({ type: z.literal("transfersPending") }),

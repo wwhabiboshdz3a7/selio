@@ -10,6 +10,11 @@
       <h1>Bordereaux à imprimer</h1>
       <p class="lead" id="lead">Préparation…</p>
       <section class="card" aria-live="polite">
+        <fieldset id="fmt" hidden>
+          <legend>Format d'impression</legend>
+          <label><input type="radio" name="fmt" value="A4" checked /> Imprimante classique (A4)</label>
+          <label><input type="radio" name="fmt" value="THERMAL" /> Imprimante thermique (100 × 150 mm)</label>
+        </fieldset>
         <button id="go" class="primary" type="button" hidden>Imprimer tous les bordereaux</button>
         <p id="state" class="muted"></p>
         <ul id="list"></ul>

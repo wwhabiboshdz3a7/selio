@@ -202,6 +202,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   favoritesRelance: ["vinted"],
   transferCreate: ["vinted"],
   openLabels: ["vinted"],
+  openApp: ["vinted"],
   orgPrefs: ["vinted"],
   transfersPending: ["vinted"],
   transferClose: ["vinted"],
@@ -321,6 +322,13 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       }
       case "favoritesRelance":
         return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
+      case "openApp": {
+        const c = await readConfig();
+        const base = (c.siteUrl ?? BUILD_SITE_URL ?? c.apiBaseUrl ?? "").replace(/\/+$/, "");
+        if (!/^https?:\/\//.test(base)) return { ok: false, code: "not_paired", message: "Adresse de Selio inconnue : reliez d'abord l'extension." };
+        await chrome.tabs.create({ url: `${base}${m.path}`, active: true });
+        return { ok: true, data: null };
+      }
       case "openLabels": {
         // Une seule page Selio réunit les bordereaux en un PDF imprimé d'un coup (au lieu d'un onglet par bordereau).
         await chrome.storage.session.set({ [LABELS_KEY]: m.urls });
