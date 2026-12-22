@@ -23,7 +23,7 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
 
   it("continuité : quota atteint sur le 1er modèle → 2e modèle Gemini ; les deux épuisés → modèle local", async () => {
     const models: string[] = [];
-    let exhausted = new Set<string>(["gemini-2.5-flash"]);
+    let exhausted = new Set<string>(["gemini-flash-latest"]);
     const fetchImpl = (async (url: string, init: { body?: string }) => {
       if (url.includes("o:11434")) {
         models.push("local");
@@ -36,13 +36,13 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     }) as unknown as typeof fetch;
     const p = createProvider(loadAIConfig(env), { fetchImpl });
     const photo = { system: "s", prompt: "décris", images: ["aGVsbG8="] };
-    expect((await p.generate(photo)).text).toBe("gemini-2.5-flash-lite");
+    expect((await p.generate(photo)).text).toBe("gemini-flash-lite-latest");
     // Le 1er modèle est mis de côté une minute : pas de nouvel appel refusé à chaque photo.
-    expect((await p.generate(photo)).text).toBe("gemini-2.5-flash-lite");
-    exhausted = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    expect((await p.generate(photo)).text).toBe("gemini-flash-lite-latest");
+    exhausted = new Set(["gemini-flash-latest", "gemini-flash-lite-latest"]);
     const p2 = createProvider(loadAIConfig(env), { fetchImpl });
     expect((await p2.generate(photo)).text).toBe("local");
-    expect(models).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "local"]);
+    expect(models).toEqual(["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-flash-lite-latest", "local"]);
   });
 
   it("essai du relais : le premier modèle est sauté sans être appelé, le modèle de secours répond", async () => {
@@ -53,8 +53,21 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
       return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
     const r = await createProvider(loadAIConfig({ ...env, AI_VISION_TEST_RELAY: "true" }), { fetchImpl }).generate({ system: "s", prompt: "p", images: ["aGVsbG8="] });
-    expect(r.model).toBe("gemini-2.5-flash-lite");
-    expect(models).toEqual(["gemini-2.5-flash-lite"]);
+    expect(r.model).toBe("gemini-flash-lite-latest");
+    expect(models).toEqual(["gemini-flash-lite-latest"]);
+  });
+
+  it("modèle retiré par Google (404) : le modèle suivant prend le relais au lieu d'échouer", async () => {
+    const models: string[] = [];
+    const fetchImpl = (async (_url: string, init: { body?: string }) => {
+      const model = JSON.parse(init.body ?? "{}").model as string;
+      models.push(model);
+      if (model === "gemini-flash-latest") return new Response("not found", { status: 404 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const r = await createProvider(loadAIConfig(env), { fetchImpl }).generate({ system: "s", prompt: "p", images: ["aGVsbG8="] });
+    expect(r.model).toBe("gemini-flash-lite-latest");
+    expect(models).toEqual(["gemini-flash-latest", "gemini-flash-lite-latest"]);
   });
 
   it("sans clé, ou sans le réglage, rien ne change : tout reste sur Ollama", () => {
@@ -89,6 +102,6 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     expect((await broken.generate(photo)).text).toBe("local");
     // Sans moyen de créer des tickets (aucun Redis), rien ne change : tout reste local.
     expect(createProvider(cfg, { fetchImpl })).not.toBeInstanceOf(VisionSplitProvider);
-    expect(new RelayVisionProvider({ url: "https://x/fn/vision", model: "gemini-2.5-flash", issueTicket: async () => "t", timeoutMs: 1000, maxOutputTokens: 10 }).canSeeImages).toBe(true);
+    expect(new RelayVisionProvider({ url: "https://x/fn/vision", model: "gemini-flash-latest", issueTicket: async () => "t", timeoutMs: 1000, maxOutputTokens: 10 }).canSeeImages).toBe(true);
   });
 });

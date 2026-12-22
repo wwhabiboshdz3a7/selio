@@ -15,7 +15,7 @@ export interface ProviderDeps {
 export function createProvider(config: AIConfig, deps: ProviderDeps = {}): AIProvider {
   const base = baseProvider(config, deps);
   if (config.AI_VISION_PROVIDER === "same" || config.AI_PROVIDER === "openai" || config.AI_PROVIDER === "mock") return base;
-  const main = config.OPENAI_VISION_MODEL ?? (config.AI_VISION_PROVIDER === "relay" ? "gemini-2.5-flash" : config.OPENAI_MODEL);
+  const main = config.OPENAI_VISION_MODEL ?? (config.AI_VISION_PROVIDER === "relay" ? "gemini-flash-latest" : config.OPENAI_MODEL);
   const second = config.OPENAI_VISION_FALLBACK_MODEL && config.OPENAI_VISION_FALLBACK_MODEL !== main ? config.OPENAI_VISION_FALLBACK_MODEL : null;
   if (config.AI_VISION_PROVIDER === "relay") {
     if (!deps.issueRelayTicket) return base;
@@ -68,7 +68,8 @@ export class VisionSplitProvider implements AIProvider {
         return await call(p);
       } catch (err) {
         const code = err instanceof AIError ? err.code : null;
-        const passOn = code === "rate_limited" || code === "timeout" || code === "unavailable" || (code === "http" && (err as AIError).retryable);
+        // Modèle retiré par Google (« introuvable ») : le suivant prend le relais, puis le modèle local, au lieu d'échouer.
+        const passOn = code === "rate_limited" || code === "timeout" || code === "unavailable" || code === "model_missing" || (code === "http" && (err as AIError).retryable);
         if (!passOn) throw err;
         this.resting.set(p, this.now() + 60_000);
       }

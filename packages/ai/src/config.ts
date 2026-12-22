@@ -19,18 +19,18 @@ export const aiConfigSchema = z.object({
    */
   AI_VISION_TEST_RELAY: z.enum(["true", "false", "1", "0", ""]).default("false").transform((v) => v === "true" || v === "1"),
   /**
-   * IA en ligne au format OpenAI (AI_PROVIDER=openai) : Google Gemini par défaut (point d'accès compatible), ou Groq,
+   * IA en ligne au format OpenAI (AI_PROVIDER=openai) : Google Gemini par défaut (point d'accès compatible ; noms « -latest » : Google y range toujours son modèle actuel, un nom numéroté finit retiré), ou Groq,
    * OpenRouter, Mistral… La clé reste dans deploy/.env.
    */
   OPENAI_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com/v1beta/openai"),
   OPENAI_API_KEY: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
-  OPENAI_MODEL: z.string().default("gemini-2.5-flash").transform((v) => v.trim() || "gemini-2.5-flash"),
+  OPENAI_MODEL: z.string().default("gemini-flash-latest").transform((v) => v.trim() || "gemini-flash-latest"),
   OPENAI_VISION_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   /**
    * Avec AI_VISION_PROVIDER=openai ou relay : modèle de secours quand le premier a atteint son quota (quota gratuit distinct
    * par modèle chez Gemini). Vide : pas de second modèle. En dernier recours, les photos vont au modèle local.
    */
-  OPENAI_VISION_FALLBACK_MODEL: z.string().default("gemini-2.5-flash-lite").transform((v) => (v.trim() ? v.trim() : undefined)),
+  OPENAI_VISION_FALLBACK_MODEL: z.string().default("gemini-flash-lite-latest").transform((v) => (v.trim() ? v.trim() : undefined)),
   OPENAI_EMBED_MODEL: z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined)),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   /**

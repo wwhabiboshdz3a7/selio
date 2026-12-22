@@ -63,14 +63,14 @@ Sans ouvrir le PC : le fichier versionné `deploy/ai-models.env` est lu par l'AP
 
 Mesure du 20 décembre 2026 sur le PC de production : **97 s pour une photo de 640 px**, modèle déjà chargé (calcul sur le
 processeur). Trop lent pour Studio. Solution gratuite : `AI_VISION_PROVIDER=openai` envoie **seulement les requêtes avec
-photos** à Gemini (offre gratuite de Google AI Studio, `gemini-2.5-flash`) ; le texte, les embeddings et l'OCR restent sur
+photos** à Gemini (offre gratuite de Google AI Studio, `gemini-flash-latest`) ; le texte, les embeddings et l'OCR restent sur
 Ollama (`VisionSplitProvider`, `packages/ai/src/factory.ts`).
 
 Mise en service, sur la machine : `bash deploy/set-gemini-key.sh` (clé demandée sans affichage, testée auprès de Google,
 écrite dans `deploy/.env`, API et worker relancés). Retour en arrière : `bash deploy/set-gemini-key.sh --off`.
 
-Continuité (`VisionSplitProvider`) : quota atteint (429), panne (5xx) ou délai dépassé sur `gemini-2.5-flash` → le modèle
-est mis de côté une minute et `gemini-2.5-flash-lite` prend le relais (quota gratuit distinct, même clé,
+Continuité (`VisionSplitProvider`) : quota atteint (429), panne (5xx) ou délai dépassé sur `gemini-flash-latest` → le modèle
+est mis de côté une minute et `gemini-flash-lite-latest` prend le relais (quota gratuit distinct, même clé,
 `OPENAI_VISION_FALLBACK_MODEL`) ; les deux indisponibles → modèle local (lent, mais Studio ne s'arrête pas).
 Ordres de grandeur des quotas gratuits (mi-2025, à vérifier dans AI Studio › quotas, Google les change) : Flash ≈ 10
 requêtes/min et 250/jour, Flash-Lite ≈ 15/min et 1 000/jour. Une annonce Studio fait 3 à 5 requêtes avec photos.

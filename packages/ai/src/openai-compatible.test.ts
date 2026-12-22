@@ -5,14 +5,14 @@ import { createProvider } from "./factory";
 import { OpenAICompatibleProvider, providerLabel } from "./providers/openai-compatible";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const base = { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "cle-test", model: "gemini-2.5-flash", timeoutMs: 2000, maxOutputTokens: 500 };
+const base = { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKey: "cle-test", model: "gemini-flash-latest", timeoutMs: 2000, maxOutputTokens: 500 };
 
 describe("IA en ligne au format OpenAI (Gemini, Groq, OpenRouter…)", () => {
   it("texte : consigne système, clé dans l'en-tête, réponse et compteurs", async () => {
     const seen: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
     const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       seen.push({ url: String(url), headers: init!.headers as Record<string, string>, body: JSON.parse(String(init!.body)) });
-      return json({ model: "gemini-2.5-flash", choices: [{ message: { content: " Bonjour ! " } }], usage: { prompt_tokens: 12, completion_tokens: 3 } });
+      return json({ model: "gemini-flash-latest", choices: [{ message: { content: " Bonjour ! " } }], usage: { prompt_tokens: 12, completion_tokens: 3 } });
     }) as unknown as typeof fetch;
     const p = new OpenAICompatibleProvider({ ...base, fetchImpl });
     const r = await p.generate({ system: "Sois bref", prompt: "Salut" });
@@ -28,10 +28,10 @@ describe("IA en ligne au format OpenAI (Gemini, Groq, OpenRouter…)", () => {
       body = JSON.parse(String(init!.body));
       return json({ choices: [{ message: { content: '{"titre":"Jean Levi\'s"}' } }] });
     }) as unknown as typeof fetch;
-    const p = new OpenAICompatibleProvider({ ...base, visionModel: "gemini-2.5-flash-lite", fetchImpl });
+    const p = new OpenAICompatibleProvider({ ...base, visionModel: "gemini-flash-lite-latest", fetchImpl });
     const r = await p.generateStructured({ system: "", prompt: "Décris", images: ["QUJD"], schema: z.object({ titre: z.string() }), schemaName: "test" });
     expect(r.data).toEqual({ titre: "Jean Levi's" });
-    expect(body.model).toBe("gemini-2.5-flash-lite");
+    expect(body.model).toBe("gemini-flash-lite-latest");
     expect(body.response_format).toEqual({ type: "json_object" });
     const content = (body.messages as { content: unknown }[])[0]!.content as { type: string; image_url?: { url: string } }[];
     expect(content[1]).toEqual({ type: "image_url", image_url: { url: "data:image/jpeg;base64,QUJD" } });
@@ -46,7 +46,7 @@ describe("IA en ligne au format OpenAI (Gemini, Groq, OpenRouter…)", () => {
 
   it("configuration : AI_PROVIDER=openai crée le fournisseur ; noms des fournisseurs", () => {
     const cfg = loadAIConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "k" });
-    expect(cfg.OPENAI_MODEL).toBe("gemini-2.5-flash");
+    expect(cfg.OPENAI_MODEL).toBe("gemini-flash-latest");
     expect(createProvider(cfg).name).toBe("gemini");
     expect(providerLabel("https://api.groq.com/openai/v1")).toBe("groq");
     expect(providerLabel("https://openrouter.ai/api/v1")).toBe("openrouter");

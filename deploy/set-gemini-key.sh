@@ -54,7 +54,7 @@ chmod 600 "${ENV_FILE}.avant-gemini" "$ENV_FILE"
 set_var AI_VISION_PROVIDER openai
 set_var OPENAI_API_KEY "$KEY"
 set_var OPENAI_BASE_URL "https://generativelanguage.googleapis.com/v1beta/openai"
-set_var OPENAI_VISION_MODEL "gemini-2.5-flash"
+set_var OPENAI_VISION_MODEL "gemini-flash-latest"
 unset KEY
 restart
 echo "Clé enregistrée. Les photos de Studio passent par Gemini, le reste de l'IA reste sur cette machine."
