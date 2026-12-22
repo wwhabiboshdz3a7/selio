@@ -1,4 +1,4 @@
-import { toBackground, type BackgroundResponse, type ExtensionStatus, type ToBackground } from "../shared/messages";
+import { LABELS_KEY, toBackground, type BackgroundResponse, type ExtensionStatus, type ToBackground } from "../shared/messages";
 import { clearConfig, getDeviceId, readConfig, readPendingPair, writeConfig, writePendingPair, type StoredConfig } from "../shared/storage";
 import { apiRequest, ExtApiError } from "../shared/api";
 import { selioPatternsOf } from "../shared/site-bridge";
@@ -322,7 +322,9 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       case "favoritesRelance":
         return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
       case "openLabels": {
-        for (const url of m.urls) await chrome.tabs.create({ url, active: false });
+        // Une seule page Selio réunit les bordereaux en un PDF imprimé d'un coup (au lieu d'un onglet par bordereau).
+        await chrome.storage.session.set({ [LABELS_KEY]: m.urls });
+        await chrome.tabs.create({ url: chrome.runtime.getURL("labels.html"), active: true });
         return { ok: true, data: { opened: m.urls.length } };
       }
       case "orgPrefs": {

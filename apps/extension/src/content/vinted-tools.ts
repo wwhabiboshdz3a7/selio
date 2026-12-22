@@ -265,7 +265,7 @@ export function renderLabels(body: HTMLElement): void {
     all.addEventListener("click", async () => {
       all.disabled = true;
       const r = await send({ type: "openLabels", urls: links.map((l) => l.url).filter(isLabelUrl).slice(0, 30) });
-      setMsg(out, r.ok ? "Bordereaux ouverts dans de nouveaux onglets : imprimez-les depuis chaque onglet (Ctrl + P)." : r.message, r.ok ? "ok" : "err");
+      setMsg(out, r.ok ? "Page « Bordereaux à imprimer » ouverte : un clic les imprime tous." : r.message, r.ok ? "ok" : "err");
     });
     body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Bordereaux" }), el("div", { className: "actions" }, [all]), out]));
     return;
@@ -293,15 +293,15 @@ export function renderLabels(body: HTMLElement): void {
       const line = el("label", { className: "row" }, [box, el("span", { text: o.title }), el("span", { className: "num", text: o.labelUrl ? "prêt" : "à commander" })]);
       rows.append(line);
     }
-    const label = () => `Ouvrir ${picked.size} bordereau${picked.size > 1 ? "x" : ""}`;
+    const label = () => `Imprimer ${picked.size} bordereau${picked.size > 1 ? "x" : ""}`;
     const go = button(label(), "btn primary");
     go.disabled = picked.size === 0;
     go.addEventListener("click", async () => {
       const urls = orders.filter((o) => picked.has(o.transactionId) && o.labelUrl).map((o) => o.labelUrl!).filter(isLabelUrl).slice(0, 30);
-      if (urls.length === 0) return;
+      if (urls.length === 0) return setMsg(out, "Aucun lien de bordereau valide reçu de Vinted : ouvrez la commande sur Vinted pour l'imprimer.", "warn");
       go.disabled = true;
       const r = await send({ type: "openLabels", urls });
-      setMsg(out, r.ok ? `${urls.length} bordereau(x) ouvert(s) en arrière-plan : imprimez-les depuis chaque onglet (Ctrl + P).` : r.message, r.ok ? "ok" : "err");
+      setMsg(out, r.ok ? `Page « Bordereaux à imprimer » ouverte : ${urls.length} bordereau(x) imprimés d'un clic.` : r.message, r.ok ? "ok" : "err");
       go.disabled = false;
     });
     sec.append(rows, el("div", { className: "actions" }, [go]));

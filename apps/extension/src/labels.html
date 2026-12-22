@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Selio · bordereaux à imprimer</title>
+  </head>
+  <body>
+    <main id="root">
+      <h1>Bordereaux à imprimer</h1>
+      <p class="lead" id="lead">Préparation…</p>
+      <section class="card" aria-live="polite">
+        <button id="go" class="primary" type="button" hidden>Imprimer tous les bordereaux</button>
+        <p id="state" class="muted"></p>
+        <ul id="list"></ul>
+      </section>
+      <iframe id="pdf" title="Bordereaux réunis" hidden></iframe>
+    </main>
+    <script type="module" src="./labels/main.ts"></script>
+  </body>
+</html>

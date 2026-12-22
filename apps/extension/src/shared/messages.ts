@@ -72,10 +72,14 @@ export const listingFields = z.object({
 export type ListingFields = z.infer<typeof listingFields>;
 
 /** Lien de bordereau ouvrable : https, chez Vinted ou sur le stockage Amazon S3 qu'il utilise pour ses PDF. */
+/** Liste des bordereaux à réunir, passée à la page « Bordereaux à imprimer » (stockage de session, effacé à la fermeture de Chrome). */
+export const LABELS_KEY = "selio.labels";
+
+/** Lien de bordereau : https seulement (lien donné par l'API de Vinted ; ses hébergeurs changent : S3, CloudFront, transporteurs). */
 export function isLabelUrl(u: string): boolean {
   try {
     const url = new URL(u);
-    return url.protocol === "https:" && (/(^|\.)vinted\.(fr|be|com|net)$/.test(url.hostname) || /\.amazonaws\.com$/.test(url.hostname));
+    return url.protocol === "https:" && !url.username && !url.password;
   } catch {
     return false;
   }

@@ -1,6 +1,6 @@
 {
   "name": "@selio/extension",
-  "version": "3.0.5",
+  "version": "3.0.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,6 +19,7 @@
     "@selio/domain": "workspace:*",
     "@selio/ui": "workspace:*",
     "lucide-react": "^0.577.0",
+    "pdf-lib": "1.17.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^3.25.76"

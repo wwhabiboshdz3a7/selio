@@ -148,7 +148,7 @@ describe("outils de la page", () => {
     expect(asked.filter((u) => !u.includes("/users/current"))[0]).toBe("https://www.vinted.fr/api/v2/my_orders?type=sold&status=in_progress&per_page=20&page=1");
     expect(t.text()).toContain("2 vente(s) à expédier : 1 bordereau(x) prêt(s), 1 à commander sur Vinted");
     expect(t.sent.filter((m) => m.type === "openLabels")).toHaveLength(0);
-    t.byText("Ouvrir 1 bordereau")!.click();
+    t.byText("Imprimer 1 bordereau")!.click();
     await tick();
     expect(t.sent.find((m) => m.type === "openLabels")).toEqual({ type: "openLabels", urls: ["https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/l/901.pdf"] });
   }, 10000);

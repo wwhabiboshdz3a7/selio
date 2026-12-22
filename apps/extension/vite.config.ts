@@ -28,6 +28,7 @@ export default defineConfig({
         popup: fileURLToPath(new URL("./src/popup.html", import.meta.url)),
         options: fileURLToPath(new URL("./src/options.html", import.meta.url)),
         window: fileURLToPath(new URL("./src/window.html", import.meta.url)),
+        labels: fileURLToPath(new URL("./src/labels.html", import.meta.url)),
         background: fileURLToPath(new URL("./src/background/service-worker.ts", import.meta.url)),
       },
       output: {

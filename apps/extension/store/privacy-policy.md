@@ -65,3 +65,7 @@ Vous pouvez demander l'accès, la rectification, l'export ou l'effacement de vos
 ## Indépendance
 
 Selio est indépendant de Vinted et n'est ni affilié, ni approuvé, ni sponsorisé par Vinted.
+
+## Bordereaux
+
+Pour imprimer plusieurs bordereaux d'un coup, l'extension lit les fichiers PDF des bordereaux directement chez Vinted ou chez l'hébergeur indiqué par Vinted, après votre accord dans Chrome, et les réunit en un seul document sur votre ordinateur. Ces fichiers ne sont envoyés ni à Selio ni à personne d'autre.
