@@ -2,11 +2,12 @@ import {
   SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseCurrentUserApi, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
   TOOLS_ADAPTER_VERSION, type CurrentMember, type FavoriteNotification, type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
+import { vintedHeaders } from "./vinted-headers";
 import { PANEL_CSS } from "./panel-css";
 import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
 import { SYNC_EVERY_MS, syncWardrobe } from "./wardrobe-sync";
-import { fetchLabels, isOrdersPage, pageLabelEnv } from "./labels";
+import { fetchLabels, isOrdersPage, lastLabelStatus, pageLabelEnv } from "./labels";
 import { isLabelUrl } from "../shared/messages";
 
 /**
@@ -65,7 +66,7 @@ export async function currentMember(): Promise<CurrentMember> {
   let member: CurrentMember | null = null;
   try {
     if (typeof window.fetch === "function") {
-      const r = await window.fetch(`${location.origin}/api/v2/users/current`, { credentials: "include", headers: { accept: "application/json" } });
+      const r = await window.fetch(`${location.origin}/api/v2/users/current`, { credentials: "include", headers: vintedHeaders(document, `${location.origin}/api/v2/users/current`) });
       member = parseCurrentUserApi(r.status, /json/i.test(r.headers?.get?.("content-type") ?? "") ? await r.text() : "");
     }
   } catch {
@@ -203,7 +204,7 @@ async function favoritesFromApi(): Promise<FavoriteNotification[]> {
   const W = window;
   if (typeof W.fetch !== "function") return [];
   try {
-    const r = await W.fetch(`${location.origin}/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false`, { credentials: "include", headers: { accept: "application/json" } });
+    const r = await W.fetch(`${location.origin}/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false`, { credentials: "include", headers: vintedHeaders(document, location.origin) });
     if (!r.ok || !/json/i.test(r.headers?.get?.("content-type") ?? "")) return [];
     const list = parseFavoriteNotificationsApi(await r.text()) ?? [];
     favoritesCache = { at: Date.now(), list };
@@ -276,7 +277,7 @@ export function renderLabels(body: HTMLElement): void {
   body.append(sec);
   void fetchLabels(location.origin, pageLabelEnv()).then((orders) => {
     if (!sec.isConnected) return;
-    if (!orders) return setMsg(out, "Vinted n'a pas répondu : actualisez la page dans un instant.", "warn");
+    if (!orders) return setMsg(out, `Vinted n'a pas répondu${lastLabelStatus ? ` (code ${lastLabelStatus})` : ""} : actualisez la page dans un instant. Si ça persiste, envoyez ce code à Selio.`, "warn");
     if (orders.length === 0) return setMsg(out, "Aucune vente à expédier pour le moment.", "ok");
     const ready = orders.filter((o) => o.labelUrl);
     const waiting = orders.length - ready.length;

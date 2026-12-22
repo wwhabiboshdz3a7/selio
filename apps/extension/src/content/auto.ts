@@ -1,4 +1,5 @@
 import { fire } from "./events";
+import { vintedHeaders } from "./vinted-headers";
 import {
   COMPOSER_SELECTORS,
   CONVERSATION_WAIT_SELECTORS,
@@ -156,15 +157,8 @@ export async function vintedJson(env: AutoEnv, path: string): Promise<string | n
  * que le site (jeton CSRF de la page, langue, identifiant anonyme du navigateur, `platform: web`), session déjà ouverte.
  * Ces valeurs ne vont qu'à Vinted, jamais à Selio. Réponse JSON ou null.
  */
-export function messagingHeaders(doc: Document): Record<string, string> {
-  const csrf = doc.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
-  const anon = /(?:^|;\s*)anon_id=([^;]+)/.exec(doc.cookie ?? "")?.[1] ?? "";
-  const locale = doc.documentElement?.lang || "";
-  const h: Record<string, string> = { accept: "application/json", platform: "web" };
-  if (csrf) h["x-csrf-token"] = csrf;
-  if (anon) h["x-anon-id"] = decodeURIComponent(anon);
-  if (locale) h.locale = locale;
-  return h;
+export function messagingHeaders(doc: Document, url = "https://api.vinted.fr/messaging/main"): Record<string, string> {
+  return vintedHeaders(doc, url);
 }
 
 export async function messagingRequest(env: AutoEnv, path: string, init: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<{ status: number; text: string } | null> {
@@ -299,13 +293,12 @@ export async function sendReplyApi(env: AutoEnv, conversationRef: string, text: 
     }
   }
   const W = env.doc.defaultView as (Window & typeof globalThis) | null;
-  const csrf = env.doc.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
-  if (!W || typeof W.fetch !== "function" || !csrf || !text.trim()) return "refused";
+  if (!W || typeof W.fetch !== "function" || !text.trim()) return "refused";
   try {
     const r = await W.fetch.call(W, new URL(`/api/v2/conversations/${conversationRef}/replies`, env.url()).toString(), {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json", accept: "application/json", "x-csrf-token": csrf },
+      headers: vintedHeaders(env.doc, env.url(), { "content-type": "application/json" }),
       body: JSON.stringify({ reply: { body: text, photo_temp_uuids: null, is_personal_data_sharing_check_skipped: false } }),
     });
     if (r.ok) return "sent";

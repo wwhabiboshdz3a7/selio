@@ -11,6 +11,7 @@
  * jamais ce que le vendeur a corrigé (la sauvegarde manuelle « Enregistrer » sert à ça).
  */
 import { send } from "./dom-helpers";
+import { vintedHeaders } from "./vinted-headers";
 
 export interface WardrobeListing {
   externalRef: string;
@@ -102,7 +103,7 @@ export async function fetchWardrobe(memberId: string, origin: string, env: Fetch
 }
 
 const pageEnv = (onProgress?: FetchEnv["onProgress"]): FetchEnv => ({
-  fetch: (url) => window.fetch(url, { credentials: "include", headers: { Accept: "application/json" } }),
+  fetch: (url) => window.fetch(url, { credentials: "include", headers: vintedHeaders(document, url) }),
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
   onProgress,
 });

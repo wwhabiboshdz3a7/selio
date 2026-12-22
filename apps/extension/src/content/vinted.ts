@@ -1,4 +1,5 @@
 import { fire } from "./events";
+import { vintedHeaders } from "./vinted-headers";
 import { runtimeErrorMessage } from "../shared/runtime";
 import { COMPOSER_SELECTORS, detectPage, eurAmountCents, parseConversationApiPayload, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
@@ -203,7 +204,7 @@ async function conversationFromApi(url: string): Promise<CapturedConversation | 
     const main = await messagingRequest(env, `/conversations/${ref}`);
     let text = main && main.status < 300 ? main.text : "";
     if (!text) {
-      const r = await window.fetch(`${location.origin}/api/v2/conversations/${ref}`, { credentials: "include", headers: { accept: "application/json" } });
+      const r = await window.fetch(`${location.origin}/api/v2/conversations/${ref}`, { credentials: "include", headers: vintedHeaders(document, `${location.origin}/api/v2/conversations/${ref}`) });
       if (!r.ok || !/json/i.test(r.headers.get("content-type") ?? "")) return null;
       text = await r.text();
     }

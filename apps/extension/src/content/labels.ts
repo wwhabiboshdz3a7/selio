@@ -10,6 +10,8 @@
  * Lecture seulement, depuis l'onglet Vinted ouvert (adresses : docs/VINTED-API.md). Selio ne commande jamais un
  * bordereau à la place du vendeur : un bordereau pas encore commandé est signalé, à faire sur Vinted.
  */
+import { vintedHeaders } from "./vinted-headers";
+
 export interface LabelOrder {
   transactionId: string;
   title: string;
@@ -22,6 +24,8 @@ export interface LabelEnv {
 }
 
 const MAX_PAGES = 5;
+/** Code HTTP du dernier refus de Vinted (affiché au vendeur pour le diagnostic). */
+export let lastLabelStatus = 0;
 
 /** www.vinted.fr → https://api.vinted.fr (passerelle des commandes, comme la messagerie). */
 export function apiHostOf(origin: string): string {
@@ -74,7 +78,7 @@ export async function fetchLabels(origin: string, env: LabelEnv): Promise<LabelO
         try { res = await env.fetch(legacy(page)); } catch { return null; }
       } else return page === 1 ? null : sales.map((s) => ({ ...s, labelUrl: null }));
     }
-    if (!res.ok) { if (page === 1) return null; break; }
+    if (!res.ok) { if (page === 1) { lastLabelStatus = res.status; return null; } break; }
     const parsed = parseOrders(await res.json().catch(() => null));
     sales.push(...parsed.orders);
     if (parsed.orders.length < 20 || (parsed.totalPages !== null && page >= parsed.totalPages)) break;
@@ -104,12 +108,7 @@ export async function fetchLabels(origin: string, env: LabelEnv): Promise<LabelO
 export const pageLabelEnv = (): LabelEnv => ({
   fetch: (url) => {
     // Mêmes en-têtes que le site de Vinted (jeton CSRF de la page, identifiant anonyme) : envoyés à Vinted seulement.
-    const headers: Record<string, string> = { accept: "application/json", platform: "web" };
-    const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
-    const anon = /(?:^|;\s*)anon_id=([^;]+)/.exec(document.cookie ?? "")?.[1];
-    if (csrf) headers["x-csrf-token"] = csrf;
-    if (anon) headers["x-anon-id"] = decodeURIComponent(anon);
-    return window.fetch(url, { credentials: "include", headers });
+    return window.fetch(url, { credentials: "include", headers: vintedHeaders(document, url) });
   },
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
