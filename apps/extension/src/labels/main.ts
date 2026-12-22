@@ -20,6 +20,14 @@ function linkList(urls: string[]) {
   }));
 }
 
+/** PDF, PNG ou JPG d'après les premiers octets (les bordereaux de Vinted existent dans les trois). */
+export function formatOf(b: Uint8Array): "pdf" | "png" | "jpg" | null {
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "pdf";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
+  if (b[0] === 0xff && b[1] === 0xd8) return "jpg";
+  return null;
+}
+
 async function merge(urls: string[]): Promise<{ bytes: Uint8Array; failed: number }> {
   const out = await PDFDocument.create();
   let failed = 0;
@@ -27,9 +35,18 @@ async function merge(urls: string[]): Promise<{ bytes: Uint8Array; failed: numbe
     try {
       const r = await fetch(u, { credentials: "include" });
       const buf = new Uint8Array(await r.arrayBuffer());
-      if (!r.ok || String.fromCharCode(...buf.slice(0, 4)) !== "%PDF") { failed++; continue; }
-      const src = await PDFDocument.load(buf, { ignoreEncryption: true });
-      for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
+      const kind = formatOf(buf);
+      if (!r.ok || !kind) { failed++; continue; }
+      if (kind === "pdf") {
+        const src = await PDFDocument.load(buf, { ignoreEncryption: true });
+        for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
+      } else {
+        // Bordereau en image (certains transporteurs) : posé sur une page A5, sans déformation.
+        const img = kind === "png" ? await out.embedPng(buf) : await out.embedJpg(buf);
+        const [w, h] = [419.53, 595.28];
+        const k = Math.min((w - 24) / img.width, (h - 24) / img.height);
+        out.addPage([w, h]).drawImage(img, { x: (w - img.width * k) / 2, y: (h - img.height * k) / 2, width: img.width * k, height: img.height * k });
+      }
     } catch {
       failed++;
     }
@@ -50,7 +67,7 @@ async function start() {
     const state = $("state");
     // Lecture des PDF : Chrome demande une seule fois l'accès aux sites qui hébergent les bordereaux.
     const origins = [...new Set(urls.map((u) => `${new URL(u).origin}/*`))];
-    const granted = await chrome.permissions.request({ origins }).catch(() => false);
+    const granted = (await chrome.permissions.contains({ origins }).catch(() => false)) || (await chrome.permissions.request({ origins }).catch(() => false));
     if (!granted) {
       state.textContent = "Accès refusé : ouvrez chaque bordereau avec les liens ci-dessous, puis Ctrl + P (Cmd + P sur Mac).";
       go.disabled = false;

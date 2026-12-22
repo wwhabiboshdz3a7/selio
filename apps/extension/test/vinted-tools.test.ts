@@ -145,7 +145,8 @@ describe("outils de la page", () => {
     };
     t.openPanel();
     await tick(4000);
-    expect(asked.filter((u) => !u.includes("/users/current"))[0]).toBe("https://www.vinted.fr/api/v2/my_orders?type=sold&status=in_progress&per_page=20&page=1");
+    // Nouvelle adresse essayée d'abord ; absente ici (404) → ancienne adresse.
+    expect(asked.filter((u) => !u.includes("/users/current")).slice(0, 2)).toEqual(["https://api.vinted.fr/escrow-orders/api/v2/current-user/escrow-orders?page=1&per_page=20&type=sold&status=in_progress", "https://www.vinted.fr/api/v2/my_orders?type=sold&status=in_progress&per_page=20&page=1"]);
     expect(t.text()).toContain("2 vente(s) à expédier : 1 bordereau(x) prêt(s), 1 à commander sur Vinted");
     expect(t.sent.filter((m) => m.type === "openLabels")).toHaveLength(0);
     t.byText("Imprimer 1 bordereau")!.click();
@@ -306,5 +307,25 @@ describe("outils de la page", () => {
     await tick();
     expect(t.sent.find((m) => m.type === "listingAction")).toMatchObject({ externalRef: "123456", action: "price_down", percent: 10 });
     expect(t.text()).toContain("31,50 €");
+  });
+});
+
+describe("bordereaux : nouvelle adresse des commandes de Vinted", () => {
+  it("lit d'abord api.vinted.fr/escrow-orders, puis my_orders si elle manque", async () => {
+    const { fetchLabels } = await import("../src/content/labels");
+    const asked: string[] = [];
+    const json = (b: unknown) => ({ ok: true, status: 200, json: async () => b });
+    const orders = await fetchLabels("https://www.vinted.fr", {
+      wait: async () => {},
+      fetch: async (u: string) => {
+        asked.push(u);
+        if (u.includes("/escrow-orders/")) return json({ my_orders: [{ transaction_id: 7, title: "Pull" }], pagination: { current_page: 1, total_pages: 1, total_entries: 1 } });
+        if (u.endsWith("/transactions/7")) return json({ transaction: { shipment: { id: 70 } } });
+        if (u.endsWith("/shipments/70/label_url")) return json({ label_url: "https://x.backblazeb2.com/l.png" });
+        return { ok: false, status: 404, json: async () => null };
+      },
+    });
+    expect(asked[0]).toBe("https://api.vinted.fr/escrow-orders/api/v2/current-user/escrow-orders?page=1&per_page=20&type=sold&status=in_progress");
+    expect(orders).toEqual([{ transactionId: "7", title: "Pull", labelUrl: "https://x.backblazeb2.com/l.png" }]);
   });
 });

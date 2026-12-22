@@ -36,3 +36,4 @@ export declare function validateManifest(manifest: ChromeManifest): CheckResult;
 export declare function inspectBundle(files: Iterable<[string, string]>): CheckResult;
 export declare function crc32(buf: Uint8Array): number;
 export declare function createZip(entries: { name: string; data: Buffer | Uint8Array }[]): Buffer;
+export const VINTED_HOSTS: string[];

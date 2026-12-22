@@ -70,6 +70,9 @@ export function buildManifest(base, { apiBaseUrl = "", siteUrl = "" } = {}) {
  * - avec `siteOrigin` : script d'association automatique sur cette seule origine (en plus de celle du build) ;
  * - un script sans aucune page (pas d'origine du site connue) est retiré.
  */
+/** Hôtes Vinted déclarés : commandes (api.vinted.*) et fichiers des bordereaux à imprimer. */
+export const VINTED_HOSTS = ["https://api.vinted.fr/*", "https://api.vinted.be/*", "https://api.vinted.com/*", "https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/*", "https://*.backblazeb2.com/*", "https://*.vinted.net/*"];
+
 export function storeManifest(manifest, { apiOrigin = "", siteOrigin = "", allowLocalApi = false } = {}) {
   const out = structuredClone(manifest);
   const keep = (o) => allowLocalApi || !o.startsWith("http://");
@@ -156,8 +159,9 @@ export function validateManifest(m) {
   for (const p of m.permissions ?? []) {
     if (!ALLOWED_PERMISSIONS.includes(p)) errors.push(`Permission non justifiée : ${p} (ajoutez-la à store/justifications.md et à ALLOWED_PERMISSIONS, ou retirez-la).`);
   }
-  // Accès permanent : seulement l'origine de l'API Selio fixée au build (une ou deux origines HTTPS précises).
-  const hosts = m.host_permissions ?? [];
+  // Accès permanent : l'origine de l'API Selio fixée au build (une ou deux origines HTTPS précises), plus la passerelle
+  // des commandes de Vinted et les hébergeurs des bordereaux (liste fixe, justifiée dans store/justifications.md).
+  const hosts = (m.host_permissions ?? []).filter((h) => !VINTED_HOSTS.includes(h));
   for (const h of hosts) {
     if (h.startsWith("http://")) errors.push(`Origine non chiffrée dans la version publiée : ${h}.`);
     else if (!HTTPS_ORIGIN_PATTERN.test(h)) errors.push(`host_permissions limité à l'origine de l'API Selio (une origine HTTPS précise) : ${h}.`);

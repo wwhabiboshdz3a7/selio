@@ -1,6 +1,6 @@
 /**
  * Bordereaux (retour d'Ibrahim et Elias, 20 décembre 2026) : sur Vinted, Selio liste les ventes à expédier et
- * ouvre leurs bordereaux d'un clic (un onglet par bordereau, en arrière-plan : la personne imprime).
+ * les réunit en un seul document imprimé d'un clic (page « Bordereaux à imprimer », comme Bleam).
  *
  * - Automatique (réglage Selio › Après-vente, par défaut) : sur la page des commandes, le panneau s'ouvre seul avec
  *   les bordereaux prêts.
@@ -22,6 +22,16 @@ export interface LabelEnv {
 }
 
 const MAX_PAGES = 5;
+
+/** www.vinted.fr → https://api.vinted.fr (passerelle des commandes, comme la messagerie). */
+export function apiHostOf(origin: string): string {
+  try {
+    const host = new URL(origin).hostname.replace(/^www\./, "");
+    return /^vinted\.[a-z.]{2,10}$/.test(host) ? `https://api.${host}` : "https://api.vinted.fr";
+  } catch {
+    return "https://api.vinted.fr";
+  }
+}
 const PAUSE_MS = 800;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const idOf = (v: unknown): string | null => (typeof v === "number" || typeof v === "string") && /^\d{1,20}$/.test(String(v)) ? String(v) : null;
@@ -46,12 +56,23 @@ export function parseOrders(json: unknown): { orders: { transactionId: string; t
 export async function fetchLabels(origin: string, env: LabelEnv): Promise<LabelOrder[] | null> {
   const api = `${origin}/api/v2`;
   const sales: { transactionId: string; title: string }[] = [];
+  // Nouvelle adresse de Vinted pour les commandes (comme Bleam), l'ancienne `my_orders` en repli si elle est absente.
+  const escrow = (page: number) => `${apiHostOf(origin)}/escrow-orders/api/v2/current-user/escrow-orders?page=${page}&per_page=20&type=sold&status=in_progress`;
+  const legacy = (page: number) => `${api}/my_orders?type=sold&status=in_progress&per_page=20&page=${page}`;
+  let route: "escrow" | "legacy" = "escrow";
   for (let page = 1; page <= MAX_PAGES; page++) {
     let res;
     try {
-      res = await env.fetch(`${api}/my_orders?type=sold&status=in_progress&per_page=20&page=${page}`);
+      res = await env.fetch(route === "escrow" ? escrow(page) : legacy(page));
+      if (page === 1 && route === "escrow" && !res.ok) {
+        route = "legacy";
+        res = await env.fetch(legacy(page));
+      }
     } catch {
-      return page === 1 ? null : sales.map((s) => ({ ...s, labelUrl: null }));
+      if (page === 1 && route === "escrow") {
+        route = "legacy";
+        try { res = await env.fetch(legacy(page)); } catch { return null; }
+      } else return page === 1 ? null : sales.map((s) => ({ ...s, labelUrl: null }));
     }
     if (!res.ok) { if (page === 1) return null; break; }
     const parsed = parseOrders(await res.json().catch(() => null));
@@ -81,7 +102,15 @@ export async function fetchLabels(origin: string, env: LabelEnv): Promise<LabelO
 }
 
 export const pageLabelEnv = (): LabelEnv => ({
-  fetch: (url) => window.fetch(url, { credentials: "include", headers: { Accept: "application/json" } }),
+  fetch: (url) => {
+    // Mêmes en-têtes que le site de Vinted (jeton CSRF de la page, identifiant anonyme) : envoyés à Vinted seulement.
+    const headers: Record<string, string> = { accept: "application/json", platform: "web" };
+    const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
+    const anon = /(?:^|;\s*)anon_id=([^;]+)/.exec(document.cookie ?? "")?.[1];
+    if (csrf) headers["x-csrf-token"] = csrf;
+    if (anon) headers["x-anon-id"] = decodeURIComponent(anon);
+    return window.fetch(url, { credentials: "include", headers });
+  },
   wait: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
 

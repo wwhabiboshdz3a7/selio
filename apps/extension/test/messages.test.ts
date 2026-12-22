@@ -22,7 +22,8 @@ describe("extension — contrat de messages et manifeste", () => {
     // « alarms » : réveils de l'automatisation complète (D64), désactivée par défaut ; aucun processus permanent.
     expect(manifest.permissions).toEqual(["storage", "activeTab", "alarms", "scripting"]);
     // Développement seulement (retirées de la version publiée) : API locale.
-    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*"]);
+    // + passerelle des commandes de Vinted et hébergeurs des bordereaux (lecture des PDF à imprimer, comme Bleam).
+    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "https://api.vinted.fr/*", "https://api.vinted.be/*", "https://api.vinted.com/*", "https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/*", "https://*.backblazeb2.com/*", "https://*.vinted.net/*"]);
     // Script du site Selio : jamais sur Vinted, jamais avec le script Vinted.
     expect(manifest.content_scripts[1]).toMatchObject({ js: ["selio-site.js"], all_frames: false });
     expect(manifest.content_scripts[0].matches.every((m: string) => m.startsWith("https://www.vinted."))).toBe(true);

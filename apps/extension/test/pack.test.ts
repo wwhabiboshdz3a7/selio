@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
-import { ALLOWED_CONTENT_HOSTS, ALLOWED_PERMISSIONS, CWS_LIMITS, buildManifest, createZip, crc32, escapeNoncharacters, hasNoncharacters, inspectBundle, installReadme, isPackable, storeManifest, validateManifest, type ChromeManifest } from "../scripts/pack-lib.mjs";
+import { ALLOWED_CONTENT_HOSTS, ALLOWED_PERMISSIONS, CWS_LIMITS, buildManifest, createZip, crc32, escapeNoncharacters, hasNoncharacters, inspectBundle, installReadme, isPackable, storeManifest, validateManifest, type ChromeManifest, VINTED_HOSTS } from "../scripts/pack-lib.mjs";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const manifest = (): ChromeManifest => ({ ...JSON.parse(read("../manifest.json")), version: JSON.parse(read("../package.json")).version });
@@ -48,14 +48,14 @@ describe("extension — paquet Chrome Web Store", () => {
     expect(base.host_permissions).toContain("http://127.0.0.1/*");
     const store = storeManifest(base);
     expect(store.optional_host_permissions).toEqual(["https://*/*"]);
-    expect(store.host_permissions).toEqual([]);
+    expect(store.host_permissions).toEqual(VINTED_HOSTS);
     // Sans origine du site : le script d'association automatique (localhost seulement) est retiré.
     expect(store.content_scripts?.map((cs) => cs.js)).toEqual([["content.js"]]);
     expect(validateManifest(store).warnings.join(" ")).toMatch(/EXTENSION_API_ORIGIN/);
     expect(validateManifest(store).warnings.join(" ")).toMatch(/EXTENSION_SITE_ORIGIN/);
     const pinned = storeManifest(base, { apiOrigin: "https://api.exemple.fr", siteOrigin: "https://selio.exemple.fr" });
     expect(pinned.optional_host_permissions).toEqual(["https://api.exemple.fr/*"]);
-    expect(pinned.host_permissions).toEqual(["https://api.exemple.fr/*"]);
+    expect(pinned.host_permissions).toEqual([...VINTED_HOSTS, "https://api.exemple.fr/*"]);
     expect(pinned.content_scripts?.[1]).toMatchObject({ js: ["selio-site.js"], matches: ["https://selio.exemple.fr/*"] });
     expect(validateManifest(pinned)).toEqual({ errors: [], warnings: [] });
     expect(() => storeManifest(base, { apiOrigin: "http://api.exemple.fr" })).toThrow(/HTTPS/);
@@ -69,13 +69,13 @@ describe("extension — paquet Chrome Web Store", () => {
 
   it("manifeste construit : origines HTTPS de l'API (accès déclaré) et du site (script d'association), rien d'autre", () => {
     const built = buildManifest(manifest(), { apiBaseUrl: "https://seliovprod.netlify.app", siteUrl: "https://seliovprod.netlify.app/app" });
-    expect(built.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", "https://seliovprod.netlify.app/*"]);
+    expect(built.host_permissions).toEqual(["http://127.0.0.1/*", "http://localhost/*", ...VINTED_HOSTS, "https://seliovprod.netlify.app/*"]);
     expect(built.content_scripts?.[1]?.matches).toEqual(["http://localhost/*", "http://127.0.0.1/*", "https://seliovprod.netlify.app/*"]);
     expect(built.content_scripts?.[0]?.matches).toEqual(ALLOWED_CONTENT_HOSTS);
     // Adresse http:// (développement) : rien d'ajouté.
     expect(buildManifest(manifest(), { apiBaseUrl: "http://127.0.0.1:8787", siteUrl: "http://localhost:5173" })).toEqual(manifest());
     const zipped = storeManifest(built, { apiOrigin: "https://seliovprod.netlify.app", siteOrigin: "https://seliovprod.netlify.app" });
-    expect(zipped.host_permissions).toEqual(["https://seliovprod.netlify.app/*"]);
+    expect(zipped.host_permissions).toEqual([...VINTED_HOSTS, "https://seliovprod.netlify.app/*"]);
     expect(zipped.content_scripts?.[1]?.matches).toEqual(["https://seliovprod.netlify.app/*"]);
     expect(validateManifest(zipped).errors).toEqual([]);
     // Le script du site n'a jamais le droit de tourner ailleurs que sur une origine précise.

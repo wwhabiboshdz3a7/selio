@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Selio — assistant revendeur",
   "description": "Capture d'articles et aide à la rédaction sur vos pages Vinted, avec confirmation avant chaque action. Indépendant de Vinted.",
-  "version": "3.0.6",
+  "version": "3.0.7",
   "default_locale": "fr",
   "minimum_chrome_version": "116",
   "icons": {
@@ -31,7 +31,13 @@
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "https://api.vinted.fr/*",
+    "https://api.vinted.be/*",
+    "https://api.vinted.com/*",
+    "https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/*",
+    "https://*.backblazeb2.com/*",
+    "https://*.vinted.net/*"
   ],
   "content_scripts": [
     {

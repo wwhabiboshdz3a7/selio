@@ -40,6 +40,8 @@ Le script de contenu ne s'exécute que dans le cadre principal (`all_frames: fal
 |---|---|
 | L'origine HTTPS exacte de l'API Selio (`EXTENSION_API_ORIGIN`, ou `VITE_DEFAULT_API_BASE_URL` pour le zip du site) | Joindre l'API Selio sans demander d'autorisation au moment de l'association automatique (connue d'avance, une seule origine précise, jamais de joker). `pack-lib.mjs` refuse toute autre valeur. |
 | `http://127.0.0.1/*`, `http://localhost/*` | Développement seulement : retirées du paquet publié. |
+| `https://api.vinted.fr|be|com/*` | Liste des ventes à expédier (passerelle des commandes de Vinted, session déjà ouverte), pour les bordereaux. |
+| `https://svc-shipping-labels.s3.eu-central-1.amazonaws.com/*`, `https://*.backblazeb2.com/*`, `https://*.vinted.net/*` | Lecture des fichiers des bordereaux (PDF ou image) donnés par Vinted, réunis en un seul document à imprimer sur l'ordinateur. Rien n'est envoyé à Selio. |
 
 ## Autorisation facultative (optional_host_permissions)
 
