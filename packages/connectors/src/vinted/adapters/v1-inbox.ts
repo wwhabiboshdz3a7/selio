@@ -2,6 +2,7 @@ import { isVintedHost } from "@selio/contracts";
 import { sanitizeUntrustedText } from "@selio/domain";
 import { attr, type MinimalDocument, type MinimalElement } from "./dom";
 import { parseHtmlDocument } from "./html";
+import { conversationRefFromUrl } from "./v1";
 
 /**
  * Adaptateur « messagerie » v1 (Selio Cloud, lecture de la messagerie) — construit sur des fixtures
@@ -182,7 +183,9 @@ export function parseConversationApiPayload(json: string, expectedRef?: string):
   // Messagerie « main » : `id` uuid, numéro dans `core_id_deprecated`, interlocuteur dans `opposite_users[].data`.
   const ref = refOf(c.core_id_deprecated) ?? refOf(c.id);
   const list = Array.isArray(c.messages) ? c.messages : null;
-  if (!ref || !list || (expectedRef && ref !== expectedRef)) return null;
+  // Conversation demandée par son numéro ou par son uuid (adresse de la page) : la réponse doit être la même.
+  const uuid = typeof c.id === "string" ? c.id.toLowerCase() : null;
+  if (!ref || !list || (expectedRef && ref !== expectedRef && uuid !== expectedRef.toLowerCase())) return null;
   const others = Array.isArray(c.opposite_users) ? c.opposite_users : [];
   const opposite = obj(c.opposite_user ?? c.other_user ?? obj(obj(others[0]).data));
   const oppositeId = refOf(opposite.id);
@@ -341,8 +344,8 @@ export function inboxPageDiagnostic(html: string, payloadCount = 0): Record<stri
   let links = 0;
   for (const a of safeAll(doc, 'a[href*="/inbox/"]')) {
     links++;
-    const m = /\/inbox\/(\d{1,20})/.exec(attr(a, "href") ?? "");
-    if (m) refs.add(m[1]!);
+    const ref = conversationRefFromUrl(attr(a, "href") ?? "");
+    if (ref) refs.add(ref);
   }
   out.inboxLinks = links;
   out.inboxRefs = refs.size;

@@ -16,6 +16,8 @@ const SELL_PAGE = readFileSync(new URL("./fixtures/vinted-sell-page.real-structu
 function page(url: string, html: string): { win: Window; env: AutoEnv } {
   const win = new Window({ url });
   win.document.write(html);
+  // Pas de réseau en test, sauf quand un test simule l'API de Vinted.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   let t = 0;
   const env: AutoEnv = { doc: win.document as unknown as Document, url: () => win.location.href, wait: async (ms) => { t += ms; await new Promise((r) => setTimeout(r, 0)); }, now: () => t };
   return { win, env };

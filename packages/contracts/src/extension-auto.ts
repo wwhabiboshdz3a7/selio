@@ -96,6 +96,8 @@ export const extensionPublishListing = z.object({
   category: z.string().max(40).nullable(),
   colors: z.array(z.string().max(30)).max(3),
   photoUrls: z.array(z.string().min(1).max(4_000_000)).min(1).max(20),
+  /** Republication : ancienne annonce Vinted, encore en ligne. L'extension y lit catégorie, marque, taille, état… exacts. */
+  sourceRef: z.string().regex(/^\d{1,20}$/).optional(),
 });
 export type ExtensionPublishListing = z.infer<typeof extensionPublishListing>;
 

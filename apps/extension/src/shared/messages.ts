@@ -169,7 +169,7 @@ export const toContent = z.discriminatedUnion("type", [
     listing: z.object({
       title: z.string().trim().min(1).max(200), description: z.string().max(5000), priceCents: z.number().int().min(100).max(10_000_000),
       brand: z.string().max(80).nullable(), size: z.string().max(40).nullable(), condition: z.string().max(40).nullable(), category: z.string().max(40).nullable(),
-      colors: z.array(z.string().max(30)).max(3), photos: z.array(z.string().max(8_000_000)).max(20),
+      colors: z.array(z.string().max(30)).max(3), sourceRef: z.string().regex(/^\d{1,20}$/).optional(), photos: z.array(z.string().max(8_000_000)).max(20),
     }),
     member: extensionExpectedMember,
   }),

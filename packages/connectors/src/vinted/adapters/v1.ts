@@ -184,16 +184,24 @@ export function parseConversationPage(doc: MinimalDocument, url: string): Adapte
   const composer = first(doc, ['[data-testid="conversation-reply-textarea"]', "textarea[name='message']", "form textarea"]);
   const composerFound = Boolean(composer);
   if (!composerFound) warnings.push("Champ de réponse introuvable : la préparation du message ne sera pas possible.");
-  const refMatch = url.match(/\/inbox\/(\d+)/);
+  const ref = conversationRefFromUrl(url);
   const ok = missing.length === 0;
   return {
     ok,
     adapterVersion: ADAPTER_VERSION,
     pageKind: "conversation",
-    data: ok ? { externalRef: refMatch ? refMatch[1]! : null, url, buyerHandle, itemTitle, itemPriceCents, messages, composerFound } : null,
+    data: ok ? { externalRef: ref, url, buyerHandle, itemTitle, itemPriceCents, messages, composerFound } : null,
     warnings,
     missing,
   };
+}
+
+/**
+ * Référence d'une conversation dans une adresse Vinted (`/inbox/<numéro>` ou, depuis fin 2026, `/inbox/<uuid>`, vers
+ * laquelle Vinted redirige aussi les anciens numéros) ; null hors d'une conversation.
+ */
+export function conversationRefFromUrl(url: string): string | null {
+  return /\/inbox\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{1,20})(?:[/?#]|$)/i.exec(url)?.[1] ?? null;
 }
 
 /** Sélecteur du champ de réponse : utilisé par l'extension pour pré-remplir (jamais pour envoyer). */

@@ -232,7 +232,8 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
         if (job.payload.cloudKind === "publish_listing") {
           const pub = await preparePublishTx(tx, job, auto.connectionId, host, now);
           if (pub === "skip") continue;
-          return { action: "publish", remaining, jobId: job.id, sellUrl: `https://${host}/items/new`, listing: pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+          const sourceRef = typeof job.payload.republishOf === "string" && /^\d{1,20}$/.test(job.payload.republishOf) ? job.payload.republishOf : null;
+          return { action: "publish", remaining, jobId: job.id, sellUrl: `https://${host}/items/new`, listing: sourceRef ? { ...pub, sourceRef } : pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         // Suppression de l'ancienne annonce (seconde moitié d'une republication).
         if (job.payload.cloudKind === "delete_listing") {

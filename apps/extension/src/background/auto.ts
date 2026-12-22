@@ -64,7 +64,7 @@ export function autoTargetAllowed(url: string, kind: "inbox" | "conversation" | 
   if (kind === "edit") return /^\/items\/\d{1,20}\/edit$/.test(u.pathname);
   if (kind === "sell") return /^\/items\/new$/.test(u.pathname);
   if (kind === "item") return /^\/items\/\d{1,20}$/.test(u.pathname);
-  return kind === "inbox" ? /^\/inbox\/?$/.test(u.pathname) : /^\/inbox\/\d{1,20}$/.test(u.pathname);
+  return kind === "inbox" ? /^\/inbox\/?$/.test(u.pathname) : /^\/inbox\/(?:\d{1,20}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(u.pathname);
 }
 
 async function report(deps: AutoDeps, body: Record<string, unknown>): Promise<void> {

@@ -1,7 +1,7 @@
 import { fire } from "./events";
 import { vintedHeaders } from "./vinted-headers";
 import { runtimeErrorMessage } from "../shared/runtime";
-import { COMPOSER_SELECTORS, detectPage, eurAmountCents, parseConversationApiPayload, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
+import { COMPOSER_SELECTORS, conversationRefFromUrl, detectPage, eurAmountCents, parseConversationApiPayload, parseConversationPage, parseItemPage, ADAPTER_VERSION, type MinimalDocument } from "@selio/connectors/vinted-adapter";
 import { escapeHtml } from "@selio/domain";
 import { toContent, type BackgroundResponse, type CapturedConversation, type CapturedItem, type ToBackground } from "../shared/messages";
 import { COMPARABLES_MESSAGES, ITEM_CONDITION_LABELS, buildComparablesRequest, comparablesView, formatEuros, type ComparablesView } from "../shared/comparables";
@@ -212,7 +212,7 @@ async function loadComparables(box: HTMLElement, item: Pick<CapturedItem, "title
  * acheteur, article. Null si l'API ne répond pas comme prévu (la page prend alors le relais).
  */
 async function conversationFromApi(url: string): Promise<CapturedConversation | null> {
-  const ref = /\/inbox\/(\d{1,20})(?:[/?#]|$)/.exec(new URL(url).pathname)?.[1];
+  const ref = conversationRefFromUrl(new URL(url).pathname);
   if (!ref || typeof window.fetch !== "function") return null;
   try {
     // Messagerie « main » (api.vinted.fr/messaging/main), sinon l'ancienne adresse du site.
@@ -232,7 +232,7 @@ async function conversationFromApi(url: string): Promise<CapturedConversation | 
     const price = eurAmountCents(tr?.item?.price ?? null);
     const composerFound = COMPOSER_SELECTORS.some((sel) => document.querySelector(sel) !== null);
     return {
-      externalRef: ref,
+      externalRef: api.ref,
       url,
       buyerHandle: api.buyerHandle,
       itemTitle: title ? title.slice(0, 200) : null,
@@ -338,6 +338,19 @@ function extractOffer(text: string): number | null {
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : null;
 }
 
+/** Bandeau en haut du formulaire « Vendre » quand le vendeur doit terminer lui-même. */
+function handOverNotice(missing: string[]): void {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;";
+  const shadow = host.attachShadow({ mode: "closed" });
+  const bar = document.createElement("div");
+  bar.setAttribute("role", "status");
+  bar.style.cssText = "background:#18181b;color:#fff;font:600 14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:12px 20px;text-align:center;";
+  bar.textContent = missing.length > 0 ? `Selio n'a pas pu remplir : ${missing.join(", ")}. Complétez, puis cliquez sur « Ajouter ».` : "Vinted n'a pas accepté l'annonce : regardez le champ signalé en rouge, corrigez, puis cliquez sur « Ajouter ».";
+  shadow.append(bar);
+  document.body.append(host);
+}
+
 let autoSendUsed = false;
 const autoEnv: AutoEnv = { doc: document, url: () => location.href, wait: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now() };
 
@@ -357,6 +370,8 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     }
     // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
     const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member);
+    // Publication rendue au vendeur : il voit tout de suite ce qu'il reste à remplir.
+    if (m.type === "autoPublish") void run.then((r) => { const p = r as { handOver?: boolean; missing?: string[] }; if (p.handOver) handOverNotice(p.missing ?? []); }, () => {});
     run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoReadInbox" || m.type === "autoReadConversation" ? "none" : "unknown" }));
     return true;
   }
