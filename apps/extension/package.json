@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "e2e:chrome": "node e2e/real-chrome.mjs",
     "build": "rm -rf dist && vite build && vite build --config vite.content.config.ts && vite build --config vite.content.config.ts --mode site && node scripts/finalize.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
