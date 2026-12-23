@@ -174,7 +174,7 @@ export default async (req: Request): Promise<Response> => {
       // Modèle retiré : changer de modèle. Surchargé : mesuré le 23/12/2026, un appel sur deux peut passer au même moment ;
       // jusqu'à trois clés, sauf si le modèle ne répond pas du tout (chaque attente mange le temps des suivants).
       else if (status === 404 || res === null) break;
-      else if (status >= 500 && ++busy >= 3) break;
+      else if (status >= 500) { if (++busy >= 3) break; }
       else if (status !== 429) return last;
     }
     // Modèle retiré ou à court de quota sur toutes les clés : les autres modèles que Google propose à ces clés.
