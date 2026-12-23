@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import vision, { flashModels, geminiKeys } from "../functions/vision.mts";
+import vision, { flashModels, geminiKeys, tryOrder } from "../functions/vision.mts";
 
 const ENV_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEYS", "URL"];
 const K1 = "AIzaSyA_premiere_cle_000000000000000";
@@ -84,6 +84,22 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     });
     const res = await vision(post({ model: "gemini-ancien-flash", messages: [] }));
     expect([res.status, res.headers.get("x-selio-model"), models]).toEqual([200, "gemini-9-flash", ["gemini-ancien-flash", "gemini-9-flash"]]);
+  });
+
+  it("modèle surchargé (503) : on change de modèle tout de suite, « Lite » compris, pas de clé", async () => {
+    process.env.GEMINI_API_KEY = K1;
+    process.env.GEMINI_API_KEY_2 = K2;
+    const models: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { body?: string }) => {
+      if (url.endsWith("/verify")) return new Response("{}", { status: 200 });
+      const model = (JSON.parse(init.body!) as { model: string }).model;
+      models.push(model);
+      return new Response("{}", { status: model === "gemini-9-flash" ? 200 : 503 });
+    });
+    // Liste des modèles gardée du test précédent (une heure).
+    expect((await vision(post({ model: "gemini-flash-latest", messages: [] }))).status).toBe(200);
+    expect(models).toEqual(["gemini-flash-latest", "gemini-9-flash"]);
+    expect(tryOrder(["a-flash", "b-flash", "a-flash-lite"])).toEqual(["a-flash", "a-flash-lite", "b-flash"]);
   });
 
   it("réglage de réflexion refusé par le modèle : même demande sans lui", async () => {

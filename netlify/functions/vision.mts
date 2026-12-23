@@ -20,6 +20,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const error = (status: number, message: string) => json(status, { error: { message } });
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const MODELS = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
+/** Carré rouge de 8 × 8 points (image de l'essai). */
+const RED_DOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
 const MAX_BODY = 5_500_000;
 
 /**
@@ -33,7 +35,14 @@ export function flashModels(list: unknown): string[] {
     const v = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?(?:-\d{3})?$/.exec(name);
     return v && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent") ? [{ name, version: Number(v[1]), lite: Boolean(v[2]) }] : [];
   });
-  return found.sort((a, b) => Number(a.lite) - Number(b.lite) || b.version - a.version || a.name.length - b.name.length).map((m) => m.name);
+  const sorted = found.sort((a, b) => Number(a.lite) - Number(b.lite) || b.version - a.version || a.name.length - b.name.length).map((m) => m.name);
+  return sorted;
+}
+
+/** Ordre d'essai : un « Flash », un « Lite », un « Flash »… Quand les gros modèles sont surchargés, les « Lite » répondent. */
+export function tryOrder(models: string[]): string[] {
+  const lite = models.filter((m) => m.includes("-lite")), full = models.filter((m) => !m.includes("-lite"));
+  return Array.from({ length: Math.max(lite.length, full.length) }, (_, i) => [full[i], lite[i]]).flat().filter((m): m is string => m !== undefined);
 }
 
 let known: { at: number; models: string[] } | null = null;
@@ -46,15 +55,20 @@ async function listModels(key: string, timeoutMs: number): Promise<{ status: num
 async function selfTest(entries: { name: string; key: string }[]): Promise<Record<string, unknown>> {
   const states = await Promise.all(entries.map(async (e) => ({ ...e, ...(await listModels(e.key, 8_000)) })));
   const good = states.find((s) => s.models.length > 0);
-  const tries: { model: string; status: number; ms: number; ok: boolean }[] = [];
-  for (const model of good ? ["gemini-flash-latest", ...good.models].slice(0, 4) : []) {
+  // Tous les modèles en même temps : la lecture d'une image d'un point, comme Studio, pour savoir lesquels répondent vraiment.
+  const tries = good ? await Promise.all(["gemini-flash-latest", ...good.models].map(async (model) => {
     const started = Date.now();
-    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${good!.key}` }, body: JSON.stringify({ model, max_tokens: 1000, reasoning_effort: "low", messages: [{ role: "user", content: "Réponds seulement : ok" }] }), signal: AbortSignal.timeout(9_000) }).catch(() => null);
-    const body = (await res?.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
-    const ok = Boolean(res?.ok && body?.choices?.[0]?.message?.content?.trim());
-    tries.push({ model, status: res?.status ?? 0, ms: Date.now() - started, ok });
-    if (ok) break;
-  }
+    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${good.key}` }, body: JSON.stringify({ model, max_tokens: 1000, reasoning_effort: "low", messages: [{ role: "user", content: [{ type: "text", text: "Réponds seulement par la couleur de l'image." }, { type: "image_url", image_url: { url: RED_DOT } }] }] }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    const text = (await res?.text().catch(() => "")) ?? "";
+    let answer = "", problem = "";
+    try {
+      const b = JSON.parse(text) as unknown;
+      const o = (Array.isArray(b) ? b[0] : b) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+      answer = o.choices?.[0]?.message?.content?.trim().slice(0, 40) ?? "";
+      problem = o.error?.message?.slice(0, 160) ?? "";
+    } catch { /* réponse illisible : l'état suffit */ }
+    return { model, status: res?.status ?? 0, ms: Date.now() - started, ok: Boolean(res?.ok && answer), answer, problem };
+  })) : [];
   return { keys: states.map((s) => ({ name: s.name, status: s.status, models: s.models.length })), models: good?.models ?? [], tries, working: tries.some((t) => t.ok) };
 }
 
@@ -130,7 +144,7 @@ export default async (req: Request): Promise<Response> => {
       if (refused.has(key)) continue;
       const call = () => {
         const left = deadline - Date.now();
-        return left < 2_000 ? null : fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(request), signal: AbortSignal.timeout(left) }).catch(() => null);
+        return left < 2_000 ? null : fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(request), signal: AbortSignal.timeout(Math.min(left, 14_000)) }).catch(() => null);
       };
       let res = await call();
       // Réglage de réflexion inconnu de ce modèle : même demande sans lui.
@@ -145,8 +159,9 @@ export default async (req: Request): Promise<Response> => {
       // Toutes les clés refusées : 502 (la machine passe au relais suivant) plutôt que 401/403 (arrêt net).
       last = error(status === 401 || status === 403 ? 502 : status, `Gemini (${model}) : erreur ${status}`);
       if (status === 401 || status === 403) refused.add(key);
-      else if (status === 404) break;
-      else if (!(status === 429 || status >= 500)) return last;
+      // Modèle retiré ou surchargé : changer de clé n'y fait rien, changer de modèle si.
+      else if (status === 404 || status >= 500) break;
+      else if (status !== 429) return last;
     }
     // Modèle retiré ou à court de quota sur toutes les clés : les autres modèles que Google propose à ces clés.
     if (queue.length === 0 && tried.size === 1) {
@@ -155,7 +170,7 @@ export default async (req: Request): Promise<Response> => {
         const found = key ? await listModels(key, Math.max(1_000, Math.min(4_000, deadline - Date.now()))) : null;
         if (found?.models.length) known = { at: Date.now(), models: found.models };
       }
-      queue.push(...(known?.models ?? []).slice(0, 4));
+      queue.push(...tryOrder(known?.models ?? []));
     }
   }
   return last;
