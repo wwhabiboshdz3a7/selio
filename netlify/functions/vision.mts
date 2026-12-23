@@ -45,6 +45,11 @@ export function tryOrder(models: string[]): string[] {
   return Array.from({ length: Math.max(lite.length, full.length) }, (_, i) => [full[i], lite[i]]).flat().filter((m): m is string => m !== undefined);
 }
 
+/** Clés dans l'ordre, en commençant ailleurs à chaque demande : les demandes se répartissent entre toutes. */
+export function spread(keys: string[], start = Math.floor(Math.random() * keys.length)): string[] {
+  return [...keys.slice(start), ...keys.slice(0, start)];
+}
+
 let known: { at: number; models: string[] } | null = null;
 async function listModels(key: string, timeoutMs: number): Promise<{ status: number; models: string[] }> {
   const res = await fetch(MODELS, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
@@ -55,10 +60,10 @@ async function listModels(key: string, timeoutMs: number): Promise<{ status: num
 async function selfTest(entries: { name: string; key: string }[]): Promise<Record<string, unknown>> {
   const states = await Promise.all(entries.map(async (e) => ({ ...e, ...(await listModels(e.key, 8_000)) })));
   const good = states.find((s) => s.models.length > 0);
-  // Tous les modèles en même temps : la lecture d'une image d'un point, comme Studio, pour savoir lesquels répondent vraiment.
-  const tries = good ? await Promise.all(["gemini-flash-latest", ...good.models].map(async (model) => {
+  // Lecture d'une image d'un point, comme Studio : chaque modèle avec la première clé, puis chaque clé avec un modèle « Lite ».
+  const ask = async (model: string, key: string) => {
     const started = Date.now();
-    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${good.key}` }, body: JSON.stringify({ model, max_tokens: 1000, reasoning_effort: "low", messages: [{ role: "user", content: [{ type: "text", text: "Réponds seulement par la couleur de l'image." }, { type: "image_url", image_url: { url: RED_DOT } }] }] }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ model, max_tokens: 1000, reasoning_effort: "low", messages: [{ role: "user", content: [{ type: "text", text: "Réponds seulement par la couleur de l'image." }, { type: "image_url", image_url: { url: RED_DOT } }] }] }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
     const text = (await res?.text().catch(() => "")) ?? "";
     let answer = "", problem = "";
     try {
@@ -68,8 +73,13 @@ async function selfTest(entries: { name: string; key: string }[]): Promise<Recor
       problem = o.error?.message?.slice(0, 160) ?? "";
     } catch { /* réponse illisible : l'état suffit */ }
     return { model, status: res?.status ?? 0, ms: Date.now() - started, ok: Boolean(res?.ok && answer), answer, problem };
-  })) : [];
-  return { keys: states.map((s) => ({ name: s.name, status: s.status, models: s.models.length })), models: good?.models ?? [], tries, working: tries.some((t) => t.ok) };
+  };
+  const lite = good?.models.find((m) => m.includes("-lite")) ?? good?.models[0];
+  const [tries, reads] = await Promise.all([
+    good ? Promise.all(["gemini-flash-latest", ...good.models].map((m) => ask(m, good.key))) : [],
+    lite ? Promise.all(states.map((s) => ask(lite, s.key))) : [],
+  ]);
+  return { keys: states.map((s, i) => ({ name: s.name, status: s.status, models: s.models.length, reads: reads[i]?.ok ?? false, readStatus: reads[i]?.status ?? 0, problem: reads[i]?.problem ?? "" })), models: good?.models ?? [], tries, working: tries.some((t) => t.ok) };
 }
 
 export function geminiKeys(env: Record<string, string | undefined>): string[] {
@@ -132,6 +142,7 @@ export default async (req: Request): Promise<Response> => {
   // Netlify coupe vers 26 s : 24 s au total, tous essais compris.
   const deadline = Date.now() + 24_000;
   let last: Response = error(504, "Gemini trop lent.");
+  const order = spread(keys);
   const refused = new Set<string>();
   const tried = new Set<string>();
   const queue = [body.model];
@@ -140,7 +151,7 @@ export default async (req: Request): Promise<Response> => {
     if (tried.has(model)) continue;
     tried.add(model);
     let request: Record<string, unknown> = { ...(body as Record<string, unknown>), model };
-    for (const key of keys) {
+    for (const key of order) {
       if (refused.has(key)) continue;
       const call = () => {
         const left = deadline - Date.now();
@@ -166,7 +177,7 @@ export default async (req: Request): Promise<Response> => {
     // Modèle retiré ou à court de quota sur toutes les clés : les autres modèles que Google propose à ces clés.
     if (queue.length === 0 && tried.size === 1) {
       if (!known || Date.now() - known.at > 3_600_000) {
-        const key = keys.find((k) => !refused.has(k));
+        const key = order.find((k) => !refused.has(k));
         const found = key ? await listModels(key, Math.max(1_000, Math.min(4_000, deadline - Date.now()))) : null;
         if (found?.models.length) known = { at: Date.now(), models: found.models };
       }

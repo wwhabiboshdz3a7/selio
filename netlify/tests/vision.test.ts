@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import vision, { flashModels, geminiKeys, tryOrder } from "../functions/vision.mts";
+import vision, { flashModels, geminiKeys, spread, tryOrder } from "../functions/vision.mts";
 
 const ENV_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEYS", "URL"];
 const K1 = "AIzaSyA_premiere_cle_000000000000000";
@@ -37,6 +37,8 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     process.env.GEMINI_API_KEY_2 = K2;
     process.env.URL = "https://seliovprod.netlify.app";
     const calls: string[] = [];
+    vi.spyOn(Math, "random").mockReturnValueOnce(0);
+    expect(spread(["a", "b", "c"], 1)).toEqual(["b", "c", "a"]);
     vi.stubGlobal("fetch", async (url: string, init: { headers: Record<string, string> }) => {
       if (url.endsWith("/api/ai-relay/verify")) {
         calls.push("verify");
