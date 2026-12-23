@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import vision, { geminiKeys } from "../functions/vision.mts";
+import vision, { flashModels, geminiKeys } from "../functions/vision.mts";
 
 const ENV_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEYS", "URL"];
 const K1 = "AIzaSyA_premiere_cle_000000000000000";
@@ -64,5 +64,50 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     process.env.GEMINI_API_KEY = K1;
     vi.stubGlobal("fetch", async (url: string) => (url.endsWith("/verify") ? new Response("{}", { status: 200 }) : new Response("non", { status: 403 })));
     expect((await vision(post({ model: "gemini-2.5-flash" }))).status).toBe(502);
+  });
+
+  it("modèles : la dernière version « Flash » d'abord, puis les « Lite » ; ni image générée, ni voix, ni essai", () => {
+    const m = (name: string, ...methods: string[]) => ({ name: `models/${name}`, supportedGenerationMethods: methods.length ? methods : ["generateContent"] });
+    expect(flashModels({ models: [m("gemini-3.1-flash-lite"), m("gemini-3.6-flash"), m("gemini-3.8-flash"), m("gemini-3.8-flash-preview-tts"), m("gemini-3.1-flash-image"), m("gemini-4-pro"), m("gemini-3.9-flash", "bidiGenerateContent"), m("gemini-3.6-flash-001")] })).toEqual(["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.6-flash-001", "gemini-3.1-flash-lite"]);
+    expect(flashModels(null)).toEqual([]);
+  });
+
+  it("modèle retiré par Google : un autre modèle proposé à la clé répond, sans rien changer dans Selio", async () => {
+    process.env.GEMINI_API_KEY = K1;
+    const models: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { body?: string }) => {
+      if (url.endsWith("/verify")) return new Response("{}", { status: 200 });
+      if (url.includes("/v1beta/models?")) return new Response(JSON.stringify({ models: [{ name: "models/gemini-9-flash", supportedGenerationMethods: ["generateContent"] }] }), { status: 200 });
+      const model = (JSON.parse(init.body!) as { model: string }).model;
+      models.push(model);
+      return model === "gemini-9-flash" ? new Response("{}", { status: 200 }) : new Response("introuvable", { status: 404 });
+    });
+    const res = await vision(post({ model: "gemini-ancien-flash", messages: [] }));
+    expect([res.status, res.headers.get("x-selio-model"), models]).toEqual([200, "gemini-9-flash", ["gemini-ancien-flash", "gemini-9-flash"]]);
+  });
+
+  it("réglage de réflexion refusé par le modèle : même demande sans lui", async () => {
+    process.env.GEMINI_API_KEY = K1;
+    const sent: boolean[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { body?: string }) => {
+      if (url.endsWith("/verify")) return new Response("{}", { status: 200 });
+      const has = "reasoning_effort" in (JSON.parse(init.body!) as object);
+      sent.push(has);
+      return new Response("{}", { status: has ? 400 : 200 });
+    });
+    expect((await vision(post({ model: "gemini-flash-latest", reasoning_effort: "low", messages: [] }))).status).toBe(200);
+    expect(sent).toEqual([true, false]);
+  });
+
+  it("essai réel (?test=1) : état des clés et du modèle, jamais une valeur de clé", async () => {
+    process.env.GEMINI_API_KEY = K1;
+    process.env.GEMINI_API_KEY_2 = K2;
+    vi.stubGlobal("fetch", async (url: string, init: { headers: Record<string, string> }) => {
+      if (url.includes("/v1beta/models?")) return init.headers["x-goog-api-key"] === K1 ? new Response("non", { status: 400 }) : new Response(JSON.stringify({ models: [{ name: "models/gemini-9-flash", supportedGenerationMethods: ["generateContent"] }] }), { status: 200 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    });
+    const text = await (await vision(new Request("https://x/fn/vision?test=1"))).text();
+    expect(JSON.parse(text)).toMatchObject({ working: true, keys: [{ name: "GEMINI_API_KEY", status: 400, models: 0 }, { name: "GEMINI_API_KEY_2", status: 200, models: 1 }] });
+    expect(text).not.toContain("AIza");
   });
 });

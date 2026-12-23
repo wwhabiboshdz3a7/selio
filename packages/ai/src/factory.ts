@@ -68,10 +68,11 @@ export class VisionSplitProvider implements AIProvider {
         return await call(p);
       } catch (err) {
         const code = err instanceof AIError ? err.code : null;
-        // Modèle retiré par Google (« introuvable ») : le suivant prend le relais, puis le modèle local, au lieu d'échouer.
-        const passOn = code === "rate_limited" || code === "timeout" || code === "unavailable" || code === "model_missing" || (code === "http" && (err as AIError).retryable);
-        if (!passOn) throw err;
-        this.resting.set(p, this.now() + 60_000);
+        // Studio ne s'arrête jamais sur une panne de l'IA en ligne (quota, clé, modèle retiré, réponse coupée…) : modèle
+        // suivant, puis modèle local. Seul l'abandon par l'appelant s'arrête là.
+        if (code === null || code === "cancelled") throw err;
+        // Réponse illisible : propre à cette photo, le modèle n'est pas mis de côté.
+        if (code !== "invalid_output") this.resting.set(p, this.now() + 60_000);
       }
     }
     return call(this.base);

@@ -396,31 +396,52 @@ setInterval(() => {
 // Le panneau s'ouvre seul seulement quand la personne l'a demandé (icône « Enregistrer » ou « Transposer » d'une
 // carte du dressing) ou qu'un article attend d'être transféré sur la page « Vendre ».
 if (/^#selio-(enregistrer|transposer)$/.test(location.hash)) open = true;
-// Onglet de la fenêtre réservée à Selio (ouvert par l'automatisation) : bandeau « ne pas fermer » et progression.
+// Onglet de la fenêtre réservée à Selio (ouvert par l'automatisation) : carte « ne pas fermer » et progression.
 try {
   if (location.hash === "#selio-fenetre") sessionStorage.setItem("selio.window", "1");
-  if (sessionStorage.getItem("selio.window") === "1") selioWindowBanner();
+  if (sessionStorage.getItem("selio.window") === "1") reservedTabCard();
 } catch {
-  // stockage de la page refusé : pas de bandeau, l'automatisation continue.
+  // stockage de la page refusé : pas de carte, l'automatisation continue.
 }
 
-function selioWindowBanner() {
+/**
+ * Onglet de travail de Selio : une carte au centre, sans flou, dit de ne pas le fermer, montre l'action en cours et ouvre
+ * Vinted dans la fenêtre habituelle du vendeur. « Réduire » la range (l'automatisation continue).
+ */
+function reservedTabCard() {
+  // Familles d'actions ; celle en cours est allumée d'après le libellé de la progression. (Dans la fonction : elle est appelée
+  // au chargement du script, avant que les constantes du module placées plus bas n'existent.)
+  const RESERVED_CHIPS: [string, RegExp][] = [["Messages", /message|envoi|réponse/i], ["Prix", /prix/i], ["Publications", /publi|suppression/i]];
   const host = document.createElement("div");
   host.id = "selio-window-banner";
   document.documentElement.appendChild(host);
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = PANEL_CSS;
-  const label = el("span", { text: "Fenêtre réservée à Selio : merci de ne pas la fermer." });
+  const label = el("p");
   const fill = el("span");
-  const eta = el("span");
-  shadow.append(style, el("div", { className: "sbanner" }, [brandMark("light"), label, el("div", { className: "bar" }, [fill]), eta]));
+  const bar = el("div", { className: "bar" }, [fill]);
+  const chips = RESERVED_CHIPS.map(([text]) => el("span", { className: "chip", text }));
+  const openVinted = el("button", { className: "btn primary", text: "Ouvrir Vinted dans un nouvel onglet" });
+  openVinted.addEventListener("click", () => void send({ type: "openVinted", origin: location.origin }));
+  const less = el("button", { className: "less", text: "Réduire" });
+  less.addEventListener("click", () => host.remove());
+  const card = el("div", { className: "rtab" }, [
+    brandMark("auto"), el("h2", { text: "Onglet réservé à Selio" }),
+    el("p", { text: "Selio s'en sert pour vos actions automatiques. Ne le fermez pas." }),
+    el("p", { className: "tip", text: "Pour utiliser Vinted, ouvrez un nouvel onglet." }),
+    el("div", { className: "chips" }, chips), label, bar, openVinted, less,
+  ]);
+  card.setAttribute("role", "status");
+  shadow.append(style, card);
   const show = (p: AutoProgress | null) => {
     const v = progressView(p, Date.now());
-    label.textContent = p ? `Fenêtre réservée à Selio · ${v.label}` : "Fenêtre réservée à Selio : merci de ne pas la fermer.";
+    label.textContent = [v.label, v.eta].filter(Boolean).join(" · ");
+    bar.hidden = !p;
     fill.style.width = `${v.percent}%`;
-    eta.textContent = v.eta;
+    chips.forEach((c, i) => c.classList.toggle("on", Boolean(p && RESERVED_CHIPS[i]![1].test(p.label))));
   };
+  show(null);
   void chrome.storage?.local.get(AUTO_PROGRESS_KEY).then((r) => show((r[AUTO_PROGRESS_KEY] as AutoProgress | undefined) ?? null), () => {});
   chrome.storage?.onChanged.addListener((changes, area) => {
     if (area === "local" && AUTO_PROGRESS_KEY in changes) show((changes[AUTO_PROGRESS_KEY]!.newValue as AutoProgress | undefined) ?? null);

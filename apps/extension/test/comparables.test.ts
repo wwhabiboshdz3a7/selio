@@ -210,5 +210,7 @@ describe("panneau — charte", () => {
   it("n'écrit aucune couleur en dur dans les règles du panneau", () => {
     expect(PANEL_RULES).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(PANEL_RULES).not.toMatch(/rgba?\(/i);
+    // Sans cette règle, le fond des fenêtres (display: grid) reste affiché et recouvre toute la page Vinted.
+    expect(PANEL_RULES).toContain("[hidden] { display: none !important; }");
   });
 });

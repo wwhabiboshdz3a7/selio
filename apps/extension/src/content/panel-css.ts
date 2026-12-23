@@ -33,6 +33,9 @@ export const PANEL_PALETTE = `
 /** Règles du panneau : rôles seulement (`var(--…)`). */
 export const PANEL_RULES = `
 :host { all: initial; }
+/* « hidden » l'emporte toujours : sans cette règle, un élément en grid ou flex (fond des fenêtres) resterait affiché et
+   recouvrirait toute la page Vinted. */
+[hidden] { display: none !important; }
 * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 .wrap { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 16px; background: var(--p-scrim); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); color: var(--p-fg); font-size: 14px; line-height: 1.45; }
 .card { width: min(776px, 100%); max-height: min(624px, calc(100vh - 32px)); display: flex; flex-direction: column; background: var(--p-bg); border: 1px solid var(--p-border); border-radius: 12px; box-shadow: var(--p-shadow); overflow: hidden; }
@@ -76,7 +79,6 @@ export const PANEL_RULES = `
 .fbtn { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 6px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; cursor: pointer; }
 .fbtn:hover { background: var(--accent-hover); }
 .fbtn svg { width: 18px; height: 18px; }
-.fbtn[hidden] { display: none; }
 input { height: 32px; border: 1px solid var(--p-border); border-radius: 6px; padding: 0 8px; font-size: 13px; width: 110px; background: var(--p-bg); color: var(--p-fg); }
 input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 label { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--p-fg); font-size: 13px; }
@@ -120,8 +122,19 @@ input[type="datetime-local"] { width: auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
 
-export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_PALETTE}\n${PANEL_RULES}/* Bannière des onglets de la fenêtre réservée à Selio. */
-.sbanner { position: fixed; left: 0; right: 0; top: 0; z-index: 2147483001; display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 16px; background: var(--accent); color: var(--on-accent); font: 500 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; pointer-events: none; }
-.sbanner .bar { flex: 0 0 160px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--on-accent) 30%, transparent); overflow: hidden; }
-.sbanner .bar span { display: block; height: 100%; width: 0; background: var(--on-accent); transition: width .6s ease; }
+export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_PALETTE}\n${PANEL_RULES}
+/* Carte de l'onglet de travail : posée au centre, sans fond ni flou, la page reste lisible autour. */
+.rtab { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2147483001; width: min(520px, calc(100vw - 32px)); padding: 28px 24px 24px; display: grid; justify-items: center; gap: 10px; text-align: center; background: var(--p-bg); color: var(--p-fg); border: 1px solid var(--p-border); border-radius: 16px; box-shadow: var(--p-shadow); font-size: 14px; line-height: 1.45; }
+.rtab .mark img { height: 40px; }
+.rtab h2 { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
+.rtab p { margin: 0; color: var(--p-muted-fg); }
+.rtab .tip { color: var(--p-fg); font-weight: 500; }
+.rtab .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0; }
+.rtab .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--p-border); background: var(--p-muted); color: var(--p-muted-fg); font-size: 12px; font-weight: 500; }
+.rtab .chip.on { color: var(--accent); border-color: var(--accent); background: var(--p-bg); }
+.rtab .chip.on::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: var(--accent); }
+.rtab .bar { width: 100%; height: 6px; border-radius: 999px; background: var(--p-muted); overflow: hidden; }
+.rtab .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s ease; }
+.rtab .btn { height: 40px; padding: 0 20px; font-size: 14px; }
+.rtab .less { appearance: none; border: 0; background: none; color: var(--p-muted-fg); font-size: 12px; text-decoration: underline; cursor: pointer; }
 `;

@@ -22,6 +22,9 @@ export interface OpenAICompatibleOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** Place laissée à la réflexion de Gemini, en plus de la réponse demandée. */
+export const GEMINI_THINKING_TOKENS = 3000;
+
 interface ChatResponse {
   model?: string;
   choices?: { message?: { content?: string | null } }[];
@@ -94,11 +97,17 @@ export class OpenAICompatibleProvider implements AIProvider {
 
   private body(req: GenerateRequest, prompt: string, json: boolean): Record<string, unknown> {
     const images = req.images?.filter((i) => i.length > 0) ?? [];
+    const model = images.length ? this.visionModel : this.model;
+    const wanted = Math.min(req.maxOutputTokens ?? this.opts.maxOutputTokens, this.opts.maxOutputTokens);
+    // Les Gemini récents « réfléchissent » avant d'écrire, et cette réflexion compte dans max_tokens : avec 550 jetons la
+    // réponse arrive vide ou coupée. Réflexion courte demandée, et place réservée pour elle.
+    const gemini = /^gemini-/.test(model);
     return {
-      model: images.length ? this.visionModel : this.model,
+      model,
       messages: this.messages(req, prompt),
       temperature: req.temperature ?? 0.3,
-      max_tokens: Math.min(req.maxOutputTokens ?? this.opts.maxOutputTokens, this.opts.maxOutputTokens),
+      max_tokens: gemini ? wanted + GEMINI_THINKING_TOKENS : wanted,
+      ...(gemini ? { reasoning_effort: "low" } : {}),
       ...(json ? { response_format: { type: "json_object" } } : {}),
     };
   }

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { createProvider, RelayVisionProvider, VisionSplitProvider } from "./factory";
 import { loadAIConfig } from "./config";
@@ -55,6 +56,21 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     const r = await createProvider(loadAIConfig({ ...env, AI_VISION_TEST_RELAY: "true" }), { fetchImpl }).generate({ system: "s", prompt: "p", images: ["aGVsbG8="] });
     expect(r.model).toBe("gemini-flash-lite-latest");
     expect(models).toEqual(["gemini-flash-lite-latest"]);
+  });
+
+  it("clé refusée ou réponse coupée : la photo va au modèle suivant, Studio ne s'arrête pas", async () => {
+    for (const bad of [() => new Response("non", { status: 403 }), () => new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200, headers: { "content-type": "application/json" } })]) {
+      const sent: { model: string; max_tokens: number; reasoning_effort?: string }[] = [];
+      const fetchImpl = (async (_url: string, init: { body?: string }) => {
+        const b = JSON.parse(init.body ?? "{}");
+        sent.push(b);
+        return b.model === "gemini-flash-latest" ? bad() : new Response(JSON.stringify({ choices: [{ message: { content: '{"a":1}' } }] }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as unknown as typeof fetch;
+      const r = await createProvider(loadAIConfig(env), { fetchImpl }).generateStructured({ system: "s", prompt: "p", images: ["aGVsbG8="], schema: z.object({ a: z.number() }), schemaName: "x", maxOutputTokens: 550 } as never);
+      expect(r.data).toEqual({ a: 1 });
+      // Place laissée à la réflexion de Gemini, en plus de la réponse.
+      expect(sent[0]).toMatchObject({ max_tokens: 3550, reasoning_effort: "low" });
+    }
   });
 
   it("modèle retiré par Google (404) : le modèle suivant prend le relais au lieu d'échouer", async () => {

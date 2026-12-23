@@ -203,6 +203,7 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   transferCreate: ["vinted"],
   openLabels: ["vinted"],
   openApp: ["vinted"],
+  openVinted: ["vinted"],
   orgPrefs: ["vinted"],
   transfersPending: ["vinted"],
   transferClose: ["vinted"],
@@ -322,6 +323,16 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       }
       case "favoritesRelance":
         return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
+      case "openVinted": {
+        // Dans une autre fenêtre que celle de Selio : l'onglet du vendeur ne doit pas se mêler aux onglets de travail.
+        const wins = (await chrome.windows.getAll({ windowTypes: ["normal"] })).filter((w) => w.id !== undefined && w.id !== sender.tab?.windowId);
+        const own = wins.find((w) => w.focused) ?? wins[0];
+        if (own?.id !== undefined) {
+          await chrome.tabs.create({ url: `${m.origin}/`, active: true, windowId: own.id });
+          await chrome.windows.update(own.id, { focused: true });
+        } else await chrome.windows.create({ url: `${m.origin}/`, focused: true });
+        return { ok: true, data: null };
+      }
       case "openApp": {
         const c = await readConfig();
         const base = (c.siteUrl ?? BUILD_SITE_URL ?? c.apiBaseUrl ?? "").replace(/\/+$/, "");

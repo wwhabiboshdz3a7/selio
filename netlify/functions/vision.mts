@@ -7,7 +7,11 @@
  *   ou GEMINI_API_KEYS = clés séparées par des virgules. Portée « Functions » obligatoire sur Netlify.
  * Les clés sont essayées dans l'ordre : clé refusée (401/403), quota atteint (429) ou panne (5xx) → clé suivante.
  *
+ * Modèles : celui demandé, puis les autres « Flash » que Google propose à ces clés (liste lue chez Google) : un modèle
+ * retiré ou à court de quota n'arrête plus Studio, sans rien changer dans Selio.
+ *
  * - GET : { configured, keys, names, ignored } (nombre et NOMS des variables, jamais leur valeur).
+ * - GET ?test=1 : essai réel (état de chaque clé, modèles trouvés, une réponse de quelques mots), gardé 10 min en cache.
  * - POST /fn/vision/chat/completions (format OpenAI) : « Authorization: Bearer <ticket> ». Le ticket, à usage
  *   unique et valable 2 minutes, est créé par la machine Selio et vérifié ici auprès de l'API Selio
  *   (/api/ai-relay/verify) : personne d'autre ne peut se servir de ces clés. Seuls les modèles « gemini-… » passent.
@@ -15,7 +19,44 @@
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const error = (status: number, message: string) => json(status, { error: { message } });
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const MODELS = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
 const MAX_BODY = 5_500_000;
+
+/**
+ * Modèles « Flash » utilisables pour lire des photos, du meilleur au plus léger : version la plus récente d'abord, « Flash »
+ * avant « Flash-Lite ». Écartés : images générées, voix, direct, robots, essais.
+ */
+export function flashModels(list: unknown): string[] {
+  const models = (list && typeof list === "object" && Array.isArray((list as { models?: unknown }).models) ? (list as { models: unknown[] }).models : []) as { name?: unknown; supportedGenerationMethods?: unknown }[];
+  const found = models.flatMap((m) => {
+    const name = typeof m.name === "string" ? m.name.replace(/^models\//, "") : "";
+    const v = /^gemini-(\d+(?:\.\d+)?)-flash(-lite)?(?:-\d{3})?$/.exec(name);
+    return v && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent") ? [{ name, version: Number(v[1]), lite: Boolean(v[2]) }] : [];
+  });
+  return found.sort((a, b) => Number(a.lite) - Number(b.lite) || b.version - a.version || a.name.length - b.name.length).map((m) => m.name);
+}
+
+let known: { at: number; models: string[] } | null = null;
+async function listModels(key: string, timeoutMs: number): Promise<{ status: number; models: string[] }> {
+  const res = await fetch(MODELS, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+  return { status: res?.status ?? 0, models: res?.ok ? flashModels(await res.json().catch(() => null)) : [] };
+}
+
+/** Essai réel, sans secret dans la réponse : par clé, l'état ; puis une réponse de quelques mots par le premier modèle qui marche. */
+async function selfTest(entries: { name: string; key: string }[]): Promise<Record<string, unknown>> {
+  const states = await Promise.all(entries.map(async (e) => ({ ...e, ...(await listModels(e.key, 8_000)) })));
+  const good = states.find((s) => s.models.length > 0);
+  const tries: { model: string; status: number; ms: number; ok: boolean }[] = [];
+  for (const model of good ? ["gemini-flash-latest", ...good.models].slice(0, 4) : []) {
+    const started = Date.now();
+    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${good!.key}` }, body: JSON.stringify({ model, max_tokens: 1000, reasoning_effort: "low", messages: [{ role: "user", content: "Réponds seulement : ok" }] }), signal: AbortSignal.timeout(9_000) }).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null;
+    const ok = Boolean(res?.ok && body?.choices?.[0]?.message?.content?.trim());
+    tries.push({ model, status: res?.status ?? 0, ms: Date.now() - started, ok });
+    if (ok) break;
+  }
+  return { keys: states.map((s) => ({ name: s.name, status: s.status, models: s.models.length })), models: good?.models ?? [], tries, working: tries.some((t) => t.ok) };
+}
 
 export function geminiKeys(env: Record<string, string | undefined>): string[] {
   return geminiKeyEntries(env).map((e) => e.key);
@@ -44,6 +85,10 @@ export default async (req: Request): Promise<Response> => {
   const entries = geminiKeyEntries(process.env);
   const keys = entries.map((e) => e.key);
   if (req.method === "GET") {
+    if (new URL(req.url).searchParams.get("test") === "1") {
+      // Gardé par le CDN : l'essai ne peut pas servir à vider le quota.
+      return new Response(JSON.stringify(await selfTest(entries)), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "netlify-cdn-cache-control": "public, durable, s-maxage=600", "netlify-vary": "query=test" } });
+    }
     // Diagnostic : noms des variables lues (jamais les valeurs) et noms qui contiennent GEMINI sans valeur valable.
     const ignored = Object.keys(process.env).filter((n) => /GEMINI/i.test(n) && !entries.some((e) => e.name === n));
     return json(200, { configured: keys.length > 0, keys: keys.length, names: [...new Set(entries.map((e) => e.name))], ignored });
@@ -70,20 +115,50 @@ export default async (req: Request): Promise<Response> => {
   // 503 (et non 403) : la machine passe alors au modèle suivant, puis au modèle local, au lieu de s'arrêter.
   if (!check?.ok) return error(503, "Ticket refusé par l'API Selio.");
 
-  // Netlify coupe vers 26 s : 24 s au total pour toutes les clés.
+  // Netlify coupe vers 26 s : 24 s au total, tous essais compris.
   const deadline = Date.now() + 24_000;
-  let last: Response | null = null;
-  for (const key of keys) {
-    const left = deadline - Date.now();
-    if (left < 2_000) break;
-    const res = await fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: raw, signal: AbortSignal.timeout(left) }).catch(() => null);
-    if (res?.ok) return new Response(await res.text(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-    const status = res?.status ?? 504;
-    // Toutes les clés refusées : 502 (la machine passe au relais suivant) plutôt que 401/403 (arrêt net).
-    last = error(status === 401 || status === 403 ? 502 : status, `Gemini : erreur ${status}`);
-    if (!(status === 401 || status === 403 || status === 429 || status >= 500)) return last;
+  let last: Response = error(504, "Gemini trop lent.");
+  const refused = new Set<string>();
+  const tried = new Set<string>();
+  const queue = [body.model];
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    if (tried.has(model)) continue;
+    tried.add(model);
+    let request: Record<string, unknown> = { ...(body as Record<string, unknown>), model };
+    for (const key of keys) {
+      if (refused.has(key)) continue;
+      const call = () => {
+        const left = deadline - Date.now();
+        return left < 2_000 ? null : fetch(GEMINI, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(request), signal: AbortSignal.timeout(left) }).catch(() => null);
+      };
+      let res = await call();
+      // Réglage de réflexion inconnu de ce modèle : même demande sans lui.
+      if (res?.status === 400 && "reasoning_effort" in request) {
+        const { reasoning_effort: _drop, ...rest } = request;
+        request = rest;
+        res = await call();
+      }
+      if (res?.ok) return new Response(await res.text(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "x-selio-model": model } });
+      if (deadline - Date.now() < 2_000) return last;
+      const status = res?.status ?? 504;
+      // Toutes les clés refusées : 502 (la machine passe au relais suivant) plutôt que 401/403 (arrêt net).
+      last = error(status === 401 || status === 403 ? 502 : status, `Gemini (${model}) : erreur ${status}`);
+      if (status === 401 || status === 403) refused.add(key);
+      else if (status === 404) break;
+      else if (!(status === 429 || status >= 500)) return last;
+    }
+    // Modèle retiré ou à court de quota sur toutes les clés : les autres modèles que Google propose à ces clés.
+    if (queue.length === 0 && tried.size === 1) {
+      if (!known || Date.now() - known.at > 3_600_000) {
+        const key = keys.find((k) => !refused.has(k));
+        const found = key ? await listModels(key, Math.max(1_000, Math.min(4_000, deadline - Date.now()))) : null;
+        if (found?.models.length) known = { at: Date.now(), models: found.models };
+      }
+      queue.push(...(known?.models ?? []).slice(0, 4));
+    }
   }
-  return last ?? error(504, "Gemini trop lent.");
+  return last;
 };
 
 export const config = { path: ["/fn/vision", "/fn/vision/chat/completions"] };
