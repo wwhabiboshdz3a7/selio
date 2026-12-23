@@ -150,6 +150,7 @@ export default async (req: Request): Promise<Response> => {
     const model = queue.shift()!;
     if (tried.has(model)) continue;
     tried.add(model);
+    let busy = 0;
     let request: Record<string, unknown> = { ...(body as Record<string, unknown>), model };
     for (const key of order) {
       if (refused.has(key)) continue;
@@ -170,8 +171,10 @@ export default async (req: Request): Promise<Response> => {
       // Toutes les clés refusées : 502 (la machine passe au relais suivant) plutôt que 401/403 (arrêt net).
       last = error(status === 401 || status === 403 ? 502 : status, `Gemini (${model}) : erreur ${status}`);
       if (status === 401 || status === 403) refused.add(key);
-      // Modèle retiré ou surchargé : changer de clé n'y fait rien, changer de modèle si.
-      else if (status === 404 || status >= 500) break;
+      // Modèle retiré : changer de modèle. Surchargé : mesuré le 23/12/2026, un appel sur deux peut passer au même moment ;
+      // jusqu'à trois clés, sauf si le modèle ne répond pas du tout (chaque attente mange le temps des suivants).
+      else if (status === 404 || res === null) break;
+      else if (status >= 500 && ++busy >= 3) break;
       else if (status !== 429) return last;
     }
     // Modèle retiré ou à court de quota sur toutes les clés : les autres modèles que Google propose à ces clés.

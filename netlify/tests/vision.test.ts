@@ -88,7 +88,16 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     expect([res.status, res.headers.get("x-selio-model"), models]).toEqual([200, "gemini-9-flash", ["gemini-ancien-flash", "gemini-9-flash"]]);
   });
 
-  it("modèle surchargé (503) : on change de modèle tout de suite, « Lite » compris, pas de clé", async () => {
+  it("modèle surchargé (503) sur une clé : la clé suivante est essayée avec le même modèle", async () => {
+    process.env.GEMINI_API_KEY = K1;
+    process.env.GEMINI_API_KEY_2 = K2;
+    vi.spyOn(Math, "random").mockReturnValueOnce(0);
+    vi.stubGlobal("fetch", async (url: string, init: { headers: Record<string, string> }) => (url.endsWith("/verify") ? new Response("{}", { status: 200 }) : new Response("{}", { status: init.headers.authorization.endsWith(K1) ? 503 : 200 })));
+    const res = await vision(post({ model: "gemini-3.5-flash-lite", messages: [] }));
+    expect([res.status, res.headers.get("x-selio-model")]).toEqual([200, "gemini-3.5-flash-lite"]);
+  });
+
+  it("modèle surchargé (503) sur toutes les clés : on change de modèle, « Lite » compris", async () => {
     process.env.GEMINI_API_KEY = K1;
     process.env.GEMINI_API_KEY_2 = K2;
     const models: string[] = [];
@@ -100,7 +109,7 @@ describe("relais des photos vers Gemini (fonction Netlify)", () => {
     });
     // Liste des modèles gardée du test précédent (une heure).
     expect((await vision(post({ model: "gemini-flash-latest", messages: [] }))).status).toBe(200);
-    expect(models).toEqual(["gemini-flash-latest", "gemini-9-flash"]);
+    expect(models).toEqual(["gemini-flash-latest", "gemini-flash-latest", "gemini-9-flash"]);
     expect(tryOrder(["a-flash", "b-flash", "a-flash-lite"])).toEqual(["a-flash", "a-flash-lite", "b-flash"]);
   });
 
