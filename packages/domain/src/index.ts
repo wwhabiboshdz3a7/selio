@@ -55,3 +55,4 @@ export * from "./accounting";
 export * from "./sales-trends";
 export * from "./assistant-actions";
 export * from "./vinted-catalog";
+export * from "./listing-visibility";

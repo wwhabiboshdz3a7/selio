@@ -630,7 +630,7 @@ export default function Studio() {
                 />
               </Card>
             ) : null}
-            <DraftCard draft={draft} form={form} onForm={setForm} cover={byId.get(articlePhotoIds[0] ?? "")?.url ?? null} purchasePriceCents={hints.purchasePriceCents} account={account} mode={mode} canWrite={canWrite} canPublish={canPublish} onSave={(publish) => save.mutate(publish)} saving={save.isPending ? save.variables ?? null : null} />
+            <DraftCard draft={draft} form={form} onForm={setForm} cover={byId.get(articlePhotoIds[0] ?? "")?.url ?? null} photoCount={articlePhotoIds.length} purchasePriceCents={hints.purchasePriceCents} account={account} mode={mode} canWrite={canWrite} canPublish={canPublish} onSave={(publish) => save.mutate(publish)} saving={save.isPending ? save.variables ?? null : null} />
             <div className="flex justify-start"><Button variant="ghost" icon={<ArrowLeft />} onClick={() => setStep("measures")}>Revenir aux mesures</Button></div>
           </div>
         )

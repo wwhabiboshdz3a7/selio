@@ -170,7 +170,7 @@ export function republicationPlan(item: InventoryItem, opts: { now: Date; republ
     base: item.description.trim() || `${piece} ${brand}`.trim() + ".",
     season: season(opts.now),
     keyword: CATEGORY_KEYWORD[item.category],
-    hashtags: [brand, piece.split(" ")[0] ?? "", CATEGORY_KEYWORD[item.category], item.size ? `taille${item.size}` : ""].filter(Boolean).map((t) => `#${t.toLowerCase().replace(/[^a-z0-9àâçéèêëîïôûùüÿñæœ]/gi, "")}`).join(" "),
+    hashtags: [brand, piece.split(" ")[0] ?? "", CATEGORY_KEYWORD[item.category]].filter(Boolean).slice(0, 3).map((t) => `#${t.toLowerCase().replace(/[^a-z0-9àâçéèêëîïôûùüÿñæœ]/gi, "")}`).join(" "),
   };
   const photos = item.photos.length;
   const variants: RepublishVariant[] = SPECS.map((spec, i) => {

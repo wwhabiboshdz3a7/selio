@@ -10,7 +10,7 @@ import { AI_BUSY_MESSAGE } from "@selio/contracts";
 import { repos } from "@selio/db";
 import { AIError, providerCanSeeImages, type AIService } from "@selio/ai";
 import {
-  assembleStudioPrep, buildSellerQuestions, checkImageDimensions, comparablesFromSales, garmentKindFor, groupPhotosByArticle, matchSizeReference, mergeFields, mergeSortBatches, photosWithRole, planPhotoBatches, priceListingDraft, stripUnknownMeasurements, suggestFloorPrice,
+  assembleStudioPrep, buildSellerQuestions, checkImageDimensions, comparablesFromSales, garmentKindFor, groupPhotosByArticle, matchSizeReference, mergeFields, mergeSortBatches, photosWithRole, planPhotoBatches, priceListingDraft, relevantHashtags, stripUnknownMeasurements, suggestFloorPrice,
   type DraftPricing, type StudioArticleInput,
 } from "@selio/domain";
 import { AppError, nowIso, requireAction, requireOperatorCapability, withOrg, type OrgContext, type Services } from "../context";
@@ -1005,7 +1005,8 @@ async function runGeneration(ctx: OrgContext, org: Organization, plan: Generatio
     throw mapped.code === "ai_unavailable" ? new AppError("ai_unavailable", `Générateur indisponible (${err instanceof AIError ? err.code : "erreur"}). Vous pouvez créer l'annonce à la main.`, 503) : mapped;
   }
   const adjusted = plan.adjust ? plan.adjust(result.data) : { data: result.data, warnings: [] };
-  const data = adjusted.data;
+  // Hashtags : liés à l'article et trois au plus (Vinted masque les annonces aux hashtags « sans rapport ou excessifs »).
+  const data = { ...adjusted.data, hashtags: relevantHashtags(adjusted.data.hashtags, adjusted.data) };
   // Prix (§5.10) : comparables et modèle de prix, trois stratégies, explication en mots par mon IA perso.
   // Jamais bloquant : sans estimation (panne, aucune référence), le calcul d'avant s'applique.
   const purchase = plan.purchase;

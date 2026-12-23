@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCopy, Info, Send } from "lucide-react";
+import { CheckCircle2, CircleAlert, ClipboardCopy, Info, Send } from "lucide-react";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, ITEM_CONDITIONS, ITEM_CONDITION_LABELS, LABEL_FIELD_LABELS, MEASUREMENT_LABELS, type InventoryItem, type ListingDraft, type MarketplaceConnection } from "@selio/contracts";
 import { Alert, Button, Card, DecisionCard, Field, IconButton, Input, Money, Select, Tag, Textarea, cn, formatCents } from "@selio/ui";
+import { listingVisibility } from "@selio/domain";
 import type { StudioDraft } from "../../../lib/data/types";
 import { useClient } from "../../../lib/data/provider";
 import { hasPrice } from "../../../lib/track";
@@ -55,12 +56,33 @@ export function ProvenanceSummary({ draft, className }: { draft: StudioDraft; cl
   );
 }
 
+/**
+ * Référencement : ce que Vinted demande dans son aide pour qu'une annonce soit trouvée et ne soit pas masquée. Recalculé
+ * pendant la frappe. Ce n'est pas une note de Vinted (il n'en publie pas).
+ */
+export function VisibilityPanel({ form, photoCount, className }: { form: DraftForm; photoCount: number; className?: string }) {
+  const v = listingVisibility({ title: form.title, description: form.description, brand: form.brand.trim() || null, size: form.size.trim() || null, colors: form.colors.split(",").map((c) => c.trim()).filter(Boolean), material: form.material.trim() || null, hashtags: form.hashtags, photoCount });
+  const todo = [...v.checks.filter((c) => !c.ok)].sort((a, b) => Number(b.level === "blocking") - Number(a.level === "blocking"));
+  return (
+    <section aria-label="Référencement sur Vinted" className={cn("rounded-lg border border-border p-3", className)}>
+      <h3 className="flex items-center justify-between gap-2 text-sm font-semibold">Référencement <span className={cn("num text-xs font-medium", v.blocking.length > 0 ? "text-danger" : todo.length === 0 ? "text-success" : "text-text-muted")}>{v.done} sur {v.total}</span></h3>
+      {todo.length === 0 ? <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-success"><CheckCircle2 className="size-4" aria-hidden />Tout ce que Vinted demande y est.</p> : (
+        <ul className="mt-2 grid gap-1.5 text-xs">
+          {todo.map((c) => <li key={c.id} className={cn("flex gap-1.5", c.level === "blocking" ? "font-medium text-danger" : "text-text-muted")}><CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{c.text}</li>)}
+        </ul>
+      )}
+      <p className="mt-2 text-[11px] text-text-muted">D'après l'aide de Vinted. Vinted ne publie pas de note : la place dans les résultats n'est jamais garantie.</p>
+    </section>
+  );
+}
+
 /** Annonce proposée : titre, description, attributs, prix conseillé ; brouillon ou mise en vente. */
-export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, account, mode, canWrite, canPublish = true, onSave, saving }: {
+export function DraftCard({ draft, form, onForm, cover, photoCount, purchasePriceCents, account, mode, canWrite, canPublish = true, onSave, saving }: {
   draft: StudioDraft;
   form: DraftForm;
   onForm: (f: DraftForm) => void;
   cover: string | null;
+  photoCount: number;
   purchasePriceCents: number | null;
   account: MarketplaceConnection | null;
   mode: "demo" | "connected";
@@ -120,6 +142,7 @@ export function DraftCard({ draft, form, onForm, cover, purchasePriceCents, acco
             )}
             {purchasePriceCents && form.priceCents ? <p className="num mt-2 text-sm">Marge : <span className={form.priceCents - purchasePriceCents >= 0 ? "font-semibold text-success" : "font-semibold text-danger"}>{formatCents(form.priceCents - purchasePriceCents)}</span></p> : null}
           </div>
+          <VisibilityPanel form={form} photoCount={photoCount} />
           <ProvenanceSummary draft={draft} />
         </div>
       </div>
