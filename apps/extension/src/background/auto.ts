@@ -1,4 +1,4 @@
-import { extensionAutoNext, type CloudInboxConversation, type CloudRunCode, type ExtensionAutoNext } from "@selio/contracts";
+import { extensionAutoNext, type CloudInboxConversation, type CloudRunCode, type ExtensionFavorite, type ExtensionAutoNext } from "@selio/contracts";
 import { isSupportedUrl, type ToContent } from "../shared/messages";
 
 /**
@@ -16,13 +16,15 @@ export const AUTO_ALARM = "selio-auto";
 
 import { AUTO_PROGRESS_KEY, type AutoProgress } from "../shared/progress";
 export { AUTO_PROGRESS_KEY, type AutoProgress };
-const ACTION_LABELS: Record<string, string> = { sync_inbox: "Lecture de la messagerie", send: "Envoi d'une réponse", edit_price: "Changement de prix", publish: "Publication d'une annonce", delete_listing: "Retrait d'une annonce" };
+const ACTION_LABELS: Record<string, string> = { first_message: "Message aux favoris", sync_inbox: "Lecture de la messagerie", send: "Envoi d'une réponse", edit_price: "Changement de prix", publish: "Publication d'une annonce", delete_listing: "Retrait d'une annonce" };
 /** Série en cours : nombre d'actions faites et durée moyenne (mesurée). */
 const series = { done: 0, avgMs: 45_000 };
 
 export interface AutoDeps {
   /** Identifiant de ce navigateur : le serveur ne remet les actions qu'au navigateur qui a activé l'interrupteur. */
   deviceId: string;
+  /** Passage demandé par le bouton « Synchroniser ». */
+  sync?: boolean;
   /** Appel à l'API Selio avec le jeton de l'extension (lève une erreur si l'API refuse). */
   api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T>;
   /** Ouvre un onglet INACTIF sur l'adresse et attend son chargement ; null si impossible (aucune fenêtre…). */
@@ -43,10 +45,10 @@ export interface AutoDeps {
   now(): number;
 }
 
-export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "edit_price" | "publish" | "delete_listing"; code: CloudRunCode } | { kind: "error"; message: string };
+export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "first_message" | "edit_price" | "publish" | "delete_listing"; code: CloudRunCode } | { kind: "error"; message: string };
 
 type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
-type InboxAnswer = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
+type InboxAnswer = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; favorites?: ExtensionFavorite[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
 type SendAnswer = { ok: true; code: "ok"; offerDone?: boolean } | Failure;
 type PublishAnswer = { ok: true; code: "ok"; publishedRef: string | null } | (Failure & { handOver?: boolean });
@@ -78,7 +80,7 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
   const tabId = await deps.openTab(next.inboxUrl);
   if (tabId === null) return done("unavailable");
   try {
-    const list = await deps.ask<InboxAnswer>(tabId, { type: "autoReadInbox", max: next.maxConversations, member: next.member });
+    const list = await deps.ask<InboxAnswer>(tabId, { type: "autoReadInbox", max: next.maxConversations, ...(next.readFavorites ? { favorites: true } : {}), member: next.member });
     if (!list) return done("error");
     if (!list.ok) return done(list.code);
     const conversations: CloudInboxConversation[] = [];
@@ -95,7 +97,7 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
       }
       conversations.push(read.conversation);
     }
-    return done("ok", { inbox: { conversations, listSource: list.listSource, listed: list.listed, ...(list.diagnostic ? { diagnostic: list.diagnostic } : {}) }, ...(list.seenMember ? { seenMember: list.seenMember } : {}) });
+    return done("ok", { inbox: { conversations, listSource: list.listSource, listed: list.listed, ...(list.diagnostic ? { diagnostic: list.diagnostic } : {}) }, ...(list.favorites?.length ? { favorites: list.favorites } : {}), ...(list.seenMember ? { seenMember: list.seenMember } : {}) });
   } finally {
     await deps.closeTab(tabId).catch(() => {});
   }
@@ -112,6 +114,21 @@ async function send(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "
     // Pas de réponse du script : on ne sait pas si le clic a eu lieu, jamais renvoyé.
     if (!res) return done("error", "unknown");
     return res.ok ? done("ok", "unknown", res.offerDone === true) : done(res.code, res.sideEffects ?? "unknown");
+  } finally {
+    await deps.closeTab(tabId).catch(() => {});
+  }
+}
+
+/** Premier message à un membre qui a mis un article en favori, depuis la messagerie. */
+async function firstMessage(deps: AutoDeps, next: Extract<ExtensionAutoNext, { action: "first_message" }>, started: number): Promise<CloudRunCode> {
+  const done = (code: CloudRunCode, sideEffects: "none" | "unknown") => report(deps, { jobId: next.jobId, code, sideEffects, durationMs: Math.max(0, Math.round(deps.now() - started)) }).then(() => code);
+  if (!autoTargetAllowed(next.inboxUrl, "inbox")) return done("error", "none");
+  const tabId = await deps.openTab(next.inboxUrl);
+  if (tabId === null) return done("unavailable", "none");
+  try {
+    const res = await deps.ask<SendAnswer>(tabId, { type: "autoFirstMessage", receiverId: next.receiverId, itemRef: next.itemRef, text: next.text, member: next.member });
+    if (!res) return done("error", "unknown");
+    return res.ok ? done("ok", "unknown") : done(res.code, res.sideEffects ?? "unknown");
   } finally {
     await deps.closeTab(tabId).catch(() => {});
   }
@@ -181,7 +198,7 @@ async function deleteAction(deps: AutoDeps, next: Extract<ExtensionAutoNext, { a
 export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   let next: ExtensionAutoNext;
   try {
-    const parsed = extensionAutoNext.safeParse(await deps.api("GET", `/api/ext/auto/next?device=${encodeURIComponent(deps.deviceId)}`));
+    const parsed = extensionAutoNext.safeParse(await deps.api("GET", `/api/ext/auto/next?device=${encodeURIComponent(deps.deviceId)}&caps=favorites${deps.sync ? ",sync" : ""}`));
     if (!parsed.success) {
       deps.schedule(15);
       return { kind: "error", message: "Réponse du serveur illisible." };
@@ -201,7 +218,7 @@ export async function autoTick(deps: AutoDeps): Promise<AutoTickOutcome> {
   series.done += 1;
   await deps.progress?.({ label: ACTION_LABELS[next.action] ?? "Action Selio", done: series.done, remaining: typeof next.remaining === "number" ? next.remaining : null, avgMs: series.avgMs, at: started }).catch(() => {});
   try {
-    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : next.action === "publish" ? await publishAction(deps, next, started) : next.action === "delete_listing" ? await deleteAction(deps, next, started) : await send(deps, next, started);
+    const code = next.action === "sync_inbox" ? await syncInbox(deps, next, started) : next.action === "first_message" ? await firstMessage(deps, next, started) : next.action === "edit_price" ? await editPriceAction(deps, next, started) : next.action === "publish" ? await publishAction(deps, next, started) : next.action === "delete_listing" ? await deleteAction(deps, next, started) : await send(deps, next, started);
     return { kind: next.action, code };
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : "Erreur" };

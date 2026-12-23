@@ -20,6 +20,8 @@ beforeAll(() => {
 type Reply = (msg: Record<string, unknown>) => unknown;
 function boot(url: string, html: string, replies: Record<string, Reply> = {}) {
   const win = new Window({ url });
+  // Jamais de réseau en test : le vrai site n'est pas contacté.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   win.document.write(html);
   const sent: Record<string, unknown>[] = [];
   const listeners: ((msg: unknown, sender: unknown, respond: (r: unknown) => void) => unknown)[] = [];
@@ -214,17 +216,17 @@ describe("outils de la page", () => {
     expect(t.win.document.querySelectorAll("[data-selio-bar]")).toHaveLength(1);
     const boxes = t.shadows.flatMap((sh) => Array.from(sh.querySelectorAll('input[aria-label="Sélectionner cette annonce"]'))) as HTMLInputElement[];
     expect(boxes).toHaveLength(2);
-    // Barre comme Bleam : raccourcis à gauche, actions à droite ; cases cachées tant qu'aucune action n'est choisie.
+    // Dock au centre, en carrés : le dressing entier à gauche, les annonces à droite ; cases cachées tant que rien n'est choisi.
     const hosts = Array.from(t.win.document.querySelectorAll("[data-selio-card]")) as unknown as HTMLElement[];
     expect(hosts.every((h) => h.style.display === "none")).toBe(true);
-    for (const label of ["Sauvegardes", "Planifications", "Stock auto", "Planifier", "Modification", "Republier", "Transposer", "Dressing amélioré"]) expect(t.byText(label), label).toBeTruthy();
-    expect(t.byText("Confirmer (0)")).toBeUndefined();
-    // « Republier » : mode sélection (Annuler, Tout sélectionner, Confirmer (n)).
+    for (const label of ["Sauver", "Prévues", "Stock auto", "Scores", "Planifier", "Modifier", "Republier", "Transposer"]) expect(t.byText(label), label).toBeTruthy();
+    expect(t.byText("Valider (0)")).toBeUndefined();
+    // « Republier » : mode sélection (Annuler, Tout, Valider (n)).
     t.byText("Republier")!.click();
     expect(hosts.every((h) => h.style.display === "")).toBe(true);
-    expect(t.byText("Confirmer (0)")!.disabled).toBe(true);
-    t.byText("Tout sélectionner")!.click();
-    t.byText("Confirmer (2)")!.click();
+    expect(t.byText("Valider (0)")!.disabled).toBe(true);
+    t.byText("Tout")!.click();
+    t.byText("Valider (2)")!.click();
     // Fenêtre « Republier (2) » : seulement les options que Selio exécute (prix, date), rythme humain, aucune retouche photo.
     expect(t.text()).toContain("Republier (2)");
     expect(t.text()).toContain("une annonce à la fois");
@@ -316,5 +318,27 @@ describe("bordereaux : nouvelle adresse des commandes de Vinted", () => {
     });
     expect(asked[0]).toBe("https://api.vinted.fr/escrow-orders/api/v2/current-user/escrow-orders?page=1&per_page=20&type=sold&status=in_progress");
     expect(orders).toEqual([{ transactionId: "7", title: "Pull", labelUrl: "https://x.backblazeb2.com/l.png" }]);
+  });
+});
+
+describe("voyants des automatisations", () => {
+  it("rouge avec la raison, « Synchroniser » puis vert ; réglage coupé : bouton « Activer »", async () => {
+    if (!script) return;
+    const light = (key: string, reason: string | null, fix: string | null) => ({ key, on: reason === null, reason, fix });
+    let list = [light("favorites", "Pas synchronisé depuis un moment.", "sync"), light("replies", null, null), light("negotiation", "Coupé dans les réglages de Selio.", "setting")];
+    const t = boot("https://www.vinted.fr/member/123456-ma_boutique", fixture("wardrobe-own.v1.html"), {
+      vintedAccounts: () => ({ ok: true, data: [{ connectionId: "c1", label: "Boutique", handle: "ma_boutique", memberId: "123456", usage: "sale", status: "connected" }] }),
+      automations: () => ({ ok: true, data: list }),
+      autoSync: () => { list = [light("favorites", null, null), light("replies", null, null), light("negotiation", null, null)]; return { ok: true, data: list }; },
+    });
+    t.openPanel();
+    await tick(80);
+    for (const x of ["Messages aux favoris", "Pas synchronisé depuis un moment.", "Négociation automatique", "Coupé dans les réglages"]) expect(t.text()).toContain(x);
+    t.byText("Activer")!.click();
+    expect(t.sent.at(-1)).toEqual({ type: "openApp", path: "/app/automatisation/negociation" });
+    t.byText("Synchroniser les automatisations")!.click();
+    await tick();
+    expect(t.text()).toContain("Tout est au vert.");
+    expect(t.text()).not.toContain("Pas synchronisé");
   });
 });

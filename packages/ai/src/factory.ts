@@ -51,7 +51,7 @@ export class VisionSplitProvider implements AIProvider {
   readonly embed?: AIProvider["embed"];
   readonly ocr?: AIProvider["ocr"];
   private readonly resting = new Map<AIProvider, number>();
-  constructor(private readonly base: AIProvider, private readonly visions: AIProvider[], private readonly now: () => number = Date.now, private readonly opts: { testRelay?: boolean } = {}) {
+  constructor(private readonly base: AIProvider, private readonly visions: AIProvider[], private readonly now: () => number = Date.now, private readonly opts: { testRelay?: boolean; retryMs?: number } = {}) {
     this.name = `${base.name}+${visions[0]?.name ?? "vision"}`;
     this.model = base.model;
     this.ocrModel = base.ocrModel ?? null;
@@ -59,10 +59,18 @@ export class VisionSplitProvider implements AIProvider {
     if (base.embed) this.embed = base.embed.bind(base);
     if (base.ocr) this.ocr = base.ocr.bind(base);
   }
-  private async route<R>(req: { images?: string[] }, call: (p: AIProvider) => Promise<R>): Promise<R> {
+  private async route<R>(req: { images?: string[] }, call: (p: AIProvider) => Promise<R>, signal?: AbortSignal): Promise<R> {
     if (!req.images?.some((i) => i.length > 0)) return call(this.base);
-    for (const [i, p] of this.visions.entries()) {
-      if ((this.resting.get(p) ?? 0) > this.now()) continue;
+    const gone = new Set<AIProvider>();
+    // Deux tours : une surcharge de Google dure quelques secondes, alors que le modèle local met plusieurs minutes par photo.
+    for (const round of [0, 1]) {
+     if (round === 1) {
+      if (gone.size === this.visions.length) break;
+      await new Promise((r) => setTimeout(r, this.opts.retryMs ?? 4_000));
+      if (signal?.aborted) throw new AIError("cancelled", "Demande abandonnée", false);
+     }
+     for (const [i, p] of this.visions.entries()) {
+      if (gone.has(p) || (round === 0 && (this.resting.get(p) ?? 0) > this.now())) continue;
       try {
         if (i === 0 && this.opts.testRelay) throw new AIError("rate_limited", "Essai du relais : quota simulé sur le premier modèle", true);
         return await call(p);
@@ -73,15 +81,18 @@ export class VisionSplitProvider implements AIProvider {
         if (code === null || code === "cancelled") throw err;
         // Réponse illisible : propre à cette photo, le modèle n'est pas mis de côté.
         if (code !== "invalid_output") this.resting.set(p, this.now() + 60_000);
+        // Clé refusée ou modèle retiré : inutile de redemander.
+        if (code === "config" || code === "model_missing") gone.add(p);
       }
+     }
     }
     return call(this.base);
   }
   generate(req: GenerateRequest, opts?: GenerateOptions): Promise<GenerateResult> {
-    return this.route(req, (p) => p.generate(req, opts));
+    return this.route(req, (p) => p.generate(req, opts), opts?.signal);
   }
   generateStructured<T>(req: StructuredRequest<T>, opts?: GenerateOptions): Promise<StructuredResult<T>> {
-    return this.route(req, (p) => p.generateStructured(req, opts));
+    return this.route(req, (p) => p.generateStructured(req, opts), opts?.signal);
   }
   async health(opts?: GenerateOptions): Promise<HealthResult> {
     const vision = this.visions[0];

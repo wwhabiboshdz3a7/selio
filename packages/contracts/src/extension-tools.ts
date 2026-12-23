@@ -66,8 +66,9 @@ export const extensionFavoritesRelanceInput = z
     buyerMemberId: vintedMemberId.nullable(),
     itemExternalRef: z.string().regex(/^\d{1,20}$/).nullable(),
     itemTitle: z.string().trim().max(200).nullable(),
-  })
-  .strict();
+    /** L'extension sait ouvrir une conversation (3.4.0) : le membre peut être contacté même sans conversation existante. */
+    canOpen: z.boolean().optional(),
+  }).strict();
 export type ExtensionFavoritesRelanceInput = z.infer<typeof extensionFavoritesRelanceInput>;
 
 /**

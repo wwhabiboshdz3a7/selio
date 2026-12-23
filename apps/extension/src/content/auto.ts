@@ -10,6 +10,7 @@ import {
   parseCurrentUserApi,
   conversationRefFromUrl,
   messagingConversationUuid,
+  parseFavoriteNotificationsApi,
   parseConversationApiPayload,
   vintedApiOrigin,
   parseInboxApiPayload,
@@ -18,10 +19,10 @@ import {
   type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { OPTION_BY_ID, SELL_PICKERS, choose, choosePackage, closeInfoModals, fillText, norm, photosUploaded, pickerTrigger } from "./sell-form";
-import { categoryTitle, deleteListingApi, editPriceApi, newestListings, publishApi, readListing } from "./listing-api";
+import { categoryTitle, deleteListingApi, editPriceApi, newestListings, publishApi, readListing, vintedCall } from "./listing-api";
 import { makeOffer } from "./offers-api";
 import { SEND_BUTTON_IN_FORM, SEND_BUTTON_NAME, countSentCopies, detectBlock } from "@selio/cloud/browser";
-import type { CloudRunCode, ExtensionExpectedMember, ExtensionSendOffer } from "@selio/contracts";
+import type { CloudRunCode, ExtensionExpectedMember, ExtensionFavorite, ExtensionSendOffer } from "@selio/contracts";
 
 /**
  * Automatisation complète dans le navigateur du vendeur (D64) — partie « page » : ce que le content script
@@ -180,7 +181,7 @@ export async function messagingRequest(env: AutoEnv, path: string, init: { metho
   }
 }
 
-export type InboxRead = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
+export type InboxRead = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; favorites?: ExtensionFavorite[]; diagnostic?: Record<string, string | number>; seenMember?: ExtensionExpectedMember } | AutoFailure;
 
 /** Membre Vinted connecté (identifiant, pseudo), pour que Selio retienne le compte relié ; null s'il n'est pas lisible. */
 export function seenMemberOf(env: AutoEnv, shown?: ReturnType<typeof parseCurrentMember>): ExtensionExpectedMember | null {
@@ -192,7 +193,36 @@ export function seenMemberOf(env: AutoEnv, shown?: ReturnType<typeof parseCurren
 }
 
 /** Liste des conversations : celles à ouvrir (non lues, sinon les 3 plus récentes), ou un diagnostic de structure. */
-export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionExpectedMember): Promise<InboxRead> {
+export async function readInbox(env: AutoEnv, max: number, expected?: ExtensionExpectedMember, withFavorites = false): Promise<InboxRead> {
+  const list = await readInboxList(env, max, expected);
+  if (!list.ok || !withFavorites) return list;
+  const r = await vintedCall(env, "/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false");
+  const favorites = r && r.status < 300 ? (parseFavoriteNotificationsApi(r.text) ?? []).slice(0, 50) : [];
+  return favorites.length > 0 ? { ...list, favorites } : list;
+}
+
+/**
+ * Premier message à un membre (favori) : `POST …/messaging/main/inquiries` ouvre la conversation sur l'article, puis le message
+ * y est envoyé. Rien n'est retenté : un refus à l'ouverture n'a pas d'effet, une réponse perdue reste « inconnue ».
+ */
+export async function sendFirstMessage(env: AutoEnv, target: { receiverId: string; itemRef: string }, text: string, expected?: ExtensionExpectedMember): Promise<SendResult> {
+  const first = pageSignal(env);
+  if (first) return first;
+  const who = memberCheck(env, expected, await revealMember(env));
+  if (who) return who;
+  const opened = await vintedCall(env, `${vintedApiOrigin(env.url())}/messaging/main/inquiries`, { method: "POST", body: { item_ids: [target.itemRef], receiver_id: target.receiverId } });
+  if (opened?.blocked) return { ok: false, code: opened.blocked, sideEffects: "none" };
+  if (!opened || opened.status >= 500) return { ok: false, code: "timeout", sideEffects: "unknown" };
+  const uuid = opened.status < 300 ? messagingConversationUuid(opened.text) : null;
+  if (!uuid) return { ok: false, code: "error", sideEffects: "none" };
+  await env.wait(1_200);
+  const sent = await vintedCall(env, `${vintedApiOrigin(env.url())}/messaging/main/conversations/${uuid}/replies`, { method: "POST", body: { content: text, is_personal_data_sharing_check_skipped: false, photo_temp_uuids: null } });
+  if (sent?.blocked) return { ok: false, code: sent.blocked, sideEffects: "none" };
+  if (!sent || sent.status >= 500) return { ok: false, code: "timeout", sideEffects: "unknown" };
+  return sent.status < 300 ? { ok: true, code: "ok" } : { ok: false, code: "error", sideEffects: "none" };
+}
+
+async function readInboxList(env: AutoEnv, max: number, expected?: ExtensionExpectedMember): Promise<InboxRead> {
   const first = pageSignal(env);
   if (first) return first;
   await waitForAny(env, INBOX_WAIT_SELECTORS, AUTO_WAIT_MS);

@@ -119,6 +119,10 @@ export const toBackground = z.discriminatedUnion("type", [
   z.object({ type: z.literal("transferCreate"), transfer: transferItem }),
   // Bordereaux : un onglet par lien, en arrière-plan (adresses https de Vinted ou de son stockage de bordereaux seulement).
   z.object({ type: z.literal("openVinted"), origin: z.string().max(60).refine((o) => isSupportedUrl(`${o}/`), "Adresse Vinted refusée") }),
+  /** Voyants des automatisations ; « Synchroniser » : reprise si besoin, puis un passage tout de suite. */
+  z.object({ type: z.literal("automations") }),
+  z.object({ type: z.literal("autoSync") }),
+  z.object({ type: z.literal("openOptions") }),
   z.object({ type: z.literal("openApp"), path: z.enum(APP_PATHS) }),
   z.object({ type: z.literal("openLabels"), urls: z.array(z.string().max(2000).refine((u) => isLabelUrl(u), "Lien de bordereau refusé")).min(1).max(30) }),
   z.object({ type: z.literal("orgPrefs") }),
@@ -160,8 +164,9 @@ export const toContent = z.discriminatedUnion("type", [
   /** Clic sur l'icône Selio (popup) sur une page Vinted : le panneau s'ouvre sur la page. */
   z.object({ type: z.literal("openPanel") }),
   // Compte Vinted attendu : le script de page vérifie le membre connecté avant de lire ou d'envoyer.
-  z.object({ type: z.literal("autoReadInbox"), max: z.number().int().min(1).max(20), member: extensionExpectedMember }),
+  z.object({ type: z.literal("autoReadInbox"), max: z.number().int().min(1).max(20), favorites: z.boolean().optional(), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoReadConversation"), ref: z.string().regex(/^\d{1,20}$/), member: extensionExpectedMember }),
+  z.object({ type: z.literal("autoFirstMessage"), receiverId: z.string().regex(/^\d{1,20}$/), itemRef: z.string().regex(/^\d{1,20}$/), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoSend"), text: z.string().trim().min(1).max(2000), offer: extensionSendOffer.optional(), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoEditPrice"), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember }),
   // Publication d'une annonce sur la page « Vendre » (photos en data URL, déjà téléchargées par le service worker).

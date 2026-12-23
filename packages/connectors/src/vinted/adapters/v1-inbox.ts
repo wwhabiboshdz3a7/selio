@@ -370,7 +370,9 @@ export function inboxPageDiagnostic(html: string, payloadCount = 0): Record<stri
 export function messagingConversationUuid(json: string): string | null {
   const data = parseJson(json);
   const c = isObj(data) && isObj(data.conversation) ? data.conversation : obj(data);
-  return typeof c.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id) ? c.id : null;
+  // Conversation tout juste ouverte (`inquiries`) : l'uuid est dans `conversation_id`.
+  const uuid = [c.id, obj(data).conversation_id].find((v) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+  return typeof uuid === "string" ? uuid : null;
 }
 
 /** Hôte de l'API de Vinted pour un domaine du site : www.vinted.fr → api.vinted.fr. */

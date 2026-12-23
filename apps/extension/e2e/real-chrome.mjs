@@ -56,6 +56,8 @@ async function vinted(route) {
   if (p === "/api/v2/users/current") return json({ user: { id: 77, login: "nexora" } });
   if (p === "/messaging/main/inbox") return json({ conversations: [{ ...conv, is_unread_by_current_user: true }] });
   if (p === "/messaging/main/conversations/123" || p === `/messaging/main/conversations/${UUID}`) return json(conv);
+  if (p === "/messaging/main/inquiries") return write(200, () => { V.opened = q.postDataJSON(); return json({ conversation_id: UUID }); });
+  if (p.startsWith("/inbox-notifications/")) return json({ notifications: [{ entry_type: 20, body: "faustina a ajouté ton article à ses favoris", link: "/member/5?user_id=5", subject_id: 555, updated_at: "2026-12-23T10:00:00Z" }] });
   if (p.endsWith("/replies")) { V.reply = q.postDataJSON().content; return json({}); }
   if (p.includes("/offer_requests/") || p.endsWith("/offers")) return write(V.api.offer, () => json({}));
   if (p === "/api/v2/item_upload/catalogs") return json({ catalogs: [{ id: 5, title: "Hommes", catalogs: [{ id: 1812, title: "Pulls", catalogs: [] }] }] });
@@ -71,7 +73,7 @@ async function vinted(route) {
   if (p.startsWith("/api/") || u.hostname.startsWith("api.")) return json({}, 404);
   if (p === "/inbox/123") return route.fulfill({ status: 200, contentType: "text/html", body: html(`<script>history.replaceState({},"","/inbox/${UUID}")</script><main>Conversation</main>`) });
   if (/^\/items\/(new|\d+\/edit)$/.test(p)) return route.fulfill({ contentType: "text/html", body: html(FORM(p !== "/items/new")) });
-  return route.fulfill({ contentType: "text/html", body: html(p.startsWith("/items/") ? `<main><button data-testid="item-delete-button" onclick="fetch('/api/v2/__clicked',{method:'POST'});history.pushState({},'','/member/77')">Supprimer</button></main>` : "<main></main>") });
+  return route.fulfill({ contentType: "text/html", body: html(p.startsWith("/member/") ? `<main style="display:flex;gap:16px;padding:24px">${[[555, "Pull Carhartt"], [556, "Jean Levis"]].map(([id, t]) => `<div data-testid="product-item-id-${id}" style="width:230px"><a href="/items/${id}-x" title="${t}, 30,00 €"><div style="height:300px;background:#ccd"></div></a><p>${t}</p></div>`).join("")}</main>` : p.startsWith("/items/") ? `<main><button data-testid="item-delete-button" onclick="fetch('/api/v2/__clicked',{method:'POST'});history.pushState({},'','/member/77')">Supprimer</button></main>` : "<main></main>") });
 }
 
 const base = { jobId: "22222222-2222-4222-8222-222222222222", member, retryInMinutes: 0.5 };
@@ -83,6 +85,8 @@ const accept = { kind: "accept", cents: 2000, text: "Offre acceptée" };
 const has = (c) => V.calls.includes(c);
 const SCENARIOS = [
   ["Messages : lecture (numéro redirigé vers uuid)", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5 }, {}, (r) => r.code === "ok" && r.inbox.listSource === "api" && r.inbox.conversations[0]?.messages.length === 2],
+  ["Favoris : lus pendant la synchronisation", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 1, readFavorites: true }, {}, (r) => r.code === "ok" && r.favorites?.[0]?.buyerHandle === "faustina" && r.favorites[0].itemExternalRef === "555"],
+  ["Favoris : conversation ouverte et message envoyé", { ...base, action: "first_message", inboxUrl: "https://www.vinted.fr/inbox", receiverId: "5", itemRef: "555", text: "Bonjour Faustina" }, {}, (r) => r.code === "ok" && V.opened?.receiver_id === "5" && V.reply === "Bonjour Faustina"],
   ["Messages : réponse", send(), {}, (r) => r.code === "ok" && V.reply === "Faites l'offre"],
   ["Offre : acceptée puis annoncée", send(accept), {}, (r) => r.code === "ok" && r.offerDone === true && has("PUT /api/v2/transactions/7001/offer_requests/321/accept") && V.reply === "Offre acceptée"],
   ["Offre : contre-offre", send({ kind: "counter", cents: 2500, text: "Je vous envoie une offre" }), {}, (r) => r.code === "ok" && has("POST /api/v2/transactions/7001/offers")],
@@ -122,6 +126,9 @@ const fakeVinted = https.createServer(certificate(), (q, s) => {
       s.setHeader("content-type", "application/json"); s.setHeader("access-control-allow-origin", "*"); s.setHeader("access-control-allow-headers", "*");
       if (q.url.startsWith("/api/ext/auto/next")) return s.end(JSON.stringify(queue.shift() ?? { action: "wait", reason: "idle", retryInMinutes: 60 }));
       if (q.url.startsWith("/api/ext/auto/report")) reports.push(JSON.parse(Buffer.concat(c).toString()));
+      if (q.url.startsWith("/api/ext/auto/state")) return s.end(JSON.stringify({ consentCurrent: true, consentVersion: "v", intervalMinutes: 5, connections: [{ connectionId: CONN, label: "Nexora", enabled: true, pausedReason: null, pausedLabel: null, lastSeenAt: null, lastActionAt: null, cloudActive: false, onThisDevice: true }], automations: [{ key: "favorites", on: false, reason: "Pas synchronisé depuis un moment.", fix: "sync" }, { key: "replies", on: true, reason: null, fix: null }, { key: "negotiation", on: true, reason: null, fix: null }] }));
+      if (q.url.includes("/dressing")) return s.end(JSON.stringify([{ externalRef: "555", marginCents: 900, daysInStock: 12, suggestedAction: null, score: 78 }]));
+      if (q.url.includes("accounts")) return s.end(JSON.stringify([{ connectionId: CONN, label: "Nexora", handle: member.handle, memberId: member.memberId, usage: "sales", status: "connected" }]));
       s.end(JSON.stringify(q.url.includes("dressing") || q.url.includes("transfers") ? [] : {}));
     });
   }).listen(0, "127.0.0.1");
@@ -130,10 +137,13 @@ const fakeVinted = https.createServer(certificate(), (q, s) => {
   const ctx = await chromium.launchPersistentContext("", { headless: false, args: ["--headless=new", "--no-sandbox", "--no-proxy-server", "--ignore-certificate-errors", `--host-resolver-rules=MAP *.vinted.fr 127.0.0.1:${fakeVinted.address().port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker", { timeout: 15_000 }));
   await sw.evaluate(async ([base, conn, m]) => chrome.storage.local.set({ selio: { apiBaseUrl: base, token: "t".repeat(40), orgId: "o", orgName: "SELIO", siteUrl: base, auto: { enabled: true, connectionId: conn, lastTickAt: null, lastOutcome: null, pausedLabel: null }, vintedAccounts: [{ connectionId: conn, label: "Nexora", handle: m.handle, memberId: m.memberId, usage: "sales", status: "connected" }] } }), [origin, CONN, member]);
+  // Au démarrage, l'extension pose son propre réveil (1 min) : on attend qu'il soit posé pour ne pas être écrasé par lui.
+  await new Promise((r) => setTimeout(r, 1500));
   let failed = 0;
-  const only = process.argv[2];
+  // Filtre facultatif, plusieurs débuts de nom séparés par « | » : permet de lancer des groupes en même temps.
+  const only = process.argv[2]?.split("|");
   for (const [name, action, set, check] of SCENARIOS) {
-    if (only && !name.includes(only)) continue;
+    if (only && !only.some((o) => name.startsWith(o))) continue;
     V = fresh(); Object.assign(V.api, set); V.captcha = set.captcha === true;
     queue = [action]; reports = [];
     const t = Date.now();
@@ -144,6 +154,20 @@ const fakeVinted = https.createServer(certificate(), (q, s) => {
     if (!ok) failed++;
     console.log(`${ok ? "OK   " : "ÉCHEC"} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${ok ? "" : ` ${JSON.stringify(r)?.slice(0, 300)} | ${V.calls.join(", ")} | form ${JSON.stringify(V.form)}`}`);
     await new Promise((r2) => setTimeout(r2, 600));
+  }
+  // Page jamais recouverte, dock et onglet réservé visibles (captures dans SHOTS, facultatif).
+  if (!only || only.includes("Écran")) {
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 1280, height: 760 });
+    const shot = (n) => (process.env.SHOTS ? page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`) }) : null);
+    const free = () => page.evaluate(() => { const b = document.querySelector("#user-menu-button").getBoundingClientRect(); return document.elementFromPoint(b.x + 4, b.y + 4)?.id === "user-menu-button"; });
+    const visual = async (name, ok) => { if (!ok) failed++; console.log(`${ok ? "OK   " : "ÉCHEC"} ${name}`); };
+    await page.goto("https://www.vinted.fr/member/77-nexora"); await page.waitForTimeout(3500); await shot("dock");
+    await visual("Écran : dressing cliquable, dock présent", (await free()) && (await page.locator("[data-selio-bar]").count()) === 1);
+    await page.mouse.click(1238, 380); await page.waitForTimeout(1500); await shot("bulle");
+    await visual("Écran : la bulle passe devant le dock", await page.evaluate(() => { const b = document.querySelector("[data-selio-bar]"); return Number(getComputedStyle(b).zIndex) < 2147483000; })); await page.keyboard.press("Escape");
+    await page.goto("https://www.vinted.fr/inbox#selio-fenetre"); await page.waitForTimeout(2000); await shot("onglet");
+    await visual("Écran : onglet réservé affiché, page cliquable", (await free()) && (await page.locator("#selio-window-banner").count()) === 1);
   }
   await ctx.close(); api.close(); fakeVinted.close();
   process.exit(failed ? 1 : 0);

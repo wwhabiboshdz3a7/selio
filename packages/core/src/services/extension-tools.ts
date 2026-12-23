@@ -1,8 +1,8 @@
 import {
   extensionDressingInput, extensionFavoritesRelanceInput, extensionTransferCloseInput, extensionTransferInput, extensionVintedLinkInput,
-  type ExtensionDressingEntry, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
+  type ExtensionDressingEntry, type ExtensionFavoritesRelanceInput, type ExtensionFavoritesRelanceResult, type ExtensionTransfer, type ExtensionVintedAccount, type ExtensionVintedLinkResult, type MarketplaceConnection,
 } from "@selio/contracts";
-import { repos } from "@selio/db";
+import { repos, type Tx } from "@selio/db";
 import { can, inAccountScope, daysInStock, daysOnline, endToEndMargin, favoriteLotMessage, favoriteOfferCents, favoriteRuleFor, favoritesMaxPerBuyer, fillTemplate, isAutomatable, marginInputFromItem, scoreListing, suggestFloorPrice } from "@selio/domain";
 import { AppError, nowIso, requireAction, withOrg, type OrgContext } from "../context";
 import { createConnection } from "./connections";
@@ -84,9 +84,16 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
   requireAction(ctx, "messages.send");
   const parsed = extensionFavoritesRelanceInput.safeParse(raw);
   if (!parsed.success) throw new AppError("validation", "Relance invalide", 400, parsed.error.flatten());
-  const r = parsed.data;
+  return withOrg(ctx, (tx) => favoritesRelanceTx(ctx, tx, parsed.data, false));
+}
+
+/**
+ * `automatic` : favori lu par l'extension pendant une synchronisation. La même notification est relue à chaque passage :
+ * jamais deux messages pour le même membre et le même article, et le plafond par membre vaut pour tous ses articles.
+ */
+export async function favoritesRelanceTx(ctx: OrgContext, tx: Tx, r: ExtensionFavoritesRelanceInput, automatic: boolean): Promise<ExtensionFavoritesRelanceResult> {
   const now = ctx.services.now();
-  return withOrg(ctx, async (tx) => {
+  {
     const org = await repos.orgs.byId(tx, ctx.orgId);
     const fav = org.settings.automation.favorites;
     if (!fav.enabled) throw new AppError("favorites_off", "Le bot « Messages aux favoris » est arrêté : activez-le dans Selio › Automatisation › Favoris.", 409);
@@ -116,6 +123,13 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     );
     const ever = Number(counts?.ever ?? 0);
     const last24h = Number(counts?.last24h ?? 0);
+    if (automatic) {
+      const member = await tx.maybeOne<{ sent: string | number; last24h: string | number }>(
+        "select count(*) filter (where status not in ('queued', 'cancelled', 'skipped')) as sent, count(*) filter (where created_at >= $3 and status not in ('cancelled', 'skipped')) as last24h from jobs where org_id = $1 and dedupe_key like $2 || '%'",
+        [tx.orgId, `ext.favorites:${connection.id}:${norm(r.buyerHandle)}:`, since],
+      );
+      if (ever >= 1 || (fav.onlyOncePerBuyer && Number(member?.sent ?? 0) >= 1) || Number(member?.last24h ?? 0) >= favoritesMaxPerBuyer(fav)) return { status: "already_sent" as const, message: "Déjà contacté.", text: null, scheduledFor: null };
+    }
     if (fav.onlyOncePerBuyer && ever >= 1) return { status: "already_sent" as const, message: "Ce membre a déjà été relancé pour cet article (réglage « une seule fois par acheteur »).", text: null, scheduledFor: null };
     const max = favoritesMaxPerBuyer(fav);
     if (last24h >= max) return { status: "already_sent" as const, message: `Ce membre a déjà reçu ${last24h} relance(s) sur 24 h pour cet article : ${max} au plus.`, text: null, scheduledFor: null };
@@ -123,7 +137,9 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
 
     const customer = await repos.customers.byHandle(tx, "vinted", r.buyerHandle);
     const conv = customer ? await repos.conversations.latestVintedFor(tx, customer.id, connection.id) : null;
-    if (!conv) return { status: "no_conversation" as const, message: "Aucune conversation Vinted connue avec ce membre : Selio ne peut pas lui écrire. Copiez le message et envoyez-le vous-même depuis l'annonce.", text, scheduledFor: null };
+    // Sans conversation : l'extension l'ouvre elle-même (membre et article connus), sinon le texte est rendu à copier.
+    const canOpen = r.canOpen === true && r.buyerMemberId !== null && r.itemExternalRef !== null;
+    if (!conv && !canOpen) return { status: "no_conversation" as const, message: "Aucune conversation Vinted connue avec ce membre : Selio ne peut pas lui écrire. Copiez le message et envoyez-le vous-même depuis l'annonce.", text, scheduledFor: null };
     const auto = await repos.extensionAutos.byConnection(tx, connection.id);
     if (!auto?.enabled) return { status: "auto_off" as const, message: "L'automatisation complète n'est pas activée pour ce compte (options de l'extension) : copiez le message et envoyez-le vous-même.", text, scheduledFor: null };
 
@@ -154,14 +170,14 @@ export async function favoritesRelance(ctx: OrgContext, raw: unknown): Promise<E
     const scheduledFor = new Date(now.getTime() + fav.delayMinutes * 60_000).toISOString();
     const job = await repos.jobs.create(tx, {
       kind: "automation.send_message", status: "queued", dedupeKey, ruleId: null, runsIn: "browser", maxAttempts: 1,
-      payload: { extAuto: true, connectionId: connection.id, conversationId: conv.id, customerId: conv.customerId, cloudKind: "reply", body: text, ruleName: "Messages aux favoris", favorites: true, ...(offer !== null ? { offerCents: offer } : {}), itemTitle: item?.title ?? r.itemTitle ?? null, itemExternalRef: r.itemExternalRef, floorCents: floor },
+      payload: { extAuto: true, connectionId: connection.id, ...(conv ? { conversationId: conv.id, customerId: conv.customerId, cloudKind: "reply" } : { cloudKind: "first_message", receiverId: r.buyerMemberId, buyerHandle: r.buyerHandle }), body: text, ruleName: "Messages aux favoris", favorites: true, ...(offer !== null ? { offerCents: offer } : {}), itemTitle: item?.title ?? r.itemTitle ?? null, itemExternalRef: r.itemExternalRef, floorCents: floor },
       // Jamais exécutée par le worker : seule l'extension la prend (`/api/ext/auto/next`), au moment décidé par le serveur.
       result: { awaitingBrowser: true, note: "À envoyer par l'automatisation complète de l'extension." },
       scheduledFor, createdAt: nowIso(ctx),
     });
-    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "favorites.relance_queued", targetType: "job", targetId: job.id, meta: { connectionId: connection.id }, ip: ctx.ip });
+    await repos.audit.add(tx, { actorUserId: ctx.userId, action: "favorites.relance_queued", targetType: "job", targetId: job.id, meta: { connectionId: connection.id, automatic, opens: !conv }, ip: ctx.ip });
     return { status: "queued" as const, message: "Relance mise en file : elle partira par l'automatisation complète, au rythme décidé par Selio (heures actives, délai entre deux actions, plafonds).", text, scheduledFor };
-  });
+  }
 }
 
 // ---------------------------------------------------------------- transferts entre comptes

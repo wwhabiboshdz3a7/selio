@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { id, isoDate, nonNegCents, rate } from "./common";
-import { itemCategory, itemCondition } from "./inventory";
+import { ITEM_CATEGORIES, ITEM_CONDITIONS, itemCategory, itemCondition } from "./inventory";
+import { ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS } from "./labels";
 
 /**
  * Générateur d'annonces : l'utilisateur ajoute ses photos, l'IA rédige
@@ -32,7 +33,47 @@ export const listingGenerationInput = z.object({
 export type ListingGenerationInput = z.input<typeof listingGenerationInput>;
 
 /** Sortie structurée demandée au modèle (aucun prix). */
-export const listingGenerationOutput = z.object({
+const LISTING_CONDITIONS: Record<string, string> = Object.fromEntries(Object.entries(ITEM_CONDITION_LABELS).map(([k, v]) => [plainWord(v), k]));
+const LISTING_CATEGORIES: Record<string, string> = { ...Object.fromEntries(Object.entries(ITEM_CATEGORY_LABELS).map(([k, v]) => [plainWord(v), k])), femme: "women", homme: "men", enfant: "kids", chaussure: "shoes", sac: "bags", accessoire: "accessories" };
+function plainWord(v: string): string {
+  return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
+/**
+ * Réponse du modèle remise en forme avant le contrôle. Les petits modèles gratuits se trompent sur la forme (libellé français,
+ * confiance en pourcentage, une couleur de trop, matière trop longue) : cela ne doit pas faire perdre toute l'annonce.
+ * Le fond n'est jamais inventé : un état illisible donne « bon état » avec une confiance basse, donc « à vérifier » à l'écran.
+ */
+function tidyListing(raw: unknown): unknown {
+  const root = Array.isArray(raw) ? raw[0] : raw;
+  if (!root || typeof root !== "object") return raw;
+  const o = root as Record<string, unknown>;
+  const cut = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max).trim() : v);
+  const optional = (v: unknown, max: number) => {
+    const s = typeof v === "number" ? String(v) : Array.isArray(v) ? v.filter((x) => typeof x === "string").join(", ") : v;
+    return typeof s === "string" && !/^(|null|n\/a|aucune?|inconnue?|unknown)$/i.test(s.trim()) ? cut(s, max) : null;
+  };
+  const list = (v: unknown, each: number, max: number) => (typeof v === "string" ? v.split(/[,;]/) : Array.isArray(v) ? v : []).flatMap((x) => (typeof x === "string" && x.trim() ? [cut(x, each)] : [])).slice(0, max);
+  const pick = (v: unknown, known: readonly string[], labels: Record<string, string>) => {
+    if (typeof v !== "string") return null;
+    const w = plainWord(v);
+    return known.includes(w) ? w : labels[w] ?? null;
+  };
+  const condition = pick(o.condition, ITEM_CONDITIONS, LISTING_CONDITIONS);
+  const c = typeof o.confidence === "string" ? Number(o.confidence.replace("%", "").replace(",", ".")) : o.confidence;
+  const known = typeof c === "number" && c >= 0 && c <= 100 ? (c > 1 ? c / 100 : c) : 0.5;
+  return {
+    ...o,
+    title: cut(o.title, 100), description: cut(o.description, 2000),
+    brand: optional(o.brand, 80), size: optional(o.size, 40), material: optional(o.material, 60),
+    colors: list(o.colors, 30, 3), hashtags: list(o.hashtags, 30, 8),
+    category: pick(o.category, ITEM_CATEGORIES, LISTING_CATEGORIES) ?? "other",
+    condition: condition ?? "good",
+    confidence: condition ? known : Math.min(known, 0.4),
+  };
+}
+
+const listingGenerationFields = z.object({
   title: z.string().trim().min(3).max(100),
   description: z.string().trim().min(20).max(2000),
   brand: z.string().trim().max(80).nullable().default(null),
@@ -44,6 +85,7 @@ export const listingGenerationOutput = z.object({
   hashtags: z.array(z.string().trim().max(30)).max(8).default([]),
   confidence: z.number().min(0).max(1).default(0.5),
 });
+export const listingGenerationOutput = z.preprocess(tidyListing, listingGenerationFields);
 export type ListingGenerationOutput = z.infer<typeof listingGenerationOutput>;
 
 export interface ListingDraft extends ListingGenerationOutput {
@@ -156,7 +198,7 @@ export type PhotoRoleSource = z.infer<typeof photoRoleSource>;
 
 /** Rôle d'une photo et article auquel elle appartient, selon le modèle 1. `index` : position dans l'envoi (0 à N-1). */
 export const sortedPhoto = z.object({
-  index: z.number().int().min(0).max(11),
+  index: z.preprocess((v) => (typeof v === "string" && /^\d{1,2}$/.test(v.trim()) ? Number(v) : v), z.number().int().min(0).max(12)),
   /** Rôle inconnu renvoyé par le modèle : « other » (jamais un rôle inventé). */
   role: photoRole.catch("other"),
   /** Numéro d'article (1, 2, 3…) ; la validation renumérote les groupes dans l'ordre d'apparition. */
@@ -171,9 +213,14 @@ export const sortedPhoto = z.object({
 export type SortedPhoto = z.infer<typeof sortedPhoto>;
 
 /** Sortie du tri des photos (modèle 1). */
-export const photoSortOutput = z.object({
-  photos: z.array(sortedPhoto).max(12),
-});
+export const photoSortOutput = z.preprocess(
+  // Liste rendue sans son enveloppe « photos », ou trop longue : gardée (la validation écarte les photos inconnues).
+  (raw) => {
+    const photos = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as { photos?: unknown }).photos : undefined;
+    return Array.isArray(photos) ? { photos: photos.filter((p) => sortedPhoto.safeParse(p).success).slice(0, 12) } : raw;
+  },
+  z.object({ photos: z.array(sortedPhoto).max(12) }),
+);
 export type PhotoSortOutput = z.infer<typeof photoSortOutput>;
 
 // ----------------------------------------------------------------- lecture de l'étiquette

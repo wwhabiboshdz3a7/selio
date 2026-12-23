@@ -89,7 +89,8 @@ async function mirrorAuto(state: ExtensionAutoState): Promise<void> {
   const on = state.connections.find((c) => c.enabled && c.onThisDevice) ?? null;
   const c = await readConfig();
   await writeConfig({ auto: { ...c.auto, enabled: on !== null, connectionId: on?.connectionId ?? null, pausedLabel: on?.pausedLabel ?? null } });
-  if (on) chrome.alarms.create(AUTO_ALARM, { delayInMinutes: 0.5 });
+  // Réveil déjà prévu : gardé. Lire l'état (voyants, chaque minute) ne doit jamais avancer ni repousser le prochain passage.
+  if (on) { if (!(await chrome.alarms.get(AUTO_ALARM))) chrome.alarms.create(AUTO_ALARM, { delayInMinutes: 0.5 }); }
   else await chrome.alarms.clear(AUTO_ALARM);
 }
 
@@ -100,15 +101,15 @@ async function refreshAutoState(): Promise<ExtensionAutoState> {
 }
 
 let ticking = false;
-async function onAutoAlarm(): Promise<void> {
+async function onAutoAlarm(sync = false): Promise<void> {
   const c = await readConfig();
   if (!c.auto.enabled || !c.token || !c.apiBaseUrl || ticking) return;
   ticking = true;
   try {
-    const deps = { ...chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId(), windowHomeUrl: chrome.runtime.getURL("window.html") }), fetchPhoto };
+    const deps = { ...chromeAutoDeps(chrome as unknown as Parameters<typeof chromeAutoDeps>[0], (method, path, body) => api(method, path, body), { deviceId: await getDeviceId(), windowHomeUrl: chrome.runtime.getURL("window.html") }), fetchPhoto, sync };
     const outcome = await autoTick(deps);
     // Autre compte Vinted connecté dans ce navigateur : message clair, rien n'a été lu ni envoyé (pas de pause).
-    const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${({ send: "envoi", sync_inbox: "lecture", edit_price: "prix", publish: "publication", delete_listing: "suppression" } as const)[outcome.kind]} : ${outcome.code}`;
+    const label = outcome.kind === "wait" ? (outcome.reason === "other_device" ? "attente (activée dans un autre navigateur)" : `attente (${outcome.reason})`) : outcome.kind === "error" ? "erreur" : outcome.code === "wrong_account" ? CLOUD_RUN_CODE_LABELS.wrong_account : `${({ send: "envoi", sync_inbox: "lecture", edit_price: "prix", first_message: "message aux favoris", publish: "publication", delete_listing: "suppression" } as const)[outcome.kind]} : ${outcome.code}`;
     const fresh = await readConfig();
     await writeConfig({ auto: { ...fresh.auto, lastTickAt: new Date().toISOString(), lastOutcome: label, pausedLabel: outcome.kind === "wait" && outcome.reason === "paused" ? fresh.auto.pausedLabel ?? "en pause" : outcome.kind === "wait" ? fresh.auto.pausedLabel : null } });
   } finally {
@@ -204,6 +205,9 @@ const ALLOWED: Record<ToBackground["type"], readonly SenderKind[]> = {
   openLabels: ["vinted"],
   openApp: ["vinted"],
   openVinted: ["vinted"],
+  automations: ["vinted"],
+  autoSync: ["vinted"],
+  openOptions: ["vinted"],
   orgPrefs: ["vinted"],
   transfersPending: ["vinted"],
   transferClose: ["vinted"],
@@ -275,11 +279,15 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
       case "autoState":
         return { ok: true, data: { server: await refreshAutoState(), local: (await readConfig()).auto } };
       case "autoSet": {
+        // Réglage changé par le vendeur : prochain passage dans 30 s.
+        await chrome.alarms.clear(AUTO_ALARM);
         const state = extensionAutoState.parse(await api("POST", `/api/ext/auto/enable?device=${encodeURIComponent(await getDeviceId())}`, { connectionId: m.connectionId, enabled: m.enabled, deviceId: await getDeviceId() }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
       }
       case "autoResume": {
+        // Réglage changé par le vendeur : prochain passage dans 30 s.
+        await chrome.alarms.clear(AUTO_ALARM);
         const state = extensionAutoState.parse(await api("POST", `/api/ext/auto/resume?device=${encodeURIComponent(await getDeviceId())}`, { connectionId: m.connectionId, acknowledge: m.acknowledge }));
         await mirrorAuto(state);
         return { ok: true, data: { server: state, local: (await readConfig()).auto } };
@@ -322,7 +330,20 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender): Promi
         return { ok: true, data: { paired: Boolean(c.token && c.apiBaseUrl), accounts: c.vintedAccounts } };
       }
       case "favoritesRelance":
-        return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle }) };
+        return { ok: true, data: await api("POST", "/api/ext/favorites/relance", { connectionId: m.connectionId, buyerHandle: m.buyerHandle, buyerMemberId: m.buyerMemberId, itemExternalRef: m.itemExternalRef, itemTitle: m.itemTitle, canOpen: true }) };
+      case "automations":
+        return { ok: true, data: (await refreshAutoState()).automations ?? null };
+      case "openOptions":
+        await chrome.runtime.openOptionsPage();
+        return { ok: true, data: null };
+      case "autoSync": {
+        const before = await refreshAutoState();
+        const mine = before.connections.find((c) => c.enabled && c.onThisDevice);
+        // Pause venue de Vinted : le clic du vendeur vaut reprise (la carte lui demande d'abord de regarder Vinted).
+        if (mine?.pausedReason) await api("POST", `/api/ext/auto/resume?device=${encodeURIComponent(await getDeviceId())}`, { connectionId: mine.connectionId, acknowledge: true });
+        if (mine) await onAutoAlarm(true);
+        return { ok: true, data: (await refreshAutoState()).automations ?? null };
+      }
       case "openVinted": {
         // Dans une autre fenêtre que celle de Selio : l'onglet du vendeur ne doit pas se mêler aux onglets de travail.
         const wins = (await chrome.windows.getAll({ windowTypes: ["normal"] })).filter((w) => w.id !== undefined && w.id !== sender.tab?.windowId);

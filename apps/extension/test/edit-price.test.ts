@@ -16,6 +16,8 @@ const EDIT_PAGE = `<!doctype html><html><head><title>Modifier l'annonce | Vinted
 
 function page(url: string, html: string): { win: Window; env: AutoEnv } {
   const win = new Window({ url });
+  // Jamais de réseau en test : le vrai site n'est pas contacté.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   win.document.write(html);
   let t = 0;
   const env: AutoEnv = { doc: win.document as unknown as Document, url: () => win.location.href, wait: async (ms) => { t += ms; await new Promise((r) => setTimeout(r, 0)); }, now: () => t };

@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.3.1");
-    expect(pkg.version).toBe("3.3.1");
+    expect(manifest.version).toBe("3.4.0");
+    expect(pkg.version).toBe("3.4.0");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -231,7 +231,7 @@ describe("service worker : un réveil, une action décidée par le serveur", () 
     expect(await autoTick(ok.deps)).toEqual({ kind: "send", code: "ok" });
     expect(ok.calls.asked).toEqual([{ type: "autoSend", text: "Bonjour, oui !", member: MEMBER }]);
     // Le navigateur se présente : seul celui qui a activé l'interrupteur reçoit des actions.
-    expect(ok.calls.api[0]!.path).toBe(`/api/ext/auto/next?device=${DEVICE}`);
+    expect(ok.calls.api[0]!.path).toBe(`/api/ext/auto/next?device=${DEVICE}&caps=favorites`);
     const silent = fakeDeps(send, {});
     expect(await autoTick(silent.deps)).toEqual({ kind: "send", code: "error" });
     expect(silent.calls.api.find((c) => c.path === "/api/ext/auto/report")!.body).toMatchObject({ code: "error", sideEffects: "unknown" });

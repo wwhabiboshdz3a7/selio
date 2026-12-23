@@ -72,6 +72,8 @@ describe("script du site Selio compilé (poignée de main, pages synthétiques)"
 
   function boot(url: string, opts: { status?: Record<string, unknown>; pair?: Record<string, unknown>; matches?: string[] } = {}) {
     const win = new Window({ url });
+    // Jamais de réseau en test : le vrai site n'est pas contacté.
+    (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
     win.document.write("<!doctype html><html><body><div id=root></div></body></html>");
     const sent: { type: string; [k: string]: unknown }[] = [];
     const chrome = {

@@ -8,6 +8,8 @@ const conversationFixture = readFileSync(new URL("../../../packages/connectors/s
 
 function env(url: string, html: string): AutoEnv {
   const win = new Window({ url });
+  // Jamais de réseau en test : le vrai site n'est pas contacté.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   win.document.write(html);
   return { doc: win.document as unknown as Document, url: () => win.location.href, wait: async () => {}, now: () => 0 };
 }

@@ -4,7 +4,7 @@ import {
 } from "@selio/connectors/vinted-adapter";
 import { vintedHeaders } from "./vinted-headers";
 import { PANEL_CSS } from "./panel-css";
-import { el, eur, fillField, icon, send } from "./dom-helpers";
+import { brandMark, el, eur, fillField, icon, send } from "./dom-helpers";
 import type { ListingFields, TransferItem } from "../shared/messages";
 import { SYNC_EVERY_MS, syncWardrobe } from "./wardrobe-sync";
 import { fetchLabels, isOrdersPage, lastLabelStatus, pageLabelEnv } from "./labels";
@@ -583,7 +583,7 @@ export function renderWardrobe(body: HTMLElement, ctx: ToolsContext): void {
     again.disabled = false;
     void overlayWardrobe(ctx);
   });
-  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Vos annonces sont sauvegardées seules toutes les 10 minutes. Pour agir sur plusieurs annonces : « Sélectionner » dans la barre en bas, cochez, puis choisissez l'action."), out, el("div", { className: "actions" }, [again])]));
+  body.append(el("section", { className: "sec" }, [el("p", { className: "title", text: "Dressing intelligent" }), msg("Vos annonces sont sauvegardées seules toutes les 10 minutes. Pour agir sur des annonces : choisissez l'action dans la barre en bas, cochez-les, puis « Valider »."), out, el("div", { className: "actions" }, [again])]));
   void overlayWardrobe(ctx).then((text) => setMsg(out, text, "ok"));
 }
 
@@ -761,24 +761,31 @@ const PICK_CSS = `.pick{appearance:none;-webkit-appearance:none;width:20px;heigh
 .pick:checked::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
 .pick:focus-visible{outline:none;box-shadow:0 0 0 3px var(--p-ring)}`;
 
-// Barre du dressing (comme Bleam) : boutons pleins de la couleur Selio, 38 px, icône à gauche ; raccourcis à gauche,
-// actions à droite, « Dressing amélioré » au-dessus. Fenêtres centrées sur fond assombri, titre et pied fixes.
+// Barre du dressing : le dock de Selio, au centre, en carrés (choix d'Ibrahim et Elias du 23/12/2026 : l'ergonomie d'un outil
+// complet, avec notre propre dessin). Fenêtres centrées sur fond assombri, titre et pied fixes.
 const DOCK_CSS = `
-.bar{position:fixed;left:20px;right:20px;bottom:20px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none}
-.grp{display:flex;flex-wrap:wrap;gap:8px;pointer-events:auto}
-.right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:auto}
-.bb{appearance:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:6px;border:0;background:var(--accent);color:var(--on-accent);font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;white-space:nowrap}
+.bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow-lg),0 2px 6px rgba(17,17,26,.08);max-width:calc(100vw - 24px);overflow-x:auto}
+.brand{display:flex;flex-direction:column;line-height:1.2;min-width:104px;max-width:150px}
+.brand b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.brand .mark img{height:14px}
+.st{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st:empty{display:none}
+.grp{display:flex;gap:6px}
+.sep{width:1px;align-self:stretch;margin:4px 2px;background:var(--border);flex:none}
+.sq{appearance:none;flex:none;width:62px;height:54px;padding:0 2px;border-radius:14px;border:1px solid var(--border);background:var(--surface-muted);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font-size:10px;font-weight:600;font-family:inherit;white-space:nowrap;transition:background .15s,color .15s,transform .15s,border-color .15s}
+.sq svg{width:20px;height:20px}
+.sq:hover:not(:disabled){background:var(--accent-soft);color:var(--accent);border-color:var(--accent);transform:translateY(-2px)}
+.sq.main,.sq.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.sq.main:hover:not(:disabled){background:var(--accent-hover);color:var(--on-accent)}
+.sq:disabled{opacity:.4;cursor:not-allowed}
+.sq:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.bb{appearance:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:10px;border:0;background:var(--accent);color:var(--on-accent);font:600 14px/1 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
 .bb svg{width:16px;height:16px}
 .bb:hover{background:var(--accent-hover)}
-.bb.gray{background:#71717a}.bb.gray:hover{background:#52525b}
 .bb:disabled{opacity:.55;cursor:not-allowed}
-.bb:focus-visible,.ghost:focus-visible{outline:none;box-shadow:0 0 0 3px var(--p-ring)}
-.ghost{appearance:none;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:6px;border:1px solid var(--p-border);background:var(--p-bg);color:var(--p-fg);font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;box-shadow:var(--p-shadow-sm)}
-.ghost svg{width:16px;height:16px}.ghost:hover{background:var(--p-hover)}.ghost.on{border-color:var(--accent);color:var(--accent)}
-.st{font:500 11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--p-muted-fg);background:var(--p-bg);border:1px solid var(--p-border);border-radius:6px;padding:4px 8px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st:empty{display:none}
+.bb:focus-visible{outline:none;box-shadow:0 0 0 3px var(--p-ring)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px}
-.modal{width:min(702px,100%);max-height:min(665px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--p-bg);color:var(--p-fg);border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.2);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+.modal{width:min(702px,100%);max-height:min(665px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--p-bg);color:var(--p-fg);border-radius:18px;box-shadow:var(--shadow-lg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 .modal.sm{width:min(420px,100%)}
 .mh{padding:20px 22px;border-bottom:1px solid var(--p-border);font-size:18px;font-weight:600}
 .mb{padding:8px 22px 18px;overflow:auto;flex:1}
@@ -810,23 +817,23 @@ input.sw:checked{background:var(--accent)}input.sw:checked::after{transform:tran
 .modal input[type=datetime-local],.modal input[type=number]{height:34px;border:1px solid var(--p-border);border-radius:6px;padding:0 8px;font:14px inherit;font-family:inherit;background:var(--p-bg);color:var(--p-fg)}
 .center{text-align:center;padding:18px 22px 6px}.center h4{margin:0 0 6px;font-size:16px}.center p{margin:0;color:var(--p-muted-fg);font-size:13px}
 .mf.full .bb{flex:1;justify-content:center}
-@media (max-width:720px){.bar{left:10px;right:10px;bottom:10px;flex-direction:column;align-items:stretch}.right{align-items:stretch}.bb span{display:none}.bb{padding:0 12px}}`;
+@media (max-width:720px){.bar{gap:6px;padding:6px 8px}.brand{display:none}.sq{width:54px;height:46px}.sq svg{width:18px;height:18px}}`;
 
 type DockAction = "schedule" | "edit" | "republish" | "transfer";
-const DOCK_LABEL: Record<DockAction, string> = { schedule: "Planifier", edit: "Modification", republish: "Republier", transfer: "Transposer" };
+const DOCK_LABEL: Record<DockAction, string> = { schedule: "Planifier", edit: "Modifier", republish: "Republier", transfer: "Transposer" };
 
 /**
- * Barre du dressing, comme celle de Bleam : à gauche Sauvegardes, Planifications, Stock auto ; à droite Planifier,
- * Modification, Republier, Transposer. Un clic sur une action passe en sélection (cases sur les photos, boutons
- * « Annuler », « Tout sélectionner », « Confirmer (n) »), puis une fenêtre centrée règle l'action. Seules les options
- * que Selio exécute vraiment sont proposées.
+ * Dock du dressing : à gauche ce qui concerne tout le dressing (Sauver, Prévues, Stock auto, Scores), à droite les actions sur
+ * des annonces (Planifier, Modifier, Republier, Transposer). Un clic sur une action passe en sélection (cases sur les photos,
+ * « Annuler », « Tout », « Valider »), puis une fenêtre centrée règle l'action. Seules les options que Selio exécute vraiment
+ * sont proposées.
  */
 function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLAnchorElement; card: HTMLElement }>, info: Map<string, DressingInfo>, ctx: ToolsContext | null): { refresh: () => void; boxes: Map<string, HTMLInputElement>; selecting: () => boolean } {
   document.querySelector(`[${BAR_ATTR}]`)?.remove();
   const all = [...found.keys()];
   const host = document.createElement("div");
   host.setAttribute(BAR_ATTR, "1");
-  host.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:2147483646;";
+  host.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:2147482000;";
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = `${PANEL_CSS}\n${DOCK_CSS}`;
@@ -997,10 +1004,15 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
     }
   };
 
-  // ---- barre
-  const left = el("div", { className: "grp" });
-  const saves = bb("download", "Sauvegardes");
-  saves.title = "Enregistrer toutes les annonces de la page dans Selio";
+  // ---- dock
+  const sq = (name: Parameters<typeof icon>[0], short: string, full: string, cls = "sq") => {
+    const b = el("button", { className: cls, title: full }) as HTMLButtonElement;
+    b.type = "button";
+    b.append(icon(name), el("span", { text: short }));
+    b.setAttribute("aria-label", full);
+    return b;
+  };
+  const saves = sq("download", "Sauver", "Enregistrer toutes les annonces de la page dans Selio");
   saves.addEventListener("click", () => {
     const listings = all.map((ref) => cardListing(found.get(ref)!.anchor, found.get(ref)!.card, ref)).filter((x): x is NonNullable<typeof x> => x !== null).map((l) => ({ ...l, photoUrls: cardPhotos(found.get(l.externalRef)?.card ?? document.body) }));
     setDockStatus("Sauvegarde en cours…");
@@ -1010,28 +1022,27 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
       setDockStatus(d.enabled === false ? "Sauvegarde désactivée dans Selio (Dressing)" : `${listings.length} annonces sauvegardées${d.created ? `, dont ${d.created} nouvelles` : ""}`);
     });
   });
-  const plans = bb("calendar", "Planifications");
-  plans.title = "Voir les actions prévues dans Selio";
+  const plans = sq("calendar", "Prévues", "Voir les actions prévues dans Selio");
   plans.addEventListener("click", () => openApp("/app/journal"));
-  const stock = bb("republish", "Stock auto");
-  stock.title = "Réglages du stock automatique dans Selio";
+  const stock = sq("republish", "Stock auto", "Réglages du stock automatique dans Selio");
   stock.addEventListener("click", () => openApp("/app/gestion-stock"));
-  left.append(saves, plans, stock);
-
-  const actions = el("div", { className: "grp" });
-  const enhanced = bb("sliders", "Dressing amélioré", "ghost");
-  enhanced.title = "Afficher ou masquer les scores Selio sur les photos";
+  const scores = sq("sliders", "Scores", "Afficher ou masquer les scores Selio sur les photos");
   const scoresShown = () => !document.documentElement.hasAttribute("data-selio-noscores");
-  enhanced.classList.toggle("on", scoresShown());
-  enhanced.addEventListener("click", () => {
+  const markScores = () => { scores.classList.toggle("on", scoresShown()); scores.setAttribute("aria-pressed", String(scoresShown())); };
+  markScores();
+  scores.addEventListener("click", () => {
     const hide = scoresShown();
     document.documentElement.toggleAttribute("data-selio-noscores", hide);
     for (const h of document.querySelectorAll<HTMLElement>(`[${SCORE_ATTR}]`)) h.style.display = hide ? "none" : "";
-    enhanced.classList.toggle("on", !hide);
+    markScores();
   });
-  const status = el("div", { className: "st", text: dockStatusText });
+  const status = el("span", { className: "st", text: dockStatusText });
   dockStatusEl = status;
-  const right = el("div", { className: "right" }, [status, enhanced, actions]);
+  const head = el("b", {}, [brandMark("auto"), "Selio"]);
+  const picked = el("span", { className: "st" });
+  const general = el("div", { className: "grp" }, [saves, plans, stock, scores]);
+  const sep = el("span", { className: "sep" });
+  const actions = el("div", { className: "grp" });
 
   const setAction = (a: DockAction | null) => {
     action = a;
@@ -1042,29 +1053,35 @@ function selectionDock(selected: Set<string>, found: Map<string, { anchor: HTMLA
   };
   const render = () => {
     actions.replaceChildren();
+    const choosing = action !== null;
+    general.hidden = choosing;
+    sep.hidden = choosing;
+    status.hidden = choosing;
+    picked.hidden = !choosing;
     if (!action) {
-      for (const [a, ic] of [["schedule", "clock"], ["edit", "edit"], ["republish", "republish"], ["transfer", "transfer"]] as const) {
-        const b = bb(ic, DOCK_LABEL[a]);
+      for (const [a, ic, full] of [["schedule", "clock", "Planifier une republication"], ["edit", "edit", "Modifier le prix"], ["republish", "republish", "Republier"], ["transfer", "transfer", "Transposer vers un autre compte"]] as const) {
+        const b = sq(ic, DOCK_LABEL[a], full);
         b.addEventListener("click", () => setAction(a));
         actions.append(b);
       }
       return;
     }
-    const cancel = bb(null, "Annuler", "bb gray");
+    const n = selected.size;
+    picked.textContent = `${DOCK_LABEL[action]} : ${n} choisie${n > 1 ? "s" : ""}`;
+    const cancel = sq("close", "Annuler", "Annuler la sélection");
     cancel.addEventListener("click", () => setAction(null));
-    const every = selected.size < all.length;
-    const pickAll = bb("checks", every ? "Tout sélectionner" : "Tout désélectionner");
+    const every = n < all.length;
+    const pickAll = sq("checks", every ? "Tout" : "Aucune", every ? "Tout sélectionner" : "Tout désélectionner");
     pickAll.addEventListener("click", () => {
       for (const ref of all) { if (every) selected.add(ref); else selected.delete(ref); const box = boxes.get(ref); if (box) box.checked = every; }
       render();
     });
-    const confirm = bb(null, `Confirmer (${selected.size})`);
-    confirm.disabled = selected.size === 0;
-    confirm.title = `${DOCK_LABEL[action]} les annonces cochées`;
+    const confirm = sq("check", `Valider (${n})`, `${DOCK_LABEL[action]} les annonces cochées`, "sq main");
+    confirm.disabled = n === 0;
     confirm.addEventListener("click", () => { if (action) openFor(action); });
     actions.append(cancel, pickAll, confirm);
   };
-  const bar = el("div", { className: "bar" }, [left, right]);
+  const bar = el("div", { className: "bar" }, [el("div", { className: "brand" }, [head, status, picked]), general, sep, actions]);
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Selio : actions sur le dressing");
   shadow.append(bar, scrim);

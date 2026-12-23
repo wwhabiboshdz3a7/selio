@@ -21,6 +21,8 @@ const comparables = { p25: 2800, p50: 3400, p75: 4100, delayDays: 9, confidence:
 
 function boot(url: string, opts: { paired?: boolean } = {}) {
   const win = new Window({ url });
+  // Jamais de réseau en test : le vrai site n'est pas contacté.
+  (win as unknown as { fetch: unknown }).fetch = async () => { throw new Error("hors ligne"); };
   win.document.write(fixture);
   const sent: unknown[] = [];
   const listeners: ((msg: unknown, sender: unknown, respond: (r: unknown) => void) => void)[] = [];

@@ -189,7 +189,7 @@ export default async function extRoutes(app: FastifyInstance) {
   app.get("/api/ext/auto/next", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
     const ctx = app.requireCtx(req);
     requireScope(req, "sync:conversations");
-    return extensionAuto.nextAction(ctx, deviceParam(req));
+    return extensionAuto.nextAction(ctx, deviceParam(req), ((req.query ?? {}) as Record<string, unknown>).caps);
   });
   // Messagerie lue : quelques conversations (50 messages au plus chacune côté extension), 2 Mo au plus.
   app.post("/api/ext/auto/report", { bodyLimit: 2 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {

@@ -22,7 +22,7 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     expect(hosts).toEqual(["generativelanguage.googleapis.com", "o:11434"]);
   });
 
-  it("continuité : quota atteint sur le 1er modèle → 2e modèle Gemini ; les deux épuisés → modèle local", async () => {
+  it("continuité : quota atteint sur le 1er modèle → 2e modèle Gemini ; les deux épuisés → un second tour, puis modèle local", async () => {
     const models: string[] = [];
     let exhausted = new Set<string>(["gemini-flash-latest"]);
     const fetchImpl = (async (url: string, init: { body?: string }) => {
@@ -43,7 +43,7 @@ describe("photos en ligne, texte sur la machine (AI_VISION_PROVIDER=openai)", ()
     exhausted = new Set(["gemini-flash-latest", "gemini-flash-lite-latest"]);
     const p2 = createProvider(loadAIConfig(env), { fetchImpl });
     expect((await p2.generate(photo)).text).toBe("local");
-    expect(models).toEqual(["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-flash-lite-latest", "local"]);
+    expect(models).toEqual(["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-flash-lite-latest", ...["gemini-flash-latest", "gemini-flash-lite-latest"], ...["gemini-flash-latest", "gemini-flash-lite-latest"], "local"]);
   });
 
   it("essai du relais : le premier modèle est sauté sans être appelé, le modèle de secours répond", async () => {

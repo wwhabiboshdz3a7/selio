@@ -207,6 +207,63 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(ext.vintedOfferFor({ ...p, decision: "refuse", offerCents: null }, "Faites l'offre", "Léa")).toBeNull();
   });
 
+  it("messages aux favoris : automatiques, sans conversation existante, une seule fois ; vieux favoris et anciennes extensions laissés", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const fav = (handle: string, id: string, at: string) => ({ buyerHandle: handle, buyerMemberId: id, itemExternalRef: "555", itemTitle: "Jean Levis", at });
+    const jobs = () => services.db.withOrg(ctx.orgId, (tx) => repos.jobs.list(tx, {})).then((l) => l.items.filter((j) => j.payload.favorites === true));
+    const first = await ext.nextAction(ctx, DEV, "favorites");
+    expect(first).toMatchObject({ action: "sync_inbox", readFavorites: true });
+    if (first.action !== "sync_inbox") return;
+    const recent = new Date(clock.getTime() + 60_000).toISOString();
+    advance(2);
+    const favorites = [fav("faustina", "5", recent), fav("ancienne", "6", new Date(clock.getTime() - 3 * 86_400_000).toISOString())];
+    await ext.reportAction(ctx, { jobId: first.jobId, code: "ok", favorites }, { rng: rng0 });
+    expect((await jobs()).map((j) => [j.payload.buyerHandle, j.payload.cloudKind, j.status])).toEqual([["faustina", "first_message", "queued"]]);
+    advance(5);
+    // Une ancienne extension ne reçoit jamais cette action.
+    expect((await ext.nextAction(ctx, DEV)).action).not.toBe("first_message");
+    const send = await ext.nextAction(ctx, DEV, "favorites");
+    expect(send).toMatchObject({ action: "first_message", receiverId: "5", itemRef: "555", inboxUrl: "https://www.vinted.fr/inbox", text: expect.stringContaining("faustina") });
+    if (send.action !== "first_message") return;
+    await ext.reportAction(ctx, { jobId: send.jobId, code: "ok", sideEffects: "unknown" }, { rng: rng0 });
+    expect((await jobs())[0]!.status).toBe("succeeded");
+    // La même notification est relue au passage suivant : aucun second message.
+    let next = await ext.nextAction(ctx, DEV, "favorites");
+    for (let i = 0; i < 8 && next.action !== "sync_inbox"; i++) { advance(5); next = await ext.nextAction(ctx, DEV, "favorites"); }
+    if (next.action !== "sync_inbox") throw new Error(`lecture attendue : ${JSON.stringify(next)}`);
+    await ext.reportAction(ctx, { jobId: next.jobId, code: "ok", favorites }, { rng: rng0 });
+    expect(await jobs()).toHaveLength(1);
+  });
+
+  it("voyants : vert quand ça tourne, rouge avec la raison et le remède sinon", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    const lights = async (device = DEV) => Object.fromEntries((await ext.autoState(ctx, device)).automations!.map((a) => [a.key, a.on ? "vert" : a.fix]));
+    expect((await lights()).favorites).toBe("browser");
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    expect(await lights()).toEqual({ favorites: "vert", replies: "vert", negotiation: "vert" });
+    expect((await lights("autre-navigateur-0123456789")).favorites).toBe("browser");
+    const sync = await ext.nextAction(ctx, DEV);
+    if (sync.action !== "sync_inbox") throw new Error("lecture attendue");
+    await ext.reportAction(ctx, { jobId: sync.jobId, code: "not_logged_in" }, { rng: rng0 });
+    expect((await lights()).favorites).toBe("sync");
+    // Vinted reconnecté : le rythme normal ferait attendre 30 min, « Synchroniser » relit tout de suite ; puis tout est vert.
+    advance(1);
+    expect((await ext.nextAction(ctx, DEV, "favorites")).action).toBe("wait");
+    const again = await ext.nextAction(ctx, DEV, "favorites,sync");
+    if (again.action !== "sync_inbox") throw new Error(`lecture attendue : ${JSON.stringify(again)}`);
+    await ext.reportAction(ctx, { jobId: again.jobId, code: "ok" }, { rng: rng0 });
+    expect((await lights()).favorites).toBe("vert");
+    // Lecture réussie : « Synchroniser » à répétition ne contourne pas le rythme.
+    expect((await ext.nextAction(ctx, DEV, "favorites,sync")).action).toBe("wait");
+    await services.db.withOrg(ctx.orgId, async (tx) => { const o = await repos.orgs.byId(tx, ctx.orgId); await repos.orgs.update(tx, ctx.orgId, { settings: { ...o.settings, automation: { ...o.settings.automation, favorites: { ...o.settings.automation.favorites, enabled: false } } } } as never); });
+    expect((await lights()).favorites).toBe("setting");
+  });
+
   it("à fond (EXTENSION_AUTO_FULL_SPEED) : envoi tout de suite après la lecture, aucune heure active, l'extension revient toutes les 30 s", async () => {
     if (!available) return;
     services.config = { ...services.config, extensionAutoFullSpeed: true };

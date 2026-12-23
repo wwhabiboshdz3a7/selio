@@ -123,6 +123,20 @@ input[type="datetime-local"] { width: auto; }
 `;
 
 export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_PALETTE}\n${PANEL_RULES}
+/* Voyants des automatisations (bulle). */
+.autohead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.autohead .title { margin: 0; }
+.lights { display: grid; margin-top: 6px; }
+.light { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--p-border); }
+.light:last-child { border-bottom: 0; }
+.led { width: 10px; height: 10px; border-radius: 999px; flex: none; background: var(--p-danger); }
+.led.good { background: var(--p-success); }
+.lt { flex: 1; min-width: 0; font-weight: 600; }
+.ld { display: block; font-weight: 400; font-size: 12px; color: var(--p-muted-fg); }
+.sync { display: inline-flex; align-items: center; gap: 6px; }
+.sync svg { width: 14px; height: 14px; }
+.sync.turn svg { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
 /* Carte de l'onglet de travail : posée au centre, sans fond ni flou, la page reste lisible autour. */
 .rtab { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2147483001; width: min(520px, calc(100vw - 32px)); padding: 28px 24px 24px; display: grid; justify-items: center; gap: 10px; text-align: center; background: var(--p-bg); color: var(--p-fg); border: 1px solid var(--p-border); border-radius: 16px; box-shadow: var(--p-shadow); font-size: 14px; line-height: 1.45; }
 .rtab .mark img { height: 40px; }
@@ -131,8 +145,9 @@ export const PANEL_CSS = `${scopeTokens(tokensCss)}\n${PANEL_PALETTE}\n${PANEL_R
 .rtab .tip { color: var(--p-fg); font-weight: 500; }
 .rtab .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0; }
 .rtab .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--p-border); background: var(--p-muted); color: var(--p-muted-fg); font-size: 12px; font-weight: 500; }
-.rtab .chip.on { color: var(--accent); border-color: var(--accent); background: var(--p-bg); }
-.rtab .chip.on::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: var(--accent); }
+.rtab .chip::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--p-danger); }
+.rtab .chip.good::before { background: var(--p-success); }
+.rtab .chip { color: var(--p-fg); }
 .rtab .bar { width: 100%; height: 6px; border-radius: 999px; background: var(--p-muted); overflow: hidden; }
 .rtab .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s ease; }
 .rtab .btn { height: 40px; padding: 0 20px; font-size: 14px; }

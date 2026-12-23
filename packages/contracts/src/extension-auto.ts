@@ -44,6 +44,18 @@ export const extensionAuto = z.object({
 });
 export type ExtensionAuto = z.infer<typeof extensionAuto>;
 
+/** Automatisations qui parlent aux acheteurs, montrées en vert ou en rouge dans l'extension. */
+export const EXTENSION_AUTOMATIONS = ["favorites", "replies", "negotiation"] as const;
+export const extensionAutomationStatus = z.object({
+  key: z.enum(EXTENSION_AUTOMATIONS),
+  on: z.boolean(),
+  /** Pourquoi c'est rouge, et quoi faire ; null si c'est vert. */
+  reason: z.string().max(200).nullable(),
+  /** « sync » : le bouton Synchroniser suffit ; « setting » : réglage coupé dans Selio ; « browser » : interrupteur de l'extension. */
+  fix: z.enum(["sync", "setting", "browser"]).nullable(),
+});
+export type ExtensionAutomationStatus = z.infer<typeof extensionAutomationStatus>;
+
 /** État vu par les options et le popup de l'extension. */
 export const extensionAutoState = z.object({
   consentCurrent: z.boolean(),
@@ -65,6 +77,8 @@ export const extensionAutoState = z.object({
       onThisDevice: z.boolean().default(false),
     }),
   ),
+  /** État des automatisations pour ce navigateur (absent : serveur plus ancien). */
+  automations: z.array(extensionAutomationStatus).optional(),
 });
 export type ExtensionAutoState = z.infer<typeof extensionAutoState>;
 
@@ -101,6 +115,16 @@ export const extensionPublishListing = z.object({
 });
 export type ExtensionPublishListing = z.infer<typeof extensionPublishListing>;
 
+/** Favori lu dans les notifications Vinted du vendeur (« … a ajouté votre article à ses favoris »). */
+export const extensionFavorite = z.object({
+  buyerHandle: z.string().trim().min(1).max(80),
+  buyerMemberId: z.string().regex(/^\d{1,20}$/).nullable(),
+  itemExternalRef: z.string().regex(/^\d{1,20}$/).nullable(),
+  itemTitle: z.string().max(200).nullable(),
+  at: isoDate.nullable(),
+});
+export type ExtensionFavorite = z.infer<typeof extensionFavorite>;
+
 /**
  * Offre Vinted qui accompagne une réponse de négociation (réglage « Envoyer les contre-offres comme offres Vinted ») :
  * accepter l'offre de l'acheteur, ou lui en envoyer une. `text` : message à envoyer quand l'offre est passée (celui de
@@ -114,7 +138,9 @@ export type ExtensionSendOffer = z.infer<typeof extensionSendOffer>;
 const remaining = z.number().int().min(0).max(100_000).optional();
 export const extensionAutoNext = z.discriminatedUnion("action", [
   z.object({ action: z.literal("wait"), reason: z.string().max(60), retryInMinutes: retry }),
-  z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
+  z.object({ action: z.literal("sync_inbox"), jobId: id, inboxUrl: z.string().url().max(300), maxConversations: z.number().int().min(1).max(20), readFavorites: z.boolean().optional(), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
+  /** Premier message à un membre qui a mis un article en favori : la conversation est ouverte, puis le message envoyé. */
+  z.object({ action: z.literal("first_message"), jobId: id, inboxUrl: z.string().url().max(300), receiverId: z.string().regex(/^\d{1,20}$/), itemRef: z.string().regex(/^\d{1,20}$/), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
   z.object({ action: z.literal("send"), jobId: id, conversationUrl: z.string().url().max(300), text: z.string().trim().min(1).max(2000), offer: extensionSendOffer.optional(), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
   /** Changement de prix d'une annonce du vendeur (« Hausse de prix », « Baisse de prix ») : page de modification, prix, enregistrement. */
   z.object({ action: z.literal("edit_price"), jobId: id, editUrl: z.string().url().max(300), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember, retryInMinutes: retry, remaining }),
@@ -138,6 +164,8 @@ export const extensionAutoReport = z
     seenMember: extensionExpectedMember.optional(),
     /** Publication réussie : numéro de la nouvelle annonce Vinted (lu dans l'adresse de la page après « Ajouter »). */
     publishedRef: z.string().regex(/^\d{1,20}$/).optional(),
+    /** Favoris lus pendant la lecture de la messagerie (`readFavorites`). */
+    favorites: z.array(extensionFavorite).max(50).optional(),
     /** L'offre jointe à l'envoi (`offer`) est passée sur Vinted : le message envoyé est celui de l'offre. */
     offerDone: z.boolean().optional(),
   })

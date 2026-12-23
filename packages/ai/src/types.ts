@@ -268,6 +268,14 @@ export function partialJsonString(raw: string, field: string): string | null {
 export function extractJson(text: string): string | null {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1]! : text;
+  // Réponse qui est une liste (« [{…}, {…}] ») : gardée entière, sinon seul son premier élément serait lu.
+  const list = candidate.trim();
+  if (list.startsWith("[") && list.endsWith("]")) {
+    try {
+      JSON.parse(list);
+      return list;
+    } catch { /* pas une liste JSON : premier objet trouvé */ }
+  }
   const start = candidate.indexOf("{");
   if (start === -1) return null;
   let depth = 0;

@@ -1,16 +1,18 @@
+import type { z } from "zod";
 import { notifyTeam } from "./notifications";
 import {
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
   CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost, VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN,
-  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionSendOffer, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
+  type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionSendOffer, type ExtensionAutomationStatus, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
 } from "@selio/contracts";
 import { repos, type Tx } from "@selio/db";
-import { checkMessageDelay, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
+import { checkMessageDelay, inAccountScope, isAutomatable, isWithinSchedule, pacedDelay, renderTemplate } from "@selio/domain";
 import { PLAN_QUOTAS } from "@selio/demo-data";
 import { AppError, requireAction, withOrg, type OrgContext } from "../context";
 import { deliveredMessages } from "./automation";
 import { NOT_IN_DAILY_QUOTA, cloudActiveHours, cloudDayStart, cloudSettings, hasValidConsent, machinePausedUntil, notifyPaused } from "./cloud";
 import { processInboxSnapshot, type InboxProcessResult } from "./cloud-inbox";
+import { favoritesRelanceTx } from "./extension-tools";
 import { ensureFullAutoTx } from "./full-auto";
 import { effectiveLimitsTx, limitsContextFor } from "./negotiation";
 import { pacingForConnectionTx } from "./pacing";
@@ -98,8 +100,51 @@ export async function autoState(ctx: OrgContext, deviceRaw?: unknown): Promise<E
           onThisDevice: !!a?.enabled && device !== null && a.deviceId === device,
         };
       }),
+      automations: await automationsTx(ctx, tx, device),
     };
   });
+}
+
+/** Favoris plus vieux que ce délai : jamais contactés (premier passage, retour de vacances). */
+export const FAVORITES_MAX_AGE_HOURS = 24;
+
+/** Dernière lecture de la messagerie terminée : réussie ou non, et pourquoi. */
+async function lastReadTx(tx: Tx, connectionId: string): Promise<{ status: string; code: string | null } | null> {
+  return (await tx.maybeOne<{ status: string; code: string | null }>("select status, result->>'code' as code from jobs where org_id = $1 and runs_in = 'browser' and payload->>'cloudKind' = 'sync_inbox' and payload->>'connectionId' = $2 and status <> 'running' order by created_at desc limit 1", [tx.orgId, connectionId])) ?? null;
+}
+const readFailed = (last: { status: string } | null) => last !== null && last.status !== "succeeded";
+
+/** Voyants de l'extension : ce qui parle aux acheteurs marche-t-il, ici et maintenant ? Sinon pourquoi, et quoi faire. */
+async function automationsTx(ctx: OrgContext, tx: Tx, device: string | null): Promise<ExtensionAutomationStatus[]> {
+  const settings = (await repos.orgs.byId(tx, ctx.orgId)).settings.automation;
+  const auto = (await repos.extensionAutos.list(tx)).find((a) => a.enabled) ?? null;
+  const rules = await repos.rules.list(tx);
+  // D'abord ce qui bloque tout ; la première raison trouvée est la bonne.
+  let block: Pick<ExtensionAutomationStatus, "reason" | "fix"> | null = null;
+  if (!auto) block = { reason: "L'automatisation complète est coupée dans les options de l'extension.", fix: "browser" };
+  else if (!device || auto.deviceId !== device) block = { reason: "L'automatisation est activée dans un autre navigateur.", fix: "browser" };
+  else if ((await repos.automationState.get(tx)).globalPaused) block = { reason: "« Tout arrêter » est activé dans Selio.", fix: "setting" };
+  else if (auto.pausedReason) block = { reason: `En pause : ${CLOUD_PAUSE_REASON_LABELS[auto.pausedReason]}. Regardez Vinted, puis synchronisez.`.slice(0, 200), fix: "sync" };
+  else {
+    const last = await lastReadTx(tx, auto.connectionId);
+    const silentMin = auto.lastSeenAt ? (ctx.services.now().getTime() - new Date(auto.lastSeenAt).getTime()) / 60_000 : Infinity;
+    if (last?.code === "not_logged_in") block = { reason: "Vinted est déconnecté dans ce navigateur : reconnectez-vous, puis synchronisez.", fix: "sync" };
+    else if (last?.code === "wrong_account") block = { reason: "Un autre compte Vinted est connecté ici : changez de compte, puis synchronisez.", fix: "sync" };
+    else if (readFailed(last)) block = { reason: "La dernière lecture de Vinted a échoué.", fix: "sync" };
+    else if (silentMin > 35) block = { reason: "Pas synchronisé depuis un moment.", fix: "sync" };
+  }
+  const ruleOn = (kind: string) => rules.some((r) => r.kind === kind && r.enabled);
+  const inScope = (scope: readonly string[]) => !auto || inAccountScope([...scope], auto.connectionId);
+  const one = (key: ExtensionAutomationStatus["key"], enabled: boolean, scope: readonly string[]): ExtensionAutomationStatus => {
+    if (!enabled) return { key, on: false, reason: "Coupé dans les réglages de Selio.", fix: "setting" };
+    if (!inScope(scope)) return { key, on: false, reason: "Ce compte Vinted n'est pas choisi dans les réglages.", fix: "setting" };
+    return block ? { key, on: false, ...block } : { key, on: true, reason: null, fix: null };
+  };
+  return [
+    one("favorites", settings.favorites.enabled, settings.scopes.favorites),
+    one("replies", settings.autoReply.enabled && (ruleOn("reply_on_new_message") || ruleOn("keyword_situation")), settings.scopes.replies),
+    one("negotiation", settings.negotiation.enabled && ruleOn("auto_negotiate"), settings.scopes.negotiation),
+  ];
 }
 
 /**
@@ -179,8 +224,12 @@ async function recoverStaleTx(tx: Tx, auto: ExtensionAuto, now: Date): Promise<v
  * Seul le navigateur qui a activé l'interrupteur reçoit une action : un autre (autre poste, autre compte
  * Vinted connecté) attend, sans compter comme un signe de vie.
  */
-export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<ExtensionAutoNext> {
+export async function nextAction(ctx: OrgContext, deviceRaw?: unknown, capsRaw?: unknown): Promise<ExtensionAutoNext> {
   const device = deviceOf(deviceRaw);
+  // Ce que sait faire cette version de l'extension : une ancienne ne reçoit jamais une action qu'elle ne connaît pas.
+  const canFavorites = typeof capsRaw === "string" && capsRaw.split(",").includes("favorites");
+  // Bouton « Synchroniser » de l'extension.
+  const asked = typeof capsRaw === "string" && capsRaw.split(",").includes("sync");
   const { services } = ctx;
   const now = services.now();
   const nowIso = now.toISOString();
@@ -213,7 +262,10 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     if (!fast && !isWithinSchedule(cloudActiveHours(org.settings.timezone, services.config?.cloudActiveHours), now)) return wait("outside_active_hours", 30);
     if ((await repos.jobs.runningBrowserAuto(tx, auto.connectionId)).length > 0) return wait("busy", 2);
     if (!fast && (await repos.cloudActions.countBrowserSince(tx, new Date(now.getTime() - 3_600_000).toISOString(), auto.connectionId)) >= CLOUD_MAX_ACTIONS_PER_HOUR) return wait("hourly_limit", 10);
-    if (!fast && fresh.nextActionAt && new Date(fresh.nextActionAt).getTime() > now.getTime()) return wait("too_soon", (new Date(fresh.nextActionAt).getTime() - now.getTime()) / 60_000);
+    // « Synchroniser » après une lecture ratée (Vinted déconnecté, autre compte) : relue tout de suite, avant tout envoi.
+    // Dans tous les autres cas, le rythme et les plafonds restent les mêmes.
+    const reread = asked && readFailed(await lastReadTx(tx, auto.connectionId));
+    if (!fast && !reread && fresh.nextActionAt && new Date(fresh.nextActionAt).getTime() > now.getTime()) return wait("too_soon", (new Date(fresh.nextActionAt).getTime() - now.getTime()) / 60_000);
     const host = extensionHost(connection.config.vintedHost);
     if (!host) return wait("host_unsupported", 60);
 
@@ -223,7 +275,7 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     // Plafond du jour de l'offre : envois du Cloud et de l'extension confondus (lectures non comprises).
     const sentToday = await repos.cloudActions.countSince(tx, dayStart, undefined, { excludeKinds: NOT_IN_DAILY_QUOTA });
     const dailyLimited = !fast && sentToday >= quotas.automationActionsPerDay;
-    if (!dailyLimited) {
+    if (!dailyLimited && !reread) {
       const dueJobs = await repos.jobs.dueBrowserAuto(tx, auto.connectionId, nowIso);
       const remaining = Math.max(0, dueJobs.length - 1);
       for (const job of dueJobs) {
@@ -234,6 +286,12 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
           if (pub === "skip") continue;
           const sourceRef = typeof job.payload.republishOf === "string" && /^\d{1,20}$/.test(job.payload.republishOf) ? job.payload.republishOf : null;
           return { action: "publish", remaining, jobId: job.id, sellUrl: `https://${host}/items/new`, listing: sourceRef ? { ...pub, sourceRef } : pub, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+        }
+        if (job.payload.cloudKind === "first_message") {
+          if (!canFavorites) continue;
+          const first = await prepareFirstMessageTx(tx, job, org.settings.automation.favorites.enabled, now);
+          if (first === "skip") continue;
+          return { action: "first_message", remaining, jobId: job.id, inboxUrl: `https://${host}/inbox`, ...first, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
         }
         // Suppression de l'ancienne annonce (seconde moitié d'une republication).
         if (job.payload.cloudKind === "delete_listing") {
@@ -260,7 +318,7 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
         return { action: "send", remaining, jobId: job.id, conversationUrl: prepared.url, text: prepared.text, ...(prepared.offer ? { offer: prepared.offer } : {}), member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
       }
     }
-    if (dailyLimited) return wait("daily_limit", 60);
+    if (dailyLimited && !reread) return wait("daily_limit", 60);
 
     // 2. Lecture de la messagerie si la précédente est assez ancienne.
     const baseInterval = cloudSettings(services).inboxSyncMinutes;
@@ -270,14 +328,14 @@ export async function nextAction(ctx: OrgContext, deviceRaw?: unknown): Promise<
     const interval = fast ? 1 : pacedDelay(baseInterval, await pacingForConnectionTx(tx, auto.connectionId, now));
     const last = await repos.jobs.lastBrowserSyncAt(tx, auto.connectionId);
     const dueIn = last ? interval - (now.getTime() - new Date(last).getTime()) / 60_000 : 0;
-    if (dueIn > 0) return wait("idle", fast ? Math.max(FULL_SPEED_RETRY_MINUTES, dueIn) : Math.min(dueIn, 5));
+    if (dueIn > 0 && !reread) return wait("idle", fast ? Math.max(FULL_SPEED_RETRY_MINUTES, dueIn) : Math.min(dueIn, 5));
     const job = await repos.jobs.create(tx, {
       kind: "connector.sync", status: "running", dedupeKey: `ext.sync_inbox:${auto.connectionId}:${nowIso}`, ruleId: null, runsIn: "browser", maxAttempts: 1,
       payload: { extAuto: true, connectionId: auto.connectionId, cloudKind: "sync_inbox" }, scheduledFor: nowIso, startedAt: nowIso, createdAt: nowIso,
     });
     const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: auto.connectionId, kind: "sync_inbox", level: "light", status: "running", jobId: job.id, startedAt: nowIso, createdAt: nowIso });
     await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
-    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
+    return { action: "sync_inbox", jobId: job.id, inboxUrl: `https://${host}/inbox`, maxConversations: cloudSettings(services).inboxMaxConversations, ...(canFavorites && org.settings.automation.favorites.enabled ? { readFavorites: true } : {}), member: expectedMemberOf(connection), retryInMinutes: fast ? FULL_SPEED_RETRY_MINUTES : 3 };
   });
 }
 
@@ -375,6 +433,25 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   const offer = org.settings.automation.negotiation.timing.sendOffers ? vintedOfferFor(job.payload, text, customer?.displayName.split(" ")[0] ?? "") : null;
   if (offer) await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id, messageId: message.id, fromDraft: prepared !== null, offerText: offer.text } });
   return { url: `https://${host}/inbox/${conv.externalRef}`, text, offer };
+}
+
+/** Premier message aux favoris : écarté s'il est trop vieux, si le réglage a été coupé, ou si une conversation s'est ouverte entre-temps. */
+async function prepareFirstMessageTx(tx: Tx, job: Job, enabled: boolean, now: Date): Promise<"skip" | { receiverId: string; itemRef: string; text: string }> {
+  const nowIso = now.toISOString();
+  const p = job.payload;
+  const digits = (v: unknown) => (typeof v === "string" && /^\d{1,20}$/.test(v) ? v : null);
+  const receiverId = digits(p.receiverId), itemRef = digits(p.itemExternalRef), text = typeof p.body === "string" ? p.body.trim().slice(0, 2000) : "";
+  const customer = typeof p.buyerHandle === "string" ? await repos.customers.byHandle(tx, "vinted", p.buyerHandle) : null;
+  const opened = customer && typeof p.connectionId === "string" ? await repos.conversations.latestVintedFor(tx, customer.id, p.connectionId) : null;
+  const reason = !receiverId || !itemRef || !text ? "invalid" : !enabled ? "favorites_off" : now.getTime() - new Date(job.createdAt).getTime() > CLOUD_JOB_MAX_AGE_HOURS * 3_600_000 ? "expired" : opened ? "conversation_opened" : null;
+  if (reason) {
+    await repos.jobs.update(tx, job.id, { status: "skipped", result: { ...(job.result ?? {}), extAuto: true, reason }, finishedAt: nowIso });
+    return "skip";
+  }
+  if (!(await repos.jobs.claimBrowserAuto(tx, job.id, nowIso))) return "skip";
+  const action = await repos.cloudActions.add(tx, { accountId: null, source: "browser", connectionId: p.connectionId as string, kind: "reply", level: "light", status: "running", jobId: job.id, detail: { messageLength: text.length, ruleName: "Messages aux favoris" }, startedAt: nowIso, createdAt: nowIso });
+  await repos.jobs.update(tx, job.id, { result: { extAuto: true, cloudActionId: action.id } });
+  return { receiverId: receiverId!, itemRef: itemRef!, text };
 }
 
 /**
@@ -533,5 +610,23 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
   }
   let inbox: InboxProcessResult | null = null;
   if (sync && code === "ok") inbox = await processInboxSnapshot(services, ctx.orgId, { source: "browser", connectionId: ref.connectionId, jobId: ref.job.id }, r.inbox ?? { conversations: [], listSource: "none" });
+  if (sync && code === "ok" && r.favorites?.length) await queueFavorites(ctx, ref.connectionId, r.favorites, now);
   return { status: "recorded", code, paused: pause, inbox };
+}
+
+/** Favoris récents lus par l'extension : un message par membre et par article, selon les réglages du vendeur. */
+async function queueFavorites(ctx: OrgContext, connectionId: string, favorites: NonNullable<z.infer<typeof extensionAutoReport>["favorites"]>, now: Date): Promise<void> {
+  const auto = await withOrg(ctx, (tx) => repos.extensionAutos.byConnection(tx, connectionId));
+  // Jamais les favoris d'avant l'activation : le vendeur ne s'attend pas à écrire à tout son historique.
+  const oldest = Math.max(now.getTime() - FAVORITES_MAX_AGE_HOURS * 3_600_000, auto?.enabledAt ? new Date(auto.enabledAt).getTime() : now.getTime());
+  for (const f of favorites) {
+    const at = f.at ? new Date(f.at).getTime() : NaN;
+    if (!(at >= oldest)) continue;
+    try {
+      await withOrg(ctx, (tx) => favoritesRelanceTx(ctx, tx, { connectionId, buyerHandle: f.buyerHandle, buyerMemberId: f.buyerMemberId, itemExternalRef: f.itemExternalRef, itemTitle: f.itemTitle, canOpen: true }, true));
+    } catch (err) {
+      // Réglage coupé, type d'article exclu, compte hors périmètre : ce favori est laissé, les autres continuent.
+      if (!(err instanceof AppError)) throw err;
+    }
+  }
 }

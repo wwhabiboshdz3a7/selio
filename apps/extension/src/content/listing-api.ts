@@ -225,6 +225,6 @@ export async function editPriceApi(env: PageEnv, id: string, priceCents: number)
   const after = (await readListing(env, id)).facts;
   if (after && fingerprint(after) !== fingerprint(f)) return { kind: "damaged" };
   if (after?.priceCents === priceCents) return { kind: "done", id };
-  // Prix inchangé et rien d'abîmé : le formulaire peut refaire le changement sans risque (même prix, même annonce).
+  // Prix inchangé et rien d'abîmé : le formulaire peut refaire le changement (même prix, même annonce).
   return after ? { kind: "form" } : { kind: "unknown" };
 }

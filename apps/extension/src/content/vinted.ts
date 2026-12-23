@@ -9,9 +9,10 @@ import { renderComparables } from "./comparables-panel";
 import { brandMark, icon } from "./dom-helpers";
 import { PANEL_CSS } from "./panel-css";
 import { AUTO_PROGRESS_KEY, progressView, type AutoProgress } from "../shared/progress";
-import { EDIT_PRICE_INPUT_SELECTORS, botPageCheck, deleteListing, editPrice, messagingRequest, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
+import { EDIT_PRICE_INPUT_SELECTORS, sendFirstMessage, botPageCheck, deleteListing, editPrice, messagingRequest, sendReplyApi, publishListing, readConversation, readInbox, sendMessage, type AutoEnv } from "./auto";
 import { isSellPage } from "@selio/connectors/vinted-adapter";
 import { isOrdersPage } from "./labels";
+import { AUTOMATION_LABELS, readAutomations, renderAutomations } from "./automations";
 import { accountLinked, autoTools, renderAccount, renderFavorites, renderLabels, renderOwnItemTools, renderSellPrefill, renderWardrobe } from "./vinted-tools";
 
 /**
@@ -140,6 +141,8 @@ async function render() {
 
   // Compte Vinted relié en un clic (rien n'est demandé s'il l'est déjà), puis les outils de la page.
   const ctx = await renderAccount(body);
+  if (location.href !== url) return;
+  if (ctx.account) await renderAutomations(body);
   if (location.href !== url) return;
   const before = body.childElementCount;
   await renderSellPrefill(body, ctx);
@@ -360,16 +363,16 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   const parsed = toContent.safeParse(raw);
   if (!parsed.success) return;
   // Automatisation complète : seulement depuis le service worker (jamais depuis une autre page ni un onglet).
-  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend" || parsed.data.type === "autoEditPrice" || parsed.data.type === "autoPublish" || parsed.data.type === "autoDeleteListing") {
+  if (parsed.data.type === "autoReadInbox" || parsed.data.type === "autoReadConversation" || parsed.data.type === "autoSend" || parsed.data.type === "autoFirstMessage" || parsed.data.type === "autoEditPrice" || parsed.data.type === "autoPublish" || parsed.data.type === "autoDeleteListing") {
     if (sender.tab) return;
     const m = parsed.data;
     // Un seul envoi par page : une seconde demande (jamais attendue) n'est pas exécutée.
-    if (m.type === "autoSend" || m.type === "autoEditPrice" || m.type === "autoPublish" || m.type === "autoDeleteListing") {
+    if (m.type === "autoSend" || m.type === "autoFirstMessage" || m.type === "autoEditPrice" || m.type === "autoPublish" || m.type === "autoDeleteListing") {
       if (autoSendUsed) { sendResponse({ ok: false, code: "error", sideEffects: "unknown" }); return; }
       autoSendUsed = true;
     }
     // Compte Vinted attendu vérifié dans chaque action (autre compte connecté : rien lu ni envoyé).
-    const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member, m.offer);
+    const run: Promise<unknown> = m.type === "autoReadInbox" ? readInbox(autoEnv, m.max, m.member, m.favorites === true) : m.type === "autoFirstMessage" ? sendFirstMessage(autoEnv, { receiverId: m.receiverId, itemRef: m.itemRef }, m.text, m.member) : m.type === "autoReadConversation" ? readConversation(autoEnv, m.ref, m.member) : m.type === "autoEditPrice" ? editPrice(autoEnv, m.priceCents, undefined, m.member) : m.type === "autoPublish" ? publishListing(autoEnv, m.listing, undefined, m.member) : m.type === "autoDeleteListing" ? deleteListing(autoEnv, undefined, m.member) : sendMessage(autoEnv, m.text, undefined, m.member, m.offer);
     // Publication rendue au vendeur : il voit tout de suite ce qu'il reste à remplir.
     if (m.type === "autoPublish") void run.then((r) => { const p = r as { handOver?: boolean; missing?: string[] }; if (p.handOver) handOverNotice(p.missing ?? []); }, () => {});
     run.then(sendResponse, () => sendResponse({ ok: false, code: "error", sideEffects: m.type === "autoReadInbox" || m.type === "autoReadConversation" ? "none" : "unknown" }));
@@ -409,9 +412,6 @@ try {
  * Vinted dans la fenêtre habituelle du vendeur. « Réduire » la range (l'automatisation continue).
  */
 function reservedTabCard() {
-  // Familles d'actions ; celle en cours est allumée d'après le libellé de la progression. (Dans la fonction : elle est appelée
-  // au chargement du script, avant que les constantes du module placées plus bas n'existent.)
-  const RESERVED_CHIPS: [string, RegExp][] = [["Messages", /message|envoi|réponse/i], ["Prix", /prix/i], ["Publications", /publi|suppression/i]];
   const host = document.createElement("div");
   host.id = "selio-window-banner";
   document.documentElement.appendChild(host);
@@ -421,7 +421,9 @@ function reservedTabCard() {
   const label = el("p");
   const fill = el("span");
   const bar = el("div", { className: "bar" }, [fill]);
-  const chips = RESERVED_CHIPS.map(([text]) => el("span", { className: "chip", text }));
+  // Ce qui parle aux acheteurs : vert, ça marche ; rouge, il faut synchroniser (pastille Selio).
+  const lights = el("div", { className: "chips" });
+  const hint = el("p", { className: "tip" });
   const openVinted = el("button", { className: "btn primary", text: "Ouvrir Vinted dans un nouvel onglet" });
   openVinted.addEventListener("click", () => void send({ type: "openVinted", origin: location.origin }));
   const less = el("button", { className: "less", text: "Réduire" });
@@ -430,7 +432,7 @@ function reservedTabCard() {
     brandMark("auto"), el("h2", { text: "Onglet réservé à Selio" }),
     el("p", { text: "Selio s'en sert pour vos actions automatiques. Ne le fermez pas." }),
     el("p", { className: "tip", text: "Pour utiliser Vinted, ouvrez un nouvel onglet." }),
-    el("div", { className: "chips" }, chips), label, bar, openVinted, less,
+    lights, hint, label, bar, openVinted, less,
   ]);
   card.setAttribute("role", "status");
   shadow.append(style, card);
@@ -439,9 +441,14 @@ function reservedTabCard() {
     label.textContent = [v.label, v.eta].filter(Boolean).join(" · ");
     bar.hidden = !p;
     fill.style.width = `${v.percent}%`;
-    chips.forEach((c, i) => c.classList.toggle("on", Boolean(p && RESERVED_CHIPS[i]![1].test(p.label))));
   };
   show(null);
+  const refresh = () => void readAutomations().then((list) => {
+    lights.replaceChildren(...list.map((a) => el("span", { className: `chip ${a.on ? "good" : "bad"}`, text: AUTOMATION_LABELS[a.key], title: a.on ? "Actif" : a.reason ?? "À synchroniser" })));
+    hint.textContent = list.some((a) => !a.on) ? "Un point rouge ? Cliquez sur la pastille Selio, puis « Synchroniser »." : "";
+  });
+  refresh();
+  const timer = setInterval(() => { if (host.isConnected) refresh(); else clearInterval(timer); }, 60_000);
   void chrome.storage?.local.get(AUTO_PROGRESS_KEY).then((r) => show((r[AUTO_PROGRESS_KEY] as AutoProgress | undefined) ?? null), () => {});
   chrome.storage?.onChanged.addListener((changes, area) => {
     if (area === "local" && AUTO_PROGRESS_KEY in changes) show((changes[AUTO_PROGRESS_KEY]!.newValue as AutoProgress | undefined) ?? null);

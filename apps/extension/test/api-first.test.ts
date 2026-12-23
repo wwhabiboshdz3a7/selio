@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
-import { editPrice, publishListing, sendMessage, type AutoEnv } from "../src/content/auto";
+import { editPrice, publishListing, readInbox, sendFirstMessage, sendMessage, type AutoEnv } from "../src/content/auto";
 import { parseOfferContext } from "../src/content/offers-api";
 
 /** L'API d'abord, la page seulement si Vinted refuse net ; jamais de doublon ni d'offre au mauvais montant (API simulée). */
@@ -166,5 +166,30 @@ describe("offres par l'API", () => {
   it("nouvelle messagerie : dernière offre retenue", () => {
     const m = (at: string, amount: string, id: number) => ({ created_at: at, sender_id: 5, data: { entity_type: "offer_request_message", entity: { offer_request_id: id, price: { amount, currency_code: "EUR" } } } });
     expect(parseOfferContext(JSON.stringify({ transaction_id: 7, opposite_users: [{ data: { id: 5 } }], messages: [m("2026-12-22T11:00:00Z", "22", 2), m("2026-12-22T10:00:00Z", "20", 1)] }))).toEqual({ transactionId: "7", request: { id: "2", cents: 2200, pending: true } });
+  });
+});
+
+describe("messages aux favoris", () => {
+  const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const NOTIF = { notifications: [{ entry_type: 20, body: "faustina a ajouté ton article Jean Levis à ses favoris", link: "/member/5?user_id=5", subject_id: 555, subject_title: "Jean Levis", updated_at: "2026-12-23T10:00:00Z" }, { entry_type: 3, body: "Autre chose" }] };
+  it("favoris lus pendant la synchronisation, seulement si Selio le demande", async () => {
+    const run = () => page("https://www.vinted.fr/inbox", "<html><body></body></html>", (call) => (call.includes("/inbox-notifications/") ? { body: NOTIF } : { body: { conversations: [] } }));
+    expect(await readInbox(run().env, 5, undefined, true)).toMatchObject({ ok: true, favorites: [{ buyerHandle: "faustina", buyerMemberId: "5", itemExternalRef: "555", itemTitle: "Jean Levis" }] });
+    const p = run();
+    expect(await readInbox(p.env, 5)).not.toHaveProperty("favorites");
+    expect(p.calls.some((c) => c.call.includes("notifications"))).toBe(false);
+  });
+  const first = (open: Reply | undefined, reply: Reply | undefined = {}) => page("https://www.vinted.fr/inbox", "<html><body></body></html>", (call) => (call.endsWith("/inquiries") ? open : call.endsWith("/replies") ? reply : undefined));
+  const to = { receiverId: "5", itemRef: "555" };
+  it("sans conversation : elle est ouverte sur l'article, puis le message part", async () => {
+    const p = first({ body: { conversation_id: UUID } });
+    expect(await sendFirstMessage(p.env, to, "Bonjour !")).toEqual({ ok: true, code: "ok" });
+    expect(p.calls.filter((c) => c.call.startsWith("POST")).map((c) => [c.call, c.body])).toEqual([["POST api:/messaging/main/inquiries", { item_ids: ["555"], receiver_id: "5" }], [`POST api:/messaging/main/conversations/${UUID}/replies`, { content: "Bonjour !", is_personal_data_sharing_check_skipped: false, photo_temp_uuids: null }]]);
+  });
+  it("refus, captcha ou réponse perdue : rien n'est renvoyé", async () => {
+    expect(await sendFirstMessage(first({ status: 422 }).env, to, "x")).toEqual({ ok: false, code: "error", sideEffects: "none" });
+    expect(await sendFirstMessage(first({ status: 403, text: "captcha-delivery" }).env, to, "x")).toEqual({ ok: false, code: "captcha", sideEffects: "none" });
+    expect(await sendFirstMessage(first(undefined).env, to, "x")).toEqual({ ok: false, code: "timeout", sideEffects: "unknown" });
+    expect(await sendFirstMessage(first({ body: { conversation_id: UUID } }, { status: 502 }).env, to, "x")).toEqual({ ok: false, code: "timeout", sideEffects: "unknown" });
   });
 });
