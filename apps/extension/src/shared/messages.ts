@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { extensionExpectedMember, extensionSendOffer } from "@selio/contracts";
+import { VINTED_CONVERSATION_REF, extensionExpectedMember, extensionSendOffer } from "@selio/contracts";
 import { comparablesRequest } from "./comparables";
 
 /**
@@ -165,7 +165,7 @@ export const toContent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("openPanel") }),
   // Compte Vinted attendu : le script de page vérifie le membre connecté avant de lire ou d'envoyer.
   z.object({ type: z.literal("autoReadInbox"), max: z.number().int().min(1).max(20), favorites: z.boolean().optional(), member: extensionExpectedMember }),
-  z.object({ type: z.literal("autoReadConversation"), ref: z.string().regex(/^\d{1,20}$/), member: extensionExpectedMember }),
+  z.object({ type: z.literal("autoReadConversation"), ref: z.string().regex(VINTED_CONVERSATION_REF), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoFirstMessage"), receiverId: z.string().regex(/^\d{1,20}$/), itemRef: z.string().regex(/^\d{1,20}$/), text: z.string().trim().min(1).max(2000), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoSend"), text: z.string().trim().min(1).max(2000), offer: extensionSendOffer.optional(), member: extensionExpectedMember }),
   z.object({ type: z.literal("autoEditPrice"), priceCents: z.number().int().min(100).max(10_000_000), member: extensionExpectedMember }),

@@ -54,10 +54,14 @@ async function vinted(route) {
   const conv = { id: UUID, core_id_deprecated: 123, transaction_id: 7001, opposite_users: [{ data: { id: 5, login_name: "lea" } }], data: { items: [{ inventory_item_id: 555, title: "Pull" }] }, messages: [{ created_at: "2026-12-23T10:00:00Z", sender_id: 5, data: { entity_type: "offer_request_message", entity: { offer_request_id: 321, user_id: 5, price: { amount: "20.0", currency_code: "EUR" } } } }, { created_at: "2026-12-23T09:00:00Z", sender_id: 5, data: { entity_type: "message", entity: { body: "Dispo ?", user_id: 5 } } }] };
   const write = (status, done) => { if (V.captcha) return route.fulfill({ status: 403, headers: cors, contentType: "application/json", body: '{"url":"https://geo.captcha-delivery.com/captcha"}' }); return status < 300 ? done() : json({ code: 99 }, status); };
   if (p === "/api/v2/users/current") return json({ user: { id: 77, login: "nexora" } });
-  if (p === "/messaging/main/inbox") return json({ conversations: [{ ...conv, is_unread_by_current_user: true }] });
+  // Comme le vrai Vinted : la liste ne donne que l'uuid (aucun numéro), les notifications ne vivent que sur api.vinted.fr.
+  if (p === "/messaging/main/inbox") return V.api.inboxStatus ? json({ code: 100 }, V.api.inboxStatus) : json({ conversations: [
+    { id: "11111111-2222-4333-8444-555555555555", conversation_type: "system", is_unread_by_current_user: true, opposite_users: [{ type: "system" }], data: {}, last_message: { created_at: "2026-12-24T07:00:00Z" } },
+    { id: UUID, conversation_type: "inquiry", is_unread_by_current_user: true, opposite_users: [{ type: "member", data: { id: 5, login_name: "lea" } }], data: { inventory_items: [{ id: 555, title: "Pull" }] }, last_message: { created_at: "2026-12-23T10:00:00Z" } },
+  ], pagination: { has_next: false } });
   if (p === "/messaging/main/conversations/123" || p === `/messaging/main/conversations/${UUID}`) return json(conv);
   if (p === "/messaging/main/inquiries") return write(200, () => { V.opened = q.postDataJSON(); return json({ conversation_id: UUID }); });
-  if (p.startsWith("/inbox-notifications/")) return json({ notifications: [{ entry_type: 20, body: "faustina a ajouté ton article à ses favoris", link: "/member/5?user_id=5", subject_id: 555, updated_at: "2026-12-23T10:00:00Z" }] });
+  if (p.startsWith("/inbox-notifications/")) return !u.hostname.startsWith("api.") ? json({}, 404) : json({ notifications: [{ entry_type: 20, body: "faustina a ajouté ton article à ses favoris", link: "/member/5?user_id=5", subject_id: 555, updated_at: "2026-12-23T10:00:00Z" }] });
   if (p.endsWith("/replies")) { V.reply = q.postDataJSON().content; return json({}); }
   if (p.includes("/offer_requests/") || p.endsWith("/offers")) return write(V.api.offer, () => json({}));
   if (p === "/api/v2/item_upload/catalogs") return json({ catalogs: [{ id: 5, title: "Hommes", catalogs: [{ id: 1812, title: "Pulls", catalogs: [] }] }] });
@@ -84,7 +88,8 @@ const send = (offer) => ({ ...base, action: "send", conversationUrl: "https://ww
 const accept = { kind: "accept", cents: 2000, text: "Offre acceptée" };
 const has = (c) => V.calls.includes(c);
 const SCENARIOS = [
-  ["Messages : lecture (numéro redirigé vers uuid)", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5 }, {}, (r) => r.code === "ok" && r.inbox.listSource === "api" && r.inbox.conversations[0]?.messages.length === 2],
+  ["Messages : lecture (liste en uuid, comme le vrai Vinted)", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5 }, {}, (r) => r.code === "ok" && r.inbox.listSource === "api" && r.inbox.conversations[0]?.ref === "123" && r.inbox.conversations[0].messages.length === 2],
+  ["Messages : lecture refusée par Vinted, code rendu", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 5 }, { inboxStatus: 401 }, (r) => r.code === "error" && r.vintedStatus === 401],
   ["Favoris : lus pendant la synchronisation", { ...base, action: "sync_inbox", inboxUrl: "https://www.vinted.fr/inbox", maxConversations: 1, readFavorites: true }, {}, (r) => r.code === "ok" && r.favorites?.[0]?.buyerHandle === "faustina" && r.favorites[0].itemExternalRef === "555"],
   ["Favoris : conversation ouverte et message envoyé", { ...base, action: "first_message", inboxUrl: "https://www.vinted.fr/inbox", receiverId: "5", itemRef: "555", text: "Bonjour Faustina" }, {}, (r) => r.code === "ok" && V.opened?.receiver_id === "5" && V.reply === "Bonjour Faustina"],
   ["Messages : réponse", send(), {}, (r) => r.code === "ok" && V.reply === "Faites l'offre"],

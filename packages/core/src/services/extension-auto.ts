@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { notifyTeam } from "./notifications";
-import {
+import { VINTED_CONVERSATION_REF,
   CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS, CLOUD_LOCK_STALE_MINUTES, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MIN_MINUTES_BETWEEN_ACTIONS,
   CLOUD_PAUSE_REASON_LABELS, CLOUD_RUN_CODE_LABELS, EXTENSION_AUTO_HOSTS, ITEM_CATEGORY_LABELS, ITEM_CONDITION_LABELS, extensionAutoReport, extensionAutoResumeInput, extensionAutoSetInput, extensionDeviceId, isVintedPauseReason, normalizeVintedHost, VINTED_PRICE_CHANGES_CLOSED_TEXT, VINTED_PRICE_CHANGES_OPEN,
   type CloudActionDetail, type CloudRunCode, type ExtensionAuto, type ExtensionAutoNext, type ExtensionSendOffer, type ExtensionAutomationStatus, type ExtensionAutoState, type ExtensionExpectedMember, type ExtensionPublishListing, type Job, type MarketplaceConnection,
@@ -109,8 +109,14 @@ export async function autoState(ctx: OrgContext, deviceRaw?: unknown): Promise<E
 export const FAVORITES_MAX_AGE_HOURS = 24;
 
 /** Dernière lecture de la messagerie terminée : réussie ou non, et pourquoi. */
-async function lastReadTx(tx: Tx, connectionId: string): Promise<{ status: string; code: string | null } | null> {
-  return (await tx.maybeOne<{ status: string; code: string | null }>("select status, result->>'code' as code from jobs where org_id = $1 and runs_in = 'browser' and payload->>'cloudKind' = 'sync_inbox' and payload->>'connectionId' = $2 and status <> 'running' order by created_at desc limit 1", [tx.orgId, connectionId])) ?? null;
+async function lastReadTx(tx: Tx, connectionId: string): Promise<{ status: string; code: string | null; http: number | null } | null> {
+  return (await tx.maybeOne<{ status: string; code: string | null; http: number | null }>("select status, result->>'code' as code, (result->>'vintedStatus')::int as http from jobs where org_id = $1 and runs_in = 'browser' and payload->>'cloudKind' = 'sync_inbox' and payload->>'connectionId' = $2 and status <> 'running' order by created_at desc limit 1", [tx.orgId, connectionId])) ?? null;
+}
+/** Échec de lecture dit au vendeur, avec le code de Vinted (le support sait alors quoi regarder). */
+function readFailure(last: { code: string | null; http: number | null } | null): string {
+  if (last?.http === 0) return "Vinted n'a pas répondu à la lecture des messages.";
+  if (last?.http) return `Vinted a refusé la lecture des messages (code ${last.http}).`;
+  return last?.code === "selector_missing" ? "Les messages de Vinted n'ont pas été reconnus." : "La dernière lecture de Vinted a échoué.";
 }
 const readFailed = (last: { status: string } | null) => last !== null && last.status !== "succeeded";
 
@@ -130,7 +136,7 @@ async function automationsTx(ctx: OrgContext, tx: Tx, device: string | null): Pr
     const silentMin = auto.lastSeenAt ? (ctx.services.now().getTime() - new Date(auto.lastSeenAt).getTime()) / 60_000 : Infinity;
     if (last?.code === "not_logged_in") block = { reason: "Vinted est déconnecté dans ce navigateur : reconnectez-vous, puis synchronisez.", fix: "sync" };
     else if (last?.code === "wrong_account") block = { reason: "Un autre compte Vinted est connecté ici : changez de compte, puis synchronisez.", fix: "sync" };
-    else if (readFailed(last)) block = { reason: "La dernière lecture de Vinted a échoué.", fix: "sync" };
+    else if (readFailed(last)) block = { reason: readFailure(last), fix: "sync" };
     else if (silentMin > 35) block = { reason: "Pas synchronisé depuis un moment.", fix: "sync" };
   }
   const ruleOn = (kind: string) => rules.some((r) => r.kind === kind && r.enabled);
@@ -401,7 +407,7 @@ async function prepareSendTx(ctx: OrgContext, tx: Tx, job: Job, connectionId: st
   if (now.getTime() - new Date(job.createdAt).getTime() > CLOUD_JOB_MAX_AGE_HOURS * 3_600_000) return skipJob("expired");
   const convId = typeof job.payload.conversationId === "string" ? job.payload.conversationId : null;
   const conv = convId ? await repos.conversations.byId(tx, convId).catch(() => null) : null;
-  if (!conv || !conv.externalRef || !/^\d{1,20}$/.test(conv.externalRef)) return skipJob("conversation_unknown");
+  if (!conv || !conv.externalRef || !VINTED_CONVERSATION_REF.test(conv.externalRef)) return skipJob("conversation_unknown");
   if (conv.connectionId !== connectionId) return skipJob("account_mismatch");
   if (conv.status === "archived") return skipJob("conversation_archived");
   if (conv.botPaused) return skipJob("bot_paused");
@@ -585,7 +591,7 @@ export async function reportAction(ctx: OrgContext, raw: unknown, opts: { rng?: 
         ? { status: "queued", startedAt: null, error: CLOUD_RUN_CODE_LABELS[code], result: { ...(ref.job.result ?? {}), code } }
         : sync && wrongAccount
           ? { status: "skipped", error: CLOUD_RUN_CODE_LABELS[code], result: { ...(ref.job.result ?? {}), code }, finishedAt: nowIso }
-          : { status: "failed", error: nothingSent ? CLOUD_RUN_CODE_LABELS[code] : `${CLOUD_RUN_CODE_LABELS[code]}. ${UNCERTAIN}`, result: { ...(ref.job.result ?? {}), code }, finishedAt: nowIso });
+          : { status: "failed", error: nothingSent ? CLOUD_RUN_CODE_LABELS[code] : `${CLOUD_RUN_CODE_LABELS[code]}. ${UNCERTAIN}`, result: { ...(ref.job.result ?? {}), code, ...(sync && r.vintedStatus !== undefined ? { vintedStatus: r.vintedStatus } : {}) }, finishedAt: nowIso });
       if (action) await repos.cloudActions.update(tx, action.id, { status: wrongAccount ? "skipped" : "failed", finishedAt: nowIso, detail });
       // Navigateur déconnecté de Vinted, ou connecté à un autre compte : on attend 30 min avant de redemander.
       if (code === "not_logged_in" || wrongAccount) pace.nextActionAt = new Date(now.getTime() + 30 * 60_000).toISOString();

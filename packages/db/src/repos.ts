@@ -678,9 +678,9 @@ export const conversations = {
   async recent(tx: Tx, limit = 5): Promise<Conversation[]> {
     return (await tx.query("select * from conversations where org_id = $1 and status = 'open' order by last_message_at desc nulls last limit $2", [tx.orgId, limit])).map((r) => parse(conversationSchema, r));
   },
-  /** Conversation Vinted (référence numérique) la plus récente avec un client sur un compte, hors archivées. */
+  /** Conversation Vinted (numéro ou uuid) la plus récente avec un client sur un compte, hors archivées. */
   async latestVintedFor(tx: Tx, customerId: string, connectionId: string): Promise<Conversation | null> {
-    const r = await tx.maybeOne("select * from conversations where org_id = $1 and customer_id = $2 and connection_id = $3 and status <> 'archived' and external_ref ~ '^[0-9]{1,20}$' order by last_message_at desc nulls last, created_at desc limit 1", [tx.orgId, customerId, connectionId]);
+    const r = await tx.maybeOne("select * from conversations where org_id = $1 and customer_id = $2 and connection_id = $3 and status <> 'archived' and external_ref ~ '^([0-9]{1,20}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$' order by last_message_at desc nulls last, created_at desc limit 1", [tx.orgId, customerId, connectionId]);
     return r ? parse(conversationSchema, r) : null;
   },
   async counts(tx: Tx): Promise<{ open: number; unread: number }> {

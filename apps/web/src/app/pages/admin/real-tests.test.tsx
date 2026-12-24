@@ -119,6 +119,7 @@ describe("Selio Admin › Tests réels", () => {
     expect(formatDuration(125_000)).toBe("2 min 05 s");
     expect(countdown(new Date(Date.now() - 1).toISOString())).toBe("maintenant");
     expect(vintedRefFrom("https://www.vinted.fr/items/123456-jean")).toBe("123456");
+    expect(vintedRefFrom("https://www.vinted.fr/inbox/0f8fad5b-d9cb-469f-a165-70867728950e")).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
     expect(vintedRefFrom("pas un lien")).toBeNull();
   });
 });

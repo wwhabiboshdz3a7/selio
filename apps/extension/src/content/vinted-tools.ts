@@ -1,5 +1,5 @@
 import {
-  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseCurrentUserApi, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, wardrobeMemberId,
+  SELL_FORM_SELECTORS, WARDROBE_ITEM_LINK_SELECTORS, findShippingLabelLinks, isSellPage, itemSellerMemberId, parseCurrentMember, parseCurrentUserApi, parseFavoriteNotificationsApi, parseFavoriteNotifications, parseItemPage, toolsPageDiagnostic, vintedApiOrigin, wardrobeMemberId,
   TOOLS_ADAPTER_VERSION, type CurrentMember, type FavoriteNotification, type MinimalDocument,
 } from "@selio/connectors/vinted-adapter";
 import { vintedHeaders } from "./vinted-headers";
@@ -204,7 +204,8 @@ async function favoritesFromApi(): Promise<FavoriteNotification[]> {
   const W = window;
   if (typeof W.fetch !== "function") return [];
   try {
-    const r = await W.fetch(`${location.origin}/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false`, { credentials: "include", headers: vintedHeaders(document, location.origin) });
+    const url = `${vintedApiOrigin(location.href)}/inbox-notifications/v1/notifications?page=1&per_page=100&mark_as_read=false`;
+    const r = await W.fetch(url, { credentials: "include", headers: vintedHeaders(document, url) });
     if (!r.ok || !/json/i.test(r.headers?.get?.("content-type") ?? "")) return [];
     const list = parseFavoriteNotificationsApi(await r.text()) ?? [];
     favoritesCache = { at: Date.now(), list };

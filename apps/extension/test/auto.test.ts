@@ -51,8 +51,8 @@ const INBOX = `<!doctype html><html><body><ul>
 
 describe("extension 0.3.0 : manifeste", () => {
   it("version 0.3.0, permission « alarms », aucune permission « cookies »", () => {
-    expect(manifest.version).toBe("3.4.0");
-    expect(pkg.version).toBe("3.4.0");
+    expect(manifest.version).toBe("3.5.0");
+    expect(pkg.version).toBe("3.5.0");
     expect(manifest.permissions).toContain("alarms");
     expect(JSON.stringify(manifest.permissions)).not.toMatch(/cookies|webRequest|debugger/);
   });
@@ -64,10 +64,10 @@ describe("script de page : lecture et envoi (pages synthétiques)", () => {
     expect(await readInbox(env, 5)).toEqual({ ok: true, listSource: "dom", listed: 2, chosen: ["1001"] });
   });
 
-  it("messagerie non reconnue : aucune conversation, diagnostic de structure sans texte", async () => {
+  it("messagerie non reconnue et Vinted injoignable : échec dit, sans texte de la page", async () => {
     const { env } = page("https://www.vinted.fr/inbox", `<!doctype html><html><body><div data-testid="fil-42">Texte privé</div></body></html>`);
     const r = await readInbox(env, 5);
-    expect(r).toMatchObject({ ok: true, listSource: "none", chosen: [] });
+    expect(r).toMatchObject({ ok: false, code: "error", vintedStatus: 0 });
     expect(JSON.stringify(r)).not.toContain("Texte privé");
   });
 

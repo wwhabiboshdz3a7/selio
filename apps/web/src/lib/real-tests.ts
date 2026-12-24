@@ -75,10 +75,10 @@ export function reportJson(run: RealTestRunView): string {
 
 export const STEP_STATUS_LABEL = REAL_TEST_STEP_STATUS_LABELS;
 
-/** Numéro Vinted tiré d'un numéro ou d'une adresse (…/inbox/123, …/items/456-jean). */
+/** Référence Vinted tirée d'un numéro ou d'une adresse (…/inbox/123, …/inbox/<uuid>, …/items/456-jean). */
 export function vintedRefFrom(input: string): string | null {
   const t = input.trim();
   if (/^\d{1,20}$/.test(t)) return t;
-  const m = /\/(?:inbox|items)\/(\d{1,20})/.exec(t);
-  return m ? m[1]! : null;
+  const m = /\/inbox\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{1,20})(?:[/?#]|$)/i.exec(t) ?? /\/items\/(\d{1,20})/.exec(t);
+  return m ? m[1]!.toLowerCase() : null;
 }

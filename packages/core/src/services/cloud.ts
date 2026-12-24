@@ -1,6 +1,6 @@
 import { notifyTeam } from "./notifications";
 import { createHash } from "node:crypto";
-import {
+import { VINTED_CONVERSATION_REF,
   CLOUD_ACTION_KINDS, CLOUD_ACTION_LEVEL_BY_KIND, CLOUD_ACTIVE_HOURS_DEFAULT, CLOUD_CIRCUIT_BREAKER_MINUTES, CLOUD_CONSENT_TEXT, CLOUD_CONSENT_VERSION, CLOUD_JITTER_MAX_MINUTES, CLOUD_JOB_MAX_AGE_HOURS,
   CLOUD_MAX_LOGIN_WINDOWS_PER_ORG,
   CLOUD_JOURNAL_RETENTION_DAYS, CLOUD_LOCK_STALE_MINUTES, CLOUD_LOGIN_TTL_MINUTES, CLOUD_MAX_ACCOUNTS_PER_ORG_DEFAULT, CLOUD_MAX_ACTIONS_PER_HOUR, CLOUD_MAX_BROWSERS_DEFAULT,
@@ -756,7 +756,7 @@ export function cloudLoginTtlMs(services: Pick<Services, "config">): number {
 
 /** URL https d'une conversation Vinted à partir de sa référence (`/inbox/<n>`), ou null. Hôte pris dans la liste fermée. */
 export function vintedConversationUrl(ref: string | null | undefined, host?: unknown): string | null {
-  if (!ref || !/^\d{1,20}$/.test(ref)) return null;
+  if (!ref || !VINTED_CONVERSATION_REF.test(ref)) return null;
   const h = normalizeVintedHost(host) ?? "www.vinted.fr";
   return `https://${h}/inbox/${ref}`;
 }

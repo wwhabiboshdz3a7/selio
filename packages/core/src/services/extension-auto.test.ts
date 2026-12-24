@@ -238,6 +238,20 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     expect(await jobs()).toHaveLength(1);
   });
 
+  it("conversation connue par son seul uuid : enregistrée, puis réponse envoyée à la bonne adresse", async () => {
+    if (!available) return;
+    const { ctx, connectionId } = await setupOrg();
+    await cloud.acceptConsent(ctx, { version: CLOUD_CONSENT_VERSION, accepted: true });
+    await addReplyRule(ctx);
+    await ext.setAuto(ctx, { connectionId, enabled: true, deviceId: DEV });
+    const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const sync = await ext.nextAction(ctx, DEV);
+    if (sync.action !== "sync_inbox") throw new Error("lecture attendue");
+    expect((await ext.reportAction(ctx, { jobId: sync.jobId, code: "ok", inbox: inbox(uuid, "Bonjour, dispo ?", new Date(clock.getTime() - 60_000).toISOString()) }, { rng: rng0 })).inbox).toMatchObject({ messagesIn: 1, jobsCreated: 1 });
+    advance(4);
+    expect(await ext.nextAction(ctx, DEV)).toMatchObject({ action: "send", conversationUrl: `https://www.vinted.fr/inbox/${uuid}` });
+  });
+
   it("voyants : vert quand ça tourne, rouge avec la raison et le remède sinon", async () => {
     if (!available) return;
     const { ctx, connectionId } = await setupOrg();
@@ -254,6 +268,12 @@ describe("automatisation complète par l'extension (PostgreSQL)", () => {
     // Vinted reconnecté : le rythme normal ferait attendre 30 min, « Synchroniser » relit tout de suite ; puis tout est vert.
     advance(1);
     expect((await ext.nextAction(ctx, DEV, "favorites")).action).toBe("wait");
+    // Lecture refusée : le code de Vinted est dit au vendeur.
+    const refused = await ext.nextAction(ctx, DEV, "favorites,sync");
+    if (refused.action !== "sync_inbox") throw new Error("lecture attendue");
+    await ext.reportAction(ctx, { jobId: refused.jobId, code: "error", vintedStatus: 401 }, { rng: rng0 });
+    expect((await ext.autoState(ctx, DEV)).automations![0]).toMatchObject({ on: false, reason: "Vinted a refusé la lecture des messages (code 401).", fix: "sync" });
+    advance(1);
     const again = await ext.nextAction(ctx, DEV, "favorites,sync");
     if (again.action !== "sync_inbox") throw new Error(`lecture attendue : ${JSON.stringify(again)}`);
     await ext.reportAction(ctx, { jobId: again.jobId, code: "ok" }, { rng: rng0 });

@@ -402,6 +402,8 @@ export function isStorageStateEmpty(state: CloudStorageState | null | undefined)
  * revalidée et bornée par le cœur). Jamais journalisée telle quelle : seuls des comptes vont au journal.
  */
 const vintedRef = z.string().regex(/^\d{1,20}$/);
+/** Conversation Vinted : son numéro, ou l'identifiant long (uuid) quand Vinted ne donne plus que lui. */
+export const VINTED_CONVERSATION_REF = /^(?:\d{1,20}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 export const cloudInboxMessage = z.object({
   direction: z.enum(["inbound", "outbound"]),
   body: z.string().trim().min(1).max(2000),
@@ -413,7 +415,7 @@ export const cloudInboxMessage = z.object({
 export type CloudInboxMessage = z.infer<typeof cloudInboxMessage>;
 
 export const cloudInboxConversation = z.object({
-  ref: vintedRef,
+  ref: z.string().regex(VINTED_CONVERSATION_REF),
   buyerHandle: z.string().trim().min(1).max(80).nullable(),
   itemExternalRef: vintedRef.nullable().optional(),
   messages: z.array(cloudInboxMessage).max(200),

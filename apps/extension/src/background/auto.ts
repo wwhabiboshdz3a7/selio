@@ -47,7 +47,7 @@ export interface AutoDeps {
 
 export type AutoTickOutcome = { kind: "wait"; reason: string } | { kind: "sync_inbox" | "send" | "first_message" | "edit_price" | "publish" | "delete_listing"; code: CloudRunCode } | { kind: "error"; message: string };
 
-type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown" };
+type Failure = { ok: false; code: CloudRunCode; sideEffects?: "none" | "unknown"; vintedStatus?: number };
 type InboxAnswer = { ok: true; listSource: "api" | "dom" | "none"; listed: number; chosen: string[]; favorites?: ExtensionFavorite[]; diagnostic?: Record<string, string | number>; seenMember?: { memberId: string | null; handle: string | null } } | Failure;
 type ConversationAnswer = { ok: true; conversation: CloudInboxConversation } | Failure;
 type SendAnswer = { ok: true; code: "ok"; offerDone?: boolean } | Failure;
@@ -82,21 +82,34 @@ async function syncInbox(deps: AutoDeps, next: Extract<ExtensionAutoNext, { acti
   try {
     const list = await deps.ask<InboxAnswer>(tabId, { type: "autoReadInbox", max: next.maxConversations, ...(next.readFavorites ? { favorites: true } : {}), member: next.member });
     if (!list) return done("error");
-    if (!list.ok) return done(list.code);
+    const refused = (f: Failure) => (f.vintedStatus !== undefined ? { vintedStatus: f.vintedStatus } : {});
+    if (!list.ok) return done(list.code, refused(list));
     const conversations: CloudInboxConversation[] = [];
+    let failed: Failure | null = null;
     const origin = new URL(next.inboxUrl).origin;
     for (const ref of list.chosen.slice(0, next.maxConversations)) {
       const url = `${origin}/inbox/${ref}`;
-      if (!autoTargetAllowed(url, "conversation") || !(await deps.navigate(tabId, url))) continue;
+      if (!autoTargetAllowed(url, "conversation") || !(await deps.navigate(tabId, url))) {
+        failed ??= { ok: false, code: "timeout" };
+        continue;
+      }
       const read = await deps.ask<ConversationAnswer>(tabId, { type: "autoReadConversation", ref, member: next.member });
-      if (!read) continue;
+      if (!read) {
+        failed ??= { ok: false, code: "error" };
+        continue;
+      }
       // Premier signal de Vinted (ou autre compte connecté) : arrêt immédiat, rien de plus n'est ouvert ni rendu.
       if (!read.ok) {
-        if (read.code === "selector_missing") continue;
-        return done(read.code);
+        if (read.code === "selector_missing") {
+          failed = read;
+          continue;
+        }
+        return done(read.code, refused(read));
       }
       conversations.push(read.conversation);
     }
+    // Des conversations à lire, aucune lisible : un échec à montrer, pas « 0 message ».
+    if (failed && conversations.length === 0) return done(failed.code, refused(failed));
     return done("ok", { inbox: { conversations, listSource: list.listSource, listed: list.listed, ...(list.diagnostic ? { diagnostic: list.diagnostic } : {}) }, ...(list.favorites?.length ? { favorites: list.favorites } : {}), ...(list.seenMember ? { seenMember: list.seenMember } : {}) });
   } finally {
     await deps.closeTab(tabId).catch(() => {});

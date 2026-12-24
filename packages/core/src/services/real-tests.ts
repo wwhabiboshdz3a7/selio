@@ -1,4 +1,4 @@
-import {
+import { VINTED_CONVERSATION_REF,
   CLOUD_RUN_CODE_LABELS, CLOUD_SKIP_REASON_LABELS, REAL_TESTS_HISTORY, REAL_TESTS_MAX_MINUTES, realTestsLaunchInput, summarizeRealTestSteps,
   type CloudRunCode, type CloudSkipReason, type RealTestAccountView, type RealTestCategory, type RealTestMetrics, type RealTestRunView, type RealTestStepStatus, type RealTestStepView, type RealTestSummary, type RealTestsLaunch, type RealTestsOverview,
 } from "@selio/contracts";
@@ -916,7 +916,7 @@ export async function resumeBattery(services: Services, runId: string, opts: Run
 export function launchFromStored(raw: Record<string, unknown>): RealTestsLaunch {
   const searchText = typeof raw.searchText === "string" && raw.searchText.trim().length >= 2 ? raw.searchText.trim().slice(0, 60) : "jean levis 501";
   const ref = (v: unknown) => (typeof v === "string" && /^\d{1,20}$/.test(v) ? v : null);
-  const msgRef = ref(raw.conversationRef);
+  const msgRef = typeof raw.conversationRef === "string" && VINTED_CONVERSATION_REF.test(raw.conversationRef) ? raw.conversationRef : null;
   const listRef = ref(raw.listingRef);
   return {
     connectionId: null,

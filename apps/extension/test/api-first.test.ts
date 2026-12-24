@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
-import { editPrice, publishListing, readInbox, sendFirstMessage, sendMessage, type AutoEnv } from "../src/content/auto";
+import { editPrice, publishListing, readConversation, readInbox, sendReplyApi, sendFirstMessage, sendMessage, type AutoEnv } from "../src/content/auto";
 import { parseOfferContext } from "../src/content/offers-api";
 
 /** L'API d'abord, la page seulement si Vinted refuse net ; jamais de doublon ni d'offre au mauvais montant (API simulée). */
@@ -169,11 +169,52 @@ describe("offres par l'API", () => {
   });
 });
 
+describe("messagerie : réponses réelles de Vinted", () => {
+  const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const OTHER = "11111111-2222-4333-8444-555555555555";
+  const conv = (extra: object = {}) => ({ id: UUID, conversation_type: "inquiry", opposite_users: [{ type: "member", data: { id: 5, login_name: "lea" } }], data: { transaction_id: 7, items: [{ inventory_item_id: 555 }] }, messages: [
+    { created_at: "2026-12-24T09:00:00Z", sender_id: 0, data: { entity_type: "status_message", content: "Commande expédiée" } },
+    { created_at: "2026-12-24T08:00:00Z", sender_id: 5, data: { entity_type: "message", entity: { body: "Dispo ?", user_id: 5 } } },
+  ], ...extra });
+  const LIST = { conversations: [
+    { id: OTHER, conversation_type: "system", is_unread_by_current_user: true, opposite_users: [{ type: "system" }], data: {} },
+    { id: UUID, conversation_type: "inquiry", is_unread_by_current_user: true, opposite_users: [{ type: "member", data: { id: 5, login_name: "lea" } }], data: { inventory_items: [{ id: 555 }] }, last_message: { created_at: "2026-12-24T08:00:00Z" } },
+  ], pagination: {} };
+  const inbox = (r: Reply | undefined) => page("https://www.vinted.fr/inbox", "<html><body></body></html>", (c) => (c.startsWith("GET api:/messaging/main/inbox") ? r : { status: 404 }));
+
+  it("liste sans numéro : les conversations sont lues par leur uuid, celles de Vinted écartées", async () => {
+    expect(await readInbox(inbox({ body: LIST }).env, 5)).toMatchObject({ ok: true, listSource: "api", listed: 1, chosen: [UUID] });
+  });
+  it("conversation : numéro gardé comme référence s'il est donné, sinon l'uuid ; les avis de Vinted ne comptent pas", async () => {
+    const read = (body: unknown) => readConversation(page(`https://www.vinted.fr/inbox/${UUID}`, "<html><body></body></html>", (c) => (c === `GET api:/messaging/main/conversations/${UUID}` ? { body } : undefined)).env, UUID);
+    expect(await read(conv({ core_id_deprecated: 123 }))).toMatchObject({ ok: true, conversation: { ref: "123", buyerHandle: "lea", itemExternalRef: "555", messages: [{ direction: "inbound", body: "Dispo ?" }] } });
+    expect(await read(conv())).toMatchObject({ ok: true, conversation: { ref: UUID } });
+    expect(await read(conv({ messages: [] }))).toMatchObject({ ok: true, conversation: { messages: [] } });
+  });
+  it("réponse à une conversation connue par son uuid : envoyée directement, jamais à l'ancienne adresse", async () => {
+    const p = page(`https://www.vinted.fr/inbox/${UUID}`, "<html><body></body></html>", () => ({ status: 422 }));
+    expect(await sendReplyApi(p.env, UUID, "Oui")).toBe("refused");
+    expect(p.calls.map((c) => c.call)).toEqual([`POST api:/messaging/main/conversations/${UUID}/replies`]);
+  });
+  it("échec jamais muet : code de Vinted rendu, format inconnu dit, messagerie vide acceptée", async () => {
+    expect(await readInbox(inbox({ status: 401 }).env, 5)).toMatchObject({ ok: false, code: "error", vintedStatus: 401 });
+    expect(await readInbox(inbox(undefined).env, 5)).toMatchObject({ ok: false, code: "error", vintedStatus: 0 });
+    expect(await readInbox(inbox({ status: 403, text: "captcha-delivery" }).env, 5)).toMatchObject({ ok: false, code: "captcha" });
+    expect(await readInbox(inbox({ body: { conversations: [{ id: "autre-format" }] } }).env, 5)).toMatchObject({ ok: false, code: "selector_missing" });
+    expect(await readInbox(inbox({ body: { conversations: [] } }).env, 5)).toMatchObject({ ok: true, listSource: "api", listed: 0 });
+  });
+  it("session en cours de renouvellement (401) : un second essai suffit", async () => {
+    let n = 0;
+    const p = page("https://www.vinted.fr/inbox", "<html><body></body></html>", (c) => (c.startsWith("GET api:/messaging/main/inbox") ? (n++ === 0 ? { status: 401 } : { body: LIST }) : { status: 404 }));
+    expect(await readInbox(p.env, 5)).toMatchObject({ ok: true, chosen: [UUID] });
+  });
+});
+
 describe("messages aux favoris", () => {
   const UUID = "0f8fad5b-d9cb-469f-a165-70867728950e";
   const NOTIF = { notifications: [{ entry_type: 20, body: "faustina a ajouté ton article Jean Levis à ses favoris", link: "/member/5?user_id=5", subject_id: 555, subject_title: "Jean Levis", updated_at: "2026-12-23T10:00:00Z" }, { entry_type: 3, body: "Autre chose" }] };
   it("favoris lus pendant la synchronisation, seulement si Selio le demande", async () => {
-    const run = () => page("https://www.vinted.fr/inbox", "<html><body></body></html>", (call) => (call.includes("/inbox-notifications/") ? { body: NOTIF } : { body: { conversations: [] } }));
+    const run = () => page("https://www.vinted.fr/inbox", "<html><body></body></html>", (call) => (call.startsWith("GET api:/inbox-notifications/") ? { body: NOTIF } : { body: { conversations: [] } }));
     expect(await readInbox(run().env, 5, undefined, true)).toMatchObject({ ok: true, favorites: [{ buyerHandle: "faustina", buyerMemberId: "5", itemExternalRef: "555", itemTitle: "Jean Levis" }] });
     const p = run();
     expect(await readInbox(p.env, 5)).not.toHaveProperty("favorites");

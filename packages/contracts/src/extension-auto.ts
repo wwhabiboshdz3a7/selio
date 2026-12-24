@@ -168,6 +168,8 @@ export const extensionAutoReport = z
     favorites: z.array(extensionFavorite).max(50).optional(),
     /** L'offre jointe à l'envoi (`offer`) est passée sur Vinted : le message envoyé est celui de l'offre. */
     offerDone: z.boolean().optional(),
+    /** Lecture refusée : réponse de Vinted (code HTTP), 0 sans réponse. Affichée au vendeur, au lieu d'un échec muet. */
+    vintedStatus: z.number().int().min(0).max(599).optional(),
   })
   .strict();
 export type ExtensionAutoReport = z.infer<typeof extensionAutoReport>;

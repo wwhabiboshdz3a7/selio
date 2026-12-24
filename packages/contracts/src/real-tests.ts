@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VINTED_CONVERSATION_REF } from "./cloud";
 
 /**
  * Selio Admin › Tests réels : une batterie de vérifications de bout en bout lancée d'un clic sur la machine de
@@ -81,7 +82,7 @@ export const realTestsLaunchInput = z
     clientConsent: z.literal(true, { errorMap: () => ({ message: "Cochez l'accord du client pour tester sur son compte." }) }).optional(),
     /** Recherche de test du catalogue (Track / Bot), quelques mots. */
     searchText: z.string().trim().min(2, "Recherche de test : 2 caractères au moins.").max(60, "Recherche de test : 60 caractères au plus.").default("jean levis 501"),
-    sendMessage: z.object({ conversationRef: vintedRef, authorized: explicitConsent }).strict().nullable().default(null),
+    sendMessage: z.object({ conversationRef: z.string().trim().toLowerCase().regex(VINTED_CONVERSATION_REF, "Conversation Vinted attendue (numéro ou lien)."), authorized: explicitConsent }).strict().nullable().default(null),
     republish: z.object({ listingRef: vintedRef, authorized: explicitConsent }).strict().nullable().default(null),
     /**
      * « Scénario complet » (facultatif, case d'accord obligatoire) : 3 à 8 photos d'un vrai article de test, réduites

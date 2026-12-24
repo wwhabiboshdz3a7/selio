@@ -78,6 +78,13 @@ function refOf(v: unknown): string | null {
   return null;
 }
 
+/** Conversation : numéro, ou uuid (la liste de « messaging/main » ne donne que lui, sans `core_id_deprecated`). */
+function conversationRefOf(v: unknown): string | null {
+  return refOf(v) ?? (typeof v === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null);
+}
+
+const MEMBER_MESSAGE = /^(?:message|offer_message|offer_request_message)$/;
+
 /** Pseudo Vinted : lettres, chiffres, « _ », « . », « - » ; toute autre forme est écartée (jamais réécrite). */
 const handleOf = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
@@ -146,8 +153,8 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
   for (const raw of list) {
     if (entries.length >= MAX_ENTRIES) break;
     const r = obj(raw);
-    // Messagerie « main » (api.vinted.fr/messaging/main) : `id` est un uuid, le numéro est `core_id_deprecated`.
-    const ref = refOf(r.core_id_deprecated) ?? refOf(r.id);
+    // Messagerie « main » (api.vinted.fr/messaging/main) : `id` est un uuid ; le numéro n'est souvent que dans la conversation.
+    const ref = refOf(r.core_id_deprecated) ?? conversationRefOf(r.id);
     if (!ref || seen.has(ref)) {
       skipped++;
       continue;
@@ -159,6 +166,11 @@ export function parseInboxApiPayload(json: string): InboxListResult | null {
     // Nouveau format : `opposite_users: [{ type, data: { id, login } }]`.
     const others = Array.isArray(r.opposite_users) ? r.opposite_users : [];
     const opposite = obj(r.opposite_user ?? r.other_user ?? obj(obj(others[0]).data));
+    // Vinted lui-même (« system », « support ») : personne à qui répondre, ne prend pas la place d'un acheteur.
+    if (/^(?:system|support)$/.test(String(obj(others[0]).type))) {
+      skipped++;
+      continue;
+    }
     const last = obj(r.last_message);
     const inventory = Array.isArray(obj(r.data).inventory_items) ? (obj(r.data).inventory_items as unknown[]) : [];
     entries.push({
@@ -181,7 +193,7 @@ export function parseConversationApiPayload(json: string, expectedRef?: string):
   const data = parseJson(json);
   const c = isObj(data) && isObj(data.conversation) ? data.conversation : obj(data);
   // Messagerie « main » : `id` uuid, numéro dans `core_id_deprecated`, interlocuteur dans `opposite_users[].data`.
-  const ref = refOf(c.core_id_deprecated) ?? refOf(c.id);
+  const ref = refOf(c.core_id_deprecated) ?? conversationRefOf(c.id);
   const list = Array.isArray(c.messages) ? c.messages : null;
   // Conversation demandée par son numéro ou par son uuid (adresse de la page) : la réponse doit être la même.
   const uuid = typeof c.id === "string" ? c.id.toLowerCase() : null;
@@ -198,6 +210,11 @@ export function parseConversationApiPayload(json: string, expectedRef?: string):
     const m = obj(raw);
     const md = obj(m.data);
     const e = isObj(m.entity) ? m.entity : isObj(md.entity) ? md.entity : isObj(m.data) ? md : m;
+    // Messagerie « main » : statuts de commande et avis de Vinted, écrits au nom de personne (jamais pris pour une réponse du vendeur).
+    if (typeof md.entity_type === "string" && !MEMBER_MESSAGE.test(md.entity_type)) {
+      skipped++;
+      continue;
+    }
     const flag = bool(m.is_own) ?? bool(e.is_own) ?? bool(m.own) ?? bool(m.is_current_user) ?? bool(e.is_current_user) ?? bool(e.is_sender_current_user);
     const author = refOf(e.user_id ?? m.user_id ?? e.sender_id ?? m.sender_id ?? obj(m.sender).id ?? obj(e.user).id);
     let direction: InboxMessage["direction"] | null = null;
